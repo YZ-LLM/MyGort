@@ -9,6 +9,7 @@ import { runClaudeCli } from "../cli-run.js";
 import { persistLlmAdvisorState, persistSelectedModels, readLlmAdvisorState, readSelectedModels, type SelectedModels } from "../config.js";
 import { emitChatMessage } from "../ipc.js";
 import { log } from "../logger.js";
+import { globalConfigDir } from "../paths.js";
 import { isLocalModel, magnitudeManager, MODEL_USING_PHASE_KEYS, type PhaseModels } from "../magnitude.js";
 import {
   getActiveOllamaUrl,
@@ -71,7 +72,36 @@ export function settingsPatchFrom(assignments: Record<string, string>): Partial<
   return patch;
 }
 
-const LOCK = join(homedir(), ".mygort", "llm-advisor.lock");
+/** Kilit ayar klasöründe (MYGORT_HOME'a uyar); içinde onu alan sürecin numarası. */
+const lockPath = (): string => join(globalConfigDir(), "llm-advisor.lock");
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+/**
+ * I/O: kilidi al. Kilit varsa ve onu alan süreç yaşamıyorsa (uygulama koşu ortasında kapandı) bayattır: silinip yeniden
+ * alınır. Kilit alındıysa true.
+ */
+export async function acquireAdvisorLock(path: string = lockPath()): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await fs.writeFile(path, String(process.pid), { flag: "wx" });
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      const pid = Number((await fs.readFile(path, "utf-8").catch(() => "")).trim());
+      if (Number.isInteger(pid) && pid > 0 && alive(pid)) return false;
+      await fs.rm(path, { force: true });
+    }
+  }
+  return false;
+}
 
 /**
  * I/O: tek koşu (aynı anda öteki pencerede koşuyorsa görünür hata). Başarıda ayarlar ve durum kaydedilir; hata olursa hiçbir
@@ -85,11 +115,8 @@ export async function runAdvisorAndSave(
     if (p.percent === undefined) emitChatMessage("system", `🧭 LLM önerisi: ${p.message}`);
   }),
 ): Promise<AdvisorResult | null> {
-  await fs.mkdir(join(homedir(), ".mygort"), { recursive: true });
-  let lock: fs.FileHandle | null = null;
-  try {
-    lock = await fs.open(LOCK, "wx");
-  } catch {
+  await fs.mkdir(globalConfigDir(), { recursive: true });
+  if (!(await acquireAdvisorLock())) {
     emit("llm_advice_result", { ok: false, error: "LLM önerisi başka bir MyGort penceresinde zaten çalışıyor" });
     return null;
   }
@@ -107,8 +134,7 @@ export async function runAdvisorAndSave(
     emitChatMessage("system", `❌ LLM önerisi durdu, ayarlar değişmedi: ${error}`);
     return null;
   } finally {
-    await lock.close();
-    await fs.rm(LOCK, { force: true });
+    await fs.rm(lockPath(), { force: true });
   }
 }
 

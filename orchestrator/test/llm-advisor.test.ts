@@ -16,7 +16,10 @@ import { bandwidthFrom, bytesPerToken, estimateTps } from "../src/llm-advisor/sp
 import { allRoles, parseSelection, validateSelection, buildSelectionPrompt, resolveAliases, promptCandidates, promptRoleKey } from "../src/llm-advisor/select.js";
 import { pickSelector } from "../src/llm-advisor/selector.js";
 import { runLlmAdvisor, type AdvisorDeps } from "../src/llm-advisor/run.js";
-import { hasLocalSetup, settingsPatchFrom } from "../src/llm-advisor/wire.js";
+import { acquireAdvisorLock, hasLocalSetup, settingsPatchFrom } from "../src/llm-advisor/wire.js";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const GB = 1073741824;
 
@@ -313,5 +316,19 @@ describe("yük aralığı", () => {
   it("%60–75", () => {
     const r = { modelMemoryBytes: 10 * GB } as SystemResources;
     expect(loadBandBytes(r)).toEqual({ min: Math.floor(6 * GB), max: Math.floor(7.5 * GB) });
+  });
+});
+
+describe("kilit", () => {
+  it("boşsa alınır; yaşayan süreç tutuyorsa alınmaz; ölü sürecin kilidi devralınır", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "advisor-lock-"));
+    const p = join(dir, "llm-advisor.lock");
+    expect(await acquireAdvisorLock(p)).toBe(true);
+    expect(await readFile(p, "utf-8")).toBe(String(process.pid));
+    expect(await acquireAdvisorLock(p)).toBe(false);
+    await writeFile(p, "999999");
+    expect(await acquireAdvisorLock(p)).toBe(true);
+    await writeFile(p, "");
+    expect(await acquireAdvisorLock(p)).toBe(true);
   });
 });

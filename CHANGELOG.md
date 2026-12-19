@@ -15,6 +15,7 @@
     - Ayar kaydı birleştirerek yazar: atanmayan alanlar (araç desteği olmayan modelin rolleri dahil) eski değerinde kalır.
     - `ollamaModelThinks` artık `ollamaCapabilities` üstünden; davranışı aynı (testler geçer).
   - Testler: `test/llm-advisor.test.ts` (sahte komutlar, sahte Hugging Face cevapları, sahte Ollama; 31 test).
+  - Kilit (`llm-advisor.lock`) ayar klasöründedir (`MYGORT_HOME`'a uyar) ve onu alan sürecin numarasını taşır; süreç yaşamıyorsa (uygulama koşu ortasında kapandı) bayat sayılıp devralınır. İlk sürümde kilit her zaman `~/.mygort`'a yazılıyordu: orkestratörü geçici klasörle başlatan test, gerçek ev klasöründe kilit bırakmıştı (canlı bulgu).
   - Bırakılan açıklar: hız tahmini ancak kurulu bir model varsa ölçümle yapılır, yoksa kurulumdan sonraki gerçek ölçüm görünür. Seçimin kalitesi seçici modelin bilgisine bağlıdır; kesin kurallar yalnız yapıyı denetler.
 
 - **Ollama, Magnitude'un yanında ikinci yerel çalışma ortamı: ortak tek yuva, ajan Ollama'nın Anthropic uyumlu ucuna, MyGort açılışta Ollama'yı başlatır, Ollama paketle gelir (Ümit'in kararı; Magnitude yerinde kalır).**

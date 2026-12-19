@@ -16,7 +16,7 @@ import {
 } from "./gate-overlay/enforce.js";
 import type { PhaseId } from "./types.js";
 import { waitIfPaused } from "./pause.js";
-import { isMagnitudeModel, runMagnitudeSingleShot } from "./magnitude.js";
+import { isLocalModel, runMagnitudeSingleShot } from "./magnitude.js";
 import {
   noteRateLimitEvent,
   noteCliRateLimitError,
@@ -241,7 +241,7 @@ export type CliCompletion = "result" | "close" | "idle" | "wall" | "spawn-error"
  */
 export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
   await waitIfPaused(); // Duraklat denetimi: yeni LLM çağrısı SINIRI (in-flight beklemez).
-  if (isMagnitudeModel(opts.modelId)) return runMagnitudeSingleShot(opts);
+  if (isLocalModel(opts.modelId)) return runMagnitudeSingleShot(opts);
   // v15.11 GÜVENLİK: spawn-öncesi sandbox kapısı (enforce + sandbox yok → çalıştırma).
   if (!guardSandboxOrWarn()) {
     return Promise.resolve({

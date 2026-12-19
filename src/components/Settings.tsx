@@ -17,7 +17,7 @@ import { Phase8WriterSettings, type OllamaModelsState } from "./Phase8WriterSett
 import {
   buildMagnitudeTeamDefaults,
   MAGNITUDE_TEAM,
-  MagnitudeOptGroup,
+  LocalOptGroups,
   MagnitudeSettings,
   useMagnitudeDraft,
 } from "./MagnitudeSettings";
@@ -165,6 +165,7 @@ function ModelDropdown({
   onChange,
   onRefresh,
   magnitudeLive = null,
+  ollamaLive = null,
 }: {
   label: string;
   selected: string | undefined;
@@ -174,6 +175,8 @@ function ModelDropdown({
   onRefresh: () => void;
   /** Canlı Magnitude model listesi; Magnitude seçenekleri yalnız buradan gelir. */
   magnitudeLive?: MagnitudeModelsState | null;
+  /** Ümit 2026-12-20: canlı Ollama model listesi. */
+  ollamaLive?: OllamaModelsState | null;
 }) {
   // YZLLM 2026-06-16 ("merdiven kullanmıcaz"): model seçimi artık kullanıcıya AÇIK — picker kilidi kaldırıldı.
   // İş-türü hangi tier'ı kullanacağına karar verir (TASK_RELEVANCE), tier'ın modeli buradan seçilir (config kral).
@@ -197,7 +200,7 @@ function ModelDropdown({
           style={{ flex: 1, fontFamily: "var(--font-mono)", fontSize: 12 }}
         >
           {!selected && <option value="">— seçin —</option>}
-          <MagnitudeOptGroup live={magnitudeLive} selected={selected} />
+          <LocalOptGroups magnitude={magnitudeLive} ollama={ollamaLive} selected={selected} />
           <optgroup label="Claude (Anthropic)">
             {models.map((m) => (
               <option key={m.id} value={m.id}>
@@ -472,7 +475,7 @@ export function Settings({
                     models={modelsTranslator.models.length ? modelsTranslator.models : modelsMain.models}
                     loading={modelsTranslator.loading}
                     onChange={setTranslatorSel}
-                    onRefresh={() => onFetchModels("translator", true)} magnitudeLive={magnitudeModels ?? null}
+                    onRefresh={() => onFetchModels("translator", true)} magnitudeLive={magnitudeModels ?? null} ollamaLive={ollamaModels ?? null}
                   />
                   <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
                     Yalnız seninle konuşurken senin dilin ile İngilizce arasında çevirir; onun dışında
@@ -519,7 +522,7 @@ export function Settings({
                   models={modelsMain.models}
                   loading={modelsMain.loading}
                   onChange={setMainSel}
-                  onRefresh={() => onFetchModels("main", true)} magnitudeLive={magnitudeModels ?? null}
+                  onRefresh={() => onFetchModels("main", true)} magnitudeLive={magnitudeModels ?? null} ollamaLive={ollamaModels ?? null}
                 />
               </div>
               <div>
@@ -529,7 +532,7 @@ export function Settings({
                   models={modelsMain.models}
                   loading={modelsMain.loading}
                   onChange={setOrchestratorSel}
-                  onRefresh={() => onFetchModels("main", true)} magnitudeLive={magnitudeModels ?? null}
+                  onRefresh={() => onFetchModels("main", true)} magnitudeLive={magnitudeModels ?? null} ollamaLive={ollamaModels ?? null}
                 />
               </div>
               <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: 0 }}>
@@ -607,7 +610,7 @@ export function Settings({
                       style={{ flex: 1 }}
                     >
                       <option value="">(main)</option>
-                      <MagnitudeOptGroup live={magnitudeModels ?? null} selected={modelTiersSel[tier]} />
+                      <LocalOptGroups magnitude={magnitudeModels ?? null} ollama={ollamaModels} selected={modelTiersSel[tier]} />
                       <optgroup label="Claude (Anthropic)">
                         {modelsMain.models.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -672,7 +675,7 @@ export function Settings({
                   data-testid="settings-plan-model"
                 >
                   <option value="">— varsayılan —</option>
-                  <MagnitudeOptGroup live={magnitudeModels ?? null} selected={planModelSel} />
+                  <LocalOptGroups magnitude={magnitudeModels ?? null} ollama={ollamaModels} selected={planModelSel} />
                   <optgroup label="Claude (Anthropic)">
                     {modelsMain.models.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -709,7 +712,7 @@ export function Settings({
                   1 saat: tekrar eden istem önekleri daha uzun cache'te kalır (cache-write 2x, cache-read 0.1x).
                 </p>
               </div>
-              <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} onApplyTeamDefaults={() => { const d = buildMagnitudeTeamDefaults(magnitudeModels ?? null); if (!d.available) return; setPhaseModelsSel((prev) => ({ ...prev, ...d.phaseModels })); if (d.translator) setTranslatorSel(d.translator); if (d.main) setMainSel(d.main); if (d.orchestrator) setOrchestratorSel(d.orchestrator); if (d.planModel) setPlanModelSel(d.planModel); setModelTiersSel((prev) => ({ ...prev, ...(d.tiers.strong ? { strong: d.tiers.strong } : {}), ...(d.tiers.balanced ? { balanced: d.tiers.balanced } : {}) })); setMagnitudeSel((p) => ({ ...p, enabled: true, n_ctx: 16384, unload_on_phase_change: true })); }} />
+              <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} onRefreshOllama={() => onListOllamaModels?.(phase8Writer?.ollama_url ?? "http://127.0.0.1:11434")} onApplyTeamDefaults={() => { const d = buildMagnitudeTeamDefaults(magnitudeModels ?? null); if (!d.available) return; setPhaseModelsSel((prev) => ({ ...prev, ...d.phaseModels })); if (d.translator) setTranslatorSel(d.translator); if (d.main) setMainSel(d.main); if (d.orchestrator) setOrchestratorSel(d.orchestrator); if (d.planModel) setPlanModelSel(d.planModel); setModelTiersSel((prev) => ({ ...prev, ...(d.tiers.strong ? { strong: d.tiers.strong } : {}), ...(d.tiers.balanced ? { balanced: d.tiers.balanced } : {}) })); setMagnitudeSel((p) => ({ ...p, enabled: true, n_ctx: 16384, unload_on_phase_change: true })); }} />
               <button
                 type="button"
                 className="primary"

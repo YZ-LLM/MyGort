@@ -31,6 +31,7 @@ import {
   type ModelUsingPhaseKey,
   type PhaseModels,
 } from "./magnitude.js";
+import { setActiveOllamaUrl } from "./ollama.js";
 
 export interface ClaudeCodeFlags {
   /**
@@ -937,7 +938,12 @@ export async function loadConfig(): Promise<MyGortConfig> {
     declined_model_upgrades: Array.isArray(fileConfig.declined_model_upgrades)
       ? fileConfig.declined_model_upgrades.filter((m): m is string => typeof m === "string")
       : [],
-    phase8_writer: resolvePhase8Writer(fileConfig.phase8_writer),
+    phase8_writer: (() => {
+      const w = resolvePhase8Writer(fileConfig.phase8_writer);
+      // Ümit 2026-12-20: Ollama adresinin tek kaynağı bu ayar; tek yuva yöneticisi ve Ollama istemcisi buradan okur.
+      setActiveOllamaUrl(w.ollama_url);
+      return w;
+    })(),
     magnitude: (() => {
       const m = resolveMagnitudeConfig(fileConfig.magnitude);
       setActiveMagnitudeConfig(m);
@@ -1141,6 +1147,7 @@ export async function persistPhase8Writer(patch: Partial<Phase8WriterConfig>): P
   const next = resolvePhase8Writer({ ...(existing.phase8_writer ?? {}), ...patch });
   const raw = JSON.stringify({ ...existing, phase8_writer: next }, null, 2) + "\n";
   await fs.writeFile(configPath(), raw, { encoding: "utf-8", mode: 0o600 });
+  setActiveOllamaUrl(next.ollama_url);
   return next;
 }
 

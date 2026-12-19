@@ -50,3 +50,7 @@ auth.json
 
 # deploy.sh derleme durumu (kaynak özeti + build numarası)
 /.deploy-state
+
+# Ümit 2026-12-20: paketlemeden önce scripts/fetch-ollama.sh indirir (git dışı)
+/vendor/ollama/*
+!/vendor/ollama/README.md

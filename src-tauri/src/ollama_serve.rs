@@ -1,0 +1,187 @@
+// Ümit 2026-12-20: MyGort Studio açılınca Ollama sunucusu (çalışmıyorsa) arka planda başlatılır; Magnitude başlatıcısının
+// (magnitude_serve.rs) Ollama karşılığı, aynı karar kuralını (`decide`) ve adres yardımcılarını kullanır.
+//
+// Sunucu MyGort'un ihtiyacına göre başlatılır:
+//   - OLLAMA_CONTEXT_LENGTH: ayarlardaki yerel bağlam (`magnitude.n_ctx`; "auto" ya da yoksa 16384). Anthropic uyumlu uç istek
+//     başına bağlam almaz; düşük bağlamda istem kesilirdi (orkestratör yüklemeden sonra denetler, yetmezse görünür hata).
+//   - OLLAMA_MAX_LOADED_MODELS=1: tek yuva (16 GB'ta aynı anda tek model).
+//   - OLLAMA_KEEP_ALIVE=-1: model kendiliğinden boşalmaz; boşaltmayı MyGort'un tek yuva yöneticisi yapar.
+// İkili dosya önce uygulama paketinden (scripts/fetch-ollama.sh → vendor/ollama), yoksa PATH'ten aranır. Zaten çalışan sunucuya
+// dokunulmaz. Yalnız MyGort'un başlattığı süreç kapanışta durdurulur.
+
+use crate::magnitude_serve::{decide, host_port, is_local_host, Decision};
+use parking_lot::Mutex;
+use std::fs::OpenOptions;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+use tauri::Manager;
+
+static OWNED: Mutex<Option<Child>> = Mutex::new(None);
+
+pub const DEFAULT_URL: &str = "http://127.0.0.1:11434";
+pub const DEFAULT_CONTEXT: u64 = 16384;
+
+fn log_line(msg: &str) {
+    eprintln!("[ollama-serve] {msg}");
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let dir = PathBuf::from(home).join(".mygort");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(dir.join("ollama-serve.log")) {
+        use std::io::Write;
+        let _ = writeln!(f, "{msg}");
+    }
+}
+
+/// Ayarlardan Ollama adresi (tek kaynak: `phase8_writer.ollama_url`) ve yerel bağlam (`magnitude.n_ctx`).
+pub fn settings_from_json(text: &str) -> (String, u64) {
+    let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
+    let url = v
+        .get("phase8_writer")
+        .and_then(|w| w.get("ollama_url"))
+        .and_then(|u| u.as_str())
+        .map(|u| u.trim().trim_end_matches('/').to_string())
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| DEFAULT_URL.to_string());
+    let ctx = v
+        .get("magnitude")
+        .and_then(|m| m.get("n_ctx"))
+        .and_then(|n| n.as_u64())
+        .filter(|n| *n >= 2048)
+        .unwrap_or(DEFAULT_CONTEXT);
+    (url, ctx)
+}
+
+/// Adres → (sunucu, kapı). Kapı yazılmamışsa Ollama'nın varsayılanı 11434 (`host_port` http için Magnitude kapısını verir).
+pub fn ollama_host_port(url: &str) -> Option<(String, u16)> {
+    let (h, p) = host_port(url)?;
+    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or("");
+    let authority = rest.split('/').next().unwrap_or("");
+    let authority = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
+    let explicit = match authority.strip_prefix('[') {
+        Some(v6) => v6.split_once(']').is_some_and(|(_, tail)| tail.starts_with(':')),
+        None => authority.contains(':'),
+    };
+    Some((h, if explicit { p } else { 11434 }))
+}
+
+fn reachable(host: &str, port: u16) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let host = if host == "localhost" { "127.0.0.1" } else { host };
+    let Ok(addrs) = (host, port).to_socket_addrs() else { return false };
+    addrs
+        .into_iter()
+        .any(|a: SocketAddr| TcpStream::connect_timeout(&a, Duration::from_millis(700)).is_ok())
+}
+
+fn bundled_binary(app: &tauri::AppHandle) -> Option<PathBuf> {
+    ["../vendor/ollama/ollama", "../vendor/ollama/bin/ollama"].iter().find_map(|rel| {
+        app.path()
+            .resolve(rel, tauri::path::BaseDirectory::Resource)
+            .ok()
+            .filter(|p| p.is_file())
+    })
+}
+
+fn spawn_serve(bin: PathBuf, host: &str, port: u16, ctx: u64) -> std::io::Result<Child> {
+    let log = std::env::var_os("HOME").and_then(|h| {
+        let dir = PathBuf::from(h).join(".mygort");
+        std::fs::create_dir_all(&dir).ok()?;
+        OpenOptions::new().create(true).append(true).open(dir.join("ollama-serve.log")).ok()
+    });
+    let (out, err) = match log {
+        Some(f) => {
+            let e = f.try_clone()?;
+            (Stdio::from(f), Stdio::from(e))
+        }
+        None => (Stdio::null(), Stdio::null()),
+    };
+    let mut cmd = Command::new(bin);
+    cmd.arg("serve")
+        .env("PATH", crate::sys_path::extended_path())
+        .env("OLLAMA_HOST", format!("{host}:{port}"))
+        .env("OLLAMA_CONTEXT_LENGTH", ctx.to_string())
+        .env("OLLAMA_MAX_LOADED_MODELS", "1")
+        .env("OLLAMA_KEEP_ALIVE", "-1")
+        .stdin(Stdio::null())
+        .stdout(out)
+        .stderr(err);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    cmd.spawn()
+}
+
+pub fn start_on_launch(app: &tauri::AppHandle) {
+    let bundled = bundled_binary(app);
+    std::thread::spawn(move || {
+        let (url, ctx) = std::env::var_os("HOME")
+            .and_then(|h| std::fs::read_to_string(PathBuf::from(h).join(".mygort").join("config.json")).ok())
+            .map(|t| settings_from_json(&t))
+            .unwrap_or_else(|| (DEFAULT_URL.to_string(), DEFAULT_CONTEXT));
+        let (host, port) = ollama_host_port(&url).unwrap_or(("127.0.0.1".to_string(), 11434));
+        let local = is_local_host(&host);
+        let up = local && reachable(&host, port);
+        let bin = bundled.or_else(|| crate::sys_path::find_executable("ollama").ok());
+        match decide(local, up, bin.is_some()) {
+            Decision::SkipRemote => log_line(&format!("Ollama adresi yerel değil ({host}:{port}); yerel sunucu başlatılmadı")),
+            Decision::AlreadyRunning => log_line(&format!(
+                "Ollama zaten çalışıyor ({host}:{port}); dokunulmadı (bağlam ayarı onun başlatılışına bağlı, MyGort yüklemede denetler)"
+            )),
+            Decision::MissingBinary => log_line("ollama bulunamadı (paket ya da PATH); sunucu başlatılmadı"),
+            Decision::Spawn => {
+                let bin = bin.expect("decide checked binary");
+                match spawn_serve(bin.clone(), &host, port, ctx) {
+                    Ok(child) => {
+                        log_line(&format!("ollama serve başlatıldı (pid {}, {}, bağlam {ctx})", child.id(), bin.display()));
+                        *OWNED.lock() = Some(child);
+                    }
+                    Err(e) => log_line(&format!("ollama serve başlatılamadı: {e}")),
+                }
+            }
+        }
+    });
+}
+
+pub fn stop_if_owned() {
+    if let Some(mut child) = OWNED.lock().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+        log_line("MyGort'un başlattığı ollama serve durduruldu");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_url_and_context_from_settings() {
+        assert_eq!(settings_from_json("{}"), (DEFAULT_URL.to_string(), DEFAULT_CONTEXT));
+        assert_eq!(
+            settings_from_json(r#"{"phase8_writer":{"ollama_url":"http://127.0.0.1:11500/"},"magnitude":{"n_ctx":32768}}"#),
+            ("http://127.0.0.1:11500".to_string(), 32768)
+        );
+        // "auto" ya da geçersiz bağlam → varsayılan
+        assert_eq!(settings_from_json(r#"{"magnitude":{"n_ctx":"auto"}}"#).1, DEFAULT_CONTEXT);
+    }
+
+    #[test]
+    fn default_port_is_ollama_port() {
+        assert_eq!(ollama_host_port("http://127.0.0.1:11434"), Some(("127.0.0.1".into(), 11434)));
+        assert_eq!(ollama_host_port("http://localhost"), Some(("localhost".into(), 11434)));
+        assert_eq!(ollama_host_port("http://localhost:9000"), Some(("localhost".into(), 9000)));
+        assert_eq!(ollama_host_port("http://[::1]"), Some(("[::1]".into(), 11434)));
+        assert_eq!(ollama_host_port("http://[::1]:9000"), Some(("[::1]".into(), 9000)));
+    }
+
+    #[test]
+    fn stop_without_owned_child_is_noop() {
+        stop_if_owned();
+    }
+}

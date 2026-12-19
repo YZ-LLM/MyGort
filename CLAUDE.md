@@ -18,6 +18,14 @@ Yeni bir katı kural konuşulduğunda buraya ekle (tek doğruluk kaynağı budur
    Güvenlik aracı eksikse atlamak YOK: ya kur ya görünür hata ver.
 5. **MyGort-kodu vs proje-spesifik.** MyGort'in tekrar-takıldığı / loop / yanlış-teşhis = MyGort kodunda
    BEN çözerim; proje-spesifik sorun = MyGort'in runtime işi. İkisini karıştırma.
+   **Hedef projeye YALNIZ MyGort dokunur; BEN yalnız MyGort koduna dokunurum.** Kullanıcının hedef projelerine
+   (cave, cave5, arcelik… — MyGort'in geliştirdiği/koştuğu projeler) BEN müdahale ETMEM: onları çalıştırmam,
+   komut koşmam, dosyalarını değiştirmem, `node_modules`/deps'lerini elle kurup incelemem. Bir MyGort bug'ını
+   teşhis ederken hedef projeyi BEN koşup gözlemlemem — MyGort'in KENDİ yakaladığı kanıttan (audit/log/
+   `attempt.output`/`.mygort/`) muhakeme ederim; eksik bilgi varsa MyGort'i o bilgiyi YAKALAYACAK/YÜZEYE
+   ÇIKARACAK şekilde düzeltirim. "Projeyi çalıştırmak/incelemek üzereyim" = SERT DUR noktası → dur, yeniden
+   yönlen. Fix'lerimi hedef projeye karşı DEĞİL, birim testleriyle (tmpdir/mock) doğrularım. (Ben MyGort
+   kaynağını geliştiririm; projeyle etkileşim MyGort'in runtime işidir.)
 6. **Kapının yakaladığına karar verme.** Daha önce bir kapının yakaladığı şey için ayrıca karar ya da kural yazma; kapı onu yine yakalar.
 7. **Çapraz-platform = macOS + Linux.** Windows kapsam dışı; araç eksikse görünür + fail-closed.
 8. **Faz 5 sonrası uygulama AÇILIR.** UI kurulduktan sonra MyGort uygulamayı ÇALIŞTIRIR (dev server +
@@ -28,30 +36,17 @@ Yeni bir katı kural konuşulduğunda buraya ekle (tek doğruluk kaynağı budur
 10. **README güncel kalsın.** Kullanıcıya görünür bir özellik/davranış değiştiğinde README'yi AYNI
     değişiklikte güncelle ve push'la — README hiçbir zaman bayat kalmasın (özellikler tek bakışta doğru
     görünsün). Saf-iç fix'te (test/CI/refactor) README değişmez ama her seferinde "değişti mi?" diye bak.
-    Ayrıntılar `docs/` altındadır; kullanıcıya görünür davranış değişince ilgili `docs/` dosyası ve gerekiyorsa
-    README güncellenir. README iki dosyadır: `README.md` (İngilizce, varsayılan) ve `README.tr.md` (Türkçe).
+    Belgeler yalnız README'dedir (`docs/` 2026-12-20'de kaldırıldı). README iki dosyadır: `README.md` (İngilizce, varsayılan) ve `README.tr.md` (Türkçe).
     İkisi AYNI değişiklikte, aynı bölüm yapısıyla birlikte güncellenir; biri güncellenip öteki bırakılamaz.
-11. **Kullanıcıya 1-2 cümle sade Türkçe.** Kullanıcıya bir şey söyleyeceğin zaman yanıt 1-2 cümle, sade
-    Türkçe olsun — uzun açıklama/jargon/parantez-örneği yığma. (Detaylı rapor/plan istenirse o ayrı; bu
-    kural sohbet yanıtları içindir.)
-12. **Her konuda mahkeme kur.** Önemli her iş/karar için çapraz-aile öz-denetim mahkemesini (Sonnet 4.6
-    müfettiş paneli) kur — "emin olmak" demek mahkemeden geçirmek demektir. Yalnız bariz-mekanik/sohbet
-    turlarında atlanır; kuşkuda kur. Mahkemeye kullanıcının GERÇEK ilke metni (bu dosyadaki katı kurallar +
-    `~/.claude/CLAUDE.md` tasarım/iletişim ilkeleri + ilgili bellek) SABİT girdi olarak verilir — hangi ilkeyi
-    göstereceğini SEN seçip ÖZETLEME; seçim/özet kendi kör-noktanı geri sızdırır (mahkemenin amacı o filtreden kaçmak).
-13. **Hedef projeye YALNIZ MyGort dokunur; BEN yalnız MyGort koduna dokunurum.** Kullanıcının hedef projelerine
-    (cave, cave5, arcelik… — MyGort'in geliştirdiği/koştuğu projeler) BEN müdahale ETMEM: onları çalıştırmam,
-    komut koşmam, dosyalarını değiştirmem, `node_modules`/deps'lerini elle kurup incelemem. Bir MyGort bug'ını
-    teşhis ederken hedef projeyi BEN koşup gözlemlemem — MyGort'in KENDİ yakaladığı kanıttan (audit/log/
-    `attempt.output`/`.mygort/`) muhakeme ederim; eksik bilgi varsa MyGort'i o bilgiyi YAKALAYACAK/YÜZEYE
-    ÇIKARACAK şekilde düzeltirim. "Projeyi çalıştırmak/incelemek üzereyim" = SERT DUR noktası → dur, yeniden
-    yönlen. Fix'lerimi hedef projeye karşı DEĞİL, birim testleriyle (tmpdir/mock) doğrularım. (Ben MyGort
-    kaynağını geliştiririm; projeyle etkileşim MyGort'in runtime işidir — bu #5'in dokunma-sınırı hâli.)
+11. *(Kaldırıldı 2026-12-20: cevap uzunluğu `~/.claude/CLAUDE.md`'deki kurallarla yönetilir.)*
+12. *(Kaldırıldı 2026-12-20: mahkeme MyGort'in eski iç mekanizmasıydı, geliştirme kuralı değil. Numara
+    sabit kalsın diye yer tutucu; öteki kuralların numarası değişmez.)*
+13. *(Kaldırıldı 2026-12-20: 5. kurala birleştirildi.)*
 14. **Davranış regresyonu kontrolü — kullanıcı bundan nefret ediyor (2026-07-17).** Her değişiklikten
     sonra ÖNCEKİ davranışların korunduğunu AÇIKÇA kontrol et: kaldırdığın/yeniden yazdığın her dalın eski
     davranışını listele ve "yeni akışta bu durumda ne oluyor?" sorusuna KANITLA cevap ver; bir davranışı
-    bilerek değiştiriyorsan yerine geçen mekanizmayı AYNI işte kur (boş bırakma). Mahkemeye her zaman
-    "davranış regresyonu" merceği ver. Canlı ders: z.ai söküldü, üçüncü halkanın örttüğü "iki kanal da
+    bilerek değiştiriyorsan yerine geçen mekanizmayı AYNI işte kur (boş bırakma).
+    Canlı ders: z.ai söküldü, üçüncü halkanın örttüğü "iki kanal da
     kapalı" durumuna otomatik devam konmadı → MyGort 2 saat dondu.
 15. **Mechanism freeze (2026-11-26, consultant review of MyGort's breadth).** When working on MyGort's own source,
     do NOT add a new mechanism — a new LLM reviewer / judge / inspector role, a new memory or learning store, a
@@ -66,7 +61,7 @@ Yeni bir katı kural konuşulduğunda buraya ekle (tek doğruluk kaynağı budur
 
 Bu projede her anlamlı kod/davranış değişikliğinden sonra **`npm run check`** koş.
 Tek doğruluk kaynağı [scripts/check.sh](scripts/check.sh): build + test + frontend
-typecheck + sızıntı + eski-iddia taraması. Detay: [docs/kurulum-ve-gelistirme.md](docs/kurulum-ve-gelistirme.md#geliştirme).
+typecheck + sızıntı + eski-iddia taraması.
 
 - Gerçek zorlayıcı **CI**'dır ([.github/workflows/check.yml](.github/workflows/check.yml)) —
   her push'ta sunucuda koşulsuz çalışır; ben (AI) onu çağırmayı atlasam bile devreye girer.

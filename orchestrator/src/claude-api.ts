@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
-import { isMagnitudeModel, magnitudeManager, makeMagnitudeAnthropicClient } from "./magnitude.js";
+import { isLocalModel, magnitudeManager, makeMagnitudeAnthropicClient } from "./magnitude.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
 import { log } from "./logger.js";
 import { modelCallLog } from "./agent-trace.js";
@@ -265,7 +265,7 @@ export function resolveLlmClient(
   model: string,
   opts?: { timeoutMs?: number; maxRetries?: number; betas?: readonly string[] },
 ): { client: Anthropic; model: string } {
-  if (isMagnitudeModel(model)) {
+  if (isLocalModel(model)) {
     const client = makeMagnitudeAnthropicClient(model, config.magnitude, {
       timeoutMs: opts?.timeoutMs,
       maxRetries: opts?.maxRetries,
@@ -490,7 +490,7 @@ async function runTurnOnce(
   opts: RunTurnOptions,
   onEvent: StreamHandler,
 ): Promise<TurnResult> {
-  const isLocalMagnitude = isMagnitudeModel(opts.model);
+  const isLocalMagnitude = isLocalModel(opts.model);
   // Dış retry loop (MAX_RETRY_ATTEMPTS, isTransientError) zaten var → SDK kendi retry'ını
   // KAPAT (maxRetries:0) ki çift-retry olmasın; timeout uzun Opus/ultracode turları için cömert.
   const client = isLocalMagnitude
@@ -747,7 +747,7 @@ export async function runTurn(
   opts: RunTurnOptions,
   onEvent: StreamHandler,
 ): Promise<TurnResult> {
-  if (isMagnitudeModel(opts.model)) {
+  if (isLocalModel(opts.model)) {
     return magnitudeManager.withModel(opts.model, config.magnitude, () =>
       runTurnOnce(config, apiKey, opts, onEvent),
     );

@@ -26,7 +26,7 @@ import { recordClarify } from "../clarify-log.js";
 import { localizeOptionLabels, t } from "../i18n.js";
 import { emitAskq, emitChatMessage, emitClaudeStream, emitError, type ApprovalDocument } from "../ipc.js";
 import { log } from "../logger.js";
-import { isMagnitudeModel } from "../magnitude.js";
+import { isLocalModel } from "../magnitude.js";
 import {
   ReviseRound,
   autoConcludeLine,
@@ -608,7 +608,7 @@ export function createQaAskqBackend(opts: QaAskqRunOpts): QaAskqBackend {
     ...opts,
     systemPrompt: opts.systemPrompt + mainAgentLanguageRule(isTurkishMode(opts.config)) + USER_FACING_CLARITY_RULE,
   };
-  if (isMagnitudeModel(opts.modelId)) {
+  if (isLocalModel(opts.modelId)) {
     log.info(opts.tag, "using Magnitude local SDK qa-askq backend", { modelId: opts.modelId });
     return new QaAskqBaseController(opts);
   }

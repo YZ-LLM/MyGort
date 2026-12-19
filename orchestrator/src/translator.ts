@@ -13,7 +13,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "./claude-api.js";
-import { isMagnitudeModel, MAGNITUDE_TEAM_MODELS } from "./magnitude.js";
+import { isLocalModel, MAGNITUDE_TEAM_MODELS } from "./magnitude.js";
 import type { MyGortConfig } from "./config.js";
 import { backendForRole, isAutoMode, cliMissingRemedy, isTurkishMode } from "./config.js";
 import { API_LABEL, CLI_LABEL } from "./cli-rate-limit.js";
@@ -301,7 +301,7 @@ export async function translate(
     typeof chosenTranslator === "string" && chosenTranslator.trim().length > 0
       ? chosenTranslator.trim()
       : MAGNITUDE_TEAM_MODELS.E4B;
-  const localMagnitude = isMagnitudeModel(translatorModel);
+  const localMagnitude = isLocalModel(translatorModel);
   // YZLLM 2026-06-13: BOŞ girdi koruması — boş/whitespace metni modele GÖNDERME. Aksi halde Haiku
   // `<text_to_translate></text_to_translate>` görünce çeviri yerine "Çevrilecek metin boş. Lütfen ... yazınız."
   // kılavuz-cevabı üretir → bu metin askq sorusu olarak kullanıcıya GÖRÜNÜR (gerçek trace, Faz 9 boş soru).

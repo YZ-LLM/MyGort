@@ -1,3 +1,29 @@
+## 2026-12-20
+
+- **Ollama, Magnitude'un yanında ikinci yerel çalışma ortamı: ortak tek yuva, ajan Ollama'nın Anthropic uyumlu ucuna, MyGort açılışta Ollama'yı başlatır, Ollama paketle gelir (Ümit'in kararı; Magnitude yerinde kalır).**
+  - Kanıt (yerel ölçüm, Ollama v0.40.21): `/v1/messages` araç çağrısını döndürüyor (`stop_reason: tool_use`); `keep_alive: 0` modeli boşaltıyor (`done_reason: unload`). Anthropic uyumlu uç `options.num_ctx` almıyor ve sunucu varsayılanı `context_length: 4096` (GET `/api/ps`): ayarsız sunucuda uzun istemler sessizce kesilirdi.
+  - Yazılan:
+    - `ollama.ts`: `isOllamaModel`, `ollamaModelName` (`ollama:<ad>` kimliği), `setActiveOllamaUrl` / `getActiveOllamaUrl` (tek kaynak `phase8_writer.ollama_url`), `ollamaLoad`, `ollamaUnload` (`keep_alive: 0`), `ollamaLoadedModels` (bağlam uzunluğuyla), `ollamaContextShortfall`.
+    - `magnitude.ts`: `isLocalModel`; tek yuva yöneticisi Ollama modelini de yönetir: Ollama modeli istenince Magnitude (`models stop`, yalnız `enabled` ise) ve Ollama'daki öteki modeller boşaltılır, model yüklenir, bağlamı ayardan düşükse model boşaltılıp görünür hata; Magnitude modeli istenince Ollama'daki modeller boşaltılır. İstemci Ollama modelinde `<adres>/v1/messages`'a öneksiz model adıyla gider (`withRequestModel`).
+    - Yerel yol denetimi `isMagnitudeModel` yerine `isLocalModel`: `claude-api.ts`, `cli-run.ts`, `codegen/backend.ts`, `base/production-schema-cli-backend.ts`, `base/qa-askq-cli-backend.ts`, `translator.ts`.
+    - `phase-8-local-writer.ts`: Ollama yazıcısı yazımdan önce yuvayı boşaltır (`prepareOllamaSlot`).
+    - `config.ts`: ayar yüklenince ve Faz 8 yazıcı ayarı kaydedilince etkin Ollama adresi güncellenir.
+    - `model-catalog.ts`: model koruyucusu (`resolveKnownModel`, `auditConfiguredModels`) Ollama kimliğini bilinen sayar; katalogda olmadığı için ana modele düşürmez. Katalog dışı Claude kimliği eskisi gibi düşer (test).
+    - Arayüz: `OllamaOptGroup` ve `liveOllamaOptions` (`MagnitudeSettings.tsx`); faz, rol, katman ve plan modeli seçicilerinde canlı Ollama grubu; kayıtlı Ollama değeri listede yoksa "(listede görülmedi)".
+    - `src-tauri/src/ollama_serve.rs`: açılışta Ollama çalışmıyorsa `ollama serve` (`OLLAMA_CONTEXT_LENGTH` = `magnitude.n_ctx` ya da 16384, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_KEEP_ALIVE=-1`); önce paketteki kopya, yoksa `PATH`; çalışana dokunulmaz; yalnız kendi başlattığını kapanışta durdurur.
+    - `scripts/fetch-ollama.sh` (tauri `beforeBuildCommand`): sabit sürüm v0.40.21, `sha256sum.txt` ile doğrulama, macOS `ollama-darwin.tgz`, Linux tam paket (amd64 ya da arm64); `vendor/ollama/` paket kaynağı.
+  - Kural 15 (geliştirici bu konuşmada açıkça istedi: "Ollama'yı ekle, Magnitude kalsın"): yeni ikinci uygulama yalnız başlatıcı (`ollama_serve.rs`); `magnitude_serve.rs`'in karar kuralını ve adres yardımcılarını kullanır, kopyalamaz. Orkestratörde yeni modül yok: tek yuva ve istemci var olan `magnitude.ts`'te, HTTP yardımcıları var olan tek Ollama istemcisi `ollama.ts`'te.
+  - Davranış regresyonu kontrolü (kural 14):
+    - Magnitude modeli: yükleme sırası aynı (`models context` → `models load` → durum bekleme); öncesine yalnız Ollama'daki modelleri boşaltma eklendi (sunucu kapalıysa sessiz geçer: boşaltılacak model yok). Eski testler sahte Ollama işlemleriyle aynen geçer.
+    - Faz geçişi, iptal ve kapanış boşaltması aynı çağrı (`magnitudeManager.unload`); etkin model Ollama'daysa `keep_alive: 0` ile boşaltılır.
+    - Claude modelleri: `isLocalModel` Claude kimliğinde false (test); yol aynı.
+    - Faz 8 Ollama yazıcısı: kendi `num_ctx` ayarıyla `/api/chat` yolu aynı; yöneticinin bağlam denetiminden geçmez (eski davranış). Yeni olan yalnız yazımdan önce yuvanın boşaltılması.
+    - Ayar dosyası biçimi değişmedi; yeni alan yok.
+  - Testler: `test/ollama-slot.test.ts` (yeni; sahte yuva işlemleri ve sahte Ollama HTTP sunucusu), `src/magnitude.test.ts` (yönetici sahte Ollama işlemleriyle), `src-tauri/src/ollama_serve.rs` birim testleri (ayar okuma, varsayılan kapı 11434).
+  - Bırakılan açıklar: zaten çalışan bir Ollama sunucusunun bağlamı MyGort'un elinde değil; düşükse yükleme hata verir (Ollama'yı kapatıp MyGort'un başlatması gerekir). Oylama (Balanced/Strong) sabit Magnitude kimlikleriyle kalır; E4B eşitlik hakemi aynen. Ertelenen (Ümit): katman tanımı ve faz bazlı model yapısının yeniden tasarımı, LLM önerisi özelliği (sonraki adım).
+
+- **README: silinen `docs/` klasörüne giden bağlantılar kaldırıldı (Ümit'in kararı: belgeler yalnız README'de); paketleme cümlesi güncellendi. CLAUDE.md sadeleştirildi (12. ve 11. kural kaldırıldı, 13. kural 5. kurala birleştirildi, `docs/` gönderileri temizlendi).**
+
 ## 2026-12-19
 
 - **Magnitude yerel model entegrasyonu, tek-slot bellek yönetimi ve faz bazlı model seçimi.**

@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm --prefix orchestrator run build && npm run dev",
     "devUrl": "http://localhost:1430",
-    "beforeBuildCommand": "npm run build:all",
+    "beforeBuildCommand": "npm run build:all && bash scripts/fetch-ollama.sh",
     "frontendDist": "../dist"
   },
   "app": {
@@ -39,6 +39,7 @@
     ],
     "resources": [
       "../orchestrator/dist/**/*",
+      "../vendor/ollama/**/*",
       "../orchestrator/package.json",
       "../orchestrator/node_modules/**/*",
       "../orchestrator/*.mjs",

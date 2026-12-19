@@ -5,6 +5,9 @@
 //   - Başka bir modele geçmeden önce ve faz geçişlerinde magnitude models stop ile önceki model boşaltılır.
 //   - Yüklemeden önce yapılandırılan n_ctx (magnitude models context <id> <n_ctx>) uygulanır.
 //   - Koşu bittiğinde, iptalde veya beklenmeyen kapanışta bellek boşaltılır.
+//   - Ümit 2026-12-20: Ollama modelleri (`ollama:<ad>`) aynı yuvayı paylaşır. Ollama modeli istenince Magnitude'daki model,
+//     Magnitude modeli istenince Ollama'daki yüklü modeller boşaltılır: iki ortamda aynı anda tek model. Ollama'da yükleme
+//     ilk isteğin kendisidir; boşaltma `keep_alive: 0`.
 
 import { execFile } from "node:child_process";
 import { accessSync, constants as fsConstants } from "node:fs";
@@ -14,6 +17,16 @@ import { promisify } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { log } from "./logger.js";
 import type { CliRunOpts, CliRunResult } from "./cli-run.js";
+import {
+  getActiveOllamaUrl,
+  isOllamaModel,
+  ollamaContextShortfall,
+  ollamaLoad,
+  ollamaLoadedModels,
+  ollamaModelName,
+  ollamaUnload,
+  type OllamaLoadedList,
+} from "./ollama.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -105,6 +118,24 @@ export function isMagnitudeModel(modelId: string | undefined | null): boolean {
   if (!modelId || typeof modelId !== "string") return false;
   return modelId.startsWith("hf:") || modelId.startsWith("local:") || KNOWN_MAGNITUDE_IDS.has(modelId);
 }
+
+/** Yerel model mi (Magnitude ya da Ollama): yerel SDK yolu ve tek yuva yöneticisi bunu kullanır. */
+export function isLocalModel(modelId: string | undefined | null): boolean {
+  return isMagnitudeModel(modelId) || isOllamaModel(modelId);
+}
+
+/** Tek yuva yöneticisinin Ollama'ya eriştiği yol (testler sahte verir). */
+export interface OllamaSlotOps {
+  load(model: string): Promise<string | null>;
+  unload(model: string): Promise<string | null>;
+  loaded(): Promise<OllamaLoadedList>;
+}
+
+const defaultOllamaOps: OllamaSlotOps = {
+  load: (model) => ollamaLoad(getActiveOllamaUrl(), model),
+  unload: (model) => ollamaUnload(getActiveOllamaUrl(), model),
+  loaded: () => ollamaLoadedModels(getActiveOllamaUrl()),
+};
 
 export function resolveMagnitudeCli(): string {
   const localBin = join(homedir(), ".magnitude", "bin", "magnitude");
@@ -307,9 +338,11 @@ export class MagnitudeSlotManager {
   private readonly runCli: CliRunner;
   private readonly pollIntervalMs: number;
   private readonly loadTimeoutMs: number;
+  private readonly ollama: OllamaSlotOps;
 
-  constructor(opts?: { runCli?: CliRunner; pollIntervalMs?: number; loadTimeoutMs?: number }) {
+  constructor(opts?: { runCli?: CliRunner; pollIntervalMs?: number; loadTimeoutMs?: number; ollama?: OllamaSlotOps }) {
     this.runCli = opts?.runCli ?? defaultCliRunner;
+    this.ollama = opts?.ollama ?? defaultOllamaOps;
     this.pollIntervalMs = opts?.pollIntervalMs ?? 500;
     this.loadTimeoutMs = opts?.loadTimeoutMs ?? 120_000;
   }
@@ -333,6 +366,15 @@ export class MagnitudeSlotManager {
   }
 
   private async stopActiveLocked(reason: string): Promise<void> {
+    if (this.activeModelId !== null && isOllamaModel(this.activeModelId)) {
+      const prev = this.activeModelId;
+      const err = await this.ollama.unload(ollamaModelName(prev));
+      if (err) log.warn("magnitude", "ollama unload failed", { prev, reason, error: err });
+      else log.info("magnitude", "unloaded active ollama model", { prev, reason });
+      this.activeModelId = null;
+      this.activeContext = null;
+      return;
+    }
     try {
       await this.runCli(["models", "stop", "--json"], 20_000);
       log.info("magnitude", "unloaded active model", { prev: this.activeModelId, reason });
@@ -363,7 +405,56 @@ export class MagnitudeSlotManager {
     log.warn("magnitude", "load wait timed out; proceeding to request", { modelId });
   }
 
+  /** Ollama'da bellekte kalan modelleri boşaltır (`keep` hariç). Sunucu kapalıysa yapılacak bir şey yok. */
+  private async unloadOllamaResidentsLocked(reason: string, keep?: string): Promise<void> {
+    const res = await this.ollama.loaded();
+    if (!res.ok) {
+      log.debug("magnitude", "ollama /api/ps unreachable (nothing to unload)", { reason, error: res.error });
+      return;
+    }
+    for (const { name: m } of res.models) {
+      if (keep !== undefined && m === keep) continue;
+      const err = await this.ollama.unload(m);
+      if (err) log.warn("magnitude", "ollama resident unload failed", { model: m, reason, error: err });
+      else log.info("magnitude", "unloaded resident ollama model", { model: m, reason });
+    }
+  }
+
+  private async ensureOllamaLoadedLocked(modelId: string, cfg: MagnitudeConfig): Promise<void> {
+    if (this.activeModelId === modelId) return;
+    const prevWasMagnitude = this.activeModelId === null || !isOllamaModel(this.activeModelId);
+    if (this.activeModelId !== null) await this.stopActiveLocked("switch-to:" + modelId);
+    // Magnitude'da (bu süreç dışında da) yüklü kalmış model belleği paylaşır: Ollama modeli yüklenmeden önce boşaltılır.
+    if (prevWasMagnitude && cfg.enabled) {
+      try {
+        await this.runCli(["models", "stop", "--json"], 20_000);
+      } catch (err) {
+        log.debug("magnitude", "magnitude stop before ollama ignored", { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    const name = ollamaModelName(modelId);
+    await this.unloadOllamaResidentsLocked("switch-to:" + modelId, name);
+    // Yükle ve bağlamı doğrula: Anthropic uyumlu uç bağlam ayarı almaz, sunucu düşük bağlamla yüklediyse istem sessizce
+    // kesilirdi (kural 4: görünür hata + dur).
+    const loadErr = await this.ollama.load(name);
+    if (loadErr) throw new Error(`Ollama modeli ${name} yüklenemedi (${getActiveOllamaUrl()}): ${loadErr}`);
+    const required = cfg.n_ctx === "auto" ? MAGNITUDE_DEFAULT_N_CTX : cfg.n_ctx;
+    const ps = await this.ollama.loaded();
+    if (ps.ok) {
+      const ctx = ps.models.find((m) => m.name === name)?.context_length ?? null;
+      const short = ollamaContextShortfall(name, ctx, required);
+      if (short) {
+        await this.ollama.unload(name);
+        throw new Error(short);
+      }
+    }
+    this.activeModelId = modelId;
+    this.activeContext = null;
+    log.info("magnitude", "ollama model loaded (single slot)", { modelId });
+  }
+
   private async ensureLoadedLocked(modelId: string, cfg: MagnitudeConfig): Promise<void> {
+    if (isOllamaModel(modelId)) return this.ensureOllamaLoadedLocked(modelId, cfg);
     const targetCtx = cfg.n_ctx;
     if (this.activeModelId === modelId && this.activeContext === targetCtx) {
       return;
@@ -371,6 +462,8 @@ export class MagnitudeSlotManager {
     if (this.activeModelId !== null) {
       await this.stopActiveLocked("switch-to:" + modelId);
     }
+    // Ollama'da yüklü model belleği paylaşır: Magnitude modeli yüklenmeden önce boşaltılır.
+    await this.unloadOllamaResidentsLocked("switch-to:" + modelId);
     const ctxArg = targetCtx === "auto" ? "auto" : String(targetCtx);
     try {
       await this.runCli(["models", "context", modelId, ctxArg, "--json"], 15_000);
@@ -389,7 +482,7 @@ export class MagnitudeSlotManager {
   }
 
   async ensureLoaded(modelId: string, rawCfg?: Partial<MagnitudeConfig> | null): Promise<void> {
-    const cfg = resolveMagnitudeConfig(rawCfg);
+    const cfg = resolveMagnitudeConfig(rawCfg ?? activeMagnitudeConfig);
     if (this.inSlotDepth > 0 && this.activeModelId === modelId) return;
     await this.enqueue(() => this.ensureLoadedLocked(modelId, cfg));
   }
@@ -399,7 +492,7 @@ export class MagnitudeSlotManager {
     rawCfg: Partial<MagnitudeConfig> | null | undefined,
     fn: () => Promise<T>,
   ): Promise<T> {
-    const cfg = resolveMagnitudeConfig(rawCfg);
+    const cfg = resolveMagnitudeConfig(rawCfg ?? activeMagnitudeConfig);
     if (this.inSlotDepth > 0 && this.activeModelId === modelId) {
       return fn();
     }
@@ -473,6 +566,7 @@ export function makeMagnitudeFetch(
     const nextInit: RequestInit = init ? { ...init } : {};
     if (typeof nextInit.body === "string") {
       nextInit.body = sanitizeAnthropicBodyForMagnitude(nextInit.body);
+      if (isOllamaModel(modelId)) nextInit.body = withRequestModel(nextInit.body, ollamaModelName(modelId));
     }
     if (nextInit.headers) {
       const h = new Headers(nextInit.headers);
@@ -483,15 +577,28 @@ export function makeMagnitudeFetch(
   };
 }
 
+/** SAF: istek gövdesindeki `model` alanını değiştirir (Ollama `ollama:` önekini tanımaz). */
+export function withRequestModel(rawBody: string, model: string): string {
+  try {
+    const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+    parsed.model = model;
+    return JSON.stringify(parsed);
+  } catch {
+    return rawBody;
+  }
+}
+
 export function makeMagnitudeAnthropicClient(
   modelId: string,
   rawCfg?: Partial<MagnitudeConfig> | null,
   opts?: { timeoutMs?: number; maxRetries?: number; manager?: MagnitudeSlotManager },
 ): Anthropic {
   const cfg = resolveMagnitudeConfig(rawCfg ?? activeMagnitudeConfig);
+  const ollama = isOllamaModel(modelId);
   return new Anthropic({
-    apiKey: "magnitude-local",
-    baseURL: cfg.url + "/inference/anthropic",
+    // Ollama'nın Anthropic uyumlu ucu: <adres>/v1/messages (SDK yolu ekler); anahtar istenmez ama boş olamaz.
+    apiKey: ollama ? "ollama-local" : "magnitude-local",
+    baseURL: ollama ? getActiveOllamaUrl() : cfg.url + "/inference/anthropic",
     timeout: opts?.timeoutMs ?? 600_000,
     maxRetries: opts?.maxRetries ?? 1,
     fetch: makeMagnitudeFetch(modelId, cfg, opts?.manager ?? magnitudeManager),

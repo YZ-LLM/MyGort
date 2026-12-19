@@ -13,6 +13,7 @@ mod orchestrator;
 mod recent;
 mod sys_path;
 mod magnitude_serve;
+mod ollama_serve;
 mod updater;
 
 use orchestrator::{
@@ -135,9 +136,11 @@ pub fn run() {
             register_window_project,
             get_open_projects,
         ])
-        .setup(|_app| {
+        .setup(|app| {
             // Ümit 2026-12-19: MyGort Studio açılınca `magnitude serve` (çalışmıyorsa) arka planda başlatılır.
             magnitude_serve::start_on_launch();
+            // Ümit 2026-12-20: Ollama da (çalışmıyorsa) MyGort'un bağlam ve tek yuva ayarıyla başlatılır.
+            ollama_serve::start_on_launch(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -146,6 +149,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 // Yalnız MyGort'un başlattığı Magnitude servisi kapatılır.
                 magnitude_serve::stop_if_owned();
+                ollama_serve::stop_if_owned();
             }
         });
 }

@@ -6,6 +6,7 @@
 // Ollama'ya bildirdiği yetenekten gelir. Stack'e özel hiçbir şey yok: test komutu çağıranın (stack profili) işidir.
 
 import { promises as fs } from "node:fs";
+import { magnitudeManager } from "./magnitude.js";
 import { basename, dirname, extname, join } from "node:path";
 import type { Phase8WriterConfig } from "./config.js";
 import {
@@ -193,6 +194,8 @@ export interface LocalWriterDeps {
   thinks?: () => Promise<boolean | null>;
   /** Ümit 2026-12-19: Magnitude seçiliyken yerel yazım bitince modeli boşaltma (varsayılan `unloadMagnitudeWriter`). */
   unloadMagnitude?: () => Promise<void>;
+  /** Ümit 2026-12-20: Ollama seçiliyken yazımdan önce tek yuvayı hazırlama (Magnitude'daki ya da Ollama'daki öteki modeli boşaltır; varsayılan tek yuva yöneticisi). */
+  prepareOllamaSlot?: () => Promise<void>;
   /** Prompt 234: ısı düzeyi (macOS'ta şifresiz okunur); verilirse her çağrının başında ve sonunda okunup kayda `heat=önce>sonra` yazılır. */
   heatLevel?: () => Promise<number | null>;
   aborted?: () => boolean;
@@ -215,6 +218,12 @@ type CallOutcome = { kind: "code"; code: string; attempt: number } | { kind: "fa
  * dosyaların en çok iki yeniden yazımı. Girdi sınırı her çağrıdan önce ölçülür (yeniden denemeler ve yeniden yazımlar dahil).
  */
 export async function runLocalWriter(d: LocalWriterDeps): Promise<LocalWriterResult> {
+  if (d.writer.kind === "ollama") {
+    // Ümit 2026-12-20: yazımdan önce tek yuvadaki model (Magnitude ya da Ollama) boşaltılır. Yazıcı modeli kendi bağlam ayarıyla
+    // (`num_ctx`, /api/chat) ilk istekte yükler; bu yüzden yöneticinin bağlam denetiminden geçmez (eski davranış aynen).
+    await (d.prepareOllamaSlot ?? (() => magnitudeManager.unload("phase8-ollama-writer")))();
+    return runLocalWriterInner(d);
+  }
   if (d.writer.kind !== "magnitude") return runLocalWriterInner(d);
   // Ümit 2026-12-19: Magnitude yolu. Bitince (başarı, uzak yazara geçiş, iptal ya da hata) model bellekten boşaltılır: tek slot.
   try {

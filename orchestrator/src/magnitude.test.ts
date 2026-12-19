@@ -11,10 +11,18 @@ import {
 import { voteBalancedOrStrong } from "./magnitude-vote.js";
 import { resolvePhaseModel } from "./config.js";
 
+// Ümit 2026-12-20: yönetici Magnitude modeli yüklemeden önce Ollama'daki modelleri boşaltır; testler gerçek sunucuya gitmesin.
+const NO_OLLAMA = {
+  load: async () => null,
+  unload: async () => null,
+  loaded: async () => ({ ok: false as const, error: "test: ollama yok" }),
+};
+
 describe("magnitude single-slot manager", () => {
   it("unloads previous model and sets n_ctx before loading a different model", async () => {
     const calls: string[][] = [];
     const mgr = new MagnitudeSlotManager({
+      ollama: NO_OLLAMA,
       pollIntervalMs: 1,
       runCli: async (args) => {
         calls.push(args);
@@ -51,6 +59,7 @@ describe("magnitude single-slot manager", () => {
   it("serializes concurrent withModel calls so two models never overlap", async () => {
     const timeline: string[] = [];
     const mgr = new MagnitudeSlotManager({
+      ollama: NO_OLLAMA,
       pollIntervalMs: 1,
       runCli: async (args) => {
         if (args[0] === "status") {
@@ -129,6 +138,7 @@ describe("voteBalancedOrStrong", () => {
   it("uses Qwen + Gemma v2 and unloads between voters; tie-breaks with E4B", async () => {
     const unloads: string[] = [];
     const mgr = new MagnitudeSlotManager({
+      ollama: NO_OLLAMA,
       pollIntervalMs: 1,
       runCli: async (args) => {
         if (args[0] === "models" && args[1] === "stop") unloads.push("stop");

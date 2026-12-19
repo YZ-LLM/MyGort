@@ -25,7 +25,7 @@ import { isApiAccountError } from "../claude-api.js";
 import { backendForRole, isAutoMode, cliMissingRemedy, resolvePhaseModel } from "../config.js";
 import { emitChatMessage, emitError } from "../ipc.js";
 import { log } from "../logger.js";
-import { isMagnitudeModel } from "../magnitude.js";
+import { isLocalModel } from "../magnitude.js";
 
 export interface CodegenBackend {
   run(): Promise<CodegenOutcome>;
@@ -78,7 +78,7 @@ export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
       (overEng ? OVER_ENGINEERING_CONTROL_RULE : "") +
       (writes ? FILE_TOOLS_RULE : ""),
   };
-  if (isMagnitudeModel(opts.modelId)) {
+  if (isLocalModel(opts.modelId)) {
     log.info("codegen-backend", "using Magnitude local SDK backend", { tag: opts.tag, modelId: opts.modelId });
     return new CodegenBaseController(opts);
   }

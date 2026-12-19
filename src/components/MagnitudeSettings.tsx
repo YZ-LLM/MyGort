@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { OllamaModelsState } from "./Phase8WriterSettings";
 // MagnitudeSettings — Magnitude lokal sunucu ayarları + Faz Bazlı Model Seçimi (Modeller sekmesi).
 
 import type { CSSProperties } from "react";
@@ -209,6 +210,9 @@ interface Props {
   onChangePhaseModel: (phaseKey: keyof PhaseModels, modelId: string) => void;
   onRefresh: (url: string) => void;
   onApplyTeamDefaults: () => void;
+  /** Ümit 2026-12-20: canlı Ollama listesi ve yenileme (faz seçicilerinde Ollama grubu). */
+  ollamaLive?: OllamaModelsState | null;
+  onRefreshOllama?: () => void;
 }
 
 export function MagnitudeSettings({
@@ -220,9 +224,14 @@ export function MagnitudeSettings({
   onChangePhaseModel,
   onRefresh,
   onApplyTeamDefaults,
+  ollamaLive,
+  onRefreshOllama,
 }: Props) {
-  const localOptions = liveMagnitudeOptions(liveState);
-  const liveEmpty = localOptions.length === 0;
+  useEffect(() => {
+    onRefreshOllama?.();
+    // yalnız açılışta bir kez
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const claudeOnly = claudeModels.filter((m) => !m.id.startsWith("hf:") && !m.id.startsWith("local:"));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -238,58 +247,79 @@ export function MagnitudeSettings({
           Faz Bazlı Model Seçimi (Faz 0–17)
         </span>
         <span style={{ fontSize: 11, color: "var(--fg-dim)" }}>
-          Her faz için Magnitude lokal modeli veya Claude modeli seçilebilir. Faz 6 (UI İnceleme) doğrudan model çağırmaz.
+          Her faz için Magnitude ya da Ollama lokal modeli veya Claude modeli seçilebilir. Faz 6 (UI İnceleme) doğrudan model çağırmaz.
         </span>
         <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-          {PHASE_ROWS.map((row) => {
-            const val = phaseModels[row.key] ?? "";
-            const inList =
-              val === "" ||
-              localOptions.some((m) => m.id === val) ||
-              claudeOnly.some((m) => m.id === val);
-            return (
-              <div key={row.key} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span
-                  style={{ fontSize: 11, width: 196, color: "var(--fg-bright)", flexShrink: 0 }}
-                  title={row.note}
-                >
-                  {row.label}{" "}
-                  <span style={{ color: "var(--fg-dim)", fontSize: 10 }}>({row.note})</span>
-                </span>
-                <select
-                  value={val}
-                  onChange={(e) => onChangePhaseModel(row.key, e.target.value)}
-                  style={selectStyle}
-                >
-                  <option value="">— Varsayılan (katman) —</option>
-                  <optgroup label={liveEmpty ? "Magnitude (Lokal · canlı liste yok)" : "Magnitude (Lokal)"}>
-                    {localOptions.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Claude (Uzak)">
-                    {claudeOnly.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.display_name || m.id}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {!inList && (
-                    <option value={val}>
-                      {val} {looksLikeMagnitudeId(val, liveState) ? "(listede görülmedi)" : "(kayıtlı)"}
-                    </option>
-                  )}
-                </select>
-              </div>
-            );
-          })}
+          {PHASE_ROWS.map((row) => (
+            <PhaseModelRow
+              key={row.key}
+              row={row}
+              value={phaseModels[row.key] ?? ""}
+              liveState={liveState}
+              ollamaLive={ollamaLive}
+              claudeOnly={claudeOnly}
+              onChange={(id) => onChangePhaseModel(row.key, id)}
+            />
+          ))}
           <div style={{ fontSize: 10, color: "var(--fg-dim)", paddingTop: 4 }}>
             Faz 6 · UI İnceleme — doğrudan model çağırmaz (kullanıcı kararını bekler).
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Faz bazlı seçimin bir satırı: Magnitude, Ollama ve Claude grupları; kayıtlı değer listelerde yoksa korunur. */
+function PhaseModelRow({
+  row,
+  value: val,
+  liveState,
+  ollamaLive,
+  claudeOnly,
+  onChange,
+}: {
+  row: { key: string; label: string; note: string };
+  value: string;
+  liveState: MagnitudeModelsState | null;
+  ollamaLive?: OllamaModelsState | null;
+  claudeOnly: ModelInfo[];
+  onChange: (modelId: string) => void;
+}) {
+  const localOptions = liveMagnitudeOptions(liveState);
+  const inList =
+    val === "" ||
+    localOptions.some((m) => m.id === val) ||
+    val.startsWith(OLLAMA_ID_PREFIX) ||
+    claudeOnly.some((m) => m.id === val);
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <span style={{ fontSize: 11, width: 196, color: "var(--fg-bright)", flexShrink: 0 }} title={row.note}>
+        {row.label} <span style={{ color: "var(--fg-dim)", fontSize: 10 }}>({row.note})</span>
+      </span>
+      <select value={val} onChange={(e) => onChange(e.target.value)} style={selectStyle}>
+        <option value="">— Varsayılan (katman) —</option>
+        <optgroup label={localOptions.length === 0 ? "Magnitude (Lokal · canlı liste yok)" : "Magnitude (Lokal)"}>
+          {localOptions.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </optgroup>
+        <OllamaOptGroup live={ollamaLive} selected={val} />
+        <optgroup label="Claude (Uzak)">
+          {claudeOnly.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.display_name || m.id}
+            </option>
+          ))}
+        </optgroup>
+        {!inList && (
+          <option value={val}>
+            {val} {looksLikeMagnitudeId(val, liveState) ? "(listede görülmedi)" : "(kayıtlı)"}
+          </option>
+        )}
+      </select>
     </div>
   );
 }
@@ -319,6 +349,53 @@ export function MagnitudeOptGroup({
         <option value={sel}>{sel} (listede görülmedi)</option>
       )}
     </optgroup>
+  );
+}
+
+/** Ümit 2026-12-20: Ollama model kimliği öneki (orkestratördeki `OLLAMA_MODEL_PREFIX` ile aynı). */
+export const OLLAMA_ID_PREFIX = "ollama:";
+
+/** Canlı Ollama listesinden seçenekler: değer `ollama:<ad>`. */
+export function liveOllamaOptions(live: OllamaModelsState | null | undefined): Array<{ id: string; label: string }> {
+  if (!live || !live.ok) return [];
+  return live.models.map((m) => ({ id: OLLAMA_ID_PREFIX + m.name, label: m.name }));
+}
+
+/**
+ * Seçicilerdeki Ollama grubu. Seçenekler yalnız canlı Ollama listesinden gelir; kayıtlı Ollama değeri listede yoksa
+ * "(listede görülmedi)" ile korunur.
+ */
+export function OllamaOptGroup({ live, selected }: { live: OllamaModelsState | null | undefined; selected?: string }) {
+  const options = liveOllamaOptions(live);
+  const sel = selected ?? "";
+  const showSaved = sel.startsWith(OLLAMA_ID_PREFIX) && !options.some((m) => m.id === sel);
+  return (
+    <optgroup label={options.length === 0 ? "Ollama (Lokal · canlı liste yok)" : "Ollama (Lokal)"}>
+      {options.map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.label}
+        </option>
+      ))}
+      {showSaved && <option value={sel}>{sel.slice(OLLAMA_ID_PREFIX.length)} (listede görülmedi)</option>}
+    </optgroup>
+  );
+}
+
+/** Ümit 2026-12-20: yerel gruplar birlikte (Magnitude + Ollama); rol, katman ve plan seçicileri kullanır. */
+export function LocalOptGroups({
+  magnitude,
+  ollama,
+  selected,
+}: {
+  magnitude: MagnitudeModelsState | null;
+  ollama: OllamaModelsState | null | undefined;
+  selected?: string;
+}) {
+  return (
+    <>
+      <MagnitudeOptGroup live={magnitude} selected={selected} />
+      <OllamaOptGroup live={ollama} selected={selected} />
+    </>
   );
 }
 

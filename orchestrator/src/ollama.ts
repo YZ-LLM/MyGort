@@ -270,3 +270,118 @@ export async function ollamaChat(req: OllamaChatRequest, opts: { fetchImpl?: Fet
     if (timers.idle) clearTimeout(timers.idle);
   }
 }
+
+// Ümit 2026-12-20: Ollama, Magnitude'un yanında ikinci yerel çalışma ortamı. Tek yuva yöneticisi (magnitude.ts) Ollama
+// modelini bu yardımcılarla boşaltır. Yükleme ayrı bir çağrı değildir: ilk istek modeli yükler (Ollama belgesi, docs/api.md
+// "Load a model" / "Unload a model": boş istem ve `keep_alive: 0` modeli bellekten boşaltır; GET /api/ps yüklü modeller).
+
+/** Ollama model kimliği öneki: faz ayarlarında `ollama:<ad>` Ollama'daki `<ad>` modelini gösterir. */
+export const OLLAMA_MODEL_PREFIX = "ollama:";
+export const OLLAMA_DEFAULT_URL = "http://127.0.0.1:11434";
+
+/** SAF: kimlik Ollama modeli mi. */
+export function isOllamaModel(modelId: string | undefined | null): boolean {
+  return typeof modelId === "string" && modelId.startsWith(OLLAMA_MODEL_PREFIX) && modelId.length > OLLAMA_MODEL_PREFIX.length;
+}
+
+/** SAF: `ollama:<ad>` → `<ad>` (önek yoksa kimliğin kendisi). */
+export function ollamaModelName(modelId: string): string {
+  return modelId.startsWith(OLLAMA_MODEL_PREFIX) ? modelId.slice(OLLAMA_MODEL_PREFIX.length) : modelId;
+}
+
+let activeOllamaUrl = OLLAMA_DEFAULT_URL;
+/** Etkin Ollama adresi: ayarlardaki `phase8_writer.ollama_url` (tek kaynak); config yüklenirken ayarlanır. */
+export function setActiveOllamaUrl(url: string | undefined | null): void {
+  const u = typeof url === "string" ? url.trim().replace(/\/+$/, "") : "";
+  activeOllamaUrl = /^https?:\/\/\S+$/.test(u) ? u : OLLAMA_DEFAULT_URL;
+}
+export function getActiveOllamaUrl(): string {
+  return activeOllamaUrl;
+}
+
+/** I/O: modeli bellekten boşalt (POST /api/generate, `keep_alive: 0`). Hata metni döner, ok ise null. */
+export async function ollamaUnload(baseUrl: string, model: string, opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {}): Promise<string | null> {
+  const f = opts.fetchImpl ?? fetch;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 20_000);
+  try {
+    const res = await f(`${baseUrl}/api/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model, keep_alive: 0 }),
+      signal: ctl.signal,
+    });
+    return res.ok ? null : `HTTP ${res.status}`;
+  } catch (e) {
+    return describeFetchError(e);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface OllamaLoadedModel {
+  name: string;
+  /** Modelin yüklendiği bağlam uzunluğu (Ollama bildirmezse null). */
+  context_length: number | null;
+}
+export type OllamaLoadedList = { ok: true; models: OllamaLoadedModel[] } | { ok: false; error: string };
+
+/**
+ * I/O: modeli belleğe yükler (POST /api/generate, istemsiz; belge "Load a model"). Bağlam uzunluğu sunucunun ayarından gelir
+ * (OLLAMA_CONTEXT_LENGTH): Anthropic uyumlu uç istek başına bağlam ayarı almaz. Hata metni döner, ok ise null.
+ */
+export async function ollamaLoad(baseUrl: string, model: string, opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {}): Promise<string | null> {
+  const f = opts.fetchImpl ?? fetch;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 180_000);
+  try {
+    const res = await f(`${baseUrl}/api/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model, stream: false }),
+      signal: ctl.signal,
+    });
+    return res.ok ? null : `HTTP ${res.status}`;
+  } catch (e) {
+    return describeFetchError(e);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** SAF: yüklü modelin bağlamı yetmiyorsa görünür neden; yetiyorsa ya da bilinmiyorsa null. */
+export function ollamaContextShortfall(model: string, loaded: number | null, required: number): string | null {
+  if (loaded === null || loaded >= required) return null;
+  return (
+    `Ollama modeli ${model} yalnız ${loaded} token bağlamla yüklendi; MyGort ${required} token istiyor. ` +
+    `Uzun istemler kesilirdi. Ollama'yı kapatın, MyGort açılışta onu doğru ayarla başlatır ` +
+    `(ya da kendiniz OLLAMA_CONTEXT_LENGTH=${required} ile başlatın).`
+  );
+}
+
+/** I/O: bellekte yüklü Ollama modelleri (GET /api/ps). Sunucu kapalıysa ya da cevap bozuksa görünür hata. */
+export async function ollamaLoadedModels(
+  baseUrl: string,
+  opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {},
+): Promise<OllamaLoadedList> {
+  const f = opts.fetchImpl ?? fetch;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 5_000);
+  try {
+    const res = await f(`${baseUrl}/api/ps`, { signal: ctl.signal });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const body = (await res.json()) as { models?: Array<{ name?: unknown; model?: unknown; context_length?: unknown }> };
+    if (!body || !Array.isArray(body.models)) return { ok: false, error: "beklenmeyen /api/ps cevabı" };
+    const models: OllamaLoadedModel[] = [];
+    for (const m of body.models) {
+      const name = typeof m.name === "string" ? m.name : typeof m.model === "string" ? m.model : "";
+      if (!name) continue;
+      models.push({ name, context_length: typeof m.context_length === "number" ? m.context_length : null });
+    }
+    return { ok: true, models };
+  } catch (e) {
+    return { ok: false, error: describeFetchError(e) };
+  } finally {
+    clearTimeout(timer);
+  }
+}

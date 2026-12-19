@@ -66,12 +66,12 @@ const DENY_RULES: DenyRule[] = [
     reason: "destructive remote reset not allowed",
   },
   // PROJE İSKELESİ KURUCULARI (YZLLM 2026-06-19): create-next-app / create-react-app / create-vite /
-  // degit + `npm|yarn|pnpm|npx create|init` — YENİ proje iskeleti kurar. MyCL projeyi ZATEN yönetir;
-  // codegen yalnız DOSYA yazar (package.json'a yazar), bağımlılık kurulumunu MyCL yapar. Scaffolder
+  // degit + `npm|yarn|pnpm|npx create|init` — YENİ proje iskeleti kurar. MyGort projeyi ZATEN yönetir;
+  // codegen yalnız DOSYA yazar (package.json'a yazar), bağımlılık kurulumunu MyGort yapar. Scaffolder
   // çalıştırmak: mevcut yapıyı ezme + node_modules sel (E2BIG) + stray dizin + interaktif takılma.
   {
     re: /\b(create-next-app|create-react-app|create-vite|degit)\b|\b(npm|yarn|pnpm|bunx?|npx)\s+(create|init)\b/i,
-    reason: "proje iskelesi kurucusu (create-*-app / npm init / yarn create …) yasak — MyCL projeyi yönetir; sen yalnız dosya yaz, kurulumu MyCL yapar",
+    reason: "proje iskelesi kurucusu (create-*-app / npm init / yarn create …) yasak — MyGort projeyi yönetir; sen yalnız dosya yaz, kurulumu MyGort yapar",
   },
   // YAZMA-KAÇIŞI defense-in-depth (YZLLM 2026-06-19). Native sandbox (enforce=varsayılan) yazma+Bash'i
   // ZATEN proje-hapsine alır (path-aware kernel-confine); bu kurallar warn/off modunda + command
@@ -98,32 +98,32 @@ const DENY_RULES: DenyRule[] = [
  * bu liste defense-in-depth.
  */
 /**
- * KANIT DEFTERİ YAZMA DESENLERİ (adli denetim, 2026-09-10). MyCL'in hükmü `.mycl/audit.log`'dan
+ * KANIT DEFTERİ YAZMA DESENLERİ (adli denetim, 2026-09-10). MyGort'in hükmü `.mygort/audit.log`'dan
  * geri okunuyor; oraya yazabilen, kapıyı geçmeden kapının KAYDINI geçebilir (mahkeme geçici dizinde
  * kanıtladı: 7 satır değişince hüküm KISMİ'den GEÇTİ'ye döndü). Yazma araçları (`Write`/`Edit`)
- * `.mycl`'i zaten reddediyor; API arka ucunda `Bash` hiçbir yol denetiminden geçmiyordu — açık
+ * `.mygort`'i zaten reddediyor; API arka ucunda `Bash` hiçbir yol denetiminden geçmiyordu — açık
  * buradaydı.
  *
  * DÜRÜST SINIR: bu bir düzenli ifade listesi, güvenlik sınırı DEĞİL (dosyanın kendi felsefesi de
- * bunu söylüyor). `cd .mycl && ...`, değişken dolaylaması ya da base64 ile etrafından dolaşılabilir.
+ * bunu söylüyor). `cd .mygort && ...`, değişken dolaylaması ya da base64 ile etrafından dolaşılabilir.
  * Gerçek sınır işletim sistemi hapsi (abonelik yolunda var) ve kayıt bütünlüğü doğrulaması. Bu
  * kurallar açık girişimi kaynağında keser ve niyeti kayda düşürür — savunma katmanlarından biri.
  */
-const EVIDENCE_DIR_RE = /\.(mycl|git)\b/i;
+const EVIDENCE_DIR_RE = /\.(mygort|git)\b/i;
 const EVIDENCE_WRITE_RULES: DenyRule[] = [
   {
-    // yönlendirme: `echo x > .mycl/audit.log`, `... >> .mycl/...`
-    re: /(^|[\s;&|])[^|;&]*>{1,2}\s*[^\s;&|]*\.(mycl|git)\//i,
-    reason: "evidence log write (redirect into .mycl/.git) not allowed",
+    // yönlendirme: `echo x > .mygort/audit.log`, `... >> .mygort/...`
+    re: /(^|[\s;&|])[^|;&]*>{1,2}\s*[^\s;&|]*\.(mygort|git)\//i,
+    reason: "evidence log write (redirect into .mygort/.git) not allowed",
   },
   {
     // yerinde düzenleme / kopyalama / taşıma / kesme araçları hedefte kanıt klasörü ile
-    re: /\b(tee|sed\s+-i|perl\s+-i|truncate|shred|dd\b[^\n]*\bof=)\b[^\n]*\.(mycl|git)\//i,
-    reason: "evidence log rewrite (in-place edit of .mycl/.git) not allowed",
+    re: /\b(tee|sed\s+-i|perl\s+-i|truncate|shred|dd\b[^\n]*\bof=)\b[^\n]*\.(mygort|git)\//i,
+    reason: "evidence log rewrite (in-place edit of .mygort/.git) not allowed",
   },
   {
-    re: /\b(cp|mv|rsync|install)\b[^\n]*\s[^\s;&|]*\.(mycl|git)\/[^\s;&|]*\s*($|[;&|])/i,
-    reason: "evidence log overwrite (copy/move into .mycl/.git) not allowed",
+    re: /\b(cp|mv|rsync|install)\b[^\n]*\s[^\s;&|]*\.(mygort|git)\/[^\s;&|]*\s*($|[;&|])/i,
+    reason: "evidence log overwrite (copy/move into .mygort/.git) not allowed",
   },
 ];
 

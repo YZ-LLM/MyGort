@@ -1,6 +1,6 @@
 // state-lock — state.json concurrent-write koruması (v15.2 Core).
 //
-// Multi-instance senaryosunda (aynı projeyi iki MyCL Studio açarsa, ya da
+// Multi-instance senaryosunda (aynı projeyi iki MyGort Studio açarsa, ya da
 // orchestrator subprocess paralel save denerse) atomic-rename last-write-wins
 // olur. POSIX file lock veya proper-lockfile npm paketi yerine minimal
 // dependency-free implementation: `<state.json>.lock` dosyası `open(wx)` ile

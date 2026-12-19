@@ -13,7 +13,7 @@ import type { ApiMessage } from "../src/claude-api.js";
 let projectRoot: string;
 
 beforeEach(async () => {
-  projectRoot = await mkdtemp(join(tmpdir(), "mycl-history-"));
+  projectRoot = await mkdtemp(join(tmpdir(), "mygort-history-"));
 });
 
 afterEach(async () => {
@@ -77,9 +77,9 @@ describe("history — clearHistory", () => {
 
 describe("history — error paths (fallback YOK)", () => {
   it("throws HistoryError on corrupt JSON line", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
     await writeFile(
-      join(projectRoot, ".mycl/phase-history-6.jsonl"),
+      join(projectRoot, ".mygort/phase-history-6.jsonl"),
       `{"role":"user","content":"ok"}\n{ bad json\n`,
     );
     await expect(loadHistory(projectRoot, 6)).rejects.toThrow(HistoryError);

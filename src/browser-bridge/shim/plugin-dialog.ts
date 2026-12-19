@@ -1,7 +1,7 @@
 // Shim: @tauri-apps/plugin-dialog (tarayıcı modu). Splash `open({directory})`
 // ile proje klasörü seçer. Tarayıcı native picker GERÇEK dosya yolu döndüremez,
 // o yüzden test enjeksiyonu:
-//   1. window.__MYCL_PICK_PATH  (Playwright addInitScript ile set edilir)
+//   1. window.__MYGORT_PICK_PATH  (Playwright addInitScript ile set edilir)
 //   2. ?project=<mutlak-yol>     (URL parametresi)
 //   3. window.prompt(...)        (elle)
 
@@ -15,9 +15,9 @@ export interface OpenDialogOptions {
 export async function open(
   options?: OpenDialogOptions,
 ): Promise<string | string[] | null> {
-  const w = window as unknown as { __MYCL_PICK_PATH?: string };
-  if (typeof w.__MYCL_PICK_PATH === "string" && w.__MYCL_PICK_PATH) {
-    return w.__MYCL_PICK_PATH;
+  const w = window as unknown as { __MYGORT_PICK_PATH?: string };
+  if (typeof w.__MYGORT_PICK_PATH === "string" && w.__MYGORT_PICK_PATH) {
+    return w.__MYGORT_PICK_PATH;
   }
   try {
     const param = new URLSearchParams(window.location.search).get("project");

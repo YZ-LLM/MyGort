@@ -1,6 +1,6 @@
-// vite-runtime-injector — Kullanıcı projesindeki Vite config'e MyCL'in
+// vite-runtime-injector — Kullanıcı projesindeki Vite config'e MyGort'in
 // runtime-error plugin'ini idempotent şekilde ekler. Spawn etmek üzere
-// olan dev server'a hazırlık yapar: 1) plugin'i `.mycl/` klasörüne
+// olan dev server'a hazırlık yapar: 1) plugin'i `.mygort/` klasörüne
 // kopyala, 2) `.gitignore`'a satır ekle, 3) vite.config.{ts,js,mjs,cjs}'i
 // minimal şekilde edit et (import + plugins[] içine push).
 //
@@ -25,11 +25,11 @@ const PLUGIN_ASSET = join(
   "..",
   "assets",
   "scripts",
-  "mycl-runtime-error-plugin.cjs",
+  "mygort-runtime-error-plugin.cjs",
 );
 
-const MARKER_BEGIN = "/* mycl-runtime-injector: begin */";
-const MARKER_END = "/* mycl-runtime-injector: end */";
+const MARKER_BEGIN = "/* mygort-runtime-injector: begin */";
+const MARKER_END = "/* mygort-runtime-injector: end */";
 
 const VITE_CONFIG_NAMES = [
   "vite.config.ts",
@@ -41,8 +41,8 @@ const VITE_CONFIG_NAMES = [
 const FRONTEND_SUBDIRS = ["", "frontend", "client", "ui", "apps/web"];
 
 /**
- * Yabancı-köken projede MyCL'in build-config (vite.config) gibi KAYNAK dosyalarını düzenlemesine izin var mı?
- * MyCL'in kendi projesi (origin!=="foreign", eski state'lerde undefined) → her zaman serbest (eski davranış).
+ * Yabancı-köken projede MyGort'in build-config (vite.config) gibi KAYNAK dosyalarını düzenlemesine izin var mı?
+ * MyGort'in kendi projesi (origin!=="foreign", eski state'lerde undefined) → her zaman serbest (eski davranış).
  * "Proje Aç" ile entegre edilen YABANCI proje → yalnız kullanıcı açıkça onayladıysa (source_edit_approved).
  * Tek doğruluk kaynağı: vite-injector çağıranları (phase-5/smoke/command) bunu `allowSourceEdit` olarak geçer.
  */
@@ -54,7 +54,7 @@ export function viteSourceEditAllowed(
 
 /**
  * Kullanıcı projesinde dev server spawn edilmeden ÖNCE çağrılır. Vite
- * config'i bulup MyCL plugin import'unu ekler. İkinci çağrıda no-op
+ * config'i bulup MyGort plugin import'unu ekler. İkinci çağrıda no-op
  * (idempotent). Vite stack bulunamazsa hiçbir şey yapmaz.
  */
 export async function ensureViteRuntimeInjection(
@@ -72,7 +72,7 @@ export async function ensureViteRuntimeInjection(
   }
 
   // Non-destructive guard (onboarding — çapraz-aile mahkeme Mercek-A BLOK-1): YABANCI-köken projede
-  // (allowSourceEdit=false) MyCL bu projenin vite.config'ini ONAYSIZ DEĞİŞTİRMEZ. Hiçbir şeye dokunmadan
+  // (allowSourceEdit=false) MyGort bu projenin vite.config'ini ONAYSIZ DEĞİŞTİRMEZ. Hiçbir şeye dokunmadan
   // çık (plugin-copy + .gitignore dahil) → mevcut kaynağı bozma yolu kalmaz. Kullanıcı gap-raporundan
   // onaylarsa (state.source_edit_approved) çağıran allowSourceEdit=true geçer → eski davranış.
   const allowSourceEdit = opts?.allowSourceEdit ?? true;
@@ -81,8 +81,8 @@ export async function ensureViteRuntimeInjection(
     return { injected: false, configPath, skippedSourceEdit: true };
   }
 
-  // 1) Plugin dosyasını projenin .mycl/'ine kopyala (idempotent: aynı içerikse skip).
-  const targetPluginPath = join(projectRoot, ".mycl", "runtime-error-plugin.cjs");
+  // 1) Plugin dosyasını projenin .mygort/'ine kopyala (idempotent: aynı içerikse skip).
+  const targetPluginPath = join(projectRoot, ".mygort", "runtime-error-plugin.cjs");
   let pluginSource: string;
   try {
     pluginSource = await fs.readFile(PLUGIN_ASSET, "utf-8");
@@ -91,16 +91,16 @@ export async function ensureViteRuntimeInjection(
     return { injected: false, configPath };
   }
   // v15.2 Core: port placeholder substitution. runtime-http-server boot'ta
-  // 9273-9299 aralığında ilk müsait portu bind eder; plugin'in browser
-  // script'i bu portu kullanmalı. activePort henüz set değilse fallback 9273
+  // 9373-9399 aralığında ilk müsait portu bind eder; plugin'in browser
+  // script'i bu portu kullanmalı. activePort henüz set değilse fallback 9373
   // (single-instance backward-compat).
-  const runtimePort = getRuntimeHttpPort() ?? 9273;
+  const runtimePort = getRuntimeHttpPort() ?? 9373;
   pluginSource = pluginSource.replace(
-    /\{\{MYCL_RUNTIME_PORT\}\}/g,
+    /\{\{MYGORT_RUNTIME_PORT\}\}/g,
     String(runtimePort),
   );
   try {
-    await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
     let existing = "";
     try {
       existing = await fs.readFile(targetPluginPath, "utf-8");
@@ -113,7 +113,7 @@ export async function ensureViteRuntimeInjection(
       // Prompt 129: var olan projedeki ESKİ kopya (ör. satır içi betikli, CSP'yi ihlal eden sürüm) yenilenince görünür söyle
       // (kural 4). İlk kopyalama ve aynı içerik sessiz kalır (bugünkü gibi).
       if (existing !== "") {
-        emitChatMessage("system", "🔄 MyCL'in geliştirme eklentisi (.mycl/runtime-error-plugin.cjs) güncel sürümle yenilendi.");
+        emitChatMessage("system", "🔄 MyGort'in geliştirme eklentisi (.mygort/runtime-error-plugin.cjs) güncel sürümle yenilendi.");
       }
     }
   } catch (err) {
@@ -121,10 +121,10 @@ export async function ensureViteRuntimeInjection(
     return { injected: false, configPath };
   }
 
-  // 2) .gitignore'a `.mycl/` ekle. Yabancı-köken projede "varsa ekle" (gitignoreOnlyIfExists) → yeni
+  // 2) .gitignore'a `.mygort/` ekle. Yabancı-köken projede "varsa ekle" (gitignoreOnlyIfExists) → yeni
   //    .gitignore OLUŞTURMA (mahkeme Mercek-A; bugün allowSourceEdit=false guard'ı yüzünden yabancıda buraya
   //    ulaşılmaz, ama ileride onay akışı eklenince güvenli kalsın — forward-proof).
-  await appendGitignoreEntry(projectRoot, ".mycl/", opts?.gitignoreOnlyIfExists);
+  await appendGitignoreEntry(projectRoot, ".mygort/", opts?.gitignoreOnlyIfExists);
 
   // 3) vite.config.*'i edit et — idempotent marker ile.
   let configContent = "";
@@ -137,13 +137,13 @@ export async function ensureViteRuntimeInjection(
 
   // Prompt 279 (deneme 298): eklenti işaretsiz de eklenmiş olabilir (bir onarım ajanı elle ekledi); yeniden eklemek ikinci `import`
   // satırı (ES modülünde sözdizimi hatası) demektir ve Vite açılmaz → eklentiye başvuru varsa da enjekte sayılır.
-  if (configContent.includes(MARKER_BEGIN) || configContent.includes(".mycl/runtime-error-plugin.cjs")) {
+  if (configContent.includes(MARKER_BEGIN) || configContent.includes(".mygort/runtime-error-plugin.cjs")) {
     // Zaten enjekte edilmiş — no-op
     return { injected: true, configPath };
   }
 
   // Config dosyasının konumuna göre plugin path'i relatif yap (config'in
-  // bulunduğu dizinden .mycl/'e göre).
+  // bulunduğu dizinden .mygort/'e göre).
   const configDir = dirname(configPath);
   const projectAbs = projectRoot.replace(/\/+$/, "");
   const configDirAbs = configDir.replace(/\/+$/, "");
@@ -153,17 +153,17 @@ export async function ensureViteRuntimeInjection(
       ? "..".repeat(configDirAbs.slice(projectAbs.length + 1).split("/").length)
       : ".";
   const pluginRequirePath = relToProject === "."
-    ? "./.mycl/runtime-error-plugin.cjs"
-    : `${relToProject}/.mycl/runtime-error-plugin.cjs`;
+    ? "./.mygort/runtime-error-plugin.cjs"
+    : `${relToProject}/.mygort/runtime-error-plugin.cjs`;
 
   const isTs = configPath.endsWith(".ts");
   const isCjs = configPath.endsWith(".cjs");
   const importLine = isCjs
-    ? `const myclRuntimeErrorPlugin = require(${JSON.stringify(pluginRequirePath)});`
-    : `import myclRuntimeErrorPlugin from ${JSON.stringify(pluginRequirePath)};`;
+    ? `const mygortRuntimeErrorPlugin = require(${JSON.stringify(pluginRequirePath)});`
+    : `import mygortRuntimeErrorPlugin from ${JSON.stringify(pluginRequirePath)};`;
 
   // Strateji: dosyanın en üstüne marker + import; defineConfig içinde
-  // plugins[] array'i regex ile bul, içine `myclRuntimeErrorPlugin()`
+  // plugins[] array'i regex ile bul, içine `mygortRuntimeErrorPlugin()`
   // push et. Regex fail ederse graceful skip (mesaj log'a düşer).
   const importBlock = `${MARKER_BEGIN}\n${importLine}\n${MARKER_END}\n`;
 
@@ -180,7 +180,7 @@ export async function ensureViteRuntimeInjection(
   const newConfig =
     importBlock +
     configContent.slice(0, insertAt) +
-    `myclRuntimeErrorPlugin(), ${MARKER_END} ` +
+    `mygortRuntimeErrorPlugin(), ${MARKER_END} ` +
     configContent.slice(insertAt);
 
   // Suppress unused warning for isTs (kept for future TS-specific handling)

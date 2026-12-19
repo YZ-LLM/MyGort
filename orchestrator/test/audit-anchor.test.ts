@@ -1,11 +1,11 @@
 // audit-anchor — denetim defterinin dış çapası.
 //
 // KÖK NEDEN (adli öz denetim, 2026-09-10): hüküm canlı ölçümlerden değil, diskten GERİ OKUNAN
-// `.mycl/audit.log` satırlarından hesaplanıyor ve defter, kod yazan ajanların çalıştığı projenin
+// `.mygort/audit.log` satırlarından hesaplanıyor ve defter, kod yazan ajanların çalıştığı projenin
 // içinde duruyor. Mahkeme geçici bir dizinde kanıtladı: yedi satır değiştirilince (`-fail` →
 // `-complete`) hüküm KISMİ'den GEÇTİ'ye döndü; satır sayısı bile aynı kaldı.
 //
-// Testler GERÇEK ~/.mycl'e değil MYCL_HOME ile geçici eve yazar; kanıt havuzuna dokunulmaz.
+// Testler GERÇEK ~/.mygort'e değil MYGORT_HOME ile geçici eve yazar; kanıt havuzuna dokunulmaz.
 
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
@@ -18,26 +18,26 @@ let home = "";
 let proot = "";
 let prevHome: string | undefined;
 
-const AUDIT = join(".mycl", "audit.log");
+const AUDIT = join(".mygort", "audit.log");
 const SATIR = (event: string) =>
-  JSON.stringify({ _schema_v: 1, ts: 1, phase: 13, event, caller: "mycl-orchestrator" }) + "\n";
+  JSON.stringify({ _schema_v: 1, ts: 1, phase: 13, event, caller: "mygort-orchestrator" }) + "\n";
 
 async function yaz(rel: string, body: string): Promise<void> {
   const abs = join(proot, rel);
-  await fs.mkdir(join(proot, ".mycl"), { recursive: true });
+  await fs.mkdir(join(proot, ".mygort"), { recursive: true });
   await fs.writeFile(abs, body, "utf-8");
 }
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), "mycl-anchor-home-"));
-  proot = await mkdtemp(join(tmpdir(), "mycl-anchor-proj-"));
-  prevHome = process.env.MYCL_HOME;
-  process.env.MYCL_HOME = home;
+  home = await mkdtemp(join(tmpdir(), "mygort-anchor-home-"));
+  proot = await mkdtemp(join(tmpdir(), "mygort-anchor-proj-"));
+  prevHome = process.env.MYGORT_HOME;
+  process.env.MYGORT_HOME = home;
 });
 
 afterEach(async () => {
-  if (prevHome === undefined) delete process.env.MYCL_HOME;
-  else process.env.MYCL_HOME = prevHome;
+  if (prevHome === undefined) delete process.env.MYGORT_HOME;
+  else process.env.MYGORT_HOME = prevHome;
   await rm(home, { recursive: true, force: true });
   await rm(proot, { recursive: true, force: true });
 });
@@ -100,7 +100,7 @@ describe("kurcalama tespiti", () => {
   });
 
   it("KALICI BASTIRMA dosyası da kapsanıyor (accepted-findings)", async () => {
-    const rel = join(".mycl", "accepted-findings.jsonl");
+    const rel = join(".mygort", "accepted-findings.jsonl");
     await yaz(AUDIT, SATIR("phase-13-complete"));
     await yaz(rel, JSON.stringify({ kind: "sql-injection", accepted: false }) + "\n");
     await refreshAuditAnchor(proot);
@@ -121,7 +121,7 @@ describe("çapa dosyasının kendisi", () => {
     await refreshAuditAnchor(proot);
     await expect(fs.access(join(home, "audit-anchors.json"))).resolves.toBeUndefined();
     // Proje içinde HİÇBİR çapa izi yok — olsaydı kaydı değiştiren çapayı da değiştirirdi.
-    const icerik = await fs.readdir(join(proot, ".mycl"));
+    const icerik = await fs.readdir(join(proot, ".mygort"));
     expect(icerik).not.toContain("audit-anchors.json");
   });
 

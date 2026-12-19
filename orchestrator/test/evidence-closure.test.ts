@@ -1,4 +1,4 @@
-// Prompt 189 A2 (deneme 162): kaynağı düşman testi olan bulgunun geçişi, önceki bir düzeltme geçişinin onu zaten giderdiği MyCL'in
+// Prompt 189 A2 (deneme 162): kaynağı düşman testi olan bulgunun geçişi, önceki bir düzeltme geçişinin onu zaten giderdiği MyGort'in
 // kendi ölçümüyle kanıtlanıyorsa ajan koşmadan kapanır. Karar saf işlevde; dört koşulun her biri tek tek tutmayınca geçiş koşar,
 // küme boş ya da bilinmiyorsa geçiş koşar. Kayıt Faz 8 ana geçişinde yazılır, Faz 9 dağıtımı okur.
 

@@ -7,7 +7,7 @@ import { computeMidPipeline, decideBootQueueAction, detectInterruptedPhase2To9Pu
 import type { AuditEvent, PhaseId, State } from "../src/types.js";
 
 const ev = (ts: number, phase: number, event: string, detail?: string): AuditEvent =>
-  ({ ts, phase: phase as PhaseId, event, caller: "mycl-orchestrator", ...(detail ? { detail } : {}) }) as AuditEvent;
+  ({ ts, phase: phase as PhaseId, event, caller: "mygort-orchestrator", ...(detail ? { detail } : {}) }) as AuditEvent;
 type St = Parameters<typeof decideBootQueueAction>[0];
 const st = (cp: number, o: Partial<State> = {}): St =>
   ({ current_phase: cp as PhaseId, iteration_count: 7, iteration_started_at: 1000, intent_summary: "Sahipler sayfası", ...o }) as St;

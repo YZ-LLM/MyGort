@@ -29,7 +29,7 @@ import { isLlmOutageWaiting } from "./llm-outage.js";
 import { recordLesson, recallLessons, retractLesson, type Lesson } from "./experience-layer.js";
 import { distillAndStoreGlobalLesson } from "./lesson-distill.js";
 import { emitChatMessage, emitClaudeStream, emitPhaseRunning, emitPhaseIdle } from "./ipc.js";
-import { backendForRole, claudeKeyForRole, strongTierEffortOrMax, type MyclConfig } from "./config.js";
+import { backendForRole, claudeKeyForRole, strongTierEffortOrMax, type MyGortConfig } from "./config.js";
 import { DECISION_PRINCIPLES } from "./agent-language.js";
 import { log } from "./logger.js";
 
@@ -42,7 +42,7 @@ import { log } from "./logger.js";
  * "api" → abonelik modunda GEÇMEZ (sürpriz API faturası yok). Claude anahtarı yoksa
  * → undefined → claudeSpawnEnv (abonelik) ya da fail-closed (çapraz-aile tasarım sınırı: Claude erişimi şart).
  */
-export function inspectorClaudeEnv(config: MyclConfig): Record<string, string> | undefined {
+export function inspectorClaudeEnv(config: MyGortConfig): Record<string, string> | undefined {
   if (backendForRole(config, "main") !== "api") return undefined;
   const key = claudeKeyForRole(config.api_keys, "main")?.trim();
   return key ? { ANTHROPIC_API_KEY: key } : undefined;
@@ -96,7 +96,7 @@ export function extractText(content: Anthropic.MessageParam["content"]): string 
  * yargılar → Write/Edit yok; AskUserQuestion yok (müfettiş insana mahkeme-kanalından gider, tool'la değil).
  */
 async function runInspectorTurn(
-  config: MyclConfig,
+  config: MyGortConfig,
   opts: { systemPrompt: string; userMessage: string; projectRoot: string; modelId: string; effort?: string },
 ): Promise<InspectorTurnResult> {
   const env = inspectorClaudeEnv(config);
@@ -146,7 +146,7 @@ function runInspectorCli(
 /** Müfettiş SDK araç-döngüsü: runTurn ↔ executeTool (salt-okunur) loop → final metin (verdict). Fail-closed:
  *  üretemezse/tavan aşılırsa ok:false → caller (parseVerdict yoksa) insana yükseltir. */
 async function runInspectorSdkLoop(
-  config: MyclConfig,
+  config: MyGortConfig,
   apiKey: string,
   opts: { systemPrompt: string; userMessage: string; projectRoot: string; modelId: string; effort?: string },
 ): Promise<SdkReadLoopResult> {
@@ -299,7 +299,7 @@ export function parseVerdict(text: string): InspectorVerdict | null {
 
 /** Müfettiş tek-geçiş: Sonnet, kanıt-toplayan (Read/Grep/Bash), bağımsız vantaj → verdict. */
 export async function runInspectorPass(
-  config: MyclConfig,
+  config: MyGortConfig,
   ctx: InspectorContext,
   priorOrchestratorDefense?: string,
 ): Promise<InspectorVerdict> {
@@ -376,7 +376,7 @@ export async function runInspectorPass(
 
 /** Orkestratör-savunması: müfettişin bayrağına Opus ile yanıt — savun, KANITLA, ya da teslim ol. */
 async function runOrchestratorDefense(
-  config: MyclConfig,
+  config: MyGortConfig,
   ctx: InspectorContext,
   flag: InspectorVerdict,
 ): Promise<{ text: string; conceded: boolean }> {
@@ -418,7 +418,7 @@ async function runOrchestratorDefense(
  * çözülmez → insana. Müfettiş katılırsa yüksek riskte de `agree` (prompt 38).
  */
 export async function runScientistsDebate(
-  config: MyclConfig,
+  config: MyGortConfig,
   ctx: InspectorContext,
 ): Promise<DebateOutcome> {
   let verdict = await runInspectorPass(config, ctx);
@@ -490,7 +490,7 @@ export interface CheckpointResult {
  * Sinyaller "none" derse müfettiş hiç koşmaz (sus). "flag" → ucuz tek-geçiş; "debate" → tam tartışma.
  */
 export async function runInspectorCheckpoint(
-  config: MyclConfig,
+  config: MyGortConfig,
   ctx: InspectorContext,
   signals: InterventionSignals,
 ): Promise<CheckpointResult> {
@@ -505,7 +505,7 @@ export async function runInspectorCheckpoint(
 }
 
 /**
- * Gate-bulgusu incelemesi (AŞAMA 2/c ilk insertion). Bir gate fail olunca, MyCL "düzeltmek" üzere
+ * Gate-bulgusu incelemesi (AŞAMA 2/c ilk insertion). Bir gate fail olunca, MyGort "düzeltmek" üzere
  * iken müfettiş bulguyu inceler: GERÇEK kod sorunu mu, yoksa false-positive mi (framework-convention /
  * i18n-etiketi / sezgisel-yanlış — Faz 8 i18n & Faz 11 ts-prune stall sınıfı). isGateFix yumuşak
  * sinyali + severity (güvenlik→high) müdahale-seçimini sürer. ŞİMDİLİK gözlem (caller akışı değiştirmez).
@@ -549,7 +549,7 @@ function knownOutageResult(): CheckpointResult | null {
 
 /** Gate bulgu mahkemesi — sticky banner ile (görünürlük); çekirdek inspectGateFindingInner. */
 export function inspectGateFinding(
-  config: MyclConfig,
+  config: MyGortConfig,
   opts: Parameters<typeof inspectGateFindingInner>[1],
 ): Promise<CheckpointResult> {
   const outage = knownOutageResult();
@@ -563,7 +563,7 @@ export function inspectGateFinding(
 
 /** Netleştirme mahkemesi — sticky banner ile (görünürlük); çekirdek inspectClarifyInner. */
 export function inspectClarify(
-  config: MyclConfig,
+  config: MyGortConfig,
   opts: Parameters<typeof inspectClarifyInner>[1],
 ): Promise<ClarifyRuling> {
   if (isLlmOutageWaiting()) {
@@ -584,7 +584,7 @@ export function gateFindingIntent(intent?: string, impactSection?: string): stri
 }
 
 async function inspectGateFindingInner(
-  config: MyclConfig,
+  config: MyGortConfig,
   opts: {
     projectRoot: string;
     gateLabel: string;
@@ -623,14 +623,14 @@ async function inspectGateFindingInner(
       ? `"${opts.gateLabel}" hatası ${loop.attempts} odaklı oto-düzeltme denemesine RAĞMEN sürüyor (döngü). ` +
         `Orkestratör muhtemelen YANLIŞ yeri düzeltiyor / olmayan bir sorunu kovalıyor / yanlış sorunu çözüyor — ` +
         `bu, orkestratörün yapısal kör-noktası (kendi döngüsünü göremez).`
-      : `"${opts.gateLabel}" gate'i başarısız; MyCL bildirilen bulguları "düzeltmek" üzere.`,
+      : `"${opts.gateLabel}" gate'i başarısız; MyGort bildirilen bulguları "düzeltmek" üzere.`,
     outcomes: opts.errors.slice(0, 4000),
     decision: loop
-      ? `MyCL "${opts.gateLabel}" hatasını ${loop.attempts} kez düzeltmeyi denedi, geçmedi. BAĞIMSIZ araştır: ` +
+      ? `MyGort "${opts.gateLabel}" hatasını ${loop.attempts} kez düzeltmeyi denedi, geçmedi. BAĞIMSIZ araştır: ` +
         `GERÇEK sorun NEREDE (düzenlenen yerde mi, yoksa başka yerde mi)? Bulgu GERÇEK kod sorunu mu, yoksa ` +
         `false-positive mi (framework-convention, i18n-etiketi, sezgisel-tarayıcı yanlışı, ortam farkı)? ` +
         `Bizzat repro-et + dosyaları oku, sonra sınıfla.`
-      : `MyCL şu "${opts.gateLabel}" gate bulgularını düzeltecek. Bunlar GERÇEK kod sorunu mu, yoksa false-positive mi (framework-convention export'u, i18n metin-etiketi, sezgisel-tarayıcı yanlışı)? Bizzat dosyaları okuyup DOĞRULA, sonra sınıfla.`,
+      : `MyGort şu "${opts.gateLabel}" gate bulgularını düzeltecek. Bunlar GERÇEK kod sorunu mu, yoksa false-positive mi (framework-convention export'u, i18n metin-etiketi, sezgisel-tarayıcı yanlışı)? Bizzat dosyaları okuyup DOĞRULA, sonra sınıfla.`,
     highStakes,
     projectRoot: opts.projectRoot,
     priorExperience,
@@ -639,7 +639,7 @@ async function inspectGateFindingInner(
     // ÖNDEN-ÇÖZ: mekanik-taban sinyalleri sabit-false değil, KAYNAĞINDAN türetilir.
     // isStuck: gate hatası bir CLI-hang'inden geliyorsa (idle/wall-clock kill → cli-run.ts/cli-session.ts
     // "cli idle timeout"/"cli wall-clock cap" döndürür, lastFailReason'a sızar) → takılma = mekanik taban →
-    // tam tartışma. Bu metinler MyCL-özgü (proje çıktısında nadir) → false-pozitif düşük; sonuç yalnız
+    // tam tartışma. Bu metinler MyGort-özgü (proje çıktısında nadir) → false-pozitif düşük; sonuç yalnız
     // "daha çok inceleme" (asimetrik-maliyet kabul).
     isStuck: /idle timeout|wall-clock cap/i.test(opts.errors),
     // Döngü mekanik tabandır (yargı yok) → tam tartışma. Gate-fix tek-geçişi değil; çünkü 6 deneme
@@ -707,7 +707,7 @@ export function parseClarifyVerdict(text: string, validOptions: string[]): Clari
  * üretemez/parse edilemez/geçersiz cevap → insana sor. Kör auto-pick DEĞİL → sonsuz-clarify döngüsü yok.
  */
 async function inspectClarifyInner(
-  config: MyclConfig,
+  config: MyGortConfig,
   opts: { projectRoot: string; intent: string; trajectory: string; question: string; options: string[] },
 ): Promise<ClarifyRuling> {
   const protocol = await loadDebateProtocol();
@@ -917,7 +917,7 @@ export async function recordMahkemeLesson(opts: {
   ruling: MahkemeRuling;
   ts: number;
   /** Verilirse ve ders verified ise: sızdırmasız GENEL ders damıtması tetiklenir (fire-and-forget). */
-  config?: MyclConfig;
+  config?: MyGortConfig;
 }): Promise<void> {
   // RETRACT (zehirlenme önleme, Parça 2): mahkeme TAZE kanıtla, recall edilen bir derse ZIT karar verdiyse
   // o ders YANLIŞTI → geri-al (yanlış ders bir daha recall edilip yanıltmasın). Fuzzy-recall exact-record'la

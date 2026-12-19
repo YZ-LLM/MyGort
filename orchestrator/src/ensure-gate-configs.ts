@@ -2,7 +2,7 @@
 //
 // YZLLM 2026-06-19 ("sarı kalmasın"): bir gate, config eksikliği yüzünden fail-then-fix
 // olunca sidebar SARI kalıyor (gate fail → düzelt → complete). ensureCspMeta deseni gibi
-// MyCL config'i BAŞTAN doğru yazarsa gate temiz geçer (sarı kalmaz). Deterministik,
+// MyGort config'i BAŞTAN doğru yazarsa gate temiz geçer (sarı kalmaz). Deterministik,
 // idempotent, fail-soft (asla throw etmez — gate yine de koşar).
 
 import { readFile, writeFile, access } from "node:fs/promises";
@@ -76,9 +76,9 @@ export async function ensureTsPruneConfig(
   // (dokümante eder + ileride çalışırsa); ASIL etki mechanical-runner'ın CLI `-i` enjeksiyonu.
   const body = JSON.stringify(
     {
-      // MyCL Studio tarafından üretildi (Next.js framework-export'ları ts-prune'da false-positive
+      // MyGort Studio tarafından üretildi (Next.js framework-export'ları ts-prune'da false-positive
       // vermesin — Faz 11 sarı kalmasın). Düzenlemek/iptal için bu dosyayı silin veya kendi
-      // .ts-prunerc'inizi yazın; MyCL var olan config'e dokunmaz.
+      // .ts-prunerc'inizi yazın; MyGort var olan config'e dokunmaz.
       ignore: NEXT_TSPRUNE_IGNORE,
     },
     null,
@@ -109,9 +109,9 @@ export async function ensureSemgrepIgnore(projectRoot: string): Promise<"written
   const target = join(projectRoot, ".semgrepignore");
   if (await exists(target)) return "present";
   const body = [
-    "# MyCL Studio tarafından üretildi — üçüncü-taraf / minified / bundle kodu semgrep taramasından muaf",
+    "# MyGort Studio tarafından üretildi — üçüncü-taraf / minified / bundle kodu semgrep taramasından muaf",
     "# (Faz 10 Lint + Faz 13 Güvenlik sahte-pozitif vermesin). KENDİ kodunuz yanlışlıkla eleniyorsa ilgili",
-    "# satırı silin; MyCL var olan .semgrepignore'a DOKUNMAZ. Bu bir hariç-tutma listesidir (gitignore söz dizimi).",
+    "# satırı silin; MyGort var olan .semgrepignore'a DOKUNMAZ. Bu bir hariç-tutma listesidir (gitignore söz dizimi).",
     "*.min*.js",
     "*.min*.css",
     "*.bundle.js",
@@ -120,9 +120,9 @@ export async function ensureSemgrepIgnore(projectRoot: string): Promise<"written
     "**/bundles/**",
     "**/bower_components/**",
     "**/jspm_packages/**",
-    "# MyCL'in kendi metadata dizini — proje sırlarını (secret/parola/anahtar) analiz notlarında birebir",
+    "# MyGort'in kendi metadata dizini — proje sırlarını (secret/parola/anahtar) analiz notlarında birebir",
     "# alıntılar; taranırsa self-scan sahte-pozitif üretir (gerçek secret zaten kaynak dosyada raporlu).",
-    ".mycl/",
+    ".mygort/",
     "",
   ].join("\n");
   // MAHKEME (2026-07-01, çapraz-aile): `**/vendor/**` + `**/vendors/**` BİLEREK ÇIKARILDI — `src/vendors/stripe.ts`

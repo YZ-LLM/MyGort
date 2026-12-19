@@ -1,7 +1,7 @@
 // Prompt 285 (deneme 305, kitaplik-303): ilk kurulumun gerçek uygulama doğrulama dosyası Faz 13'ten SONRA yazıldığı için kendi
 // isteğinde taranmadı; sonraki isteğin Faz 13'ü dosyada `new RegExp(esc(…))` buldu (detect-non-literal-regexp), düzeltme eski test
 // koruması tarafından iki kez reddedildi ("5 yer değişti"), iş 24 dk'da bitmedi. Artık: doğrulama dosyası yazıldığı adımda Faz 13'ün
-// semgrep kurallarıyla taranır (bulguyu yazan yol düzeltir), yazan ajanlar düz metin eşleştirmesi kuralını taşır, MyCL'in önceki bir
+// semgrep kurallarıyla taranır (bulguyu yazan yol düzeltir), yazan ajanlar düz metin eşleştirmesi kuralını taşır, MyGort'in önceki bir
 // istekte yazdığı doğrulama dosyasındaki yalnız güvenlik düzeltmesi dar sınırla onaylanır.
 
 import { readFileSync } from "node:fs";
@@ -55,7 +55,7 @@ describe("dosyaya daraltılmış Faz 13 semgrep taraması", () => {
   });
 
   it("Faz 13'ün dosyaya daraltılabilen semgrep taramalarının hepsi `--json` ile verilen dosyada koşar; aynı bulgu bir kez", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "mycl-285-"));
+    const dir = await mkdtemp(join(tmpdir(), "mygort-285-"));
     try {
       const cmds: string[] = [];
       const scan = await scanFilesForSecurity(dir, ["tests/e2e/bug-1.spec.ts"], async (cmd, cwd) => {
@@ -79,7 +79,7 @@ describe("dosyaya daraltılmış Faz 13 semgrep taraması", () => {
   });
 
   it("temiz; koşamayan tarama sessizce temiz sayılmaz (adı ve nedeni), hiçbiri koşamadıysa `skipped`", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "mycl-285-"));
+    const dir = await mkdtemp(join(tmpdir(), "mygort-285-"));
     try {
       expect(await scanFilesForSecurity(dir, ["a.ts"], async () => ({ code: 0, stdout: CLEAN_JSON, stderr: "" }))).toEqual({ kind: "clean", skipped: [] });
       let n = 0;
@@ -146,7 +146,7 @@ describe("test yazan ajanlar düz metin eşleştirmesi kuralını taşır", () =
 });
 
 const BASE = [
-  "// MyCL generated E2E",
+  "// MyGort generated E2E",
   "import { test, expect } from '@playwright/test';",
   "function esc(s: string) { return s.replaceAll('.', '[.]'); }",
   "test('AC1 liste', async ({ page }) => {",
@@ -156,7 +156,7 @@ const BASE = [
   "});",
 ].join("\n");
 const FIXED = [
-  "// MyCL generated E2E",
+  "// MyGort generated E2E",
   "import { test, expect } from '@playwright/test';",
   "test('AC1 liste', async ({ page }) => {",
   "  const opt = sel.getByRole('option', { name: memberName });",
@@ -166,7 +166,7 @@ const FIXED = [
 ].join("\n");
 const REL = "tests/e2e/bug-1.spec.ts";
 
-describe("eski MyCL doğrulama dosyasında güvenlik düzeltmesinin sınırı (deneme 305 biçimi)", () => {
+describe("eski MyGort doğrulama dosyasında güvenlik düzeltmesinin sınırı (deneme 305 biçimi)", () => {
   it("işaretli satır, onun kullandığı ve artık anılmayan kaçış işlevi ve o işlevi kullanan öteki satır sınırdadır; düzeltmenin kaybı sınırın içinde", () => {
     const units = securityFixUnits(BASE, FIXED, REL, [{ line: 6, endLine: 6 }]);
     const lost = lostExpectations(BASE, FIXED, REL);
@@ -184,10 +184,10 @@ describe("eski MyCL doğrulama dosyasında güvenlik düzeltmesinin sınırı (d
     expect(lostExpectations(BASE, FIXED, REL).filter((u) => !narrow.includes(u))).toHaveLength(3);
   });
   it("aday olmayan ihlal taranmadan aynen kalır: kullanıcının testi (işaretsiz), silinen test, başka tür", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "mycl-285-"));
+    const dir = await mkdtemp(join(tmpdir(), "mygort-285-"));
     try {
       const state = { project_root: dir } as State;
-      const userBase = BASE.replace("// MyCL generated E2E\n", "");
+      const userBase = BASE.replace("// MyGort generated E2E\n", "");
       const v = { kind: "old-test-expectation" as const, file: REL, reason: "r", lost: lostExpectations(userBase, FIXED, REL) };
       expect(await approveSecurityFixLosses(state, [v], [{ rel: REL, before: userBase, after: FIXED }])).toEqual([v]);
       const del = { ...v, lost: ["x", "<deleted>"] };
@@ -214,8 +214,8 @@ describe("eski MyCL doğrulama dosyasında güvenlik düzeltmesinin sınırı (d
     expect(ga).toContain('if (now.kind === "skipped" || now.skipped.length > 0) transient = true; else if (now.kind === "clean") {');
     expect(ga).toContain('if (was.kind === "findings") units = securityFixUnits(base, after, rel, was.findings);');
     expect(ga).toContain("if (!transient) securityFixAllowanceCache.set(key, units);");
-    expect(ga).toContain('typeof base === "string" && isMyclGeneratedE2e(base) && typeof c?.after === "string";');
-    expect(ga).toContain(".trimStart().startsWith(MYCL_GENERATED_E2E_MARK); }"); // BOM ayıklaması öteki işaret denetimleriyle aynı (düz karakter)
+    expect(ga).toContain('typeof base === "string" && isMyGortGeneratedE2e(base) && typeof c?.after === "string";');
+    expect(ga).toContain(".trimStart().startsWith(MYGORT_GENERATED_E2E_MARK); }"); // BOM ayıklaması öteki işaret denetimleriyle aynı (düz karakter)
     const fn = ga.slice(ga.indexOf("export async function approveSecurityFixLosses("), ga.indexOf("async function structurePlanDeletionsOfRequest("));
     expect(fn).not.toContain("appendBehaviorConsent");
     expect(OLD_TEST_SECURITY_FIX_APPROVED_EVENT).toBe("old-test-security-fix-approved");

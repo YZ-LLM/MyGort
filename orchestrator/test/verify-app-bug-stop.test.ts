@@ -23,7 +23,7 @@ const GREEN: VerifyTestRun = { ok: true, output: "GREEN" };
 let root: string;
 let spec: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-app-bug-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-app-bug-"));
   spec = join(root, "verify-x.e2e.ts");
   await writeFile(spec, "test v0");
 });
@@ -117,7 +117,7 @@ describe("teşhisin taşınması", () => {
 
   it("sonraki denemenin notu: teşhisin ilk 600 karakteri 1500 sınırında kesilmez", () => {
     const diag = "D".repeat(550) + "END-OF-600" + "x".repeat(400);
-    const n = realAppFailNote({ failSnippet: "S".repeat(1000), waitingStep: "W".repeat(300), evidencePath: ".mycl/traces/f.md", appBugDiagnosis: diag });
+    const n = realAppFailNote({ failSnippet: "S".repeat(1000), waitingStep: "W".repeat(300), evidencePath: ".mygort/traces/f.md", appBugDiagnosis: diag });
     const kept = `gerçek-app doğrulaması: sorun sürüyor — ${n}`.slice(0, 1500);
     expect(kept).toContain(`doğrulama ajanının teşhisi (uygulama hatası): ${diag.slice(0, 600)}`);
     expect(kept).toContain("END-OF-600");
@@ -125,8 +125,8 @@ describe("teşhisin taşınması", () => {
   });
 
   it("teşhis yoksa not bugünkü gibi", () => {
-    const n = realAppFailNote({ failSnippet: "Test timeout of 30000ms exceeded.", waitingStep: "> 41 | click()", evidencePath: ".mycl/traces/f.md" });
-    expect(n).toBe("Test timeout of 30000ms exceeded. | bekleyen adım: > 41 | click() | kanıt dosyası (Read ile okunabilir): .mycl/traces/f.md");
+    const n = realAppFailNote({ failSnippet: "Test timeout of 30000ms exceeded.", waitingStep: "> 41 | click()", evidencePath: ".mygort/traces/f.md" });
+    expect(n).toBe("Test timeout of 30000ms exceeded. | bekleyen adım: > 41 | click() | kanıt dosyası (Read ile okunabilir): .mygort/traces/f.md");
   });
 
   it("kanıt dosyasında teşhis yalnız varken ayrı bölüm", () => {

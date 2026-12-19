@@ -64,7 +64,7 @@ if command -v semgrep >/dev/null 2>&1; then
   fi
   # 2026-11-29 (prompt 55; prompt 91 Python): hata yutma kurallarının davranış kilidi. Örnek dosyada işaret satırının
   # (EXPECT_FINDING_NEXT_LINE) bir altındaki satırlar raporlanmalı, başka hiçbir satır raporlanmamalı.
-  for pair in "swallowed-error.js:mycl-swallowed-error-js" "swallowed-error.py:mycl-swallowed-error-python"; do
+  for pair in "swallowed-error.js:mygort-swallowed-error-js" "swallowed-error.py:mygort-swallowed-error-python"; do
     fx="scripts/semgrep-fixtures/${pair%%:*}"
     rid="${pair#*:}"
     want=$(awk '/EXPECT_FINDING_NEXT_LINE/ && !/MARK =/ {print NR+1}' "$fx")
@@ -140,9 +140,9 @@ else
   echo "$ctrl" | sed 's/^/      /'
 fi
 
-# 2026-12-15 (prompt 258, Ümit): MyCL'in kendi kaynağında yorum ve boş satırlar çıkınca hiçbir fonksiyon 200 kod satırını
+# 2026-12-15 (prompt 258, Ümit): MyGort'in kendi kaynağında yorum ve boş satırlar çıkınca hiçbir fonksiyon 200 kod satırını
 # geçemez. Bugün geçen 30 işlev betiğin içindeki listede bugünkü boyunda dondurulur; liste büyüyemez. Atlama dalı yok.
-# Yalnız MyCL'in kendi kodu ölçülür (prototypes/ hariç); hedef projelerin kapılarına bu sınır eklenmez.
+# Yalnız MyGort'in kendi kodu ölçülür (prototypes/ hariç); hedef projelerin kapılarına bu sınır eklenmez.
 # Prompt 259 (Ümit): 80 kod satırını geçen fonksiyon kendi dosyasında durur; bir dosyada en çok bir büyük birim.
 # Bugün birden çok büyük birim taşıyan 13 dosya betiğin içindeki ikinci listede dondurulur.
 step "10/10 Fonksiyon boyu (en çok 200 kod satırı; 80'i geçen fonksiyon kendi dosyasında)"

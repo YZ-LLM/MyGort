@@ -1,8 +1,8 @@
 // lesson-distill — SIZDIRMASIZ projeler arası öğrenme döngüsü (YZLLM 2026-07-16: "çok kritik bi konu bu.
 // hiç bir veri sızıntısı olmaması lazım projeler arasında").
 //
-// Mimari: HAM ders proje-YERELDİR (<proje>/.mycl/lessons.jsonl — experience-layer). Projeler arası yalnız
-// DAMITILMIŞ, proje-agnostik İLKE taşınır (~/.mycl/global-lessons.jsonl):
+// Mimari: HAM ders proje-YERELDİR (<proje>/.mygort/lessons.jsonl — experience-layer). Projeler arası yalnız
+// DAMITILMIŞ, proje-agnostik İLKE taşınır (~/.mygort/global-lessons.jsonl):
 //   ham ders → LLM damıtma (yalın Türkçe ilke; proje verisi YASAK; genellenemiyorsa dürüst skip)
 //            → DETERMİNİSTİK sızıntı kapısı (leakGate — LLM önerir, KOD karar verir; fail-closed:
 //              yol/URL/e-posta/proje adı/kod tanımlayıcısı/backtick kokusu → ders ATILIR, asla saklanmaz)
@@ -18,7 +18,7 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { resolveLlmClient } from "./claude-api.js";
 import { runClaudeCli } from "./cli-run.js";
-import { backendForRole, effortBaseForModel, type MyclConfig } from "./config.js";
+import { backendForRole, effortBaseForModel, type MyGortConfig } from "./config.js";
 import { signatureOverlap } from "./experience-layer.js";
 import { emitClaudeStream, withClaudeStreamBanner } from "./ipc.js";
 import { log } from "./logger.js";
@@ -91,7 +91,7 @@ export function leakGate(text: string, projectName: string): LeakVerdict {
 
 // ───────── Damıtma (LLM önerir) + ayrıştırma ─────────
 
-export const DISTILL_SYSTEM_PROMPT = `Sen MyCL'in ders damıtıcısısın. Sana BİR projede yaşanmış somut bir sorun/çözüm verilecek.
+export const DISTILL_SYSTEM_PROMPT = `Sen MyGort'in ders damıtıcısısın. Sana BİR projede yaşanmış somut bir sorun/çözüm verilecek.
 Görevin: bundan PROJEDEN TAMAMEN BAĞIMSIZ, başka projelerde de geçerli TEK bir mühendislik dersi çıkarmak.
 
 KATI YASAKLAR (tek ihlal dersi geçersiz kılar):
@@ -193,10 +193,10 @@ export type DistillOutcome = "stored" | "duplicate" | "rejected" | "skip" | "err
 
 type LlmCall = (system: string, user: string) => Promise<string>;
 
-async function defaultLlmCall(config: MyclConfig): Promise<LlmCall> {
+async function defaultLlmCall(config: MyGortConfig): Promise<LlmCall> {
   const model = selectModelForTask("classification", config.selected_models.model_tiers).modelId;
   const useCli = backendForRole(config, "orchestrator") === "cli";
-  // MAHKEME CRITICAL (2026-07-17): cwd PROJE DEĞİL — nötr ~/.mycl + SIFIR araç (Read/Grep/Glob dahil
+  // MAHKEME CRITICAL (2026-07-17): cwd PROJE DEĞİL — nötr ~/.mygort + SIFIR araç (Read/Grep/Glob dahil
   // kapalı). Eski hali proje kökünde PURE_REASONING ile koşuyordu → model proje dosyalarını okuyup
   // içeriği sözdizim izi bırakmadan parafraz edebilirdi (leakGate sözdizimseldir, semantiği göremez).
   const neutralCwd = globalConfigDir();
@@ -245,7 +245,7 @@ async function defaultLlmCall(config: MyclConfig): Promise<LlmCall> {
  * fire-and-forget çağırır). `llm` testte enjekte edilir (LLM'siz CI).
  */
 export async function distillAndStoreGlobalLesson(
-  config: MyclConfig,
+  config: MyGortConfig,
   raw: RawLessonInput,
   llm?: LlmCall,
 ): Promise<DistillOutcome> {

@@ -38,7 +38,7 @@ export function hasSourceExt(p: string): boolean {
 const TEST_PATH_PATTERNS: RegExp[] = [
   /\.test\.[tj]sx?$/,
   /\.spec\.[tj]sx?$/,
-  // 2026-11-28: MyCL'in E2E dosyaları `mycl-e2e/*.e2e.ts` (birim test desenleriyle çakışmasın diye).
+  // 2026-11-28: MyGort'in E2E dosyaları `mygort-e2e/*.e2e.ts` (birim test desenleriyle çakışmasın diye).
   /\.e2e\.[cm]?[tj]sx?$/,
   /_test\.(py|go|rs)$/,
   // Prompt 174 B (inceleme bulgusu): dosya adının başında — `latest_prices.py`, `contest_rules.py` üretim kodudur.
@@ -51,22 +51,22 @@ const TEST_PATH_PATTERNS: RegExp[] = [
 ];
 
 /**
- * Prompt 166: proje KAYNAĞI olmayan dizinler (bağımlılıklar, derleme çıktısı, önbellek, sanal ortam, MyCL'in kendi dosyaları) —
+ * Prompt 166: proje KAYNAĞI olmayan dizinler (bağımlılıklar, derleme çıktısı, önbellek, sanal ortam, MyGort'in kendi dosyaları) —
  * TEK kaynak. İçe aktarma grafiği bu dizinlere (her derinlikte) girmez; "bu istekte değişenler" kapsamı `inNonSourceDir` ile
  * bakar. Eşleşme yol BÖLÜTÜ üzerinden (dosya adında geçen "build" eşleşmez). Bilinen sınır: gerçek kaynağını proje kökündeki
  * `build/`, `out/` gibi bir dizinde tutan proje bu kapsamın dışında kalır.
  */
 export const NON_SOURCE_DIRS: ReadonlySet<string> = new Set([
-  "node_modules", "dist", "build", "out", "target", ".git", ".mycl",
+  "node_modules", "dist", "build", "out", "target", ".git", ".mygort",
   "error_folder", "__pycache__", "venv", ".venv", "vendor", "coverage",
   ".next", ".nuxt", ".svelte-kit", ".turbo",
   // prompt 86'nın kapsam dışlamasından (git.ts `SCOPE_EXCLUDED_SEGMENTS`) birleştirildi
   "site-packages",
 ]);
 
-/** Her derinlikte kaynak sayılmayan dizinler (bağımlılık, sanal ortam, önbellek, sürüm denetimi, MyCL). */
+/** Her derinlikte kaynak sayılmayan dizinler (bağımlılık, sanal ortam, önbellek, sürüm denetimi, MyGort). */
 const ANY_DEPTH_NON_SOURCE: ReadonlySet<string> = new Set([
-  "node_modules", ".git", ".mycl", "error_folder", "__pycache__", "venv", ".venv", "site-packages",
+  "node_modules", ".git", ".mygort", "error_folder", "__pycache__", "venv", ".venv", "site-packages",
 ]);
 /** Çalışma alanı kapsayıcıları (`packages/<ad>/dist/…` gibi alt paket köklerindeki derleme çıktısı da sayılmaz). */
 const WORKSPACE_CONTAINERS: ReadonlySet<string> = new Set(["packages", "apps", "services", "libs", "modules"]);
@@ -86,8 +86,8 @@ export function inNonSourceDir(path: string): boolean {
   );
 }
 
-/** MyCL'in kendi uçtan uca test klasörü (tanım burada; `playwright-setup.ts` yeniden dışa aktarır). */
-export const MYCL_E2E_DIR = "mycl-e2e";
+/** MyGort'in kendi uçtan uca test klasörü (tanım burada; `playwright-setup.ts` yeniden dışa aktarır). */
+export const MYGORT_E2E_DIR = "mygort-e2e";
 
 /** Yol test/spec dosyası mı. node_modules → false (zaten elenir). */
 export function isTestPath(path: string): boolean {

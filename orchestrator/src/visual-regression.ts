@@ -8,11 +8,11 @@
 // a11y-scan desenini birebir izler (mahkeme kararı emsali): GATE DEĞİL, oto-fix tetiklemez,
 // hiçbir fazı bloklamaz; hata → görünür "karşılaştırılamadı" (sessiz değil; KATI #4). Stack'ten
 // BAĞIMSIZ: hedef projenin stack'ine dokunmaz, orchestrator'ın kendi Playwright'ıyla çalışan
-// dev-server URL'ine vurur (KATI #1). Rotalar living-docs `.mycl/help-pages.json`'dan (guide-shots
+// dev-server URL'ine vurur (KATI #1). Rotalar living-docs `.mygort/help-pages.json`'dan (guide-shots
 // ile aynı kaynak); yoksa yalnız kök "/".
 //
-// Taban çizgisi yaşam döngüsü: çekimler `.mycl/visual-pending/`e yazılır; Faz 6 GEÇİLİNCE
-// (onay → advanceToNextPhase(6)) pending → `.mycl/visual-baseline/`e
+// Taban çizgisi yaşam döngüsü: çekimler `.mygort/visual-pending/`e yazılır; Faz 6 GEÇİLİNCE
+// (onay → advanceToNextPhase(6)) pending → `.mygort/visual-baseline/`e
 // terfi eder. Yani taban = "son Faz 6'da görülüp devam edilen görünüm"; rapor bu iterasyonun
 // görsel deltasını gösterir. revise_ui'de terfi olmaz (taban eski onaylı hâlde kalır).
 
@@ -23,8 +23,8 @@ import pixelmatch from "pixelmatch";
 import { log } from "./logger.js";
 import { sanitizeRouteForFile } from "./guide-shots.js";
 
-const BASELINE_DIR_REL = join(".mycl", "visual-baseline");
-const PENDING_DIR_REL = join(".mycl", "visual-pending");
+const BASELINE_DIR_REL = join(".mygort", "visual-baseline");
+const PENDING_DIR_REL = join(".mygort", "visual-pending");
 const VIEWPORT = { width: 1280, height: 720 };
 // MAHKEME (2026-07-16): rota başına kısa timeout + TOPLAM bütçe — kırık rotalar Faz 6
 // mesajını dakikalarca geciktirmesin (guide-shots 8sn/rota emsali). Bütçe aşılınca
@@ -296,7 +296,7 @@ export async function captureAndCompare(url: string, projectRoot: string): Promi
 
   let routes: string[] = ["/"];
   try {
-    const raw = JSON.parse(await fs.readFile(join(projectRoot, ".mycl", "help-pages.json"), "utf-8")) as unknown;
+    const raw = JSON.parse(await fs.readFile(join(projectRoot, ".mygort", "help-pages.json"), "utf-8")) as unknown;
     const fromDocs = routesFromHelpPages(raw);
     if (fromDocs.length > 0) routes = fromDocs;
   } catch (e) {

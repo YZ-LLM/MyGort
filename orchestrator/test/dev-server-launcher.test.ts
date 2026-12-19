@@ -39,7 +39,7 @@ describe("dev-server-launcher · buildDevServerFailMessage", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-devmsg-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-devmsg-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
@@ -330,7 +330,7 @@ describe("dev-server-launcher · tryDevServerChain FALSE-MATCH fix", () => {
 describe("dev-server-launcher · PORT kuralı (başlatıcı)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-portenv-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-portenv-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });

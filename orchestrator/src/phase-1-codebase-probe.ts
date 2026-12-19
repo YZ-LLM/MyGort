@@ -37,7 +37,7 @@ const ROUTE_HINT_LIMIT = 12;
 const IGNORE_DIRS = new Set([
   "node_modules",
   ".git",
-  ".mycl",
+  ".mygort",
   "dist",
   "build",
   "out",
@@ -386,14 +386,14 @@ const SOURCE_DIRS = ["src", "app", "lib", "backend", "frontend", "server", "pkg"
 
 /**
  * Proje MEVCUT KOD içeriyor mu? Tamamen DETERMİNİSTİK (dosya sistemi; LLM ve
- * relevance engine YOK). `.mycl/spec.md`, bilinen bir manifest dosyası veya
+ * relevance engine YOK). `.mygort/spec.md`, bilinen bir manifest dosyası veya
  * kaynak dizini varsa true. Relevance engine boş dönse bile (bu niyet için
- * indekslenmiş MyCL bağlamı yokken) projenin gerçekten boş olup olmadığını
+ * indekslenmiş MyGort bağlamı yokken) projenin gerçekten boş olup olmadığını
  * ayırt eder → greenfield false-positive'ini (mevcut kodu "fresh project"
  * sanma) engeller. Fail-safe: erişim hatası → false (boş varsay).
  */
 export async function isExistingProject(projectRoot: string): Promise<boolean> {
-  if (await fileExists(join(projectRoot, ".mycl", "spec.md"))) return true;
+  if (await fileExists(join(projectRoot, ".mygort", "spec.md"))) return true;
   for (const m of PROJECT_MANIFESTS) {
     if (await fileExists(join(projectRoot, m))) return true;
   }
@@ -405,13 +405,13 @@ export async function isExistingProject(projectRoot: string): Promise<boolean> {
 
 /**
  * Açılan bir klasörü ÜÇ duruma ayırır (tamamen DETERMİNİSTİK FS; LLM/relevance YOK):
- *   - "mycl"    : zaten bir MyCL projesi (`.mycl/state.json` VEYA `.mycl/spec.md` var) → normal açılış.
- *   - "foreign" : MyCL state'i YOK ama gerçek kod var (manifest veya kaynak dizini) → ONBOARDING hedefi.
- *   - "empty"   : ne MyCL state'i ne kod → greenfield (sıfırdan üretim).
+ *   - "mygort"    : zaten bir MyGort projesi (`.mygort/state.json` VEYA `.mygort/spec.md` var) → normal açılış.
+ *   - "foreign" : MyGort state'i YOK ama gerçek kod var (manifest veya kaynak dizini) → ONBOARDING hedefi.
+ *   - "empty"   : ne MyGort state'i ne kod → greenfield (sıfırdan üretim).
  *
- * `isExistingProject`'ten BİLEREK ayrı: o `.mycl/spec.md`'yi de "kod" sayar. Burada `.mycl/*` MyCL
- * metadata'sı ÖNCE "mycl" tarafına gider; "foreign/empty" kararı YALNIZ proje kaynağına (manifest/src)
- * bakar → kısmi-MyCL projeyi "yabancı" sanma (false-positive) engellenir. Bu yüzden `classifyOpenedFolder`
+ * `isExistingProject`'ten BİLEREK ayrı: o `.mygort/spec.md`'yi de "kod" sayar. Burada `.mygort/*` MyGort
+ * metadata'sı ÖNCE "mygort" tarafına gider; "foreign/empty" kararı YALNIZ proje kaynağına (manifest/src)
+ * bakar → kısmi-MyGort projeyi "yabancı" sanma (false-positive) engellenir. Bu yüzden `classifyOpenedFolder`
  * `isExistingProject`'i ÇAĞIRMAZ; kendi FS kontrollerini yapar (mahkeme Mercek-B notu).
  *
  * Fail-safe: tüm FS kontrolleri (fileExists/dirExists) hatayı yutup false döner → okunamayan/izin-kısıtlı
@@ -419,7 +419,7 @@ export async function isExistingProject(projectRoot: string): Promise<boolean> {
  */
 /**
  * Projede KAYNAK var mı — yalnız proje kaynağına bakar: bilinen bildirim dosyası (manifest) ya da kaynak dizini.
- * `.mycl/` altındaki MyCL dosyaları (spec, durum) SAYILMAZ. (2026-11-28, prompt 31: kod haritası her yeni projede Faz 4
+ * `.mygort/` altındaki MyGort dosyaları (spec, durum) SAYILMAZ. (2026-11-28, prompt 31: kod haritası her yeni projede Faz 4
  * spec'i yazdıktan sonra `isExistingProject` yüzünden "kod var" sanıp aramıyordu.) `classifyOpenedFolder`'ın
  * "foreign/empty" ayrımıyla aynı ölçüt; ikisi bu işlevi paylaşır.
  */
@@ -435,33 +435,33 @@ export async function hasProjectSource(projectRoot: string): Promise<boolean> {
 
 export async function classifyOpenedFolder(
   projectRoot: string,
-): Promise<"empty" | "foreign" | "mycl"> {
+): Promise<"empty" | "foreign" | "mygort"> {
   if (
-    (await fileExists(join(projectRoot, ".mycl", "state.json"))) ||
-    (await fileExists(join(projectRoot, ".mycl", "spec.md")))
+    (await fileExists(join(projectRoot, ".mygort", "state.json"))) ||
+    (await fileExists(join(projectRoot, ".mygort", "spec.md")))
   ) {
-    return "mycl";
+    return "mygort";
   }
   return (await hasProjectSource(projectRoot)) ? "foreign" : "empty";
 }
 
-// .mycl (MyCL state) + devs (spec çalışma alanı) + ASLA-deliverable-olmayan türetilen/cache dizinleri.
+// .mygort (MyGort state) + devs (spec çalışma alanı) + ASLA-deliverable-olmayan türetilen/cache dizinleri.
 // NOT (mahkeme): dist/build/out BİLEREK ÇIKARILDI — bunlar gerçek bir çıktı/deliverable dizini OLABİLİR
 // (ör. Go `-o out/`, statik `dist/`), blocklist'te false-fail üretirler. Boş-build'de zaten hiçbiri yok
-// (yalnız .mycl+devs) → çıkarmak guard'ı zayıflatmaz, yalnız dist-only gerçek build'i yanlış-FAIL'den korur.
+// (yalnız .mygort+devs) → çıkarmak guard'ı zayıflatmaz, yalnız dist-only gerçek build'i yanlış-FAIL'den korur.
 const NON_DELIVERABLE_TOP = new Set([
   "devs", "node_modules", "coverage", "error_folder", ".turbo", ".cache", ".vite",
 ]);
 
 /**
  * Proje GERÇEK bir deliverable (üretilmiş uygulama/kaynak dosyası) içeriyor mu? `isExistingProject`'ten
- * FARKLI: o `.mycl/spec.md` (MyCL metadata) varlığında bile true döner → boş-build'i (Faz 5 yanlış atlandı,
- * hiç kod üretilmedi) "var" sanar. Bu ise YALNIZ gerçek dosyaya bakar: .mycl/devs/türetilen-dizinler DIŞINDA
+ * FARKLI: o `.mygort/spec.md` (MyGort metadata) varlığında bile true döner → boş-build'i (Faz 5 yanlış atlandı,
+ * hiç kod üretilmedi) "var" sanar. Bu ise YALNIZ gerçek dosyaya bakar: .mygort/devs/türetilen-dizinler DIŞINDA
  * görünür (nokta-olmayan) bir top-level girdi varsa true. STACK-BAĞIMSIZ (framework/manifest varsaymaz).
  * Boş-build sahte-yeşil koruması için: deliverable yoksa koşu YEŞİL sayılamaz. Fail-safe: erişim hatası →
  * TRUE (okunamayan dizinde gerçek build'i yanlışlıkla FAIL etme; guard yalnız BARİZ boş projeyi yakalar).
  */
-// Meşru dot-dizin deliverable'ları (CI/CD, git-hook, editor/dev-container config) — MyCL metadata DEĞİL, kullanıcı
+// Meşru dot-dizin deliverable'ları (CI/CD, git-hook, editor/dev-container config) — MyGort metadata DEĞİL, kullanıcı
 // çıktısı. Sayılır ki "yalnız .github/.husky üreten" meşru config görevi yanlışlıkla boş-build sanılıp 'dropped'
 // olmasın (YZLLM 2026-07-14, mahkeme: FP azaltırken FN açma). NOT: dar-kalan-edge — yalnız gevşek dot-DOSYA üreten
 // görev (`.eslintrc` tek başına, dizinsiz) hâlâ sayılmaz; nadir + kullanıcı yeniden gönderebilir (kabul edilen denge).

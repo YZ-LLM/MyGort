@@ -60,7 +60,7 @@ describe("messagePieces (saf): iletinin işleri bir üst işin parçaları", () 
 describe("intakeTasks — paralel çalışma ayarı", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-msg-pieces-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-msg-pieces-"));
     runCliMock.mockReset();
   });
   afterEach(async () => {
@@ -83,12 +83,12 @@ describe("intakeTasks — paralel çalışma ayarı", () => {
       // Prompt 270: çok işli ileti — Faz 1 parçanın kendi metnini ve kısıtları için iletinin tamamını görür.
       expect(p.source_text).toBe(splitPieceIntent(p.text, MESSAGE));
     }
-    const raw = (await readFile(join(root, ".mycl", "task-queue.jsonl"), "utf-8")).trim().split("\n");
+    const raw = (await readFile(join(root, ".mygort", "task-queue.jsonl"), "utf-8")).trim().split("\n");
     expect(raw).toHaveLength(3);
     expect(JSON.parse(raw[2]!).id).toBe(parent.id); // üst iş en sonda: dosyada üst iş varsa parçaları da vardır
     expect(nextPendingTask(items)?.id).toBe(pieces[0]!.id);
     expect(hasRunnablePiece(items)).toBe(true); // parça olmayan işlerin eski kümesi bu işleri almaz
-    const audit = await readFile(join(root, ".mycl", "audit.log"), "utf-8");
+    const audit = await readFile(join(root, ".mygort", "audit.log"), "utf-8");
     expect(audit).toContain('"event":"work-split"');
     expect(audit).toContain(`ileti bölündü: parent=${parent.id} parca=2`);
   });

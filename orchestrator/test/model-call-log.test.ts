@@ -1,5 +1,5 @@
-// Prompt 196: model çağrılarının girdisi ve düşünceleri iz kaydına (`.mycl/trace.log`, modül `model-call`).
-// Ümit: "mycl yaptığı herşeyi ve kullandığı LLM lerin düşüncelerini bile loglasın."
+// Prompt 196: model çağrılarının girdisi ve düşünceleri iz kaydına (`.mygort/trace.log`, modül `model-call`).
+// Ümit: "mygort yaptığı herşeyi ve kullandığı LLM lerin düşüncelerini bile loglasın."
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { log } from "../src/logger.js";
@@ -83,7 +83,7 @@ describe("prompt 196 — model çağrısı iz kaydı", () => {
       setSandboxPolicy(policy);
       try {
         const args = sandboxSettingsArgs("/tmp/p197", false, undefined, undefined, {
-          home: "/Users/u", platform: "darwin", listDir: () => null, guardPath: "/opt/mycl/home-guard.mjs",
+          home: "/Users/u", platform: "darwin", listDir: () => null, guardPath: "/opt/mygort/home-guard.mjs",
           exists: () => true, execPath: "/opt/node/bin/node", emit: () => {},
         });
         expect(args[0]).toBe("--settings");
@@ -109,7 +109,7 @@ describe("prompt 196 — model çağrısı iz kaydı", () => {
     }
     expect(src("claude-api.ts")).toContain('{ type: "adaptive" as const, display: "summarized" as const }');
     const agent = src("orchestrator-agent/agent.ts");
-    expect(agent).toContain(".mycl/trace.log");
+    expect(agent).toContain(".mygort/trace.log");
     expect(agent).toContain("kayıtta yok");
   });
 });

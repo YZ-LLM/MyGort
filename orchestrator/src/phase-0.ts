@@ -26,7 +26,7 @@ import { runPreD1UiProbe } from "./phase-0-ui-probe.js";
 import { runTurn, type ToolDef } from "./claude-api.js";
 import { runHypothesisFanout } from "./design-fanout.js";
 import { runHypothesisInvestigations } from "./hypothesis-investigation.js";
-import { backendForRole, effortBaseForModel, type MyclConfig, cliMissingRemedy, isTurkishMode } from "./config.js";
+import { backendForRole, effortBaseForModel, resolvePhaseModel, type MyGortConfig, cliMissingRemedy, isTurkishMode } from "./config.js";
 import { ensureErrorCatalog } from "./errors-db.js";
 import { buildReverseImportGraph, getAffected } from "./fix/dep-graph/index.js";
 import { buildFixEvidence, extractFilePaths } from "./fix/evidence.js";
@@ -132,7 +132,7 @@ export const TOOL_REPORT_ROOT_CAUSE: ToolDef = {
             plan_summary_en: {
               type: "string",
               maxLength: 800,
-              description: "The fix plan. To delete a file add one line per file: `MYCL_DELETE: <path relative to the project root>` (agents can not delete files; MyCL deletes it with a backup before the Phase 8 fix agent starts). A plan with such a line is backend-only.",
+              description: "The fix plan. To delete a file add one line per file: `MYGORT_DELETE: <path relative to the project root>` (agents can not delete files; MyGort deletes it with a backup before the Phase 8 fix agent starts). A plan with such a line is backend-only.",
             },
             plan_kind: {
               type: "string",
@@ -162,8 +162,8 @@ export type Phase0Outcome =
   | { kind: "failed"; reason: string }
   | { kind: "aborted" };
 
-/** Hata çözümleme yolundan gelen teşhis bağlamı (YALNIZ İngilizce). Prompt 265: `selected_by_mycl` = seçimi otomatik cevap yaptı. */
-export type PriorAnalysis = { solutions: string[]; user_selected?: string; failed_phase?: number; selected_by_mycl?: boolean };
+/** Hata çözümleme yolundan gelen teşhis bağlamı (YALNIZ İngilizce). Prompt 265: `selected_by_mygort` = seçimi otomatik cevap yaptı. */
+export type PriorAnalysis = { solutions: string[]; user_selected?: string; failed_phase?: number; selected_by_mygort?: boolean };
 
 /** Prompt 265: emin olmayan teşhiste kullanıcıya giden açıklama (sade Türkçe; seçimi kullanıcı yapar). */
 export const UNCERTAIN_DIAGNOSIS_TR =
@@ -216,7 +216,7 @@ export class Phase0Controller {
   private base: CodegenBackend | null = null;
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   private readonly bugReport: string;
   /** Orkestratör derin-çözüm akışının ZATEN bulduğu somut çözüm yönleri (varsa).
@@ -224,7 +224,7 @@ export class Phase0Controller {
    *  çevirir (1-2 tur). Yoksa (doğrudan kullanıcı debug'ı) normal D1 araştırması.
    *  user_selected: kullanıcının error-analysis'te SEÇTİĞİ çözüm → D1 bu yönü onurladıysa
    *  D2 tekrar SORMAZ, doğrudan uygular (çift-soru fix'i, YZLLM 2026-07-03).
-   *  selected_by_mycl (prompt 265): o seçimi otomatik cevap yaptıysa kullanıcının seçimi SAYILMAZ (D1 yine o yönü doğrular). */
+   *  selected_by_mygort (prompt 265): o seçimi otomatik cevap yaptıysa kullanıcının seçimi SAYILMAZ (D1 yine o yönü doğrular). */
   /** ANA KURAL (2026-07-18): bu alan YALNIZ İNGİLİZCE taşır — D1 (main) promptuna gömülür. */
   private readonly priorAnalysis?: PriorAnalysis;
   constructor(
@@ -297,12 +297,12 @@ export class Phase0Controller {
         ts: Date.now(),
         phase: 0,
         event: "error-catalog-ensured",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: ensured.dbPath,
       });
       emitChatMessage(
         "system",
-        "🗂 Hata kataloğu yeni oluşturuldu (`error_folder/mycl_errors.db`). Mevcut çalışmalardan hata kaydı yok — şu anki rapora dayanılarak araştırılıyor.",
+        "🗂 Hata kataloğu yeni oluşturuldu (`error_folder/mygort_errors.db`). Mevcut çalışmalardan hata kaydı yok — şu anki rapora dayanılarak araştırılıyor.",
         { persist: false },
       );
     }
@@ -372,7 +372,7 @@ export class Phase0Controller {
       this.state.stack,
     );
 
-    // v15.9: D1'e DETERMİNİSTİK kanıt besle (mycl_errors.db + git blame + son
+    // v15.9: D1'e DETERMİNİSTİK kanıt besle (mygort_errors.db + git blame + son
     // commit penceresi). LLM yok; model tahmin etmesin, kanıta atıfla
     // yorumlasın. Fail-safe — kanıt yoksa boş string (probe gibi koşullu eklenir).
     let evidenceBlock = "";
@@ -455,7 +455,7 @@ export class Phase0Controller {
             ts: Date.now(),
             phase: 0,
             event: "debug-hypotheses-generated",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `count=${hyps.length} mode=${useInvestigation ? "investigation" : "reasoning"}`,
           });
         }
@@ -466,7 +466,7 @@ export class Phase0Controller {
 
     // "Kaliteli hız": debug kök-neden akıl yürütmesi KALİTE-kritik → strong tier seçilir + chat'te gösterilir.
     // YZLLM 2026-07-01: yalnız-değişince yaz (döngüde her iterasyonda aynı satır gürültüsü önlenir).
-    const modelChoice = selectModelForTask("debug", this.config.selected_models.model_tiers);
+    const modelChoice = withPhase0Override(this.config, selectModelForTask("debug", this.config.selected_models.model_tiers));
     const debugModelLine = modelChoiceLineIfChanged("phase-0", formatModelChoice("debug", modelChoice));
     if (debugModelLine) emitChatMessage("system", debugModelLine);
     const toolCtx: ToolContext = {
@@ -574,7 +574,7 @@ export class Phase0Controller {
         ts: Date.now(),
         phase: 0,
         event: "debug-d1-force-retry-start",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       emitChatMessage(
         "system",
@@ -618,7 +618,7 @@ export class Phase0Controller {
             ts: Date.now(),
             phase: 0,
             event: "debug-d1-force-retry-success",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
           });
         }
       } catch (err) {
@@ -631,7 +631,7 @@ export class Phase0Controller {
         ts: Date.now(),
         phase: 0,
         event: "debug-d1-force-retry-fail",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       emitChatMessage(
         "error",
@@ -651,8 +651,8 @@ export class Phase0Controller {
     // recommended_index'i AÇIKÇA o yöne kilitlediyse (user_choice_feasible === TRUE) → D2 tekrar sormaz,
     // doğrudan uygular. Mahkeme (çapraz-aile) EXPLICIT-TRUE dayattı: undefined/eksik → SORMA yerine SOR (D1
     // sessizce farklı öneri yaparsa yanlış çözüm oto-uygulanmasın). feasible===false → D1 yönü çürüttü → sor.
-    // Prompt 265: MyCL'in kendi otomatik seçimi kullanıcının seçimi değildir (emin olmayan teşhis yine sorulur).
-    const userPreChose = !!this.priorAnalysis?.user_selected && !this.priorAnalysis.selected_by_mycl;
+    // Prompt 265: MyGort'in kendi otomatik seçimi kullanıcının seçimi değildir (emin olmayan teşhis yine sorulur).
+    const userPreChose = !!this.priorAnalysis?.user_selected && !this.priorAnalysis.selected_by_mygort;
     const userChoiceHonored = userPreChose && data.user_choice_feasible === true;
     const userDirectionRejected = userPreChose && data.user_choice_feasible === false;
     const fixOptionsRaw = Array.isArray(data.fix_options)
@@ -726,9 +726,9 @@ export class Phase0Controller {
       });
     }
 
-    // Prompt 271: onarımı MyCL kendi seçtiyse (kapı düşüşü, kendi işi) teşhis sohbete yazılmaz; kullanıcıya soru giderse orada gösterilir.
-    const myclRepair = this.priorAnalysis?.selected_by_mycl === true;
-    if (!myclRepair) emitChatMessage("system", `🔍 **Tespit**\n\n${rootCauseTR}`);
+    // Prompt 271: onarımı MyGort kendi seçtiyse (kapı düşüşü, kendi işi) teşhis sohbete yazılmaz; kullanıcıya soru giderse orada gösterilir.
+    const mygortRepair = this.priorAnalysis?.selected_by_mygort === true;
+    if (!mygortRepair) emitChatMessage("system", `🔍 **Tespit**\n\n${rootCauseTR}`);
 
     // D2 BLAST-RADIUS (YZLLM: "kök nedene dokunulursa başka nereler etkilenir").
     // DETERMİNİSTİK bağımlılık grafiğinden — model üretmez. Seed: kök neden +
@@ -757,12 +757,12 @@ export class Phase0Controller {
       ts: Date.now(),
       phase: 0,
       event: "debug-d1-complete",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `confidence=${confidence} options=${optionsTR.length} affected=${affected.length}`,
     });
 
     // WTF/gotcha kaydı (Cichra karar-yakalama): bu hata-ayıklamada bulunan kök neden + etki alanı,
-    // gelecekte aynı yere dokunulurken "tuzak"tır → .mycl/wtf.jsonl'a yaz, recall'a enjekte edilsin.
+    // gelecekte aynı yere dokunulurken "tuzak"tır → .mygort/wtf.jsonl'a yaz, recall'a enjekte edilsin.
     // Non-blocking (yazılamazsa pipeline durmaz).
     try {
       const danger =
@@ -797,8 +797,8 @@ export class Phase0Controller {
     //  - Oto-cevap kapalı (YZLLM: "oto-cevap işaretliyse yapar onları") → kullanıcıya sor.
     //  - GUARDRAIL 1: full-stack/new-iteration (tüm pipeline'ı yeniden başlatan) ASLA otomatik değil — büyük karar.
     const restartsPipeline = chosen.planKind === "full-stack" || chosen.planKind === "new-iteration";
-    // Prompt 271: kendi projesinde MyCL'in seçtiği onarım "Oto-cevap" kapalıyken de sorulmadan uygulanır (yabancı projede bugünkü gibi).
-    const otoCevap = autoAnswerSuggested() || (myclRepair && this.state.origin !== "foreign");
+    // Prompt 271: kendi projesinde MyGort'in seçtiği onarım "Oto-cevap" kapalıyken de sorulmadan uygulanır (yabancı projede bugünkü gibi).
+    const otoCevap = autoAnswerSuggested() || (mygortRepair && this.state.origin !== "foreign");
     // Çift-soru fix: karar SAF helper'da (test edilebilir). appliedPriorSelection yalnız mesaj-ayrımı için.
     const appliedPriorSelection = userChoiceHonored && !restartsPipeline;
     const debugDecision = decideDebugFixApplication({
@@ -811,8 +811,8 @@ export class Phase0Controller {
     const uncertainAsk = confidence === "uncertain" && !appliedPriorSelection;
     if (debugDecision === "ask") {
       const reasonMsg = debugAskReasonMessage(chosen, { restartsPipeline, userDirectionRejected, uncertainAsk });
-      // Prompt 271: MyCL'in kendi onarımında teşhis yukarıda yazılmadı; soru gidiyorsa bağlam görünsün diye soruyla birlikte yazılır.
-      emitChatMessage("system", (myclRepair ? `🔍 **Tespit**\n\n${rootCauseTR}\n\n` : "") + reasonMsg + (alternatives ? `\n\nDiğer seçenekler:\n${alternatives}` : ""));
+      // Prompt 271: MyGort'in kendi onarımında teşhis yukarıda yazılmadı; soru gidiyorsa bağlam görünsün diye soruyla birlikte yazılır.
+      emitChatMessage("system", (mygortRepair ? `🔍 **Tespit**\n\n${rootCauseTR}\n\n` : "") + reasonMsg + (alternatives ? `\n\nDiğer seçenekler:\n${alternatives}` : ""));
       const askqId = randomUUID();
       emitAskq({
         id: askqId,
@@ -845,8 +845,8 @@ export class Phase0Controller {
         ? `🤖 **Seçtiğin çözüm uygulanıyor:** ${chosen.label}\n${chosen.description}`
         : `🤖 **En iyi çözüm otomatik seçildi:** ${chosen.label}\n${chosen.description}`) +
       (alternatives ? `\n\nDeğerlendirilen alternatifler:\n${alternatives}` : "");
-    // Prompt 271: MyCL'in kendi onarımında teşhis ve seçim sohbete değil denetim kaydına gider (Test Mühendisi okur).
-    await this.reportAutoChoice(myclRepair, autoChoiceText, `kök neden: ${rootCauseTR.slice(0, 300)} | seçilen: ${chosen.label} | öteki: ${optionsTR.filter((_, i) => i !== recIdx).map((o) => o.label).join(" ; ") || "—"}`);
+    // Prompt 271: MyGort'in kendi onarımında teşhis ve seçim sohbete değil denetim kaydına gider (Test Mühendisi okur).
+    await this.reportAutoChoice(mygortRepair, autoChoiceText, `kök neden: ${rootCauseTR.slice(0, 300)} | seçilen: ${chosen.label} | öteki: ${optionsTR.filter((_, i) => i !== recIdx).map((o) => o.label).join(" ; ") || "—"}`);
     const askqId = randomUUID();
     this.statePatch = {
       pending_diagnostic: {
@@ -871,16 +871,16 @@ export class Phase0Controller {
   }
 
   /**
-   * Prompt 271: otomatik seçilen düzeltmenin bildirimi. Seçimi MyCL kendi onarımı için yaptıysa sohbete yazılmaz, denetim kaydına
+   * Prompt 271: otomatik seçilen düzeltmenin bildirimi. Seçimi MyGort kendi onarımı için yaptıysa sohbete yazılmaz, denetim kaydına
    * (`debug-d2-auto-selected`: kök neden, seçilen, öteki) gider; öteki durumda bugünkü sohbet metni aynen.
    */
-  private async reportAutoChoice(myclRepair: boolean, chatText: string, auditDetail: string): Promise<void> {
-    if (!myclRepair) return void emitChatMessage("system", chatText);
+  private async reportAutoChoice(mygortRepair: boolean, chatText: string, auditDetail: string): Promise<void> {
+    if (!mygortRepair) return void emitChatMessage("system", chatText);
     await appendAudit(this.state.project_root, {
       ts: Date.now(),
       phase: 0,
       event: "debug-d2-auto-selected",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: auditDetail,
     }).catch(() => {});
   }
@@ -937,7 +937,7 @@ Alanlar AYNEN şu şemaya uy (kind hariç): ${schema}`;
         ts: Date.now(),
         phase: 0,
         event: "debug-d1-cli-force-retry",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       const retry = await runClaudeCli({
         systemPrompt: withReadOnlyProject(sys + mainAgentLanguageRule(isTurkishMode(this.config)), { ownServerAllowed: true }), // localBinding ile aynı rol
@@ -964,4 +964,9 @@ Alanlar AYNEN şu şemaya uy (kind hariç): ${schema}`;
     delete input.kind;
     return { name: "report_root_cause", input };
   }
+}
+
+function withPhase0Override(config: MyGortConfig, base: ReturnType<typeof selectModelForTask>) {
+  const id = resolvePhaseModel(config, 0, base.modelId);
+  return id === base.modelId ? base : { ...base, modelId: id };
 }

@@ -16,6 +16,7 @@ import {
 } from "./gate-overlay/enforce.js";
 import type { PhaseId } from "./types.js";
 import { waitIfPaused } from "./pause.js";
+import { isMagnitudeModel, runMagnitudeSingleShot } from "./magnitude.js";
 import {
   noteRateLimitEvent,
   noteCliRateLimitError,
@@ -82,7 +83,7 @@ export interface CliRunOpts {
   observer?: (toolUse: { name: string; input: Record<string, unknown> }) => void;
   /**
    * v15.13: claudeSpawnEnv ÜSTÜNE eklenecek ekstra env değişkenleri (örn. Agent Teams /
-   * Workflow flag'leri: CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS, CLAUDE_CODE_WORKFLOWS). MyCL
+   * Workflow flag'leri: CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS, CLAUDE_CODE_WORKFLOWS). MyGort
    * tarafından enjekte edilir (process.env'den değil) → safe-env filtresi etkilemez. Yalnız
    * ilgili çağrıda set edilir → diğer çağrıların davranışı değişmez.
    */
@@ -240,11 +241,11 @@ export type CliCompletion = "result" | "close" | "idle" | "wall" | "spawn-error"
  */
 export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
   await waitIfPaused(); // Duraklat denetimi: yeni LLM çağrısı SINIRI (in-flight beklemez).
+  if (isMagnitudeModel(opts.modelId)) return runMagnitudeSingleShot(opts);
   // v15.11 GÜVENLİK: spawn-öncesi sandbox kapısı (enforce + sandbox yok → çalıştırma).
   if (!guardSandboxOrWarn()) {
     return Promise.resolve({
-      ok: false,
-      text: "",
+      ok: false, text: "",
       toolUses: [],
       turns: 0,
       error: "sandbox kurulamadı (policy=enforce) — ajan çalıştırılmadı",
@@ -312,7 +313,7 @@ export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
     let timer: ReturnType<typeof setTimeout>;
     let wallTimer: ReturnType<typeof setTimeout> | undefined;
     let graceTimer: ReturnType<typeof setTimeout> | undefined;
-    // Sonuçtan sonra grubu MyCL kapatıyor: o kapatmanın doğurduğu `close` (sinyal, code=null) çağrıyı hata diye BİTİRMEZ;
+    // Sonuçtan sonra grubu MyGort kapatıyor: o kapatmanın doğurduğu `close` (sinyal, code=null) çağrıyı hata diye BİTİRMEZ;
     // hüküm sonuç olayındandır (prompt 51 inceleme bulgusu: yarışta başarılı sonuç "exit=null" hatasına dönüyordu).
     let closingAfterResult = false;
     const done = (r: CliRunResult, completion: CliCompletion, extra: Record<string, unknown> = {}): void => {
@@ -435,18 +436,18 @@ export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
       done({ ok: false, text: texts.join(""), toolUses, turns, error: `spawn failed: ${String(err)}` }, "spawn-error");
     });
 
-    // Sonuçlandırma: süreç kapandı (`close`, çıkış kodu) ya da sonuç olayından sonra MyCL kapattı (`result`).
+    // Sonuçlandırma: süreç kapandı (`close`, çıkış kodu) ya da sonuç olayından sonra MyGort kapattı (`result`).
     const finalize = (
       code: number | null,
       completion: "close" | "result",
       extra: Record<string, unknown> = {},
     ): void => {
       if (settled) return;
-      // Sonuçtan sonra MyCL kapattıysa çıkış kodu yoktur: hüküm sonuç olayından (is_error). Hata metni çıkış kodu
+      // Sonuçtan sonra MyGort kapattıysa çıkış kodu yoktur: hüküm sonuç olayından (is_error). Hata metni çıkış kodu
       // çapasını korur ("claude exit=1 …": oran sınırı tanıyıcısı bu çapayı arar; gerçek CLI hata sonucunda 1 ile çıkar).
       const byResult = completion === "result";
       const ok = byResult ? resultSeen && !resultIsError : code === 0 && (!resultSeen || !resultIsError);
-      const exitLabel = byResult ? "1 (result is_error; process group closed by MyCL)" : String(code);
+      const exitLabel = byResult ? "1 (result is_error; process group closed by MyGort)" : String(code);
       // Auto Mode: hata abonelik usage/rate-limit imzası taşıyorsa CLI'yi limitli işaretle
       // (rate_limit_event GELMEYEN hata-yolu için) → backendForRole "auto" API'ye düşebilsin.
       if (!ok) {
@@ -481,7 +482,7 @@ export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
     };
 
     child.on("close", (code) => {
-      if (closingAfterResult) return; // MyCL'in kendi kapatması → sonuç yolu sonuçlandırır
+      if (closingAfterResult) return; // MyGort'in kendi kapatması → sonuç yolu sonuçlandırır
       finalize(code, "close", resultSeen ? { exitedAfterResult: true } : {});
     });
   });

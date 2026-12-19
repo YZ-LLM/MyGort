@@ -1,4 +1,4 @@
-// mycl-source-gap — "bunu projede çözemem, kendi kaynağım gelişmeli" boşlukları.
+// mygort-source-gap — "bunu projede çözemem, kendi kaynağım gelişmeli" boşlukları.
 //
 // NEDEN (YZLLM 2026-09-11): adli öz denetim Faz 11'in (sadeleştirme) 94 iterasyonda BİR KEZ bile
 // koşmadığını gösterdi — aracı yalnız TypeScript'e bakıyor, proje JavaScript. Hiçbir proje tarafı iş
@@ -16,13 +16,13 @@ import {
   persistSourcePrompt,
   sourceGapKey,
   type SourceGap,
-} from "../src/mycl-source-gap.js";
+} from "../src/mygort-source-gap.js";
 
 describe("classifyGapOwner — çözüm kimde", () => {
-  it("MyCL kaynağı: kendi aracı bozuk ya da aracı tek dile bağlı", () => {
-    expect(classifyGapOwner("mycl_tool_broken cmd=\"node arch-check.mjs\"")).toBe("mycl-source");
-    expect(classifyGapOwner("ts_tool_js_project")).toBe("mycl-source");
-    expect(classifyGapOwner("ts_tool_not_applicable")).toBe("mycl-source");
+  it("MyGort kaynağı: kendi aracı bozuk ya da aracı tek dile bağlı", () => {
+    expect(classifyGapOwner("mygort_tool_broken cmd=\"node arch-check.mjs\"")).toBe("mygort-source");
+    expect(classifyGapOwner("ts_tool_js_project")).toBe("mygort-source");
+    expect(classifyGapOwner("ts_tool_not_applicable")).toBe("mygort-source");
   });
 
   it("proje tarafı: araç projede eksik (mevcut 'aracı kur' işi zaten üstleniyor)", () => {
@@ -67,7 +67,7 @@ describe("buildSourcePrompt — kendi kendine yeten iş tanımı", () => {
   });
 
   it("bozuk araç ile dar araç FARKLI teşhis alır (aynı şablon değil)", () => {
-    const bozuk = buildSourcePrompt({ ...faz11, detail: 'mycl_tool_broken cmd="node arch-check.mjs"' });
+    const bozuk = buildSourcePrompt({ ...faz11, detail: 'mygort_tool_broken cmd="node arch-check.mjs"' });
     expect(bozuk).toContain("paketleme");
     expect(bozuk).toContain("arch-check.mjs"); // komut kanıt olarak taşınır
     expect(bozuk).not.toContain("TypeScript'e bağlı");
@@ -93,8 +93,8 @@ describe("sourceGapKey — aynı boşluk tek kimlik", () => {
   const g: SourceGap = { phase: 11, dimension: "Sadeleştirme", detail: "ts_tool_js_project", stack: "node-npm" };
 
   it("detayın değişken kısmı (cmd) kimliği kaydırmaz", () => {
-    const a = sourceGapKey({ ...g, detail: 'mycl_tool_broken cmd="a.mjs"' });
-    const b = sourceGapKey({ ...g, detail: 'mycl_tool_broken cmd="a.mjs" extra=1' });
+    const a = sourceGapKey({ ...g, detail: 'mygort_tool_broken cmd="a.mjs"' });
+    const b = sourceGapKey({ ...g, detail: 'mygort_tool_broken cmd="a.mjs" extra=1' });
     expect(a).toBe(b);
   });
 
@@ -107,7 +107,7 @@ describe("sourceGapKey — aynı boşluk tek kimlik", () => {
 describe("persistSourcePrompt", () => {
   let root = "";
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-srcgap-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-srcgap-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -125,7 +125,7 @@ describe("persistSourcePrompt", () => {
   it("aynı boşluk İKİNCİ kez yazılınca yeni dosya oluşmaz (tek kimlik)", async () => {
     await persistSourcePrompt(root, g, "a");
     await persistSourcePrompt(root, g, "b");
-    const files = await fs.readdir(join(root, ".mycl", "mycl-source-tasks"));
+    const files = await fs.readdir(join(root, ".mygort", "mygort-source-tasks"));
     expect(files).toHaveLength(1);
   });
 

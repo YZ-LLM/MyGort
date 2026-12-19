@@ -12,7 +12,7 @@
 // home top-level girdileri (runtime + proje HARİÇ) `denyRead` + `permissions.deny`.
 //
 // İki katmanlı fail-closed: (1) claude'un kendi `failIfUnavailable:true` bayrağı
-// sandbox kurulamazsa exit 1 yapar; (2) MyCL spawn-ÖNCESİ `guardSandboxOrWarn` ile
+// sandbox kurulamazsa exit 1 yapar; (2) MyGort spawn-ÖNCESİ `guardSandboxOrWarn` ile
 // platform/bağımlılık kontrolü yapıp GÖRÜNÜR Türkçe hata/uyarı verir (sessiz
 // fallback yasağı — claude'un teknik çıktısına güvenmeyiz).
 
@@ -198,7 +198,7 @@ export interface SandboxBuildResult {
   denyCount: number;
   /** Dolu ise ev dizini okuma reddi GENİŞ biçime düştü (proje dosya araçları kilitli) — çağıran görünür uyarır. */
   readFallbackReason?: string;
-  /** Geniş ret nedeni MyCL kurulumundaysa true (uyarıdaki öneri buna göre seçilir). */
+  /** Geniş ret nedeni MyGort kurulumundaysa true (uyarıdaki öneri buna göre seçilir). */
   readFallbackInstallFault?: boolean;
 }
 
@@ -277,7 +277,7 @@ const OVERLAY_HOOK_MATCHER = "Write|Edit|MultiEdit|NotebookEdit";
  * SAF: Claude Code `hooks` bloğu. Yollar çift tırnaklı (boşluklu dizinler); base64 kurallar
  * yalnız [A-Za-z0-9+/=] içerdiği için tırnaksız güvenli.
  *
- * SessionStart = kanarya (blok yutulduysa hiç çalışmaz → MyCL koşuyu kapısız sayar),
+ * SessionStart = kanarya (blok yutulduysa hiç çalışmaz → MyGort koşuyu kapısız sayar),
  * PreToolUse = gerçek engel (exit 2 → yazma reddedilir, stderr modele döner).
  */
 export function buildOverlayHookBlock(overlay: OverlayHooks): Record<string, unknown> {
@@ -305,7 +305,7 @@ export function buildOverlayHookBlock(overlay: OverlayHooks): Record<string, unk
  *   (2) `.claude/settings.json` içine yazılan kanca / `.mcp.json` içine yazılan sunucu sonraki spawn'da
  *       kum havuzu DIŞINDA koşar.
  * OKUMA açık kalır (kullanıcının kendi proje talimatları ajanlara ulaşmaya devam eder — davranış aynı);
- * yalnız AJANIN bunları değiştirmesi kapanır. MyCL'in kendi (orkestratör süreci) yazımı etkilenmez.
+ * yalnız AJANIN bunları değiştirmesi kapanır. MyGort'in kendi (orkestratör süreci) yazımı etkilenmez.
  * SINIR (dürüst): yalnız proje KÖKÜ korunur. Alt dizinlerdeki `CLAUDE.md` glob gerektirir; Seatbelt'te
  * glob genişlemesi güvenilir değil (yukarıdaki V2 notu) → kapsam dışı, README'de yazılı.
  */
@@ -324,14 +324,14 @@ export function agentInstructionPaths(projectRoot: string): { files: string[]; d
  * SAF: mutlak bir yol için `permissions.deny` YAZMA kuralı (Edit tüm yazma araçlarını kapsar).
  * YOL BİÇİMİ (ampirik, gerçek claude 2.1.332 + macOS, 2026-11-26): Claude Code izin kurallarında TEK
  * eğik çizgiyle başlayan yol dosya sistemi kökü DEĞİL, ayarın/projenin köküne göreli sayılır; mutlak
- * yol ÇİFT eğik çizgiyle (`//Users/...`) yazılır. Eskiden burada `Edit(/Users/.../.mycl/**)` üretiliyordu
- * → kural hiçbir dosyayla eşleşmiyordu: Write aracı `.mycl/y.txt` dosyasını yazabildi (çekirdek
+ * yol ÇİFT eğik çizgiyle (`//Users/...`) yazılır. Eskiden burada `Edit(/Users/.../.mygort/**)` üretiliyordu
+ * → kural hiçbir dosyayla eşleşmiyordu: Write aracı `.mygort/y.txt` dosyasını yazabildi (çekirdek
  * `denyWrite` yalnız Bash'i kapsıyor, yazma araçlarını değil). Çift eğik çizgiyle aynı deneme reddedildi.
  * Tüm Edit kuralları BURADAN üretilir ki biçim tek yerde doğru kurulsun.
  */
 export function editDenyRule(absPath: string, opts: { subtree?: boolean } = {}): string {
   // Yol KAÇIRILIR (mahkeme 4. tur): "proj [v2]" gibi bir proje yolunda kaçışsız kural köşeli parantezi karakter
-  // sınıfı sayar ve `.mycl` / `CLAUDE.md` ile eşleşmez. Ev dizini altındaki projede geniş Read reddi artık
+  // sınıfı sayar ve `.mygort` / `CLAUDE.md` ile eşleşmez. Ev dizini altındaki projede geniş Read reddi artık
   // olmadığından bu kurallar yazma araçları için TEK korumadır.
   return `Edit(/${escapePermissionGlob(absPath)}${opts.subtree ? "/**" : ""})`;
 }
@@ -379,7 +379,7 @@ export interface HomeReadDeny {
   rules: string[];
   /** Dolu ise dar kural üretilemedi ve GENİŞ redde düşüldü (dosya araçları projede de kilitli). */
   fallbackReason?: string;
-  /** Neden MyCL'in KENDİ kurulumundaysa true → kullanıcıya "projeyi taşı" değil "kurulumu onar" denir. */
+  /** Neden MyGort'in KENDİ kurulumundaysa true → kullanıcıya "projeyi taşı" değil "kurulumu onar" denir. */
   installFault?: boolean;
 }
 
@@ -517,7 +517,7 @@ export function buildAgentSandboxSettings(params: {
   homeGuardPath?: string;
   /**
    * Kancayı koşturacak node ikilisinin mutlak yolu. NEDEN: Claude Code 0 ve 2 dışındaki çıkış kodunu ENGEL
-   * saymıyor → `node` PATH'te yoksa (127) kanca sessizce atlanırdı. Gerçek çağıran MyCL'in kendi node'unu verir.
+   * saymıyor → `node` PATH'te yoksa (127) kanca sessizce atlanırdı. Gerçek çağıran MyGort'in kendi node'unu verir.
    */
   nodePath?: string;
 }): SandboxBuildResult {
@@ -532,14 +532,14 @@ export function buildAgentSandboxSettings(params: {
     ? { ultracode: true, ...hooksBlock }
     : { ...hooksBlock };
   // ADLİ DENETİM DÜZELTMESİ (2026-09-10): eskiden burada HİÇBİR koruma kalmadan dönülüyordu —
-  // kum havuzunu kapatmak, MyCL'in kendi KANIT DEFTERİNİ (.mycl) de ajanın yazmasına açıyordu.
+  // kum havuzunu kapatmak, MyGort'in kendi KANIT DEFTERİNİ (.mygort) de ajanın yazmasına açıyordu.
   // Bunlar iki ayrı karar: kullanıcı "işletim sistemi hapsini kapat" diyebilir, ama "hüküm hangi
-  // kayıttan üretiliyorsa onu yazmaya da izin ver" demiş olmaz. Hüküm `.mycl/audit.log`'dan geri
+  // kayıttan üretiliyorsa onu yazmaya da izin ver" demiş olmaz. Hüküm `.mygort/audit.log`'dan geri
   // okunuyor; oraya yazabilen, kapıyı geçmeden kapının KAYDINI geçebilir (mahkeme bunu geçici
   // dizinde kanıtladı: 7 satır değişince hüküm KISMİ'den GEÇTİ'ye döndü).
-  // Bu yüzden `.git` + `.mycl` yazma reddi politikadan BAĞIMSIZ, her zaman yazılıyor.
+  // Bu yüzden `.git` + `.mygort` yazma reddi politikadan BAĞIMSIZ, her zaman yazılıyor.
   if (policy === "off") {
-    const evidenceDirs = [pathPosix.join(projectRoot, ".git"), pathPosix.join(projectRoot, ".mycl")];
+    const evidenceDirs = [pathPosix.join(projectRoot, ".git"), pathPosix.join(projectRoot, ".mygort")];
     return {
       settings: {
         ...base,
@@ -617,7 +617,7 @@ export function buildAgentSandboxSettings(params: {
       : unsafeHookPath
         ? {
             rules: readDenyRules(home),
-            fallbackReason: "MyCL kurulum yolunda kabuk için özel karakter var",
+            fallbackReason: "MyGort kurulum yolunda kabuk için özel karakter var",
             installFault: true,
           }
         : buildHomeReadDeny({ home, projectRoot, listDir: listDir ?? (() => null) });
@@ -639,19 +639,19 @@ export function buildAgentSandboxSettings(params: {
   // CLI yolu etmiyordu (asimetri). FIX: filesystem.denyWrite ile `.git` (READ açık — git status/log için; yalnız
   // YAZMA kapalı). Doğrulandı: .git yazımı engellenir, normal proje yazımı bozulmaz.
   const gitDir = pathPosix.join(projectRoot, ".git");
-  // .mycl: ajan buraya YAZARSA sahte audit olayı (tdd-green/phase-complete) enjekte edip gate'leri oyunlayabilir
-  // (sahte-yeşil — güven-modelinin kalbi; EMPİRİK doğrulandı sandbox izin veriyordu). MyCL'in KENDİ (orkestratör
-  // süreci) .mycl yazımı etkilenmez — bu yalnız AJAN sandbox'ı. READ açık (spec.md/patterns.md okunur).
-  const myclDir = pathPosix.join(projectRoot, ".mycl");
+  // .mygort: ajan buraya YAZARSA sahte audit olayı (tdd-green/phase-complete) enjekte edip gate'leri oyunlayabilir
+  // (sahte-yeşil — güven-modelinin kalbi; EMPİRİK doğrulandı sandbox izin veriyordu). MyGort'in KENDİ (orkestratör
+  // süreci) .mygort yazımı etkilenmez — bu yalnız AJAN sandbox'ı. READ açık (spec.md/patterns.md okunur).
+  const mygortDir = pathPosix.join(projectRoot, ".mygort");
   const instr = agentInstructionPaths(projectRoot);
   const pendingDirs = existingPendingDevsDir(projectRoot);
   const denyWrite = [
-    // Salt okunur rol (prompt 40): proje kökünün TAMAMI kabuk yazmasına kapalı (.git/.mycl/talimatlar zaten altında).
+    // Salt okunur rol (prompt 40): proje kökünün TAMAMI kabuk yazmasına kapalı (.git/.mygort/talimatlar zaten altında).
     ...(caps?.readOnlyProject ? [projectRoot, `${projectRoot}/**`] : []),
     gitDir,
     `${gitDir}/**`,
-    myclDir,
-    `${myclDir}/**`,
+    mygortDir,
+    `${mygortDir}/**`,
     // Ajan talimat yüzeyi (CLAUDE.md / .claude / .mcp.json) — gerekçe yukarıda agentInstructionPaths.
     ...instr.files,
     ...instr.dirs.flatMap((d) => [d, `${d}/**`]),
@@ -684,7 +684,7 @@ export function buildAgentSandboxSettings(params: {
       filesystem: { denyRead, allowRead, denyWrite, allowWrite },
       ...networkBlock, // yalnız yetenek istendiğinde (yerel port); istenmezse anahtar HİÇ yok
     },
-    // Defense-in-depth (prompt katmanı): .git + .mycl YAZMA reddi (hook-persistence + audit-forge vektörleri).
+    // Defense-in-depth (prompt katmanı): .git + .mygort YAZMA reddi (hook-persistence + audit-forge vektörleri).
     permissions: {
       // NOT (2026-07-30, claude'un KENDİ uyarısı — her ajan spawn'ında iki satır gürültü basıyordu):
       // "Write(path) is not matched by file permission checks — only Edit(path) rules are. Edit rules
@@ -693,7 +693,7 @@ export function buildAgentSandboxSettings(params: {
       deny: [
         ...permDeny,
         editDenyRule(gitDir, { subtree: true }),
-        editDenyRule(myclDir, { subtree: true }),
+        editDenyRule(mygortDir, { subtree: true }),
         ...agentInstructionPermDeny(projectRoot),
         ...pendingDirs.map((d) => editDenyRule(d, { subtree: true })),
         ...(caps?.readOnlyProject ? [editDenyRule(projectRoot, { subtree: true })] : []),
@@ -722,11 +722,11 @@ const _readFallbackEmitted = new Set<string>();
 let _readOnlyOffWarned = false;
 
 /**
- * API yolunda salt okunur rol koşarken verilen uyarı (prompt 40 inceleme bulgusu): MyCL'in kendi kabuk aracı çekirdek
+ * API yolunda salt okunur rol koşarken verilen uyarı (prompt 40 inceleme bulgusu): MyGort'in kendi kabuk aracı çekirdek
  * kum havuzunda koşmaz → "proje salt okunur" yalnız yönerge düzeyinde. Süreç başına bir kez, sessiz kalmaz.
  */
 export const READ_ONLY_API_PATH_WARNING =
-  "⚠️ API yolunda salt okunur roller (müfettiş, Faz 0 araştırması) MyCL'in kendi kabuk aracını kum havuzu OLMADAN " +
+  "⚠️ API yolunda salt okunur roller (müfettiş, Faz 0 araştırması) MyGort'in kendi kabuk aracını kum havuzu OLMADAN " +
   "koşturur: \"proje salt okunur\" yalnız yönergeyle istenir, çekirdek düzeyinde zorlanmaz. Tam güvence için bu " +
   "rolleri Claude Code aboneliğiyle (CLI) çalıştır.";
 let _readOnlyApiWarned = false;
@@ -742,12 +742,12 @@ export const READ_ONLY_SANDBOX_OFF_WARNING =
   "risk incelemesi…) kabuk komutlarıyla projeye yazabilir; \"proje salt okunur\" güvencesi verilemiyor.";
 
 /**
- * SAF (prompt 187, deneme 159): MyCL'in başlattığı CLI ajanına kullanıcı düzeyi talimat dosyaları yüklenmesin diye
+ * SAF (prompt 187, deneme 159): MyGort'in başlattığı CLI ajanına kullanıcı düzeyi talimat dosyaları yüklenmesin diye
  * `claudeMdExcludes` desenleri. Kullanıcının kişisel `~/.claude/CLAUDE.md` dosyasındaki "uzun işten önce sor ve bekle"
  * kuralı Faz 5 ajanını onay isteyip hiçbir dosya yazmadan bitirtti. Belgeye göre desenler mutlak yola glob olarak
  * eşlenir (belge örneği `…/.claude/rules/**`); dışlanan dosyalar yalnız bu iki yol: hedef projenin kendi CLAUDE.md'si
  * ve kullanıcı ayarları (izinler, ortam) aynen yüklenir. `--setting-sources` BİLEREK kullanılmaz: kullanıcı ayarlarını da
- * düşürür. Yapılandırma klasörü `<ev>/.claude`: MyCL alt sürece `CLAUDE_CONFIG_DIR` geçirmez (safe-env izin listesi).
+ * düşürür. Yapılandırma klasörü `<ev>/.claude`: MyGort alt sürece `CLAUDE_CONFIG_DIR` geçirmez (safe-env izin listesi).
  */
 export function userInstructionExcludes(home: string): string[] {
   const dir = pathPosix.join(home, ".claude");
@@ -761,7 +761,7 @@ export function userInstructionExcludes(home: string): string[] {
  */
 /**
  * sandboxSettingsArgs'ın dış dünyaya dokunan girdileri. Varsayılanlar gerçek ortamdır; test bunları enjekte eder
- * (mahkeme 4. tur: betik varlık denetimi, MyCL'in kendi node'u ve "bir kez uyar" davranışı hiçbir testte yoktu →
+ * (mahkeme 4. tur: betik varlık denetimi, MyGort'in kendi node'u ve "bir kez uyar" davranışı hiçbir testte yoktu →
  * biri silinse tüm testler yeşil kalırdı).
  */
 export interface SandboxArgsDeps {
@@ -851,7 +851,7 @@ export function sandboxSettingsArgs(
         `(yavaş ve hataya açık). ` +
         // Öneri nedene göre: kurulum kaynaklı nedende projeyi başka klasöre taşımak hiçbir şeyi değiştirmez.
         (readFallbackInstallFault
-          ? `Sorun MyCL kurulumunda: kurulumu onarmak (ya da özel karakter içermeyen bir yola kurmak) bunu çözer.`
+          ? `Sorun MyGort kurulumunda: kurulumu onarmak (ya da özel karakter içermeyen bir yola kurmak) bunu çözer.`
           : `Projeyi daha az girdili bir klasöre ya da ev dizini dışına taşımak bunu çözer.`),
     );
   }

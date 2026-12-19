@@ -1,10 +1,10 @@
-// runtime-http-server — MyCL'in localhost'ta dinlediği küçük HTTP endpoint'i.
-// Kullanıcı projesinin tarayıcı tarafından `POST /__mycl/runtime-error` ile
-// gelen JSON payload'ları mycl_errors.db'ye yazar. Bu sayede `window.onerror`,
-// `unhandledrejection`, ağ hatası ve fetch-wrap 5xx hataları MyCL'e ulaşır. Prompt 262: 4xx yanıtlar da gelir ama
+// runtime-http-server — MyGort'in localhost'ta dinlediği küçük HTTP endpoint'i.
+// Kullanıcı projesinin tarayıcı tarafından `POST /__mygort/runtime-error` ile
+// gelen JSON payload'ları mygort_errors.db'ye yazar. Bu sayede `window.onerror`,
+// `unhandledrejection`, ağ hatası ve fetch-wrap 5xx hataları MyGort'e ulaşır. Prompt 262: 4xx yanıtlar da gelir ama
 // arıza değildir — kataloğa yazılmaz, yalnız yansız bir sohbet satırı olur (karar `isFaultStatus`).
 //
-// Port: 9273 (Vite 5173, Next 3000, backend 5000/8000/3001'lerle çakışmaz).
+// Port: 9373 (Vite 5173, Next 3000, backend 5000/8000/3001'lerle çakışmaz).
 // CORS: localhost'tan gelen tüm origin'lere izin (dev mode).
 // Lifecycle: orchestrator boot'ta singleton başlatılır; aktif proje
 // değişince activeProjectRoot/dbPath güncellenir. Process exit'te kapatılır.
@@ -15,16 +15,16 @@ import { expectedResponseLine, insertErrors, isFaultStatus } from "./errors-db.j
 import { emit, emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 
-// v15.2 Core: dinamik port. Eski 9273 hardcoded varsayım kalktı.
-//   - Default tek-instance kullanım için 9273'ten dene (backward-compat).
-//   - Çakışma (EADDRINUSE) → 9274, 9275, ... 9299 aralığını tara.
+// v15.2 Core: dinamik port. Eski 9373 hardcoded varsayım kalktı.
+//   - Default tek-instance kullanım için 9373'ten dene (backward-compat).
+//   - Çakışma (EADDRINUSE) → 9374, 9375, ... 9399 aralığını tara.
 //   - Tüm aralık dolu ise OS'a (port 0) bırak — ephemeral port.
 // `activePort` boot sonrası set edilir; Vite injector buradan okur ve
 // kullanıcı projesinin browser script'ine doğru endpoint'i enjekte eder.
-const PORT_RANGE_START = 9273;
-const PORT_RANGE_END = 9299;
+const PORT_RANGE_START = 9373;
+const PORT_RANGE_END = 9399;
 let activePort: number | null = null;
-const PATH = "/__mycl/runtime-error";
+const PATH = "/__mygort/runtime-error";
 const DEBOUNCE_MS = 5_000;
 const TOAST_DEBOUNCE_MS = 10_000;
 
@@ -92,7 +92,7 @@ function tryListen(server: Server, port: number): Promise<boolean> {
 
 /**
  * HTTP listener'ı başlatır (idempotent). v15.2 Core: dinamik port —
- * 9273'ten 9299'a kadar tara, ilk müsait portu kullan. Tümü doluysa OS-assign
+ * 9373'ten 9399'a kadar tara, ilk müsait portu kullan. Tümü doluysa OS-assign
  * (port=0). Listen hatası durumunda log.warn + UI capture devre dışı.
  */
 export async function startRuntimeHttpServer(): Promise<void> {
@@ -132,9 +132,9 @@ export async function startRuntimeHttpServer(): Promise<void> {
       log.warn("runtime-http-server", "req error", err);
     });
   });
-  // Port range tara: 9273 → 9299. İlk müsait olana bind. Hepsi doluysa
+  // Port range tara: 9373 → 9399. İlk müsait olana bind. Hepsi doluysa
   // OS-assign (server.listen(0) — ephemeral). Bu sayede aynı makinede
-  // birden fazla MyCL Studio instance çakışmaz (v15.2 multi-window hazırlığı).
+  // birden fazla MyGort Studio instance çakışmaz (v15.2 multi-window hazırlığı).
   let bound = false;
   for (let port = PORT_RANGE_START; port <= PORT_RANGE_END; port++) {
     try {
@@ -158,7 +158,7 @@ export async function startRuntimeHttpServer(): Promise<void> {
   if (!bound) {
     // QC v15.2 KRITIK fix: tüm aralık dolu → OS-assign ephemeral, ama
     // address() callback'inde set ediliyordu → activePort null kalabiliyordu
-    // ve getRuntimeHttpPort 9273 fallback'e düşüyordu. Promise-await ile
+    // ve getRuntimeHttpPort 9373 fallback'e düşüyordu. Promise-await ile
     // activePort set olmadan dönmüyoruz.
     await new Promise<void>((resolve, reject) => {
       const onErr = (err: NodeJS.ErrnoException): void => reject(err);

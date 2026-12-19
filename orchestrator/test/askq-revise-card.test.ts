@@ -18,7 +18,7 @@ import {
 } from "../../src/components/askqRevise.ts";
 
 const ui = (rel: string): string => codeText(readFileSync(new URL(rel, import.meta.url), "utf-8"));
-const DOC = { title: ".mycl/spec.md", text: "# Spec\n- AC1: giriş\n- AC2: çıkış", revise_option: "Revize" };
+const DOC = { title: ".mygort/spec.md", text: "# Spec\n- AC1: giriş\n- AC2: çıkış", revise_option: "Revize" };
 
 describe("revize görünümü: kullanıcının yolu", () => {
   it("Revize'ye basınca cevap gitmez, görünüm açılır; öteki seçenekler ve belgesiz soru bugünkü gibi gider", () => {

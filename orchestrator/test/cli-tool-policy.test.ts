@@ -2,7 +2,7 @@
 //
 // CANLI KANIT (ekransız deneme koşusu 6, 2026-11-27): ilgililik sınıflandırıcısı `disallowedTools`
 // vermeden çağrılıyordu → `--permission-mode bypassPermissions` altında Write/Edit/Bash açık kaldı,
-// model MyCL'in başlatıldığı klasöre 10 dosya yazdı. Bu dosya şunu kilitler: politika VERİLMEYEN
+// model MyGort'in başlatıldığı klasöre 10 dosya yazdı. Bu dosya şunu kilitler: politika VERİLMEYEN
 // çağrı tam yetkili argv üretmez (araçsız sayılır); politika VEREN çağrının argv'si değişmez.
 //
 // Gerçek `claude` süreci başlatılmaz: yalnız argv üreten saf işlevler çağrılır. Kum havuzu politikası
@@ -39,7 +39,7 @@ const runBase = {
   systemPrompt: "s",
   userMessage: "u",
   modelId: "m",
-  cwd: "/tmp/mycl-arac-politikasi",
+  cwd: "/tmp/mygort-arac-politikasi",
 };
 
 const sessionBase = {
@@ -48,7 +48,7 @@ const sessionBase = {
   userMessage: "u",
   systemPrompt: "s",
   modelId: "m",
-  cwd: "/tmp/mycl-arac-politikasi",
+  cwd: "/tmp/mygort-arac-politikasi",
 };
 
 beforeAll(() => {
@@ -218,9 +218,9 @@ describe("sıfır araç politikası — kendi sistem istemi, talimat dosyası ve
   });
 });
 
-// Prompt 187 (deneme 159): MyCL'in başlattığı her CLI ajanı kullanıcı düzeyi talimat dosyalarını yüklemez. Tek atış ve oturum
+// Prompt 187 (deneme 159): MyGort'in başlattığı her CLI ajanı kullanıcı düzeyi talimat dosyalarını yüklemez. Tek atış ve oturum
 // üreticileri, sıfır araç politikası dahil, aynı ortak yerden (sandboxSettingsArgs) tek `--settings` değeri alır.
-describe("kullanıcı düzeyi talimat dosyaları MyCL ajanlarına yüklenmez (prompt 187)", () => {
+describe("kullanıcı düzeyi talimat dosyaları MyGort ajanlarına yüklenmez (prompt 187)", () => {
   const settingsOf = (args: string[]) => {
     expect(args.filter((a) => a === "--settings")).toHaveLength(1);
     return JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}") as {
@@ -240,7 +240,7 @@ describe("kullanıcı düzeyi talimat dosyaları MyCL ajanlarına yüklenmez (pr
     for (const args of all()) {
       const st = settingsOf(args);
       expect(st.claudeMdExcludes).toEqual(userInstructionExcludes(homedir()));
-      expect(st.permissions?.deny).toContain("Edit(//tmp/mycl-arac-politikasi/.mycl/**)");
+      expect(st.permissions?.deny).toContain("Edit(//tmp/mygort-arac-politikasi/.mygort/**)");
     }
   });
   it("`--setting-sources` kullanılmaz: kullanıcı ayarları (izinler, ortam) ve projenin CLAUDE.md'si aynen yüklenir", () => {

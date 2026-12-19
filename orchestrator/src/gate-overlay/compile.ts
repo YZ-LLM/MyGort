@@ -6,7 +6,7 @@
 // çağrısı anında (tool_deny) hem faz sonunda (phase_end) AYNI kayda bakar.
 //
 // NEDEN dosyaya YAZILIR (bellek yetmez): iterasyon çökebilir, süreç yeniden başlayabilir,
-// kod yazan ajanlar ayrı süreçlerde koşar. `.mycl/overlays/current.json` tek doğruluk kaynağı;
+// kod yazan ajanlar ayrı süreçlerde koşar. `.mygort/overlays/current.json` tek doğruluk kaynağı;
 // bellekteki kopya yalnız hızlı erişim içindir.
 //
 // NEDEN her derleme öncekini ARŞİVE taşır (AD-4): "bir önceki iterasyonun kısıtı bu iterasyona
@@ -215,7 +215,7 @@ export function buildOverlayPrompt(
   const skeleton = JSON.stringify(schemaToSkeleton(PROPOSAL_SCHEMA));
 
   const system = [
-    "You are MyCL's ITERATION GATE SELECTOR.",
+    "You are MyGort's ITERATION GATE SELECTOR.",
     "",
     "Before an iteration starts, you decide which extra constraints must hold WHILE this",
     "specific piece of work is implemented. You do not write code and you do not plan the work.",
@@ -278,7 +278,7 @@ export function buildOverlayPrompt(
 const INVENTORY_SKIP_DIRS: ReadonlySet<string> = new Set([
   "node_modules",
   ".git",
-  ".mycl",
+  ".mygort",
   "dist",
   "build",
   ".next",
@@ -520,7 +520,7 @@ export function computeDirBaselines(
 
 // ───────────────────────── Kalıcılaştırma ─────────────────────────
 
-const OVERLAY_DIR = join(".mycl", "overlays");
+const OVERLAY_DIR = join(".mygort", "overlays");
 const CURRENT_FILE = "current.json";
 const ARCHIVE_DIR = "archive";
 
@@ -581,9 +581,9 @@ export async function persistOverlay(
   await fs.writeFile(tmp, raw, "utf-8");
   await fs.rename(tmp, current);
   const hash = createHash("sha256").update(raw).digest("hex");
-  // BÜTÜNLÜK KAYDI (mahkeme bulgusu 2026-08-11): current.json projenin .mycl'inde durur ve API
+  // BÜTÜNLÜK KAYDI (mahkeme bulgusu 2026-08-11): current.json projenin .mygort'inde durur ve API
   // yolunda ajan Bash ile oraya yazabilir (önceden var olan sınır). Hash, ajanın ERİŞEMEDİĞİ
-  // ~/.mycl tarafına da yazılır; kesintiden dönüşte diskteki dosya bu kayda karşı doğrulanır.
+  // ~/.mygort tarafına da yazılır; kesintiden dönüşte diskteki dosya bu kayda karşı doğrulanır.
   // Kayıt yazılamazsa görünür log (restore o durumda zaten güvenmez — fail-closed orada).
   await recordOverlayIntegrity(projectRoot, overlay.iteration_key, hash).catch((e) =>
     log.warn("gate-overlay", "bütünlük kaydı yazılamadı", { error: String(e) }),
@@ -591,7 +591,7 @@ export async function persistOverlay(
   return hash;
 }
 
-// ── Bütünlük kaydı: proje kökü + iterasyon anahtarı → overlay içerik hash'i (~/.mycl tarafında) ──
+// ── Bütünlük kaydı: proje kökü + iterasyon anahtarı → overlay içerik hash'i (~/.mygort tarafında) ──
 
 const INTEGRITY_FILE = "overlay-integrity.json";
 const INTEGRITY_KEEP = 40;
@@ -639,7 +639,7 @@ export type OverlayDiskStatus =
 
 /**
  * Kesintiden dönüşte diskteki overlay'i DOĞRULAYARAK yükler (mahkeme bulguları 2026-08-11):
- * (a) içerik hash'i ~/.mycl bütünlük kaydıyla eşleşmeli — proje .mycl'ine yazabilen bir ajanın
+ * (a) içerik hash'i ~/.mygort bütünlük kaydıyla eşleşmeli — proje .mygort'ine yazabilen bir ajanın
  *     kurcaladığı/yarattığı dosyaya güvenilmez (kayıt yoksa da güvenilmez: fail-closed);
  * (b) iterasyon anahtarı BU iterasyona ait olmalı — eski bir iterasyonun kilidi yeni işe
  *     uygulanmaz (yanlış engel de yanlıştır, yanlış izin kadar).

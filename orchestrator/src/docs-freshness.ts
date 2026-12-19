@@ -6,7 +6,7 @@
 // eski kalıyordu. Ayrıca "bayat mı?" sorusunu soran hiçbir mekanizma yoktu — ne kaynak karşılaştırması,
 // ne zaman damgası, ne de üretilen dosyaların yerinde durup durmadığı kontrolü.
 //
-// Tasarım: damga (`.mycl/docs-stamp.json`) kılavuz üretildiği ANIN parmak izini tutar; her tetikte şimdiki
+// Tasarım: damga (`.mygort/docs-stamp.json`) kılavuz üretildiği ANIN parmak izini tutar; her tetikte şimdiki
 // durumla kıyaslanır. KUŞKUDA BAYAT SAY (fail-open) — yanlış "taze" demek sessiz bir yalandır; gereksiz
 // tazeleme yalnız biraz maliyettir.
 

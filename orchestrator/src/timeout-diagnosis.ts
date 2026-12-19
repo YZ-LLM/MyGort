@@ -1,9 +1,9 @@
 // timeout-diagnosis — gate-komutu TIMEOUT/asılma için "atlama YOK → gerçek çözüm → çok-açılı orkestra → dürüst dur"
-// karar çekirdeği + çok-açılı fan-out sarmalayıcı. YZLLM 2026-07-09 ("MyCL HİÇBİR SORUNU ATLAMASIN; en doğru çözümü
+// karar çekirdeği + çok-açılı fan-out sarmalayıcı. YZLLM 2026-07-09 ("MyGort HİÇBİR SORUNU ATLAMASIN; en doğru çözümü
 // bulsun; bulamazsa ORKESTRA AJANI farklı açılardan çözümler geliştirsin — o anki İŞE ve PROJEYE uygun"). failPhase'in
 // timeout dalı (index.ts) bunu okur; run-loop side-effect'inden AYRI → SAF çekirdek test edilebilir (decideAutoAnswer deseni).
 
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { backendForRole } from "./config.js";
 import { runHypothesisInvestigations } from "./hypothesis-investigation.js";
 import { runHypothesisFanout } from "./design-fanout.js";
@@ -39,7 +39,7 @@ export function decideTimeoutDivert(s: {
  * (fail-soft — çağıran mevcut derin-çözüm gövdesiyle devam eder). Görünür (withAgentRun/emitAgentEvent — Ajan Takımı popup'ı).
  */
 export async function runTimeoutMultiAngle(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   bugReport: string,
   evidence: string,

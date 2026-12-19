@@ -2,7 +2,7 @@
 //
 // NEDEN İKİZ KOD (bilinçli, tek istisna): aynı karar iki ayrı yerde uygulanır —
 //   (1) abonelik/CLI yolunda AYRI BİR SÜREÇ olan `orchestrator/overlay-guard.mjs` (PreToolUse kancası),
-//   (2) API/SDK yolunda MyCL'in kendi araç yürütücüsü (tool-handlers.executeTool).
+//   (2) API/SDK yolunda MyGort'in kendi araç yürütücüsü (tool-handlers.executeTool).
 // Muhafız `dist/`ten import ETMEZ ve etmemeli: fail-closed bütünlüğü derlenmiş çıktının varlığına
 // bağlı olamaz (dist eksik/bozuksa kanca sessizce çalışmaz olurdu — tam da engellemek istediğimiz
 // sessiz koruma kaybı). Bedeli: iki kopya. Kopyanın serbest kalmaması PARİTE testiyle kilitlenir —
@@ -18,7 +18,7 @@ import { DEPENDENCY_MANIFEST_FILES, type CompiledOverlay } from "./compile.js";
 
 /**
  * Muhafıza (ve API yolundaki ikizine) verilen DONUK kural kümesi. Alan bilgisi taşımaz:
- * hangi dosya donduruldu, bağımlılık dosyası hangi adlar — hepsi MyCL'in derleme anında
+ * hangi dosya donduruldu, bağımlılık dosyası hangi adlar — hepsi MyGort'in derleme anında
  * hesapladığı veridir. Şema `overlay-guard.mjs` başlığındaki sözleşmenin aynısıdır.
  */
 export interface GuardRules {

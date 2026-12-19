@@ -37,14 +37,14 @@ describe("ensureGitignoreEntry (idempotent)", () => {
   });
 
   it("tam duplikat → no-op", async () => {
-    writeFileSync(gi(), ".mycl/\n");
-    expect(await ensureGitignoreEntry(dir, ".mycl/")).toBe(false);
+    writeFileSync(gi(), ".mygort/\n");
+    expect(await ensureGitignoreEntry(dir, ".mygort/")).toBe(false);
   });
 
   it(".gitignore yoksa oluşturur", async () => {
     expect(existsSync(gi())).toBe(false);
-    expect(await ensureGitignoreEntry(dir, ".mycl/")).toBe(true);
-    expect(readFileSync(gi(), "utf-8")).toBe(".mycl/\n");
+    expect(await ensureGitignoreEntry(dir, ".mygort/")).toBe(true);
+    expect(readFileSync(gi(), "utf-8")).toBe(".mygort/\n");
   });
 
   it("trailing newline yoksa düzgün ekler", async () => {

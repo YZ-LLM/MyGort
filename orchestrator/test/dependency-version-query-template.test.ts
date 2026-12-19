@@ -41,11 +41,11 @@ describe("bağımlılık sürümü salt okuma sorgusundan (prompt 134)", () => {
   });
   it("(b) Faz 5'te sorgu kurulum yasağının açık istisnası", () => {
     expect(p5).toContain("komutu ÇALIŞTIRMA. (TEK İSTİSNA: aşağıdaki salt okuma sürüm sorgusu — kurulum değildir.)");
-    expect(p5).toContain("Bu sorgu kurulum DEĞİLDİR; kurulum yine MyCL'in işidir.");
+    expect(p5).toContain("Bu sorgu kurulum DEĞİLDİR; kurulum yine MyGort'in işidir.");
   });
-  it("davranış regresyonu: 'kurulumu MyCL yapar' kuralı ve öteki maddeler aynen", () => {
-    expect(p5).toContain("**Bağımlılık KURULUMUNU MyCL yapar — sen YALNIZ package.json'a YAZ.**");
-    expect(p5).toContain("sen durunca MyCL kurulumu\n   (registry'den, senkron, tam-bekleyerek) KENDİSİ yapar ve dev server'ı başlatır.");
+  it("davranış regresyonu: 'kurulumu MyGort yapar' kuralı ve öteki maddeler aynen", () => {
+    expect(p5).toContain("**Bağımlılık KURULUMUNU MyGort yapar — sen YALNIZ package.json'a YAZ.**");
+    expect(p5).toContain("sen durunca MyGort kurulumu\n   (registry'den, senkron, tam-bekleyerek) KENDİSİ yapar ve dev server'ı başlatır.");
     expect(p5).toContain("**Import ettiğin her paket package.json'da OLMALI.**");
     expect(p8).toContain("- If `package.json` exists, prefer the existing `npm test` script.");
   });

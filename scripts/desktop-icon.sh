@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# desktop-icon.sh — MyCL Studio'yu masaüstüne kısayol/ikon olarak koy (macOS + Linux).
+# desktop-icon.sh — MyGort Studio'yu masaüstüne kısayol/ikon olarak koy (macOS + Linux).
 #
 # Paketlenmiş uygulama gerekir (`npm run tauri build`). Yoksa görünür hata + ne yapılacağını söyler.
 # Çift-tıkla açılınca uygulama ilk açılışta API anahtarlarını zaten sorar.
@@ -24,12 +24,12 @@ else
     exit 1
   fi
   ICON="$(pwd)/src-tauri/icons/128x128.png"
-  DESK="$HOME/Desktop/MyCL-Studio.desktop"
+  DESK="$HOME/Desktop/MyGort-Studio.desktop"
   mkdir -p "$HOME/Desktop" "$HOME/.local/share/applications"
   cat > "$DESK" <<EOF
 [Desktop Entry]
 Type=Application
-Name=MyCL Studio
+Name=MyGort Studio
 Comment=Yapay zeka destekli yazılım geliştirme
 Exec=$BIN
 Icon=$ICON
@@ -37,6 +37,6 @@ Terminal=false
 Categories=Development;
 EOF
   chmod +x "$DESK"
-  cp "$DESK" "$HOME/.local/share/applications/MyCL-Studio.desktop" 2>/dev/null || true
+  cp "$DESK" "$HOME/.local/share/applications/MyGort-Studio.desktop" 2>/dev/null || true
   echo "✓ Masaüstü kısayolu oluşturuldu: $DESK (çift-tıkla aç)"
 fi

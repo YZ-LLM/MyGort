@@ -1,4 +1,4 @@
-// Prompt 226 (deneme 234, e-cüzdan; Ümit 2026-12-11: "bu çok büyük bir sorun. bunu anladı mı mycl ?"): bulucu şartnamenin
+// Prompt 226 (deneme 234, e-cüzdan; Ümit 2026-12-11: "bu çok büyük bir sorun. bunu anladı mı mygort ?"): bulucu şartnamenin
 // dışlamadığı bir korumayı (dinleme adresi) "kapsam dışı" etiketleyip para kaybı riskini `low` nota çevirdi; çürütücü etiketi
 // denetlemedi. A: bulucu listeyi genişletemez, çürütücü etiketi şartnameye karşı denetler, `applyValidatorVerdict` içinde not → fix
 // (bugünkü fix → not dönüşümünün aynası). B: çıktı şablonu geçerli JSON; okunabilir hükmü olmayan bulgu düşer ama ayrı sayılır.
@@ -52,7 +52,7 @@ import {
 } from "../src/phase-9-debate-review.js";
 import { Phase9Controller } from "../src/phase-9.js";
 import { templatePath } from "../src/phase-registry.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { PhaseSpec, State } from "../src/types.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
@@ -311,7 +311,7 @@ type Checks = { recordReviewChecks: (r: unknown) => Promise<void> };
 function recorder(): (r: unknown) => Promise<void> {
   const ctrl = new Phase9Controller({
     state: { project_root: "/p", iteration_started_at: 1 } as unknown as State,
-    config: {} as MyclConfig,
+    config: {} as MyGortConfig,
     spec: {} as PhaseSpec,
   });
   return (r) => (ctrl as unknown as Checks).recordReviewChecks.call(ctrl, r);

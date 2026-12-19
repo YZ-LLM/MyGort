@@ -1,13 +1,40 @@
+## 2026-12-19
+
+- **Magnitude yerel model entegrasyonu, tek-slot bellek yönetimi ve faz bazlı model seçimi.**
+  - `orchestrator/src/magnitude.ts`: seri async mutex ile tek-slot yaşam döngüsü (`magnitude models context <id> <n_ctx>`, `magnitude models load`, `magnitude models stop`), varsayılan `n_ctx = 16384`, model değişimi / faz geçişi / iptal / kapanışta bellekten boşaltma ve Anthropic uyumlu `/inference/anthropic` köprüsü eklendi.
+  - `orchestrator/src/magnitude-vote.ts`: Balanced/Strong oylama kuralı (`Qwen3.5 9B` + `gemma 4 12B v2`, eşitlikte `gemma 4 E4B`, kural eşleşmesinde doğrudan `strong`, oylayıcılar arasında model boşaltma).
+  - Faz 0–5 ve 7–17 için `phase_models` yapılandırması (`config.ts`, `escalation.ts`, `codegen/backend.ts`, `phase-0.ts`, `cli-run.ts`, `index.ts`) ve **Ayarlar → Modeller** altında `src/components/MagnitudeSettings.tsx` eklendi.
+
+- **MyGort Studio'nun MyCL Studio'dan tam izolasyonu ve yeniden adlandırma.**
+  - `~/.mycl/config.json` dokunulmadan geri alındı; Magnitude yapılandırması `~/.mygort/config.json` altına taşındı.
+  - 8 `mycl` dosya adı ve kaynak/yapılandırma/test dosyalarındaki tüm `MyCL`/`mycl` referansları `MyGort`/`mygort` olarak güncellendi; uygulama adı `MyGort Studio`, paket kimliği `com.yzllm.mygortv14`, ortam değişkeni öneki `MYGORT_*`, proje klasörü `.mygort`, kurulum hedefi `/Applications/MyGort Studio.app` oldu.
+  - Portlar ayrıştırıldı: geliştirme `1420 → 1430`, HMR `1421 → 1431`, browser-bridge `1799 → 1809`, runtime error sunucusu `9273–9299 → 9373–9399`, CDP `9222 → 9232`.
+
+- **Açılış logosu ve Finder `.app` açılışında `'node' bulunamadı` hatasının giderilmesi.**
+  - `public/mygort-studio.png` yeni MyGort logosuyla güncellendi.
+  - `src-tauri/src/sys_path.rs`: kullanıcı yerel yolları (`~/.local/bin`, `~/.magnitude/bin`, volta/asdf/mise/fnm/nvm/nodenv/cargo), etkileşimli giriş kabuğu (`-ilc`) yedeği ve genişletilmiş `PATH` eklendi; Finder'dan açılan `.app` içinde `node` bulunamama sorunu çözüldü.
+
+- **Tercüman (Translator) modeli seçilebilir hale getirildi.**
+  - `selected_models.translator` kilidi kaldırıldı (`config.ts`, `index.ts`, `translator.ts`, `src/components/Settings.tsx`); Ayarlar'dan herhangi bir Magnitude yerel modeli veya Claude seçilebiliyor.
+
+- **Faz 8 kod yazarına Magnitude seçeneği eklendi.**
+  - `orchestrator/src/phase-8-magnitude-writer.ts`, `phase-8-local-writer.ts`, `phase-8.ts`, `config.ts`, `index.ts` ve `src/components/Phase8WriterSettings.tsx`: **Ayarlar → Özellikler → Faz 8 kod yazarı** altına **Bilgisayardaki Magnitude modeli** seçeneği eklendi (`mode: "remote" | "ollama" | "magnitude"`, tek-slot yöneticisiyle yazım, bitiş/iptal/fallback anında bellekten boşaltma ve ulaşılamazsa görünür iletiyle uzak modele geçiş).
+
+- **Tamamen dinamik Magnitude model listeleri ve MyGort açılışında otomatik `magnitude serve`.**
+  - `Phase8WriterSettings.tsx`, `MagnitudeSettings.tsx` ve `Settings.tsx`: sabit 5'li model listesi açılır menülerden kaldırıldı; tüm Magnitude listeleri yalnız canlı servisten gelen modelleri gösterir (kayıtlı olup listede olmayan tek model `(listede görülmedi)` etiketiyle korunur).
+  - `src-tauri/src/magnitude_serve.rs` (`lib.rs` entegrasyonu): MyGort Studio açıldığında Magnitude servisi çalışmıyorsa arka planda otomatik `magnitude serve` başlatılır; zaten çalışıyorsa dokunulmaz.
+  - Doğrulama: `scripts/check.sh` (408 test dosyası, 6.234 test), `npm run build:all`, `cargo check` geçti; `/Applications/MyGort Studio.app` (build 7, 22:44 TSİ) güncellendi.
+
 ## 2026-11-28
 
 - **Doğrulama testinin yazarı tarama kurallarını yazmadan önce bilir; bulgunun hepsi sonraki yazıma gider; aynı kural iki kez düşerse kayıtta ayrı olay (prompt 294).**
-  - Canlı kanıt (deneme 317, kitaplik-303, 82260a1, iş 2 "iade süresi 3→4"): `verify-security-scan written … mycl-swallowed-error-js`, `rewrite … unsafe-formatstring`, `attempt=1/3 … mycl-swallowed-error-js`, `attempt=2/3 … clean`; `realapp-verify-timing ms=1080933` (iş 1'de 132892).
+  - Canlı kanıt (deneme 317, kitaplik-303, 82260a1, iş 2 "iade süresi 3→4"): `verify-security-scan written … mygort-swallowed-error-js`, `rewrite … unsafe-formatstring`, `attempt=1/3 … mygort-swallowed-error-js`, `attempt=2/3 … clean`; `realapp-verify-timing ms=1080933` (iş 1'de 132892).
   - Kök (koddan):
     - Yazar istemi (`buildBugGateSystemPrompt`) taramanın kurallarını taşımıyordu; tarama prompt 285 ve 289'da yalnız kapı olarak geldi.
     - Yeniden yazım başka bir kurala takılınca (`ensureSecureSpec` tek yeniden yazım) dosya silinip bağımsız yazıma gidiliyordu. Oraya yalnız son bulgu gidiyordu, ilk bulgu (boş catch) unutuldu ve tekrarlandı.
     - Süre: ilk yazım 6 dk, yeniden yazım 39 sn, iki bağımsız yazım 6 dk 10 sn ve 5 dk 6 sn. 18 dakikanın yaklaşık 11 dakikası bağımsız yazım yolu.
   - Düzeltme:
-    - `scanRulesForFile` (tarama modülünde): `scanFilesForSecurity`'nin koştuğu semgrep komutlarındaki MyCL kural dosyalarını okur, dosyanın diline uymayanları düşürür; kayıt deposu paketlerini adıyla döndürür. Tarama seçimi tek işlevde (`fileScopedSemgrepScans`).
+    - `scanRulesForFile` (tarama modülünde): `scanFilesForSecurity`'nin koştuğu semgrep komutlarındaki MyGort kural dosyalarını okur, dosyanın diline uymayanları düşürür; kayıt deposu paketlerini adıyla döndürür. Tarama seçimi tek işlevde (`fileScopedSemgrepScans`).
     - `writerScanNote`: bu kurallar ve kayıt deposu paketlerinden bu projede bir testi daha önce düşürmüş kurallar (kayıttaki `verify-security-scan` satırlarından) ilk yazım istemine ve her bağımsız yazıma eklenir.
     - Yeniden yazım istemi bulgunun kuralını, satırını ve kuralın istediğini açıkça ister. Her bağımsız yazım yolu adımın bulgularını alır (kural başına ilk satır, en çok beş).
     - Aynı kural aynı adımda ikinci kez düşerse `verify-security-rule-repeat` olayı.
@@ -16,7 +43,7 @@
     - Tarama, yeniden yazım sayısı, bağımsız yazım hakları ve süpürme aynı.
     - Kural dosyası okunamazsa not o dosyanın kuralları olmadan gider; tarama yine çalışır.
     - Faz 8'in yeni test taraması değişmedi (denemelerdeki 22 taramanın hepsi temiz).
-    - İstem büyür: JS ve TS dosyası için 11 MyCL kuralı, yaklaşık 3 KB.
+    - İstem büyür: JS ve TS dosyası için 11 MyGort kuralı, yaklaşık 3 KB.
   - Bırakılan açık: kayıt deposu paketlerinin (`auto`, `p/…`) kuralları önceden listelenemez. Bir kural projede ilk kez düşerse yine yazma anı taraması yakalar; sonraki işlerde yazar onu, taramanın ilk bulgusuysa bilir (kayıt satırı her taramanın yalnız ilk bulgusunu taşır).
 
 - **Faz 12 sayfa skoru üretim derlemesinde, alt sınır 90; kaldırılan özellik sonraki isteğe girmez; eski değeri sabitleyen ölçüt etki sorusu çıkarmaz (prompt 293).**
@@ -48,7 +75,7 @@
     - Hüküm (`lastOutcomeByPhase`) ve doğrulama özeti bilgi olayını atlama gibi okur.
     - README: "hiçbiri atlanmaz" gerçek davranışa göre; Faz 11 ve 12 satırları gerçek ölçümlere göre; eski test sorusu kuralı; Faz 16'da kaçanın sormadan onarılması; netleştirme sorusu ile onay sorusunun ayrımı; süre bütçesi sınırı; ölçülen süreler.
   - Kural 15: yeni modül, kapı ya da rol yok. Var olan sekiz atlama yeri tek yardımcıda birleşti; var olan olay okuyucuları genişletildi. Yeni olay adı (`phase-N-main-not-run`) "atlandı" sözünü kaldırmak için gerekli; `-skipped` sonekiyle bitmediği için araç eksikliği sayımı (`collectToolGaps`) ve güvenlik atlaması kuralı onu görmez (doğru: ölçüm yapıldı).
-  - Davranış regresyonu kontrolü: Faz 10, 13, 14, 15, 16 atlamaları aynen ve hemen yazılır. Faz 11 ve 12'de işletim sisteminin engellediği araç (`killed_at_start`) ve MyCL'in bozuk aracı (`mycl_tool_broken`) da bekletilmeden atlama olarak yazılır (`MAIN_SKIP_STAYS_VISIBLE`); böylece engellenen araç hükümde KISMİ kalır (inceleme bulgusu: `killedAtStartTool` yalnız `-skipped` okur). Ek tarama yoksa ya da hepsi ölçemediyse Faz 11 ve 12 atlaması aynen (yalnız sırası ek taramaların sonrasına kaydı). Hüküm aynı (testte eski ve yeni sırayla karşılaştırıldı). Süre değişmez: yeni komut koşmaz.
+  - Davranış regresyonu kontrolü: Faz 10, 13, 14, 15, 16 atlamaları aynen ve hemen yazılır. Faz 11 ve 12'de işletim sisteminin engellediği araç (`killed_at_start`) ve MyGort'in bozuk aracı (`mygort_tool_broken`) da bekletilmeden atlama olarak yazılır (`MAIN_SKIP_STAYS_VISIBLE`); böylece engellenen araç hükümde KISMİ kalır (inceleme bulgusu: `killedAtStartTool` yalnız `-skipped` okur). Ek tarama yoksa ya da hepsi ölçemediyse Faz 11 ve 12 atlaması aynen (yalnız sırası ek taramaların sonrasına kaydı). Hüküm aynı (testte eski ve yeni sırayla karşılaştırıldı). Süre değişmez: yeni komut koşmaz.
   - Bilerek değişen tek okuma: iş parçası faz kaydı (`is-parcasi-fazlari.csv`, `phaseRowOutcome`) bilgi olayını atlama saymaz; ek ölçümle ölçülen Faz 11 ve 12 satırı artık "atlandı" değil "geçti" yazar (fazın ölçtüğü gerçeği). Bu kayıttan sayım yapan araçlar eski koşularla karşılaştırırken bunu hesaba katmalı.
   - Açılış sürdürmesi: mekanik faz yalnız `phase-N-complete` ile "ele alındı" sayılır (prompt 143); atlama olayı bu kurala girmez, sıra değişikliği etkilemez.
 
@@ -58,8 +85,8 @@
     - B: 20. yinelemede şartname Kategori sütununu açıkça kaldırdığı hâlde eski test onayı sorusu çıktı.
     - C: önceki doğrulama dosyası `bug-1797484438585.spec.ts` (AC5, Kategori sütununu bekliyor) Faz 8/9'da bulunmadı, Faz 16'da düştü.
   - Kök (koddan ve kayıttan):
-    - A1: 7 günlük istek (16. yineleme) Faz 17'den sonra kesildi, açılışta `finishCompletedTaskAtBoot` yalnız gerçek uygulama kapısını ve tamamlanma kuyruğunu koştu; belge adımı ve `devs/` kayıtları yazılmadı. `.mycl/features.md`, `tech-doc.md`, `.mycl/spec.md` ve birim şartnamesi 10'da kaldı, 7 günlük şartname `_pending`'de.
-    - A2: fark kipi temeli `.mycl` kopyalarıydı ve şablon "dokunulmayan bölüme güven" diyordu; Faz 8'in proje kopyasına yaptığı 7 düzeltmesi bayat temelle 10'a döndü.
+    - A1: 7 günlük istek (16. yineleme) Faz 17'den sonra kesildi, açılışta `finishCompletedTaskAtBoot` yalnız gerçek uygulama kapısını ve tamamlanma kuyruğunu koştu; belge adımı ve `devs/` kayıtları yazılmadı. `.mygort/features.md`, `tech-doc.md`, `.mygort/spec.md` ve birim şartnamesi 10'da kaldı, 7 günlük şartname `_pending`'de.
+    - A2: fark kipi temeli `.mygort` kopyalarıydı ve şablon "dokunulmayan bölüme güven" diyordu; Faz 8'in proje kopyasına yaptığı 7 düzeltmesi bayat temelle 10'a döndü.
     - A3: belge adımı hükümden ve bütün kapılardan sonraydı; yazdığını hiçbir kapı sınamadı.
     - B: `specRemovalCoveredLines` blok dışında yalnız tanım satırını kapsıyordu; yardımcının gövdesi (`return rowFor(…)`) ve kalan AC bloklarındaki `expect(categoryCell(…))` satırları soruya gitti (Faz 9 risk düzeltmesinden Faz 8'e dönüşte).
     - C: Faz 8'in son takımı birim komutudur; Faz 3 eski E2E dosyalarını adsız toplu listeler, Faz 9 girdisi yalnız içe aktaranlar ve bu istekte değişen eski testlerdir. Şartnamenin kaldırdığı ölçütün doğrulama bloğu hiçbir yerde açıkça adlandırılmıyordu.
@@ -70,11 +97,11 @@
     - B: `specRemovalCoveredLines` isteğe bağlı giden satırları alır; silinen yardımcının gövdesi ve kalan bloktaki salt çağrısı kapsanır (yeni beklenti yazan blok ve yeniden adlandırma hariç). `async function` tanımı da tanınır.
     - C: `supersededVerifyBlocks` ve `supersededVerifyContext` kaldırılan ya da değişen ölçütün doğrulama bloklarını Faz 8 ilk iletisine (her kipte) ve Faz 9 gerileme girdisine yazar; liste yoksa metin bayt bayt aynı, kurulamazsa görünür satır.
   - Kural 15: yeni modül, kapı ya da rol yok. Var olan belge adımı yer değiştirdi; var olan değer kuralı (290) çift döndürecek biçimde genişletildi; var olan kapsama işlevi ve var olan istem alanları kullanıldı.
-  - Davranış regresyonu kontrolü: belge, kılavuz görüntüleri ve `devs/` kayıtları kaldırılmadı, yer değiştirdi; hepsi hâlâ fail-soft. Akış sonu sırası (inceleme, gerçek uygulama kapısı, hüküm, raporlar, tamamlanma kuyruğu) aynı. Proje kopyası yoksa temel bugünkü `.mycl` kopyası. Giden satırlar verilmeyen çağıranlarda kapsama bugünkü gibi. Kaldırılan ölçüt yoksa Faz 8 ve Faz 9 istemi bayt bayt aynı.
-  - Kalan açıklar: Faz 10 kapı içi düzeltmesi ve yalnız test dosyası değişikliği 9 → 10 geçişinden yeniden geçmez; belge bir sonraki tetiğe kadar geride kalabilir; sonraki isteğin fark kipi yalnız o isteğin dosyalarını adlandırır. Kaldırılan ve kalan ölçütün ortak kullandığı genel bir yardımcı silinirse kalan bloktaki salt çağrı da sorusuz bağlanır (Faz 9 merceği sonra koşuyorsa görür). Düzeltme dönüşü 9 → 10'dan yeniden geçerse kaynak değiştiği için belge adımı fark kipinde yeniden koşar (ek ajan çağrısı). Gerçek uygulama kapısı doğrulama dosyasını kapılardan sonra yazar. `full-test` ve kılavuz görüntüleri yardım sayfalarını hâlâ `.mycl` kopyasından okur.
+  - Davranış regresyonu kontrolü: belge, kılavuz görüntüleri ve `devs/` kayıtları kaldırılmadı, yer değiştirdi; hepsi hâlâ fail-soft. Akış sonu sırası (inceleme, gerçek uygulama kapısı, hüküm, raporlar, tamamlanma kuyruğu) aynı. Proje kopyası yoksa temel bugünkü `.mygort` kopyası. Giden satırlar verilmeyen çağıranlarda kapsama bugünkü gibi. Kaldırılan ölçüt yoksa Faz 8 ve Faz 9 istemi bayt bayt aynı.
+  - Kalan açıklar: Faz 10 kapı içi düzeltmesi ve yalnız test dosyası değişikliği 9 → 10 geçişinden yeniden geçmez; belge bir sonraki tetiğe kadar geride kalabilir; sonraki isteğin fark kipi yalnız o isteğin dosyalarını adlandırır. Kaldırılan ve kalan ölçütün ortak kullandığı genel bir yardımcı silinirse kalan bloktaki salt çağrı da sorusuz bağlanır (Faz 9 merceği sonra koşuyorsa görür). Düzeltme dönüşü 9 → 10'dan yeniden geçerse kaynak değiştiği için belge adımı fark kipinde yeniden koşar (ek ajan çağrısı). Gerçek uygulama kapısı doğrulama dosyasını kapılardan sonra yazar. `full-test` ve kılavuz görüntüleri yardım sayfalarını hâlâ `.mygort` kopyasından okur.
 
 - **Faz 16 düşünce düşen test kayda ve hata analizine gider; genel kalite denetiminin gerçek kusuru üründe düzeltilir; değeri değişen ölçüt proje bilgisinden düşer (prompt 290).**
-  - Canlı kanıt (deneme 313, derleme df849d6, kitaplik-303, "Ödünçte N kitap var satırını kaldır"): Faz 16 79 testte düştü. `e2e-fail` kaydı ve hata analizinin girdisi yalnız geçen testlerin satırlarıydı. Analiz "eldeki kayıtta yalnızca geçen testler görünüyor" dedi, `confidence=uncertain` döndü ve kullanıcıya MyCL'in iç seçeneklerini sordu. Gerçek düşüş `smoke.spec.ts:76`'daki erişilebilirlik ihlaliydi (`scrollable-region-focusable`, `.table-wrap`). Şartname "10 günlük iade tarihi" (güncel değer 7 gün) ve kaldırılmış "gecikmiş satır gösterimi (E58)" dedi.
+  - Canlı kanıt (deneme 313, derleme df849d6, kitaplik-303, "Ödünçte N kitap var satırını kaldır"): Faz 16 79 testte düştü. `e2e-fail` kaydı ve hata analizinin girdisi yalnız geçen testlerin satırlarıydı. Analiz "eldeki kayıtta yalnızca geçen testler görünüyor" dedi, `confidence=uncertain` döndü ve kullanıcıya MyGort'in iç seçeneklerini sordu. Gerçek düşüş `smoke.spec.ts:76`'daki erişilebilirlik ihlaliydi (`scrollable-region-focusable`, `.table-wrap`). Şartname "10 günlük iade tarihi" (güncel değer 7 gün) ve kaldırılmış "gecikmiş satır gösterimi (E58)" dedi.
   - Kök (koddan):
     - Faz 16'nın e2e komutu (`project_type`) test koşucusu sayılmıyordu (`isTestScanSpec`). Bu yüzden düşüş metni çıktının başıydı: kayıtta 200, hata analizinde 1500 karakter, ikisi de geçen testlerle dolu. Playwright'ın `✘` satırı ayrıştırıcıda yoktu.
     - Değer değişikliği haritadan hiç düşmüyordu. 289'dan önceki kaldırmaların da kaydı yoktu.
@@ -122,12 +149,12 @@
   - Kural 15: yeni modül yok. Var olan bulucu dalgası, Faz 9 düşüş dönüşü, düzeltme dönüşü adımı ve Faz 8 erteleme yolu sıkılaştırıldı. `runAttempt`'in eski test bölümü işlev boyu için `fixOldTestViolations` yöntemine taşındı ve tavan 435'ten 416'ya indi.
   - Testler: `orchestrator/test/prompt-288-deferred-old-tests-restore.test.ts` (yeni). `prompt-287-spec-approved-changes.test.ts` iki satırla güncellendi.
 
-- **İsteğin açıkça istediği değişiklik ya da kaldırma için gereksiz soru ve boşa dönen onarım turu kalktı; MyCL'in yazdığı her yeni test dosyası Faz 8'de taranır (prompt 287).**
+- **İsteğin açıkça istediği değişiklik ya da kaldırma için gereksiz soru ve boşa dönen onarım turu kalktı; MyGort'in yazdığı her yeni test dosyası Faz 8'de taranır (prompt 287).**
   - Canlı kanıt (deneme 309 ve 310, kitaplik-303, sayım 8/8 PASS): aynı işte eski test sorusu iki ya da üç kez çıktı (her dilim ayrı soruyordu); soru metninde "satırını yorum olarak ekledim" parçası vardı; aynı dosya iki düzeltme geçişinde iki kez soruldu. İstenen kaldırmalar etki sorusu açtı (gerekçeler İngilizce, altı sayfa etiketi). Faz 9 onarım turu "Kitaplar araması" doğrulama dosyasını silmek istedi, ret ve geri alma döngüsüne girdi, dosya isteğe aykırı yeniden yazıldı. Düşman testinin dosyası ilk kez Faz 13'te tarandı, onarım 5,5 dakika sürdü.
   - Neden 286 soruya düştü: 286 yalnız sayı değişikliğini tanır. Türetilmiş tarih, "eski değer değil" koruması, `(14|21)` düzenli ifadesi, Türkçe ek değişimi, test başlığında AC yeniden adlandırması ve silinen sabit satırı onaylanmadı. Faz 9 gerileme merceği aynı dosyaların hepsine sonradan "şartname istiyor" dedi.
   - Dilim sonu: ajan her değişen dosya için bildirim yazdıysa ve Faz 9 incelemesi koşacaksa soru sorulmaz (`sliceOldTestOwner`, `phase-8-old-test-deferred`); karar Faz 9'un var olan gerileme merceğindedir. Bildirim satırı cümle içinde alıntılanırsa alan kapanan ters tırnakta biter; ajana satırın yeri söylenir. Aynı işte aynı dosyanın aynı değişikliği ikinci kez sorulmaz (eski beklenti metni aynı ya da beklenti taşıyan kayıplar önceki soruyla kesişiyor); ilgisiz başka beklenti yine sorulur. Deneme anahtarı ya da düzeltme dönüşü Faz 9'u atlıyorsa dilim sonu sorusu bugünkü gibi sorulur. Dosya silme onayı yalnız öteki bütün kayıplar onaylandıysa verilir.
   - Etki sorusu: yalnız istenmeyen `breaks` ve `changes` yükseltilir. İstenen madde Faz 8 öncesi davranış onayında da sorulmaz ve istenen değişiklik bağlamına girer. Gerekçe şeması dil dayatmaz. Sayfa etiketi yalnız tek birimli ölçütte gösterilir.
-  - Faz 9 onarımı: haritadaki her ölçüt kaynaklarını (iter-spec etiketi ve AC) taşır. İstenen ya da kabul edilen kaldırma ve değiştirmenin ölçütü, MyCL imzalı `bug-<damga>` doğrulama dosyasında başlığı o AC'yi taşıyan blokla yapısal olarak eşleşir; bu blok, artık kullanılmayan tanımlar ve bütün blokları eşleşen dosyanın silinmesi soru sorulmadan onaylanır (`spec-removal:` kaydı). Başka ölçütün bloğu ve kullanıcının testi bugünkü yoldan geçer. Onaylı silme düzeltme kipinin geri alma kararında neden sayılmaz. Bitmemiş (`_pending`) spec haritaya yalnız isteğin doğrulama testi varsa, bu isteğin kendi denemesi değilse ve sıradaki spec de doğrulamalıysa girer (doğrulama dosyası adı ilk denemenin damgasını taşır; yeniden denenen istekte belirsizlik soruya düşer). Onay havuzu satır hizalamasıyla yalnız gerçekten giden satırlardan kurulur.
+  - Faz 9 onarımı: haritadaki her ölçüt kaynaklarını (iter-spec etiketi ve AC) taşır. İstenen ya da kabul edilen kaldırma ve değiştirmenin ölçütü, MyGort imzalı `bug-<damga>` doğrulama dosyasında başlığı o AC'yi taşıyan blokla yapısal olarak eşleşir; bu blok, artık kullanılmayan tanımlar ve bütün blokları eşleşen dosyanın silinmesi soru sorulmadan onaylanır (`spec-removal:` kaydı). Başka ölçütün bloğu ve kullanıcının testi bugünkü yoldan geçer. Onaylı silme düzeltme kipinin geri alma kararında neden sayılmaz. Bitmemiş (`_pending`) spec haritaya yalnız isteğin doğrulama testi varsa, bu isteğin kendi denemesi değilse ve sıradaki spec de doğrulamalıysa girer (doğrulama dosyası adı ilk denemenin damgasını taşır; yeniden denenen istekte belirsizlik soruya düşer). Onay havuzu satır hizalamasıyla yalnız gerçekten giden satırlardan kurulur.
   - Yeni test taraması: Faz 8'in son takımı yeşilse bu istekte eklenen test dosyaları Faz 13'ün semgrep taramalarıyla taranır; bulgu varsa test yalnız turu bir kez onarır, yeniden taranır, kalırsa görünür satır. Düşman testi ajanı düz metin eşleştirmesi kuralını alır. Hata analizi iletisi dosyanın bu istekte yazılıp yazılmadığını istek tabanından söyler.
   - Kalan riskler: dilim sonu ertelemesi Faz 9 merceğinin dosya düzeyindeki hükmüne dayanır; blok dışı tanım kuralı ad kullanımına bakar (aynı adı başka yerde kullanan satır kapsanmaz); Faz 9'un aynı dosya için açtığı yinelenen riskler ayrı geçiş olarak koşmayı sürdürür.
   - Kural 15: yeni modül, yeni kapı, yeni depo yok. Onay var olan zincire (`approveValueChangeLosses` yanında), tarama var olan `scanFilesForSecurity` ve `testOnlyTurn`'e, erteleme var olan Faz 9 merceğine dayanır.
@@ -135,15 +162,15 @@
 
 - **Dışarıdan kesilen güvenlik taraması yeniden denenir; istekte açıkça istenen değer değişikliği için eski test sorusu çıkmaz; bir kez onaylanan değişiklik sonraki düzeltme turlarında da onaylıdır; aynı karar için tek soru (prompt 286).**
   - Canlı kanıt (deneme 308, b45cba4, kitaplik-303, "iade tarihi 14 gün yerine 21 gün"):
-    - A: Faz 17'nin `nuclei` süreci başladıktan 41 saniye sonra MyCL dışından SIGKILL aldı (`phase-17-skipped scan_failed killed_by_signal 55%`). Öteki her şey geçti ama iş PARTIAL bitti; tarama yeniden denenmedi.
+    - A: Faz 17'nin `nuclei` süreci başladıktan 41 saniye sonra MyGort dışından SIGKILL aldı (`phase-17-skipped scan_failed killed_by_signal 55%`). Öteki her şey geçti ama iş PARTIAL bitti; tarama yeniden denenmedi.
     - B: Aynı karar (14 → 21) için dört ayrı soru çıktı.
     - C: Onaylardan sonra bir Faz 9 düzeltme turu aynı dosyada test adındaki "14 gün"ü "21 gün" yaptı. Bu yeni satır onaylı değildi, düzeltme reddedilip geri alındı.
-  - Kesilmenin kaynağı: kayıt, MyCL'in kendi yolunu göstermiyor.
-    - O 41 saniyede MyCL'in başka olayı yok. Gerçek uygulama doğrulaması (`realapp-gate-start`) taramanın bitişinden 0,5 saniye SONRA başlıyor; iki adım çakışmıyor.
-    - `nuclei` kendi süreç grubunda koşar. MyCL'in öldürme yolları ona dokunmaz: zaman aşımı 180 saniyedir ve `timeout` yazardı; sunucu temizliği yalnız sunucunun grubunu hedefler; arka plan süreci temizliği yalnız port dinleyenleri kapatır ve `agent-leftover-killed` yazardı, kayıtta yok.
-    - MyCL'de bellek izleyici yok. En olası neden macOS'un bellek baskısı ya da bir güvenlik yazılımıdır; doğrulanmadı.
+  - Kesilmenin kaynağı: kayıt, MyGort'in kendi yolunu göstermiyor.
+    - O 41 saniyede MyGort'in başka olayı yok. Gerçek uygulama doğrulaması (`realapp-gate-start`) taramanın bitişinden 0,5 saniye SONRA başlıyor; iki adım çakışmıyor.
+    - `nuclei` kendi süreç grubunda koşar. MyGort'in öldürme yolları ona dokunmaz: zaman aşımı 180 saniyedir ve `timeout` yazardı; sunucu temizliği yalnız sunucunun grubunu hedefler; arka plan süreci temizliği yalnız port dinleyenleri kapatır ve `agent-leftover-killed` yazardı, kayıtta yok.
+    - MyGort'de bellek izleyici yok. En olası neden macOS'un bellek baskısı ya da bir güvenlik yazılımıdır; doğrulanmadı.
   - Tarama: `runFastPentestWithRetries` (`dast-runner.ts`). `killed_by_signal` sonrası tarama önce aynı ayarla, sonra düşük yükle (`nuclei -c 5 -bs 5`; şablonlar, hız ve süre aynı) yeniden koşar, aralarda 5 saniye beklenir. Her deneme `phase-17-scan-retry` olayıyla kayda ve sohbete düşer.
-  - Denemeler tükenince tarama yine geçti sayılmaz: `phase-17-skipped`, hüküm PARTIAL. İleti düz Türkçedir: ne oldu, MyCL'in ya da projenin hatası olmadığı, ne yapılacağı. `killed_at_start` (işletim sistemi engeli), zaman aşımı ve araç hatası yeniden denenmez.
+  - Denemeler tükenince tarama yine geçti sayılmaz: `phase-17-skipped`, hüküm PARTIAL. İleti düz Türkçedir: ne oldu, MyGort'in ya da projenin hatası olmadığı, ne yapılacağı. `killed_at_start` (işletim sistemi engeli), zaman aşımı ve araç hatası yeniden denenmez.
   - Eski test onayı: `approveValueChangeLosses` (`gate-autofix.ts`) iki ölçüde koşar: `integrityOf` (Faz 8 düzeltme kipi, kapı düzeltmesi) ve `measureOldTestLosses` (dilim sonu, akış sonu). Kayıp satır, tabandaki sayıları değiştirince yeni hâldeki bir satırla birebir aynı oluyorsa soru sorulmadan onaylanır. Sayı değişikliğinin iki kaynağı var:
     - Onaylı şartnamenin açık değer değişiklikleri (`specValueChanges`): "14 günden 21 güne" (iki yanın birimi aynı), "14 gün yerine 21 gün", fiilli "increase from 14 to 21", "21 instead of 14", "14 → 21" kalıpları; cümle sonu ve virgül dahil. Aralık ("1'den 5'e kadar", "from 1 to 5 stars") ve sayım ("10 elmadan 3 tane") değişiklik sayılmaz.
     - Aynı dosyada bu işte onaylanmış satırlardan öğrenilen değişiklik (`learnedValueChanges`). C'deki ret bu yolla kalkar.
@@ -152,13 +179,13 @@
   - İki onay yolu aynı kaydı okur: Faz 8 sorusu ve Faz 9 `regression-old-test-approved` `behavior-consent.jsonl`'e iş kimliğiyle yazar. Düzeltme kipindeki koruma (`integrityOf`), dilim sonu ve akış sonu (`measureOldTestLosses`) onu `oldTestGuardContext` → `approvedOldTestLosses` ile aynı iş kimliğinden okur. C'nin nedeni kaydın okunmaması değildi: onay satır başınadır, düzeltmenin değiştirdiği başlık satırı onaylanmamıştı.
   - Kural 15: yeni modül, yeni kapı, yeni depo yok. Onay plan silmesi ve güvenlik düzeltmesi onaylarının durduğu var olan ölçünün içinde; tarama yeniden denemesi var olan koşucunun içinde. Dondurulmuş tavanlar indi: `Phase8Controller.runAttempt` 435, `runGateAutofix` 396.
   - Testler: `prompt-286-scan-retry-and-consent.test.ts` (yeni). Sabit ve sahte güncellemeleri `prompt-285-security-scan.test.ts`, `phase-8-slices.test.ts`, `old-test-guard.test.ts`, `rule-suppression.test.ts` ve `integration/pipeline-e2e.test.ts` dosyalarında.
-- **Gerçek uygulama doğrulama dosyası kendi isteğinde güvenlik taramasından geçer; MyCL'in önceki istekte yazdığı doğrulama dosyasındaki güvenlik düzeltmesi eski test korumasına takılmaz (prompt 285).**
+- **Gerçek uygulama doğrulama dosyası kendi isteğinde güvenlik taramasından geçer; MyGort'in önceki istekte yazdığı doğrulama dosyasındaki güvenlik düzeltmesi eski test korumasına takılmaz (prompt 285).**
   - Canlı kanıt (deneme 305, e1668fa, kitaplik-303, "arama kutusu" isteği): Faz 13 semgrep, ilk kurulumun doğrulama dosyasında `new RegExp(esc(…))` buldu (detect-non-literal-regexp). Dosya Faz 13'ten sonra yazıldığı için kendi isteğinde taranmamıştı. Hata analizi "test yanlış" dedi; Faz 8 düzeltmesini eski test koruması iki kez reddetti ("5 yer değişti": kaçış işlevi ve dört kullanım satırı), iş 24 dk'da bitmedi.
   - Kaynağında önleme: doğrulama dosyası yazıldığı adımda Faz 13'ün dosyaya daraltılabilen semgrep taramalarıyla taranır (`scanFilesForSecurity`, `verify-security-scan` olayı). Taranan yerler: ilk yazım (bağ denetiminden sonra, koşudan önce; bulguyu yazan yol bir kez düzeltir), onarım turundan sonra geçen içerik ve bağımsız yazımın her denemesi. Bulgu kalırsa dosya silinir, olgusu bağımsız yazıma gider. Adım sonunda bu adımda değişen ve bulgusuz taranmamış dosya taranır, bulgu taşıyan silinir (adımın dokunmadığı eski dosya silinmez). Tam Testin işlevsel doğrulaması aynı çekirdektir.
   - Ajan girdisi: ortak veri kuralı (`E2E_UNIQUE_DATA_RULES`; bütün yazım, onarım ve Faz 16 düzeltme istemleri) düz metin eşleştirmesi kuralını taşır (`PLAIN_TEXT_MATCH_RULE`): metin içinde arama `getByRole(role, { name })`, `locator(sel, { hasText })` ya da `toContainText` ile yapılır; değişkenden RegExp kurulmaz.
-  - Çıkmaz kalktı: eski test korumasının iki ölçüsü (`integrityOf`: Faz 8 düzeltme kipi ve kapı düzeltmesi; `measureOldTestLosses`: dilim sonu ve akış sonu) `approveSecurityFixLosses`'tan geçer. Onay için dosyanın tabandaki ilk satırı MyCL işareti olmalı ve dosya silinmemiş olmalı. Her iddianın konudan sonraki kuyruğu (`.not`, eşleştirici, beklenen değer; `assertionTails`) aynı kalmalı. Şimdiki hâl hiçbir tarama atlanmadan temiz geçmeli, tabandaki hâlin kopyası bulgu taşımalı. Kaybın hepsi tarayıcının işaretlediği satırlar ile işaretli satırın kullandığı ve artık anılmayan tanım ve kullanım satırları içinde kalmalı. Seçenek (a) (her isteğin MyCL dosyasını emekliye ayırma) seçilmedi: silme akış sonu emniyetinde eski test kaybıdır, dosya Faz 13'ten sonra bulgusuyla geri yüklenir ve önceki ölçütlerin denetimi gider. Onay kayda yazılmaz: her ölçüm şimdiki içerikle yeniden karar verir (kabul edilmeyen bir denemenin onayı sonraki denemeye taşınmaz). Seçenek (b) (aynı beklenti sayısı yeter) seçilmedi: değer, `.not` ve bulucu değişikliği geçerdi. Kalan risk: işaretli satırdaki iddianın konusu (bulucu metni) değişebilir.
+  - Çıkmaz kalktı: eski test korumasının iki ölçüsü (`integrityOf`: Faz 8 düzeltme kipi ve kapı düzeltmesi; `measureOldTestLosses`: dilim sonu ve akış sonu) `approveSecurityFixLosses`'tan geçer. Onay için dosyanın tabandaki ilk satırı MyGort işareti olmalı ve dosya silinmemiş olmalı. Her iddianın konudan sonraki kuyruğu (`.not`, eşleştirici, beklenen değer; `assertionTails`) aynı kalmalı. Şimdiki hâl hiçbir tarama atlanmadan temiz geçmeli, tabandaki hâlin kopyası bulgu taşımalı. Kaybın hepsi tarayıcının işaretlediği satırlar ile işaretli satırın kullandığı ve artık anılmayan tanım ve kullanım satırları içinde kalmalı. Seçenek (a) (her isteğin MyGort dosyasını emekliye ayırma) seçilmedi: silme akış sonu emniyetinde eski test kaybıdır, dosya Faz 13'ten sonra bulgusuyla geri yüklenir ve önceki ölçütlerin denetimi gider. Onay kayda yazılmaz: her ölçüm şimdiki içerikle yeniden karar verir (kabul edilmeyen bir denemenin onayı sonraki denemeye taşınmaz). Seçenek (b) (aynı beklenti sayısı yeter) seçilmedi: değer, `.not` ve bulucu değişikliği geçerdi. Kalan risk: işaretli satırdaki iddianın konusu (bulucu metni) değişebilir.
   - Davranış değişiklikleri: adımda yeni tarama ve en çok bir yeniden yazım çağrısı (5 çağrı sınırı içinde); bulgulu doğrulama dosyası diske kalmaz; bulgunun yeniden yazımla giderilemediği ve ölçüt bulunmayan işte sonuç "kanıtlanamadı" (`guard_tripped`) olur, eskiden "geçti" idi. Taranamayan durum (araç yok, çıkış 2) eskisi gibi geçer, `skipped=` ile kayıtta görünür.
-  - Uygulamanın veritabanındaki test kayıtları (madde 4): testler kullanıcının açık tuttuğu uygulamaya ve onun veritabanına yazar (`reuseExistingServer: true`; MyCL'de ayrı test veritabanı ayarı yok). Temizlik yalnız istem kuralıdır ("uygulama izin veriyorsa sil"). Küçük ve kesin bir düzeltme yok: ayrı veritabanı uygulamanın veritabanı yerini MyCL'in bilmesini ve ikinci bir sunucu yaşam döngüsünü ister (yeni mekanizma, kural 15). Değiştirilmedi, raporda.
+  - Uygulamanın veritabanındaki test kayıtları (madde 4): testler kullanıcının açık tuttuğu uygulamaya ve onun veritabanına yazar (`reuseExistingServer: true`; MyGort'de ayrı test veritabanı ayarı yok). Temizlik yalnız istem kuralıdır ("uygulama izin veriyorsa sil"). Küçük ve kesin bir düzeltme yok: ayrı veritabanı uygulamanın veritabanı yerini MyGort'in bilmesini ve ikinci bir sunucu yaşam döngüsünü ister (yeni mekanizma, kural 15). Değiştirilmedi, raporda.
   - Kalan açık: sohbetteki "özelliği doğrula" eylemi (`verifyFeatureHandler`, istek akışının dışında) yazdığı testi taramaz; işlevin boyu dondurulmuş tabloda (221) ve satır eklenemez. Onu düz metin kuralı ve yukarıdaki eski test onayı kapsar.
   - Kural 15: yeni modül yok. Tarama Faz 13'ün komut tanımını okuyan bir işlev olarak `mechanical-runner.ts`'e eklendi. Faz 13 koşucusu (`MechanicalRunnerBase`) kullanılamadı, çünkü `<tarama>-fail` olayı yazar ve bu olay hükümde açık kapı düşüşüdür. Onay, plan silmesi onayı gibi var olan ölçünün içinde düşer; yeni depo yok.
   - Testler: `prompt-285-security-scan.test.ts` (yeni); `prompt-284-ac-binding.test.ts` sarmalayıcı sabiti.
@@ -173,10 +200,10 @@
   - Testler: `prompt-284-ac-binding.test.ts` (yeni); `flow-end-timing.test.ts` sayım sabiti.
 
 - **Doğrulama dosyasının adı istek sözcüğü taşımaz; düşen test adları hata analizine gider; analiz yapıda "uygulama / test yanlış" der; kırık test kabul önerilmez; çalışan işin metni yeniden gelince ikinci iş eklenmez (prompt 283).**
-  - Canlı kanıt (deneme 302, 734d031, otopark-289): Faz 8 son koşusu altı kez düştü, her düzeltme geri alındı, sonunda kullanıcıya "tasarım gereği kabul et" seçeneği soruldu. Düşen testler Menü testi değildi. İsteğin AC5 testleriydi: `mycl-e2e` altında adında "kilavuz" geçen dosya kalmamalı. MyCL'in gerçek uygulama doğrulama dosyaları ise adını niyetten aldığı için "kilavuz" taşıyordu. Faz 8 düzeltme kipinde düşen test adları kapı nedenine yazılmadığı için hata analizi onları görmedi ve eski Menü testini onardı.
+  - Canlı kanıt (deneme 302, 734d031, otopark-289): Faz 8 son koşusu altı kez düştü, her düzeltme geri alındı, sonunda kullanıcıya "tasarım gereği kabul et" seçeneği soruldu. Düşen testler Menü testi değildi. İsteğin AC5 testleriydi: `mygort-e2e` altında adında "kilavuz" geçen dosya kalmamalı. MyGort'in gerçek uygulama doğrulama dosyaları ise adını niyetten aldığı için "kilavuz" taşıyordu. Faz 8 düzeltme kipinde düşen test adları kapı nedenine yazılmadığı için hata analizi onları görmedi ve eski Menü testini onardı.
   - Ad (`verifySpecSlug`): gerçek uygulama doğrulamasında `bug-<istek damgası>`. Niyet metni her kapı koşusunda yeniden çevrildiği için ada girmez; aynı isteğin her koşusu aynı dosyaya yazar. Tam Testte (damga yok) `verify-<niyetin rakamlı özeti>`. Eski adla yazılmış dosya diskteyse o ad sürer (`resolveVerifySpecSlug`); dosya silinmez, yanına kopya açılmaz. Elle istenen özellik doğrulamasının adı (`slugifyFeature(featureEn)`) değişmedi.
   - Düşen test adları: Faz 8 düzeltme kipinde regresyon listesi kapı nedenine gider (`anchorFailedTests`). Aynı satır şu yerlere de eklendi: kullanıcının durdurduğu Faz 8 dilimi, uygulama bütünlüğü denetiminin temelsiz düşüşü (`appFixSuiteVerdict`) ve Faz 17 eski test geri yükleme düşüşü (`namesFirst`). Faz 16 e2e düşüşü ad taşımıyor; Playwright çıktısını ayrıştırıcı okumuyor. Raporda yazılı.
-  - Yapısal hüküm: hata analizi bulgusu `fault` (`app` | `test`) ve `test_file` taşır, kayıt ayrıntısı hükmü yazar. Hüküm yalnız seçilen çözümün kendi bulgusundan okunur (`findingOfSelection`). Hüküm `test` ve dosya MyCL'in bu istekte yazdığı doğrulama testiyse test kaldırılır ve faz yeniden koşar; olay `wrong-verify-spec-retired`, uygulamaya dokunulmaz. Gerçek uygulama doğrulaması testi akış sonunda ölçütlerden yeniden yazar.
+  - Yapısal hüküm: hata analizi bulgusu `fault` (`app` | `test`) ve `test_file` taşır, kayıt ayrıntısı hükmü yazar. Hüküm yalnız seçilen çözümün kendi bulgusundan okunur (`findingOfSelection`). Hüküm `test` ve dosya MyGort'in bu istekte yazdığı doğrulama testiyse test kaldırılır ve faz yeniden koşar; olay `wrong-verify-spec-retired`, uygulamaya dokunulmaz. Gerçek uygulama doğrulaması testi akış sonunda ölçütlerden yeniden yazar.
   - 282 sınıflandırıcısı bulucunun adını yalnız düşen testin başlığındaki ölçütte ve tam sözcük olarak arar (`containsWord`). Eski alt dize eşlemesi "Menü"yü "Menüdeki" içinde buluyordu.
   - Önceki denemeler bloğu, düşen bir test varken "kabul et" önerisini istemez.
   - Çalışan kuyruk işinin metni birebir yeniden gelince (`isResendOfTask`) yeni tur sayılmaz: ikinci iş eklenmez, geri alma noktası silinmez, iş durdurulmaz; olay `task-resend-running`. 302'deki "Geri alınacak snapshot yok" bundandı. İşi durdurup Faz 1'den yeniden başlatma yapılmadı: durdurmanın bitişiyle yeniden başlatmanın sırası güvenli kurulamadı; ayrıntı raporda.
@@ -216,20 +243,20 @@
   - Testler: `old-test-plan-delete.test.ts` (yeni); `planned-deletion.test.ts`, `phase-8-slices.test.ts` ve `rule-suppression.test.ts` sabit satırları.
 
 - **Faz 9 risk düzeltmesi de dosya silebilir; "3/3 oldu, ne yapalım?" sorusu kalktı; süre tablosu bu koşuyu sayar (prompt 280).**
-  - Canlı kanıt (deneme 299, otopark-289, 298'in devamı): Faz 9 öksüz `HelpButton.jsx`'i doğru buldu ama bulgu "sil" diye düzyazıyla yazıldı, `MYCL_DELETE` satırı yoktu. Risk düzeltmesi Faz 8 düzeltme kipinde koştu, silinecek bir şey bulunmadı; dört geçiş hiçbir dosyayı değiştirmeden aynı testte kaldı, dört kez geri alındı, sonra kullanıcıya çözümsüz "Faz 10'a geç / Akışı durdur" soruldu. Dosya ancak Faz 14 onarım planıyla silindi.
-  - Bulgu yazarı (tartışmalı inceleme istemi ve `phase-09-risk.md`) silme düzeltmesinde ayrıntıyı `MYCL_DELETE: <yol>` satırlarıyla başlatır (`RISK_DELETE_RULE`). Silen bulgu alanı ne olursa olsun Faz 8'e yönlenir (`fixPhaseForDeletion`); Faz 8 düzeltme kipinin prompt 279 silme yolu siler. İkinci silme uygulaması yok.
+  - Canlı kanıt (deneme 299, otopark-289, 298'in devamı): Faz 9 öksüz `HelpButton.jsx`'i doğru buldu ama bulgu "sil" diye düzyazıyla yazıldı, `MYGORT_DELETE` satırı yoktu. Risk düzeltmesi Faz 8 düzeltme kipinde koştu, silinecek bir şey bulunmadı; dört geçiş hiçbir dosyayı değiştirmeden aynı testte kaldı, dört kez geri alındı, sonra kullanıcıya çözümsüz "Faz 10'a geç / Akışı durdur" soruldu. Dosya ancak Faz 14 onarım planıyla silindi.
+  - Bulgu yazarı (tartışmalı inceleme istemi ve `phase-09-risk.md`) silme düzeltmesinde ayrıntıyı `MYGORT_DELETE: <yol>` satırlarıyla başlatır (`RISK_DELETE_RULE`). Silen bulgu alanı ne olursa olsun Faz 8'e yönlenir (`fixPhaseForDeletion`); Faz 8 düzeltme kipinin prompt 279 silme yolu siler. İkinci silme uygulaması yok.
   - `fixWithSuiteReturns` artık soru sormaz: dönüşler bitince ya da bir dönüş aynı testleri aynı biçimde kırınca (aynı yaklaşım yinelenmez) `red-stopped` döner; Faz 9 kırık testleri taşıyan nedenle düşer ve var olan hata analizi yolu (prompt 271) yaklaşımları olasılık sırasıyla dener. `FIX_SUITE_ASK_*` ve `red-continued` silindi; `dispatchRiskFixes` tavanı 270 → 269.
   - Faz 8 şablonu ve düzeltme notu, ajanın raporunda bildirdiği silmenin o geçişte yapılacağı sözünü artık vermiyor (yapılmıyordu; 299'da ajanlar bu söze güvendi).
   - Süre tablosu sürdürülen işte yalnız bu koşuyu sayar (`PROCESS_STARTED_AT`, `phaseDurationsOfIteration(…, sinceTs)`, `runComparisonTable`); ömür toplamı ayrı satır. "İş bitti" satırına ", bu koşu Y dk", denetim kaydına `kosu_ms`. Sürdürülmeyen koşuda tablo ve satır aynen.
   - Kural 15: yeni modül, kapı türü ya da ajan rolü yok; var olan silme yolu, hata analizi yolu ve süre tablosu genişletildi.
   - Testler: `planned-deletion.test.ts`, `fix-suite-returns.test.ts`, `phase-duration-estimate.test.ts`, `realapp-independent-rewrite.test.ts` sabit satırı.
 
-- **Dosya silmenin tek, denetimli yolu: planın bildirdiği dosyayı MyCL siler; silen onarım Faz 5 ince ayarına gitmez (prompt 279).**
+- **Dosya silmenin tek, denetimli yolu: planın bildirdiği dosyayı MyGort siler; silen onarım Faz 5 ince ayarına gitmez (prompt 279).**
   - Canlı kanıt (deneme 298, otopark-289, "Yardım düğmesini kaldır"): yapı planı `HelpButton.jsx` için "sil" dedi ama şemada silme yoktu (`modify` yazıldı); yazar ajanlar yedi kez `rm`, bir kez `git rm` denedi, hepsi kabuk kuralıyla reddedildi, dosya hiç silinmedi. Onarım iki kez `ui-only` seçildi (Faz 5 ince ayar yolu da silemez), değişen dosya listesi boş kaldığı için geri alma "doğrulanamadı" dedi ve iş Faz 8'de kaldı.
-  - Yapı planına `"action":"delete"` eklendi: dosya diskte olmalı, ad eklemez, donmuş dosya olamaz; silinen test ölçütün test dosyası sayılmaz. Faz 5 payına girmez (Faz 8'e bırakılan listede etiketli), Faz 8 istemi "Files MyCL deletes before you start" bölümünü taşır; yerel yazar ve test eşlemesi silinecek dosyayı yazılacak dosya saymaz; ileti, olay ve kapsam ölçümü silme sayısını yalnız silme varsa yazar.
-  - Onarım planı `MYCL_DELETE: <yol>` satırıyla silme bildirir (Faz 0 şablonu ve şema açıklaması). Böyle bir plan `ui-only` seçilse de `backend-only` olur (`kindForPlanWithDeletion`) ve Faz 8 düzeltme kipine gider.
+  - Yapı planına `"action":"delete"` eklendi: dosya diskte olmalı, ad eklemez, donmuş dosya olamaz; silinen test ölçütün test dosyası sayılmaz. Faz 5 payına girmez (Faz 8'e bırakılan listede etiketli), Faz 8 istemi "Files MyGort deletes before you start" bölümünü taşır; yerel yazar ve test eşlemesi silinecek dosyayı yazılacak dosya saymaz; ileti, olay ve kapsam ölçümü silme sayısını yalnız silme varsa yazar.
+  - Onarım planı `MYGORT_DELETE: <yol>` satırıyla silme bildirir (Faz 0 şablonu ve şema açıklaması). Böyle bir plan `ui-only` seçilse de `backend-only` olur (`kindForPlanWithDeletion`) ve Faz 8 düzeltme kipine gider.
   - Yeni `planned-deletion.ts`: Faz 8'de yedekten ve temel test koşusundan sonra, ajandan önce siler (`runPlannedDeletions`; ana geçişte faz başı yedeği artık tutulur, düzeltme kipinde düzeltme yedeği). Şartlar: yapı planının yol kuralı, Faz 8'in yazma sınırı (`isWriteAllowedRel`), kapının dondurduğu dosyalar (`frozenFilesOfIteration`, yapı planıyla ortak), düzenli dosya, dosya yedekte. Silme `planned-file-delete`, red `planned-file-delete-refused` olayına ve sohbete yazılır; red fazı düşürür. `rm` yasağı gevşemedi, kabuk silmesi açılmadı. Silinen dosya değişen dosya listesinde silinmiş görünür; silinen test var olan silinmiş test korumalarına tabidir.
-  - Kural 15: yeni modül şu nedenle gerekli: MyCL'de dosya silen başka modül yoktu (yazma araçları silemez, kabuk silmesi kapalı); bildirim var olan iki planın içinde. Yeni kapı türü ya da ajan rolü yok.
+  - Kural 15: yeni modül şu nedenle gerekli: MyGort'de dosya silen başka modül yoktu (yazma araçları silemez, kabuk silmesi kapalı); bildirim var olan iki planın içinde. Yeni kapı türü ya da ajan rolü yok.
   - Faz 5 rötuş kipinde ajan hiçbir dosyayı değiştirmeyince düşüş nedeni artık reddedilen araç çağrısı sayısını ve silmenin Faz 8 yolunu söyler (onarım analizi eskiden bunu "sinyal gelmedi" diye yanlış okuyup `vite.config.js`'e eklentiyi elle ekletti).
   - `vite-runtime-injector.ts`: eklentiye işaretsiz başvuru varsa da enjekte sayılır; elle eklenmiş eklentiye ikinci `import` yazılıp Vite'ın sözdizimi hatasıyla açılmaması önlendi.
   - Arayüzsüz "Tekrar Dene" yeni komut değildir: `user_message` satırı işin metniyle gönderilir (`docs/kurulum-ve-gelistirme.md`).
@@ -245,19 +272,19 @@
 
 - **Onarım kullanıcının isteğini geri almaz; onaylı şartname eski testten üstündür (prompt 275).**
   - Canlı kanıt (deneme 295, otopark-289, 6. istek): plaka araması "içeren"den "başlayan"a çevrildi; eski E2E testi "içeren"i bekliyordu, Faz 16 düştü, analiz kodu eski davranışa döndürmeyi önerdi ve onarım isteği geri aldı. Üç kök: eski E2E testleri Faz 3'ün eski test listesinde yoktu (ürün kodunu içe aktarmazlar, grafik bulmaz), Faz 3 etkiyi `changes` değil `at_risk` yazdığı için yön kuralı analize ulaşmadı, onarımın bu isteğin ölçüt testini bozmasını gören kesin ölçü yoktu.
-  - Faz 3: istek başında duran E2E testleri (`listOldE2eTests`, MyCL iskelesi hariç) `expandImpact`in eski test listesine girer; etiket "Old tests covering … (importers and E2E tests)". Faz 8 şablonu: onaylı ölçütün değiştirdiği davranışı doğrulayan eski test (E2E dahil) güncellenir ve `MYCL_OLD_TEST_OBSOLETE` satırı yazılır; envanter `*.e2e.*` dosyalarını da sayar.
+  - Faz 3: istek başında duran E2E testleri (`listOldE2eTests`, MyGort iskelesi hariç) `expandImpact`in eski test listesine girer; etiket "Old tests covering … (importers and E2E tests)". Faz 8 şablonu: onaylı ölçütün değiştirdiği davranışı doğrulayan eski test (E2E dahil) güncellenir ve `MYGORT_OLD_TEST_OBSOLETE` satırı yazılır; envanter `*.e2e.*` dosyalarını da sayar.
   - Hata analizi: düşüş çıktısındaki test dosyalarından istek tabanında var olanlar + onaylı şartnamenin ölçütleri "Request contract" bölümü olarak isteme girer (etki kaydından bağımsız); bölüm bekleyen analiz kaydıyla Faz 0 onarım metnine aynen gider. İstemdeki "2-4 solutions" ile "up to 6" çelişkisi giderildi.
   - Faz 8 kapı düşüşü onarımı (`gateFixFailedPhase !== null`): bu istekte eklenmiş ve onaylı ölçüt adı taşıyan test satırının kaybı `request-ac-test` ihlalidir (`requestAcTestLosses`, `integrityOf` seçeneği); var olan eski test ret yolu kullanılır (`phase-8-ac-test-refused`, geri alma), onay yolu yok. Kapı düzelticisi değişmedi.
   - Kural 15: yeni modül, kapı türü ya da hafıza yok. Ölçü var olan bütünlük ölçüsüne (`IntegrityViolation`) yeni tür olarak, sözleşme var olan analiz bağlamı yuvasına (`changesSection`) eklendi.
   - Açık kalan (rapor): kapı geçiş yolu onarım kaydını kapatmıyor; reddedilen yaklaşımın sıradan çıkarılması ayrıca yazılmadı (nedeni `tried` listesine "did not hold" ile giriyor); ölçüt adı değişmeden gövdedeki beklentiyi değiştiren onarımı kesin ölçü görmez.
   - Testler: `request-contract.test.ts` (yeni), `phase-3-impact.test.ts`, `structure-plan.test.ts`, `work-packet.test.ts`, `old-test-guard.test.ts`, `phase-8-timing-rule.test.ts`.
 
-- **MyCL kendi kodunun onarımını sormaz, sırayla dener ve kayda yazar; güvenlik bulgusu kabul edilerek geçilmez (prompt 271 ve ekleri).**
-  - Sahibin sözü (Ümit, 2026-12-16): "mycl in kendisi ile ilgili soru sormaması gerekiyor"; "kullanıcı güvenlik bulgusunu kabul et geç diyemez"; "çözülemezse diye bişey yok. çözülecek"; "bütün legal yaklaşımları düşünecek. en yüksek olasılığa göre sıralayacak. sıra sıra dener"; "herşeye uygulanabilir".
-  - Kendi onarımı: yabancı olmayan projede kapı düşüşünün onarımını MyCL seçer, Oto-cevap kapalı olsa da (`selfRepairAllowed`; `failPhase`, Faz 13, bulgu kuyruğu, Faz 0 D2). Faz 0'ın emin olmadığı teşhis yine sorulur (prompt 265). Seçim ve sonuç sohbete değil denetim kaydına: `error-analysis` `auto_selected=true sonuç=bekliyor|tuttu|tutmadı deneme=N neden: … | özet | seçilen | öteki`, Faz 0 için `debug-d2-auto-selected`. Sohbetten kalkan satırlar: "🔧 Çözüm uygulanıyor", "📌 Fix öncesi checkpoint", "🔧 UI/Backend fix uygulanıyor", "🔍 Tespit" ve otomatik seçim metni, "⚠️ bağımsız denetim yapılamadı", "⛔ … çalıştığını kanıtlayan", "🔎 … ayrı sorun buldu", akış özetindeki "ℹ️ Düştü, düzeltildi" (bu yollarda; kullanıcıya soru gidiyorsa teşhis soruyla yazılır).
+- **MyGort kendi kodunun onarımını sormaz, sırayla dener ve kayda yazar; güvenlik bulgusu kabul edilerek geçilmez (prompt 271 ve ekleri).**
+  - Sahibin sözü (Ümit, 2026-12-16): "mygort in kendisi ile ilgili soru sormaması gerekiyor"; "kullanıcı güvenlik bulgusunu kabul et geç diyemez"; "çözülemezse diye bişey yok. çözülecek"; "bütün legal yaklaşımları düşünecek. en yüksek olasılığa göre sıralayacak. sıra sıra dener"; "herşeye uygulanabilir".
+  - Kendi onarımı: yabancı olmayan projede kapı düşüşünün onarımını MyGort seçer, Oto-cevap kapalı olsa da (`selfRepairAllowed`; `failPhase`, Faz 13, bulgu kuyruğu, Faz 0 D2). Faz 0'ın emin olmadığı teşhis yine sorulur (prompt 265). Seçim ve sonuç sohbete değil denetim kaydına: `error-analysis` `auto_selected=true sonuç=bekliyor|tuttu|tutmadı deneme=N neden: … | özet | seçilen | öteki`, Faz 0 için `debug-d2-auto-selected`. Sohbetten kalkan satırlar: "🔧 Çözüm uygulanıyor", "📌 Fix öncesi checkpoint", "🔧 UI/Backend fix uygulanıyor", "🔍 Tespit" ve otomatik seçim metni, "⚠️ bağımsız denetim yapılamadı", "⛔ … çalıştığını kanıtlayan", "🔎 … ayrı sorun buldu", akış özetindeki "ℹ️ Düştü, düzeltildi" (bu yollarda; kullanıcıya soru gidiyorsa teşhis soruyla yazılır).
   - Sıralı deneme (bütün kapılar, tek dal): analiz bütün meşru yaklaşımları (en çok 6) olasılık sırasıyla verir; en iyisi uygulanır, kapı yeniden ölçülür, düşerse aynı sorun için sıradaki yaklaşım yeniden analiz edilmeden uygulanır. Tutmayan o sorun için bir daha denenmez, nedeni sonraki analize "önceki denemeler" olarak gider. Sorun kimliği hata imzası; kayıt bellekte, faz geçince ya da yeni proje ve yinelemede silinir. Liste bitince güvenlik dışında bugünkü tükenme yolu; güvenlikte yeniden analiz.
   - Güvenlik (Faz 13, Faz 17, Faz 8/9 `hardcoded_credential`): "Kabul et, devam et", kalıcı kabul ve "İş listesine kaydet, çözmeden devam et" seçenekleri, Faz 13 yakınsama kırıcısının otomatik kabulü, bulgu kuyruğunun otomatik kabulü, döngü kırıcı ve mahkemenin kabul ederek geçirmesi kalktı. Kendi projede onarım bırakılmaz; tek sınır var olan faz süre bütçesi (`failIfPhaseBudgetExceeded`), aşılınca faz dürüstçe düşer.
-  - Eski kabuller (Danışman kararı a): `hardcoded_credential` ve eski Faz 13 kuyruğunun `security` kategorili kabulleri yok sayılır, bulgu yeniden çıkar; `.mycl/accepted-findings.jsonl` değişmez, yok sayılan her kabul `accepted-finding-ignored-security` kaydına yazılır.
+  - Eski kabuller (Danışman kararı a): `hardcoded_credential` ve eski Faz 13 kuyruğunun `security` kategorili kabulleri yok sayılır, bulgu yeniden çıkar; `.mygort/accepted-findings.jsonl` değişmez, yok sayılan her kabul `accepted-finding-ignored-security` kaydına yazılır.
   - İngilizce seçenek kökü: Türkçe kipte çevirmen hiç çağrılmıyordu (prompt 157) ama çözümleme istemi "İngilizce yaz, çevirmen Türkçeleştirecek" diyordu. Türkçe kipte istem çıktıyı doğrudan Türkçe ister (`turkishAnalysisPrompt`).
   - Kural 15: yeni modül ya da kapı türü yok. Sıralı deneme var olan çözüm listesini (`solutions_tr`, `best_index`) kuyruk olarak kullanır; saf durum geçişleri var olan bulgu kuyruğu modülüne (`finding-queue.ts`) eklendi; güvenlik kategorileri var olan tarayıcıda (`SECURITY_TECH_DEBT_CATEGORIES`). `securityAcceptanceRecord`, `securityAnalysisUnreadable`, `acceptContinuePhase` silindi; `allowAcceptContinue` → `securityGate`.
   - Testler: `self-repair-no-question.test.ts`, `accepted-security-ignored.test.ts` (yeni); `finding-queue.test.ts` (üç yaklaşım: ilk ikisi tutmaz, üçüncüsü tutar), `error-analysis.test.ts`, `error-analysis-language.test.ts`, `gate-fix-regression-returns.test.ts`, `requested-changes-context.test.ts`, `pipeline-end-summary.test.ts`, `proof-bearing-gate.test.ts` güncellendi; kaldırılan kabul davranışının uçtan uca testi silindi. Fonksiyon boyu tavanları: `advanceToNextPhaseInner` 1386→1251, `handleAskqAnswer` 1001→935, `failPhase` 520→515, `analyzeAndAskError` 262→256.
@@ -267,10 +294,10 @@
   - Önden: `SPLIT_PROMPT` artık "KISIT İŞ DEĞİLDİR" kuralını deneme 286'nın gerçek iletisiyle söylüyor.
   - Kesin ağ: bölünen iletide her iş var olan `source_text` alanında kendi metnini ve iletinin tamamını taşır (`splitPieceIntent`, `intake.ts`). Faz 1 (`taskIntentText`) ve prompt 268'in şartname değer denetimi (Faz 4 `userRequestText`) kısıt öteki parçada olsa da görür. Yeni kuyruk alanı yok; tek işlik ileti ve Faz 6 bileşik iletisi (prompt 97) aynen. Paralel kümede üyelerin metni birleşir (birleşik niyet, kapı kısıtları, çalışma ağacı brifi); orada `taskOwnIntentText` eki atar, ileti her üyede yinelenmez ve "öteki işler bu işte yapılmaz" cümlesi birleşik işle çelişmez. Bilinen yan etki: bağımsız iki işe bölünen iletide öteki işin sayısı bu işin şartname onayında "değer şartnamede yok" uyarısı verebilir (engellemez).
   - Ayar kapalıyken çok iş çıkınca "📥 N ayrı iş…" satırı işlerin adlarını öncelik sırasıyla yazar (ayar açıkken parça adları zaten yazılıyordu).
-  - Kayıt: `phase-1-intent-approve`, `phase-2-precision-complete`, `phase-3-brief-approve` onay sorulmadan geçildiyse `caller: mycl-orchestrator`, kullanıcı gerçekten onayladıysa `user` (`approvalCaller`, `revise-notes.ts`). Onay sonucu `autoConcluded` işaretini taşır (qa-askq SDK ve CLI, şema üretimi çekirdeği). Olay adları aynı.
+  - Kayıt: `phase-1-intent-approve`, `phase-2-precision-complete`, `phase-3-brief-approve` onay sorulmadan geçildiyse `caller: mygort-orchestrator`, kullanıcı gerçekten onayladıysa `user` (`approvalCaller`, `revise-notes.ts`). Onay sonucu `autoConcluded` işaretini taşır (qa-askq SDK ve CLI, şema üretimi çekirdeği). Olay adları aynı.
   - Kural 15: yeni modül ya da mekanizma yok; var olan alan (`source_text`) ve onay sonucu genişletildi.
 
-- **MyCL az sorar: Faz 1, 2 ve 3 onayı ile "Faz kapsamı nasıl olsun?" sorusu kalktı; istekte geçmeyen özellik ne sorulur ne eklenir (prompt 269).**
+- **MyGort az sorar: Faz 1, 2 ve 3 onayı ile "Faz kapsamı nasıl olsun?" sorusu kalktı; istekte geçmeyen özellik ne sorulur ne eklenir (prompt 269).**
   - Sahibin kararı (Ümit, 2026-12-16): "tamam kaldır. … sen ona elma yap diyosun. ağaç yapıyım mı diyor mesela." Deneme 284–287: her yeni projede 7–10 soru; aynı isteğin özetine dört onay, ayrıca kapsam sorusu; istekte olmayan düzenleme, silme ve giriş soruldu.
   - Onaylar: var olan `auto_conclude` yolu (Faz 9'da vardı) Faz 1 ve Faz 2'ye açıldı. CLI qa-askq arka ucu bayrağı artık tanıyor (SDK ile aynı); şema üretimi çekirdeği (`askApproval`) aynı bayrağı `ProductionConfig.auto_conclude` ile okuyor (Faz 3). Özet sohbete `📋 Faz N özeti: …` satırıyla düşer (`autoConcludeLine`, `revise-notes.ts`); Faz 9 satırı aynen. Eksik alanı doldurulmuş (düşük güven) CLI bloğunda korunan onay yine sorulur.
   - Kapsam: soru kalktı; bugün otomatik cevabın seçtiği yol (önerilen set) sormadan uygulanır, "🗺️ Bu istekte koşacak fazlar: …" satırı yazılır, süre tahmini eski kapsam cevabı dalındaki gibi yenilenir. Ölü kalan kod silindi: `emitPhaseScopeAskq`, `applyRecalledPhaseScope`, `phaseScopeKey`, `runtime.pendingPhaseScope` ve cevap dalı.
@@ -306,29 +333,29 @@
 
 - **Emin olmayan teşhis sorulur; Faz 11 ilk istekten koşar; yetki açığı ölçüt ve testle kapanır (prompt 265).**
   - Neden: Ümit'in onayı (2026-12-15), eleştiri taramasının üç açığı. (A) Otomatik onay açıkken Faz 0 ajanın "emin değilim" dediği çözümü sormadan uyguluyordu. (B) Faz 11 proje altı aylık olunca koşuyordu; ilk koşu temel kaydedip düşmediği için altı ayda biriken kopya kabul edilmiş taban oluyordu. (C) "Başkasının kaydına erişim" türü açığı yalnız Faz 9'daki model okuması arıyordu; çalışan kodda deneyen adım yoktu.
-  - A: `phase-0.ts` `decideDebugFixApplication` güveni de alır. Güven "uncertain" ve kullanıcı bu çözümü kendisi seçmediyse sonuç "ask"; soru `protected` (otomatik onay cevaplamaz), ileti `UNCERTAIN_DIAGNOSIS_TR` ("Ajan bu teşhisten emin değil … sen seç"). Eski "Ajan emin değil — en güvenli doğru seçenek tercih edildi" satırı kalktı. Uygulama kapanıp açılınca soru yine korunur (`pending_diagnostic.user_only`). Hata çözümleme kartını otomatik cevap seçtiyse (`selected_by_mycl`) bu kullanıcının seçimi sayılmaz.
-  - B: `mechanical-skip-signal.ts` `AGE_GATED_PHASES` yalnız 17. Temel çizgi mantığı (`simplify-rules.ts`, `simplify-check.mjs`) değişmedi: temel kaydı yoksa ilk koşu temel kaydeder ve düşmez. `MYCL_TRIAL_RUN_AGE_GATED` yalnız Faz 17'yi etkiler; ileti, yorumlar, `docs/kurulum-ve-gelistirme.md`, `docs/fazlar.md` ve README faz tablosu buna göre.
+  - A: `phase-0.ts` `decideDebugFixApplication` güveni de alır. Güven "uncertain" ve kullanıcı bu çözümü kendisi seçmediyse sonuç "ask"; soru `protected` (otomatik onay cevaplamaz), ileti `UNCERTAIN_DIAGNOSIS_TR` ("Ajan bu teşhisten emin değil … sen seç"). Eski "Ajan emin değil — en güvenli doğru seçenek tercih edildi" satırı kalktı. Uygulama kapanıp açılınca soru yine korunur (`pending_diagnostic.user_only`). Hata çözümleme kartını otomatik cevap seçtiyse (`selected_by_mygort`) bu kullanıcının seçimi sayılmaz.
+  - B: `mechanical-skip-signal.ts` `AGE_GATED_PHASES` yalnız 17. Temel çizgi mantığı (`simplify-rules.ts`, `simplify-check.mjs`) değişmedi: temel kaydı yoksa ilk koşu temel kaydeder ve düşmez. `MYGORT_TRIAL_RUN_AGE_GATED` yalnız Faz 17'yi etkiler; ileti, yorumlar, `docs/kurulum-ve-gelistirme.md`, `docs/fazlar.md` ve README faz tablosu buna göre.
   - C: `phase-04-spec.md` istek bir kullanıcıya ya da role ait kayıt ekliyor ya da değiştiriyorsa ayrı yetki ölçütü yazdırır (yoksa yazdırmaz; eski ölçütleri yeniden yazdırmaz). `phase-08-tdd.md` o ölçütün testini çalışan sunucuya ikinci kullanıcıyla istek atan entegrasyon testi olarak ister. Zorlayan kapı var olan kapsama ölçüsüdür (ölçüt adı test adında ve yeşil).
   - Kural 15: yeni modül, kapı, rol ya da tarama yok; var olan karar işlevi, var olan yaş kümesi ve iki şablon değişti.
   - Davranış regresyonu (kural 14): Faz 0'da güven "high" iken, otomatik onay kapalıyken, akışı yeniden başlatan çözümde ve kullanıcının kendi seçtiği çözümde davranış aynen. Faz 17'nin yaş kuralı, deneme anahtarı ve tarama biçimi aynen. Faz 9 şablonu değişmedi.
   - Testler: `phase-0-debug-decision.test.ts` (16 satırlık karar tablosu ve kaynak metni), `project-age-gate.test.ts` (yaş kümesi, genç projede ilk koşunun düşmemesi, anahtar iletisi), `access-control-criterion-templates.test.ts` (yeni; iki şablonun metni ve stack bağımsızlık).
 
-- **MyCL'in sorularını kendiliğinden cevaplayan hazır deneme betikleri depodan silindi (prompt 264).**
-  - Neden: Ümit'in kararı (2026-12-15): "MyCL'in sorularını kendiliğinden cevaplayan hazır deneme betikleri yok et". Deneme 280'deki düşüşün kökü, bir sürücü betiğinin MyCL'in insana sorduğu soruyu kendiliğinden cevaplamasıydı. Denemeleri artık Test Mühendisi elle sürüyor; MyCL'in her sorusunu bir insan ya da model okuyup cevaplıyor.
+- **MyGort'in sorularını kendiliğinden cevaplayan hazır deneme betikleri depodan silindi (prompt 264).**
+  - Neden: Ümit'in kararı (2026-12-15): "MyGort'in sorularını kendiliğinden cevaplayan hazır deneme betikleri yok et". Deneme 280'deki düşüşün kökü, bir sürücü betiğinin MyGort'in insana sorduğu soruyu kendiliğinden cevaplamasıydı. Denemeleri artık Test Mühendisi elle sürüyor; MyGort'in her sorusunu bir insan ya da model okuyup cevaplıyor.
   - Silinen: `orchestrator/harness.mjs` (ekransız koşu sürücüsü; `set_auto_answer` açıp kalan soruları cevaplıyordu), `orchestrator/harness-answer.mjs` (cevap seçme kararı ve `--human-dir` ile insana taşıma), `e2e/auto-answer-loop.mjs`, `e2e/drive.mjs`, `e2e/faz11-simplify.mjs`; `orchestrator/package.json` `e2e` ve kök `package.json` `e2e:faz11` satırları; `test/harness-human-answer.test.ts` (tamamı), `model-upgrade-askq.test.ts` içindeki betiğin cevap mantığı bölümü, `shell-written-files.test.ts` içindeki `harness.mjs` son hüküm bölümü (E).
   - Kalan: ürünün otomatik onay özelliği (`set_auto_answer`, arayüzdeki "Oto cevap" anahtarı, `protected` soruların korunması) ve onu sınayan testler değişmedi; `e2e/smoke.mjs`, `ui-tour.mjs`, `live.mjs`, `step.mjs`, `lib.mjs` ve `package.json` satırları duruyor. `harness.mjs`'in kullandığı dışa aktarımların (`computeVerdict`, `eventsSince`, `featureVerificationGaps`, `assessPhase16Verification`) hepsinin üründe çağıranı var; dokunulmadı.
   - Kural 15: silme; yerine yeni modül ya da betik yok.
   - Davranış regresyonu (kural 14): `npm --prefix orchestrator run e2e` ve `npm run e2e:faz11` bilerek kalktı (npm görünür "script yok" hatası verir); yerine denemeyi Test Mühendisi elle sürer. `--human-dir` yolu sürücüyle birlikte kalktı. Sürücülerin çıktısını okuyan ürün kodu yok; Tauri paketine `../orchestrator/*.mjs` ile giren iki dosya artık pakette yok, çalışma anında çağıranları yoktu. CI adımları bu dosyalara bağlı değildi. Faz 11 stack bağımsız tabanının birim testleri (`simplify-rules.test.ts`) duruyor.
-  - Belgeler: `docs/kurulum-ve-gelistirme.md`, `docs/kapilar-ve-hukum.md`, `docs/modeller-ve-sure.md`, `browser-bridge/README.md`: betik anlatımları kalktı, yerine "Denemeler elle sürülür; MyCL'in sorularını betik cevaplamaz." Kök README bu betikleri anmıyordu, değişmedi. Yorumlar: `harness-verdict.ts`, `phase-registry.ts`, `csp-check.mjs`. Depo dışındaki deneme ölçüm aracı `durum.mjs` süren koşuyu yalnız MyCL sürecinden arar.
+  - Belgeler: `docs/kurulum-ve-gelistirme.md`, `docs/kapilar-ve-hukum.md`, `docs/modeller-ve-sure.md`, `browser-bridge/README.md`: betik anlatımları kalktı, yerine "Denemeler elle sürülür; MyGort'in sorularını betik cevaplamaz." Kök README bu betikleri anmıyordu, değişmedi. Yorumlar: `harness-verdict.ts`, `phase-registry.ts`, `csp-check.mjs`. Depo dışındaki deneme ölçüm aracı `durum.mjs` süren koşuyu yalnız MyGort sürecinden arar.
 
 - **Hata kataloğu arıza kaydıdır: 4xx yanıtlar kataloğa yazılmaz, kırmızı hata diye gösterilmez (prompt 262).**
-  - Neden (deneme 233 ve 284): şablonlar her 4xx yanıtını kataloğa yazdırıyordu; MyCL'in kendi Faz 4 kör nokta merceği ve Faz 9 risk incelemesi bunu her koşuda yanlış bulup düzeltiyordu (deneme 284'te bir kapı düşüşü, bir geri dönüş, yaklaşık 3 dakika). MyCL'in kendi izleyicileri de 4xx'i kataloğa yazıp "🔴" gösteriyordu: gerçek uygulama doğrulaması çakışma senaryosunu bilerek denedi, 409 beklenen yanıttı, doğrulama geçti; aynı anda sohbete "🔴 UI runtime hata … HTTP 409" yazıldı. Beklenen yanıtlar satır sınırında gerçek arıza kayıtlarını siler.
+  - Neden (deneme 233 ve 284): şablonlar her 4xx yanıtını kataloğa yazdırıyordu; MyGort'in kendi Faz 4 kör nokta merceği ve Faz 9 risk incelemesi bunu her koşuda yanlış bulup düzeltiyordu (deneme 284'te bir kapı düşüşü, bir geri dönüş, yaklaşık 3 dakika). MyGort'in kendi izleyicileri de 4xx'i kataloğa yazıp "🔴" gösteriyordu: gerçek uygulama doğrulaması çakışma senaryosunu bilerek denedi, 409 beklenen yanıttı, doğrulama geçti; aynı anda sohbete "🔴 UI runtime hata … HTTP 409" yazıldı. Beklenen yanıtlar satır sınırında gerçek arıza kayıtlarını siler.
   - Yazılan:
     - Şablonlar: `phase-04-spec.md` (ara katman AC'si istisna ve 5xx yazar, 4xx yazmaz, gerekçe; ön yüz AC'si yalnız 5xx ve ağ hatası), `phase-08-tdd.md` (ara katman, `fetch` sarmalayıcısı yalnız 5xx ve ağ hatasında gönderir, test (d) "5xx'te gönderir, 4xx'te göndermez", yeni test (j) "4xx döndüren yol satır yazmaz, 500 döndüren yazar"; Gözlemlenebilirlik bölümündeki merkezi hata işleyicisi cümlesi aynı kurala çekildi), `phase-05-ui.md` (yükleme, hata, boş durumları bölümündeki "sarmalayıcı kaydeder" cümlesi). Uçlar, şema, sayfa, `.gitignore` kuralı ve "4xx'i yeniden deneme" kuralı değişmedi.
     - `errors-db.ts`: tek saf karar `isFaultStatus` (400–499 olağan, 500–599 arıza, kod yoksa arıza) ve yansız satır `expectedResponseLine`.
     - `runtime-http-server.ts`: 4xx yükü → katalog satırı, `runtime_error` olayı ve "🔴" yok; tek "ℹ️" satırı (aynı 5 sn tekrar ve 10 sn ileti sınırı). İleti sınırı tek yardımcıda (`chatOnce`); istek adı `browserRequestLabel`.
     - `runtime-error-watcher.ts`: `http` kategorisi durum kodunu okur (`extractStatus`); 4xx satırı → çeviri, katalog satırı, olay, `runtime-error-recorded` denetim kaydı ve "🔴" yok; tek "ℹ️" satırı.
-  - Kural 15: yeni modül, yeni kapı, yeni depo yok; var olan şablon kuralı ve var olan iki izleyici düzeltildi. Tarayıcı eklentisi (`assets/scripts/mycl-runtime-error-plugin.cjs`) değişmedi: 4xx'i göndermeyi sürdürür, ayrım sunucu tarafında.
+  - Kural 15: yeni modül, yeni kapı, yeni depo yok; var olan şablon kuralı ve var olan iki izleyici düzeltildi. Tarayıcı eklentisi (`assets/scripts/mygort-runtime-error-plugin.cjs`) değişmedi: 4xx'i göndermeyi sürdürür, ayrım sunucu tarafında.
   - Davranış regresyonu (kural 14): yakalanmamış istisna, 5xx, çizim hatası, ağ hatası, Vite vekil hatası bugünkü gibi katalog satırı, olay ve "🔴"; satır sınırı, alan kırpma, yığın izsiz liste, kayıt düşerse özgün yanıt aynı; geliştirme sunucusu yoklamasının 4xx'i "ayakta" sayması ve Faz 8'in "uygulama bütün hâlinde yanıt veriyor" ölçümünün ham satır tamponu değişmedi. 4xx artık Faz 6 onay kapısının çalışma zamanı hata sayısına, düzeltme akışının kanıt bloğuna ve `harness-verdict.ts` hükmünün `noRuntimeErrors` alanına girmez (bilerek).
   - Testler: `error-catalog-fault.test.ts` (karar tablosu, yansız satır, istek adı; tarayıcı ucu 409, aynı yükün tekrarı, 500, `window_error`, ağ hatası; izleyici 409, tekrar, 500, Vite vekil hatası; üç şablonun metni); `phase-08-template-error-catalog.test.ts` (i) maddesinin sonu.
   - Belgeler: `docs/hafiza-ve-dosyalar.md` hata kataloğu satırı. README hata kataloğunu anlatmıyor, değişmedi.
@@ -350,7 +377,7 @@
   - Kırılma riski: son geçiş artık saklanan kaçanları da denediği için süre uzayabilir (sayıları küçük); satırı değişen saklanan kaçan "yeniden ölçülemedi" diye açık kalır ve `pending` kapanmaz.
 
 - **Onay sorusunda "Revize": belgenin tamamı görünür, kullanıcı yer yer alıntılayıp fikir yazar, hepsi tek cevapta gider (prompt 260).**
-  - Neden: Ümit: "Revizeyi seçince şartnamenin tamamını göstersin. Sonra istediği yerleri alıntılayıp cevap yazabilir. Bir cevap yazdığı zaman hemen mycl çalışmaya başlamasın. … Hepsini birlikte gönderir mycl e." Bugüne kadar "Revize" tek tıkla gidiyordu ve ajana yalnız "kullanıcı revize istedi" yazılıyordu; kullanıcı neyin değişmesini istediğini söyleyemiyordu.
+  - Neden: Ümit: "Revizeyi seçince şartnamenin tamamını göstersin. Sonra istediği yerleri alıntılayıp cevap yazabilir. Bir cevap yazdığı zaman hemen mygort çalışmaya başlamasın. … Hepsini birlikte gönderir mygort e." Bugüne kadar "Revize" tek tıkla gidiyordu ve ajana yalnız "kullanıcı revize istedi" yazılıyordu; kullanıcı neyin değişmesini istediğini söyleyemiyordu.
   - Yazılan:
     - Protokol (iki tarafta aynı tip): `askq` olayına isteğe bağlı `approval_document {title, text, revise_option}`; Faz 3'te `brief.md`, Faz 4'te şartname, Faz 7'de `db-schema.md` diskteki hâliyle, kısaltılmadan; Faz 1 ve 2'de soruda gösterilen özet. Belge yalnız olayla gider, soru anlık görüntüsüne girmez. `askq_answer`'a isteğe bağlı `revise_notes [{quote?, note}]`; seçim yine revize seçeneğidir.
     - `orchestrator/src/revise-notes.ts` (yeni): ajana giden revize iletisini kuran TEK saf fonksiyon `buildReviseMessage` (notlar kullanıcının sırasıyla, sözleriyle, çevrilmeden; "yalnız bu yerleri değiştir, kalanı koru, belgenin tamamını yeniden yaz"); dört revize yeri (iki aile × SDK ve CLI) bunu çağırır. `collectReviseNotes`: not gelmezse "Ne değişsin?" her ailenin var olan tek soru yolundan sorulur, boş cevapta yinelenir, cevap tek genel not olur. `ReviseRound`: revizeden sonra belge bayt bayt aynıysa sohbete "Belge değişmedi: istenen değişiklik uygulanmadı" ve denetim kaydına `revise-no-change` (`detail: sha256=…`); yeni kapı değil, onay sorusu yine sorulur. IPC kaydı notları sorunun kimliğiyle bırakır, onay yeri alır (`handleAskqAnswer` ve `submitAskqAnswer` imzası değişmedi).
@@ -379,21 +406,21 @@
   - Kural 15: yeni mekanizma yok; var olan sıra kapısı sıkılaştı, var olan Faz 1 koşucusu ve kapsamlı düzeltme dalı paylaşıldı.
 
 - **80 kod satırını geçen fonksiyon kendi dosyasında durur: ölçüm betiğine ikinci kural; bugün uymayan 13 dosya dondurulur (prompt 259).**
-  - Neden: Ümit (2026-12-15) büyük fonksiyonların ayrı dosyaya alınmasını istedi ve sınırı kendisi seçti: "80 satır". Kapsam 258'deki gibi yalnız MyCL'in kendi kodu.
+  - Neden: Ümit (2026-12-15) büyük fonksiyonların ayrı dosyaya alınmasını istedi ve sınırı kendisi seçti: "80 satır". Kapsam 258'deki gibi yalnız MyGort'in kendi kodu.
   - Yazılan: `scripts/function-size.mjs` genişledi (yeni dosya yok). Birim, dosyanın en üst düzeyindeki her deyimdir; sınıf tek birimdir. İçinde boyu 80'i geçen en az bir işlev bulunan birim büyüktür. Bir dosyada en çok bir büyük birim bulunur. Bugün uymayan 13 dosya betiğin içindeki ikinci tabloda `[tavan, dosya]` olarak dondurulur; liste gerçekle uyuşmazsa (sayı artarsa, tavanın altına inerse, 1'e ya da 0'a inerse) adım düşer. Kendi sınamasına bu kuralın dokuz örneği eklendi (toplam 21 durum). `check.sh` 10. adımının etiketi ve hata iletisi iki kuralı da söyler.
   - İlk ölçüm (`d6fb676`): 80 satırı geçen 144 işlev, 90 dosyada; birden çok büyük birimli 13 dosya, taşınması gereken 36 birim.
-  - Davranış regresyonu (kural 14): MyCL'in çalışma zamanı değişmedi (kaynak dosyasına dokunulmadı). 200 satır kuralı, listesi ve kendi sınaması değişmedi; `check.sh`'in öteki dokuz adımı aynı. Bilerek değişen: 10. adım bir dosyaya ikinci büyük birim eklenince de düşer.
+  - Davranış regresyonu (kural 14): MyGort'in çalışma zamanı değişmedi (kaynak dosyasına dokunulmadı). 200 satır kuralı, listesi ve kendi sınaması değişmedi; `check.sh`'in öteki dokuz adımı aynı. Bilerek değişen: 10. adım bir dosyaya ikinci büyük birim eklenince de düşer.
   - Kırılma riski: 80 satırı geçen yeni fonksiyon, içinde zaten büyük birim bulunan bir dosyaya yazılırsa CI düşer; bu bilerek böyle.
   - Kural 15: yeni modül yok; prompt 258'in ölçüm betiği genişledi.
 
-- **Fonksiyon boyu kuralı: MyCL'in kendi kaynağında hiçbir fonksiyon 200 kod satırını geçemez; bugün geçen 30 işlev bugünkü boyunda dondurulur (prompt 258).**
-  - Neden: Ümit (2026-12-15): "eskiden yazılanlar ve yeni yazılacaklar, yorum ve boş satırlar çıkınca max 200 satır olabilir." Kapsam yalnız MyCL'in kendi kodu; hedef projelere ve `prototypes/` altına uygulanmaz. Depoda fonksiyon boyu ölçen hiçbir şey yoktu.
+- **Fonksiyon boyu kuralı: MyGort'in kendi kaynağında hiçbir fonksiyon 200 kod satırını geçemez; bugün geçen 30 işlev bugünkü boyunda dondurulur (prompt 258).**
+  - Neden: Ümit (2026-12-15): "eskiden yazılanlar ve yeni yazılacaklar, yorum ve boş satırlar çıkınca max 200 satır olabilir." Kapsam yalnız MyGort'in kendi kodu; hedef projelere ve `prototypes/` altına uygulanmaz. Depoda fonksiyon boyu ölçen hiçbir şey yoktu.
   - Yazılan: `scripts/function-size.mjs` (yeni). Kökteki `typescript` paketiyle git'in izlediği `.ts .tsx .mts .cts .js .jsx .mjs .cjs` dosyalarını çözümler (`prototypes/` ve `.d.ts` hariç). Boy, işlevin ilk simgesinden son satırına kadar üzerinde simge bulunan satır sayısıdır; tek muafiyet test dosyasında `describe` ya da `suite` geri çağrısıdır. Bugün 200'ü geçen 30 işlev betiğin içindeki tabloda tavanla dondurulur; liste gerçekle uyuşmazsa adım düşer. Betik her koşuda önce kendi sınamasını yapar (12 durum); dosya yoksa ya da çözümlenemezse "temiz" demez. `scripts/check.sh` 10. adımı bunu koşar; öteki adımların yalnız etiketi 1/10 … 9/10 oldu.
   - İlk ölçüm (`0ad9813`): 653 dosya, 14.666 işlev (describe geri çağrıları sayılmadan), 30 liste girişi, toplam 12.580 kod satırı, sınırın üstündeki fazlalık 6.580.
-  - Davranış regresyonu (kural 14): MyCL'in çalışma zamanındaki hiçbir davranış değişmedi (kaynak dosyasına dokunulmadı); `check.sh`'in dokuz adımının içeriği ve sonucu aynı. Bilerek değişen: `npm run check` ve CI on adım koşar; 200 kod satırını geçen yeni fonksiyon, büyüyen ya da listesi güncellenmemiş dondurulmuş fonksiyon denetimi düşürür.
+  - Davranış regresyonu (kural 14): MyGort'in çalışma zamanındaki hiçbir davranış değişmedi (kaynak dosyasına dokunulmadı); `check.sh`'in dokuz adımının içeriği ve sonucu aynı. Bilerek değişen: `npm run check` ve CI on adım koşar; 200 kod satırını geçen yeni fonksiyon, büyüyen ya da listesi güncellenmemiş dondurulmuş fonksiyon denetimi düşürür.
   - Testler: betiğin kendi sınaması (201 yakalanır, 200 yakalanmaz, yorum ve boşlukla 300 satıra uzatılmış 200 yakalanmaz, metin sabitinin her satırı sayılır, test dosyasında `describe` ölçülmez ama içindeki 201 satırlık `it` yakalanır, tavanını aşan, tavanının altına inen, 200'e inen ve artık olmayan liste girişleri ayrı ayrı yakalanır).
   - Kırılma riski: dondurulmuş bir işlevi küçülten değişiklik tavanı aynı değişiklikte indirmezse CI düşer; bu bilerek böyle.
-  - Kural 15: denetimi Ümit bu konuşmada istedi. Yeni dosya hiçbir modülün yerine geçmiyor; var olan dokuz adımın hiçbiri fonksiyon boyu ölçmüyor. Yeni bağımlılık yok; MyCL'in çalışma zamanı değişmedi.
+  - Kural 15: denetimi Ümit bu konuşmada istedi. Yeni dosya hiçbir modülün yerine geçmiyor; var olan dokuz adımın hiçbiri fonksiyon boyu ölçmüyor. Yeni bağımlılık yok; MyGort'in çalışma zamanı değişmedi.
 
 - **Fazlar sırayla yürür: tek sıra kapısı; haftalık limit bekle ve devam yolunda (prompt 256, deneme 281).**
   - Neden: deneme 281'de Faz 2 "You've hit your weekly limit" ile düştü; metin limit sayılmadı. Hata çözümlemesinin seçtiği `backend-only` düzeltme göstergeyi 7'ye yazıp Faz 8'i başlattı (Faz 3–7 hiç koşmadı); Faz 8 "spec.md missing" ile üç kez düştü. Ümit: fazlar kod satırları gibi sırayla yürür.
@@ -430,7 +457,7 @@
   - Kural 15: yeni mekanizma yok; dönüş yardımcısı var olan `regression-guard.ts` modülünde, iş sonu kuralı 254'ün dalını genelleştirir.
 
 - **Eski test kaybı Faz 8 diliminin sonunda yakalanır; akış sonu emniyeti düşen iş "tamamlandı" yazılmaz (prompt 254, deneme 276).**
-  - Neden: deneme 276'da Faz 8'in ilk dilimi önceki isteğin uçtan uca testini değiştirdi (dört yer). Faz 9'da eski davranış merceği bu dosya için hüküm vermedi; MyCL'in açtığı "eski test değişti" bulgusunu çürütücü "yalnız düzenleme" diye eledi. Kayıp ancak akış sonunda yakalandı (`old-test-guard-fail`, hüküm PARTIAL). Yine de iş "tamamlandı", son ileti "✅ bitti" oldu.
+  - Neden: deneme 276'da Faz 8'in ilk dilimi önceki isteğin uçtan uca testini değiştirdi (dört yer). Faz 9'da eski davranış merceği bu dosya için hüküm vermedi; MyGort'in açtığı "eski test değişti" bulgusunu çürütücü "yalnız düzenleme" diye eledi. Kayıp ancak akış sonunda yakalandı (`old-test-guard-fail`, hüküm PARTIAL). Yine de iş "tamamlandı", son ileti "✅ bitti" oldu.
   - Yazılan (yeni modül yok):
     - `gate-autofix.ts`: akış sonu emniyetinin ölçüsü yan etkisiz `measureOldTestLosses` olarak ayrıldı; `runOldTestGuard` onu kullanıyor (davranış aynı).
     - `phase-8.ts` dilim döngüsü: her dilim oturumundan sonra bu ölçü koşar; dilimden önce de var olan kayıp o dilime yüklenmez (`oldTestLossKey`). Yeni kayıpta dosya ve yerleri söyleyen kesin iletiyle aynı dilime dönülür (`phase-8-old-test-return`), en çok 3 kez. Hak bitince ya da ajan bildirim satırı yazınca var olan eski test sorusu (`askOldTestChangeConsent`) sorulur. "Hayır" → test istek tabanındaki hâline geri getirilir (`phase-8-old-test-restored`). Dilim iletisine önceden uyarı (`SLICE_OLD_TEST_NOTE`). Saf `sliceOldTestStep`.
@@ -468,11 +495,11 @@
   - Neden: deneme 273'te çürütücü düşman testi bulgusunu "testin kendisi yanlış" diye eledi, bulgu düştü ama kırmızı test dosyası diskte kaldı; takım Faz 14'e kadar kırmızı taşındı.
   - Yazılan: `phase-8.ts` — `AdversarialRedTests.created` (düşman testi ajanının o çağrıda yarattığı dosyalar, ajandan önceki dosya listesine göre; liste yoksa alan yok), `adversarialRedTestsSince` bunu birleştirir; saf `refutedAdversarialPlan`. `phase-9-debate-review.ts` — `refutedExternal` girdisine `verdict` ("refuted" ya da hükmü okunamayan, koşamayan için "unreadable"). `regression-guard.ts` — `removeRefutedAdversarialTests`: prompt 218 C'nin geçersiz test deseniyle dosya bütünüyle kaldırılır (yalnız normal proje dosyası, kök içinde), her test `adversarial-refuted-test-removed` olayı (JSON: dosya, test, çürütücünün ilk cümlesi) ve sohbet satırı; sonra takım koşulur, sonuç `risk-fix-suite` çapası olur (prompt 251; kırmızı kalırsa görünür satır). Kaldırılmayan durum `adversarial-refuted-test-kept` ve sohbet satırı. `phase-9.ts` çağırır. `pipeline-end-summary.ts` — `removedAdversarialTests` ve iş sonu özetinde "Şu düşman testleri geçersiz sayılıp kaldırıldı" satırı (test adları olduğu gibi).
   - Davranış regresyonu (kural 14): düşman testi geçiyorsa ya da bulgusu yoksa hiçbir şey değişmez (plan "none"). Bulgu doğrulanırsa bugünkü yol (Faz 8 düzeltme geçişi, kanıtla kapanış) aynen; test kaldırılmaz. Hükmü okunamayan ya da çürütücüsü koşamayan bulguda test kaldırılmaz (bugünkü davranış ve `risk-verdict-unreadable` aynen). Aynı incelemede doğrulanan ya da okunamayan başka bir düşman testi bulgusu varsa hiçbir test kaldırılmaz. `adversarial-red-tests` kaydı aynı alanlarla yazılır, yalnız `created` eklendi; eski kayıtta alan yoksa kaldırma yapılmaz. `duplicate-inventory-refuted` ve kör nokta kayıtları değişmedi. API modunda (çürütücüsüz tek ajan) davranış değişmedi.
-  - Testler: `test/refuted-adversarial-removal.test.ts` (saf plan; geçici klasörde kaldırma ve üç yerde görünme; eski dosyanın kalması; doğrulanan ve okunamayan hükümde kalmama; kaldırmadan sonra takım çapası; kablolama), `test/pipeline-end-summary.test.ts` (özet satırı). İğneler: `evidence-closure`, `mycl-records-boundary`, `adversarial-timing`, `adversarial-test` (yeni `filesBefore` bağımsız değişkeni).
+  - Testler: `test/refuted-adversarial-removal.test.ts` (saf plan; geçici klasörde kaldırma ve üç yerde görünme; eski dosyanın kalması; doğrulanan ve okunamayan hükümde kalmama; kaldırmadan sonra takım çapası; kablolama), `test/pipeline-end-summary.test.ts` (özet satırı). İğneler: `evidence-closure`, `mygort-records-boundary`, `adversarial-timing`, `adversarial-test` (yeni `filesBefore` bağımsız değişkeni).
   - Kırılma riski: düşük. Kırık test adında dosya yolu geçmeyen test koşucularında (yolu yazmayan çıktılar) eşleşme olmaz, test kaldırılmaz ve neden görünür yazılır. Dosya bütünüyle kalktığı için aynı dosyadaki geçen düşman testleri de gider (sohbet satırında söylenir).
   - Kural 15: yeni mekanizma yok; prompt 218 C'nin kaldırma deseni ve prompt 251'in takım koşusu kullanıldı.
 
-- **Faz 9 düzeltmesinden sonra MyCL tam takımı koşar, kırılmada aynı düzeltmeye döner; gerileme temeli isteğin çapasına göre (prompt 251, deneme 273).**
+- **Faz 9 düzeltmesinden sonra MyGort tam takımı koşar, kırılmada aynı düzeltmeye döner; gerileme temeli isteğin çapasına göre (prompt 251, deneme 273).**
   - Neden: deneme 273'te Faz 9'un arayüz düzeltmesi sayfayı yeni bileşene böldü, durum sırasına bağlı on testi kırdı ("tweak verified" birim testlerini koşmuyor). Faz 10'un lint düzeltmesinden önce alınan temel on iki kırığı "önceden var olan" saydı (`regression-guard-pass … pre-existing 12`). Akış kırmızı takımla Faz 14'e kadar yürüdü ve süre bütçesinde durdu.
   - Yazılan (`regression-guard.ts`, yeni modül yok): saf `requestSuiteAnchor` (yinelemenin son `adversarial-red-tests` ya da `risk-fix-suite` kaydı; yoksa Faz 8 `suite=true` kapanışı boş küme), saf `withRequestAnchor` (çapada geçen testleri temelden çıkarır, `brokenInRequest`). `captureRegressionBaseline` temeli çapayla alır. `runFixSuite`, `captureFixSuiteBase`, `fixWithSuiteReturns` (en çok 3 geri dönüş, sonra var olan `askConsentChoice`), `recordFixSuiteOutcome`, saf `fixSuiteReturnNote` ve `fixSuiteDetail`. `regression-diff.ts`: `RegressionBaseline.brokenInRequest` ve `regressionFailureText`'in "bu istekte daha önce kırıldı" satırı. `index.ts` `dispatchRiskFixes`: her düzeltme geçişi `runOnce` kapanışına sarıldı ve `fixWithSuiteReturns` ile koşuyor; dönüş `{ state, stop? }`. İki çağıran durdurmada `failPhase(9, …)` ile Faz 9'u düşürüyor (Faz 10'a geçilmez). Olaylar: `risk-fix-suite` (kabul edilen koşu, çapa), `risk-fix-suite-red-stopped`, `risk-fix-suite-unverified`.
   - Davranış regresyonu (kural 14): takım kırılmıyorsa geçiş bir kez koşar; ek maliyet dağıtım başına bir temel koşusu ve geçiş başına bir koşu. Test komutu yoksa ya da ortam hatasında görünür satır ve geçiş bugünkü gibi tek kez koşar. Kanıtla kapanan geçişte (`closeByEvidenceIfProven`) takım koşulmaz, kayıt ve sayımlar aynı. Kural bulguları (`rule[...]`) dağıtıma girmediği için değişmedi. Güçlendirme geçişi Faz 8'in kendi kapılarıyla, değişmedi. Faz 14'ün kapısı ve bütçesi dokunulmadı. Gerileme korumasında temel çapanın alt kümesiyse (doğru taban) temel aynen; çapa okunamazsa ya da yoksa bugünkü temel.
@@ -483,26 +510,26 @@
 
 - **Yaşayan döküman istek sonunda yalnız değişen bölümleri günceller (prompt 250, deneme 272).**
   - Neden: prompt 249 ölçümü; küçük bir arama kutusu isteğinde ajan bütün belgeleri baştan yazdı (19,7 bin çıktı jetonu, ~86 sn / 106 sn).
-  - Yazılan (`living-docs.ts`, yeni modül yok): saf `splitDocSections`, `mergeDocSections`, `parseLivingDocsDeltaBlock`, `applyLivingDocsDelta`, `deltaReadiness`, `buildDeltaInstruction`. `updateLivingDocs` `delta` seçeneği alır. Önceki döküman ve `requestChangedFiles` (istek tabanından beri değişen dosyalar) varsa ajana dosya listesi ve var olan `## ` başlıkları verilir. Ajan `{"kind":"docs","mode":"delta",...}` ile yalnız etkilenen bölümleri döndürür. MyCL bunları birleştirip tam belge biçimine çevirir; yazma yolu aynıdır. Bilinmeyen başlık (`new` işaretsiz), iki dilin eşit güncellenmemesi, bozuk blok ya da ajan hatası: görünür satır ve aynı istekte tam üretim. Önceki döküman yok, biçim tanınmıyor ya da değişen dosyalar bilinmiyor: görünür satır ve tam üretim. `living-docs-update` satırı `mode=delta sections=N` ya da `mode=full`, ardından 249'un alanları. Yalnız `refreshDocsIfStale` `pipeline-end` fark ister; ilk açılış, Full Test, DAST ve bakım bugünkü gibi tam üretir.
+  - Yazılan (`living-docs.ts`, yeni modül yok): saf `splitDocSections`, `mergeDocSections`, `parseLivingDocsDeltaBlock`, `applyLivingDocsDelta`, `deltaReadiness`, `buildDeltaInstruction`. `updateLivingDocs` `delta` seçeneği alır. Önceki döküman ve `requestChangedFiles` (istek tabanından beri değişen dosyalar) varsa ajana dosya listesi ve var olan `## ` başlıkları verilir. Ajan `{"kind":"docs","mode":"delta",...}` ile yalnız etkilenen bölümleri döndürür. MyGort bunları birleştirip tam belge biçimine çevirir; yazma yolu aynıdır. Bilinmeyen başlık (`new` işaretsiz), iki dilin eşit güncellenmemesi, bozuk blok ya da ajan hatası: görünür satır ve aynı istekte tam üretim. Önceki döküman yok, biçim tanınmıyor ya da değişen dosyalar bilinmiyor: görünür satır ve tam üretim. `living-docs-update` satırı `mode=delta sections=N` ya da `mode=full`, ardından 249'un alanları. Yalnız `refreshDocsIfStale` `pipeline-end` fark ister; ilk açılış, Full Test, DAST ve bakım bugünkü gibi tam üretir.
   - Davranış regresyonu (kural 14): ilk kurulum ve fark istenmeyen tetikler aynı istem ve aynı tam üretim. Birleşim tam belgeyi yazdığı için spec tazeleme ve kılavuz görüntüleri bugünkü gibi bütün yardım sayfalarını okur. Yardım sayfaları rotaya göre birleşir; tarih yalnız değişen sayfada yenilenir. Döküman adımı düşerse eski davranış sürer (görünür uyarı, `living-docs-update-failed`, damga yazılmaz). ADR'ler zaten slug'a göre yazılıyor, değişmeyenler kalır.
   - Testler: `test/living-docs-delta.test.ts` (saf birleşim ve bayt korunumu, kod çiti, bilinmeyen başlık, iki dil, hazırlık nedenleri; sahte ajan ve geçici klasörle fark yazımı, bilinmeyen bölümde tam üretime düşme, önceki döküman yokken tam üretim, fark istenmeyen çağrı). `test/flow-end-timing.test.ts` iğnesi yeni ayrıntıya göre.
   - Kırılma riski: ajan bir bölümü güncellemeyi atlarsa o bölüm eski kalır (bugün tam üretimde de ajan atlayabiliyordu). Biçim hatası tam üretime düştüğü için sessiz kayıp yok.
   - Kural 15: yeni mekanizma ya da modül yok; var olan döküman yazma kodu genişletildi.
 
 - **Akış sonu: gerçek uygulama doğrulaması ve yaşayan döküman satırlarına süre ve araç sayısı (prompt 249, deneme 272).**
-  - Neden (ölçüm, `.mycl/trace.log`): Faz 17'den sonra 432 sn. Doğrulama 266 sn: 9 okuma 31 sn, tek düşünme aralığı 166 sn (çağrı 18,6 bin çıktı jetonu), test yazımı 55 sn, MyCL'in test koşusu 4 sn. Uygulama zaten ayaktaydı, ajan testi kendisi koşmadı (talimat zaten öyle). Yaşayan döküman 106 sn: 8 araç çağrısı 8 sn, tam belge üretimi yaklaşık 86 sn (19,7 bin çıktı jetonu). İki adımda da süre keşfe ya da ikinci koşuya değil model üretimine gidiyor; ileti daraltmanın ölçülen bir kazancı yok, uygulanmadı.
+  - Neden (ölçüm, `.mygort/trace.log`): Faz 17'den sonra 432 sn. Doğrulama 266 sn: 9 okuma 31 sn, tek düşünme aralığı 166 sn (çağrı 18,6 bin çıktı jetonu), test yazımı 55 sn, MyGort'in test koşusu 4 sn. Uygulama zaten ayaktaydı, ajan testi kendisi koşmadı (talimat zaten öyle). Yaşayan döküman 106 sn: 8 araç çağrısı 8 sn, tam belge üretimi yaklaşık 86 sn (19,7 bin çıktı jetonu). İki adımda da süre keşfe ya da ikinci koşuya değil model üretimine gidiyor; ileti daraltmanın ölçülen bir kazancı yok, uygulanmadı.
   - Yazılan: `verify-feature.ts` `toolCountObserver` ve `CodegenDeps.toolCounts`; `verifyIntentAgainstApp` dört üretim ve onarım çağrısında sayar, `runRealAppBugGate` sayıları döndürür. `index.ts` `realapp-verify-pass` ayrıntısının ve `realapp-verify-fail` ayrıntısının sonuna ` ms=… tools=…` ekler (prompt 248'in `adversarialTimingDetail` biçimi). `living-docs.ts` `living-docs-update` satırına `ms=… tools=… out_tokens=…` yazar (`livingDocsTimingDetail`).
   - Davranış regresyonu (kural 14): doğrulamanın akışı, onarım turları, model ve efor aynı; gözlemci yalnız sayar. `realapp-verify-skipped` ayrıntısı (hükmün okuduğu `not_applicable_…`) değişmedi. Yaşayan döküman, spec tazeleme, kılavuz görüntüleri, kod haritası ve `work-piece-end` sırası aynı. Arayüzü olmayan projede doğrulama koşmadığı için satır da yok.
   - Testler: `test/flow-end-timing.test.ts` (saf ayrıntı, sayan gözlemci, kablolama, atlanan doğrulama ayrıntısının değişmediği).
   - Kırılma riski: düşük; yalnız kayıt ayrıntısı.
   - Kural 15: yeni mekanizma yok; var olan gözlemci kancası ve var olan satırlar.
 
-- **Faz 8 düşman testi: ajan yalnız kendi test dosyalarını koşar, tam takımı MyCL koşar; süre ve araç sayısı kayda (prompt 248, deneme 271).**
-  - Neden (ölçüm, `.mycl/trace.log`): adım 443 sn sürdü. Okuma 17 sn (9 okuma; değişen dosya listesi prompt 169'dan beri zaten veriliyordu). Ajanın iki tam takım koşusu ve ardındaki bekleme 205 + 125 = 330 sn: korumalı alanında port açılamadı, 33 test ortam yüzünden düştü. MyCL aynı takımı hemen önce 3 sn'de yeşil koşmuştu ve ajandan sonra yine koşuyor. Yazma ve kendi dosyalarının koşusu yaklaşık 80 sn. Yani dar paket eksik değildi; süre ajanın gereksiz tam takım koşusundaydı.
-  - Yazılan: `ADVERSARIAL_SYSTEM` adım 3 ve "BEFORE YOU FINISH": yalnız yazdığın test dosyalarını koş, tam takımı MyCL koşar (korumalı alan port gibi erişimleri engelleyebilir). Kullanıcı iletisindeki "bitirmeden tam komutu koş" satırı "tam komutu koşma, MyCL koşar" oldu. `AdversarialResult` `ms` ve `toolCounts` taşır. Saf `adversarialTimingDetail` `adversarial-test-ran` ya da `-not-run` ayrıntısına ` ms=… tools=…` ekler.
-  - Davranış regresyonu (kural 14): ajan yine ayrı oturum ve inceleme modelinde; MyCL'in ajandan sonraki tam takım koşusu, çelişki bulgusu (`adversarial-test-fail`), `adversarial-red-tests` kaydı, karalama ve `.mycl` okuyan test temizliği aynı. Değişen dosya listesi yoksa ileti bugünkü gibi (liste bölümü yok). Düzeltme geçişinde adım yine koşmaz. Yerel yazar yoluna dokunulmadı. Ajanın kendi yazdığı testleri koşması sürdüğü için "ihlal yok deyip kırmızı test bırakma" koruması aynı; kendi dosyaları başka testi bozarsa MyCL'in tam koşusu bulgu yazar.
-  - Testler: `test/adversarial-timing.test.ts` (saf ayrıntı, sahte ajanla süre ve araç sayısı, hata yolunda ölçüm, komutun MyCL'den gelmesi, kablolama). `test/adversarial-test.test.ts` iki iğne yeni metne güncellendi.
-  - Kırılma riski: düşük ile orta; ajan tam takımı koşmadığı için kendi testinin başka bir testi bozduğunu kendisi görmez; bunu MyCL'in tam koşusu bulgu olarak yakalar.
+- **Faz 8 düşman testi: ajan yalnız kendi test dosyalarını koşar, tam takımı MyGort koşar; süre ve araç sayısı kayda (prompt 248, deneme 271).**
+  - Neden (ölçüm, `.mygort/trace.log`): adım 443 sn sürdü. Okuma 17 sn (9 okuma; değişen dosya listesi prompt 169'dan beri zaten veriliyordu). Ajanın iki tam takım koşusu ve ardındaki bekleme 205 + 125 = 330 sn: korumalı alanında port açılamadı, 33 test ortam yüzünden düştü. MyGort aynı takımı hemen önce 3 sn'de yeşil koşmuştu ve ajandan sonra yine koşuyor. Yazma ve kendi dosyalarının koşusu yaklaşık 80 sn. Yani dar paket eksik değildi; süre ajanın gereksiz tam takım koşusundaydı.
+  - Yazılan: `ADVERSARIAL_SYSTEM` adım 3 ve "BEFORE YOU FINISH": yalnız yazdığın test dosyalarını koş, tam takımı MyGort koşar (korumalı alan port gibi erişimleri engelleyebilir). Kullanıcı iletisindeki "bitirmeden tam komutu koş" satırı "tam komutu koşma, MyGort koşar" oldu. `AdversarialResult` `ms` ve `toolCounts` taşır. Saf `adversarialTimingDetail` `adversarial-test-ran` ya da `-not-run` ayrıntısına ` ms=… tools=…` ekler.
+  - Davranış regresyonu (kural 14): ajan yine ayrı oturum ve inceleme modelinde; MyGort'in ajandan sonraki tam takım koşusu, çelişki bulgusu (`adversarial-test-fail`), `adversarial-red-tests` kaydı, karalama ve `.mygort` okuyan test temizliği aynı. Değişen dosya listesi yoksa ileti bugünkü gibi (liste bölümü yok). Düzeltme geçişinde adım yine koşmaz. Yerel yazar yoluna dokunulmadı. Ajanın kendi yazdığı testleri koşması sürdüğü için "ihlal yok deyip kırmızı test bırakma" koruması aynı; kendi dosyaları başka testi bozarsa MyGort'in tam koşusu bulgu yazar.
+  - Testler: `test/adversarial-timing.test.ts` (saf ayrıntı, sahte ajanla süre ve araç sayısı, hata yolunda ölçüm, komutun MyGort'den gelmesi, kablolama). `test/adversarial-test.test.ts` iki iğne yeni metne güncellendi.
+  - Kırılma riski: düşük ile orta; ajan tam takımı koşmadığı için kendi testinin başka bir testi bozduğunu kendisi görmez; bunu MyGort'in tam koşusu bulgu olarak yakalar.
   - Kural 15: yeni mekanizma yok; var olan talimat metni ve var olan iz satırı.
 
 - **Kapı düzeltmesinin değiştirdiği eski test görünür olur (prompt 247, deneme 271).**
@@ -513,26 +540,26 @@
   - Kırılma riski: düşük; yalnız kayıt ve metin, kapı kararı aynı.
   - Kural 15: yeni kapı ya da modül yok; var olan ölçü bütünlüğü sonucuna bir alan, var olan görünürlük satırı düzenine (`reportCheckConfigEdits`) bir eş ve özete bir satır.
 
-- **Faz 8 dilim döngüsü, ilk adım: döngüyü model değil MyCL yürütür (prompt 246).**
+- **Faz 8 dilim döngüsü, ilk adım: döngüyü model değil MyGort yürütür (prompt 246).**
   - Neden: deneme 268 ve 270'te süre hedefin iki katı (yeni proje 32 dk, küçük istek 31 dk; hedef 15). Faz 8 tek uzun oturumdu: bütün ölçütleri bir kerede yazıyor, testi kendi koşuyor, bittiğine kendi karar veriyordu. Dayanak: Ümit (2026-12-14) "evet hocanın dediği gibi yap." (2026-12-03 öneri listesi, madde 2).
-  - Yazılan: `structure-plan.ts` saf `phase8Slices` (ölçüt başına dilim, çok ölçütlü dosya ilk dilime, dosyasız ölçüt dosyasını taşıyan dilime, hiç dosyası olmayan ölçüt son dilime). `git.ts` `sumNumstat` ve `lineDeltaBetweenTrees` (iki `snapshotWorkTree` arası satır). `phase-8.ts`: saf `sliceOffReason`, `doneSliceIndexes`, `sliceMessage`, `sliceEndDetail`, `parseAcTexts`; denetleyicide `sliceDecision`, `sliceTestCmd` (stack profilinin `test` komutu), `runSlices` (taze oturum, MyCL testi temele göre koşar, en çok üç geri dönüş, sonra var olan `askConsentChoice` sorusu). Olaylar: `phase-8-slices`, `phase-8-slice-end`, `phase-8-slice-off`. `docs/fazlar.md` ve README Faz 8 satırı.
+  - Yazılan: `structure-plan.ts` saf `phase8Slices` (ölçüt başına dilim, çok ölçütlü dosya ilk dilime, dosyasız ölçüt dosyasını taşıyan dilime, hiç dosyası olmayan ölçüt son dilime). `git.ts` `sumNumstat` ve `lineDeltaBetweenTrees` (iki `snapshotWorkTree` arası satır). `phase-8.ts`: saf `sliceOffReason`, `doneSliceIndexes`, `sliceMessage`, `sliceEndDetail`, `parseAcTexts`; denetleyicide `sliceDecision`, `sliceTestCmd` (stack profilinin `test` komutu), `runSlices` (taze oturum, MyGort testi temele göre koşar, en çok üç geri dönüş, sonra var olan `askConsentChoice` sorusu). Olaylar: `phase-8-slices`, `phase-8-slice-end`, `phase-8-slice-off`. `docs/fazlar.md` ve README Faz 8 satırı.
   - Davranış regresyonu (kural 14): düzeltme kipinde `slicing` hiç hesaplanmaz, yol birebir (Faz 9 düzeltme geçişleri, kanıtla kapanış). İş parçası ve seçili yerel yazar bugünkü yolda (plan okunmaz, yalnız kapalı kaydı). Plan yokken çıktı aynı, yalnız bir denetim satırı eklenir. Dilimlerden sonra akış aynı satırdan sürer: çapa, kapı ölçümü, uygulama bütünlüğü, düşman testi, yapı planı kapsamı dilimlerin toplamına koşar. Model ve efor aynı `backendOpts`'tan; yeni ayar yok. Dilim yolunda kod haritası yerleştirmesi yapılmaz (dilim oturumları ona bakmaz).
   - Testler: `test/phase-8-slices.test.ts` (bölme, kapalı nedenleri, sürdürme, kayıt ayrıntısı, ileti içeriği, numstat; sahte ajanla döngü: profil komutu, üç geri dönüş ve soru, durdurma, temelde kırık test, sürdürme, komut yok; plan yokken eski yol). `test/evidence-closure.test.ts` iğnesi yeni dala göre.
   - Kırılma riski: orta; mühürlü planlı ve iki ya da daha çok ölçütlü her yeni geliştirmede Faz 8 artık birden çok oturum açar. Kapılar aynı olduğu için yanlış yeşil riski artmaz.
   - Kural 15: yeni modül yok; bölme yapı planı modülüne, satır ölçümü git modülüne, döngü Faz 8 denetleyicisine eklendi, soru var olan onay sorusu yolundan. Geliştiricinin bu mekanizma için açık isteği yukarıda.
   - Bilerek ertelenen: yazma engeli, dilim başına izinli dosya zorlaması, paralel dilim, 200 satır engeli.
 
-- **Deneme anahtarı: `MYCL_TRIAL_RUN_AGE_GATED=1` ile Faz 11 ve Faz 17 proje yaşına bakmadan koşar (prompt 245).**
+- **Deneme anahtarı: `MYGORT_TRIAL_RUN_AGE_GATED=1` ile Faz 11 ve Faz 17 proje yaşına bakmadan koşar (prompt 245).**
   - Neden: deneme projeleri hep gençtir; prompt 152'nin yaş kuralı yüzünden Faz 11 ve 17 denemelerde hiç koşmuyordu (deneme 267: `project_age<6mo age=1`). Dayanak: Ümit (2026-12-13) "tüm fazlar koşsun." ve "benim atlimatımla atlanan herşeyi atlamadan test et bundan sonra."
-  - Yazılan: `mechanical-skip-signal.ts`: `TRIAL_RUN_AGE_GATED_ENV`, saf `trialRunsAgeGated(env)` (yalnız tam "1" açar), saf `ageGateDecision(firstTs, now, env)` (anahtar kapalıysa `projectAgeDecision` aynen; açık ve proje gençse koşar, `trialBypass` işaretiyle) ve `trialAgeBypassText`. `index.ts`: `projectAgeStatus` kararı `ageGateDecision`'dan alır; `projectAgeSkipFor` anahtar yaş kuralını kaldırdığında `age-gate-trial-bypass` denetim olayını (faz, yaş, anahtar) yazar ve sohbete süreç başına bir kez satır yazar. Süre tahmini aynı kararı okur. `docs/kurulum-ve-gelistirme.md`: `MYCL_TRIAL_SKIP_PHASE_9` satırının yanında tek paragraf. README değişmedi (geliştirici anahtarı). Deneme betiği (`~/mycl-deneme/kos.mjs`, depo dışı) `--hepsi-kossun` bayrağıyla değişkeni koyar.
+  - Yazılan: `mechanical-skip-signal.ts`: `TRIAL_RUN_AGE_GATED_ENV`, saf `trialRunsAgeGated(env)` (yalnız tam "1" açar), saf `ageGateDecision(firstTs, now, env)` (anahtar kapalıysa `projectAgeDecision` aynen; açık ve proje gençse koşar, `trialBypass` işaretiyle) ve `trialAgeBypassText`. `index.ts`: `projectAgeStatus` kararı `ageGateDecision`'dan alır; `projectAgeSkipFor` anahtar yaş kuralını kaldırdığında `age-gate-trial-bypass` denetim olayını (faz, yaş, anahtar) yazar ve sohbete süreç başına bir kez satır yazar. Süre tahmini aynı kararı okur. `docs/kurulum-ve-gelistirme.md`: `MYGORT_TRIAL_SKIP_PHASE_9` satırının yanında tek paragraf. README değişmedi (geliştirici anahtarı). Deneme betiği (`~/mygort-deneme/kos.mjs`, depo dışı) `--hepsi-kossun` bayrağıyla değişkeni koyar.
   - Davranış regresyonu (kural 14): anahtar yokken `ageGateDecision` `projectAgeDecision` ile aynı sonucu verir (testle), atlama yolu ve hüküm sayımı aynı. Kenar çubuğundan başlatılan faz (`userAsked` dalı) ve güvenlik taraması düğmesi dokunulmadı. Öteki atlama kuralları (Faz 16 arayüz, Faz 5 ve 7 kapsam, profilde komut yok) değişmedi. Olgun projede anahtar bir şey değiştirmez, kayıt yazılmaz.
   - Testler: `test/project-age-gate.test.ts` dört yeni test (anahtar açık ve genç proje koşar, kapalı ve genç atlanır; yalnız "1" açar; görünür metin; akış iğneleri).
   - Kırılma riski: düşük; anahtar yokken yalnız iç çağrı yolu değişti, sonuç aynı.
   - Kural 15: yeni mekanizma değil; var olan deneme anahtarı düzeninin ikinci anahtarı, yeni modül yok.
 
 - **Faz 9: dökümden üretilen bulgu çürütülünce sessiz düşmez (prompt 244, deneme 264).**
-  - Neden: deneme 264'te "4 giriş noktası, 4 korumasız, 4 bulgu MyCL üretti" yazıldı, dördü de çürütüldü ve denetim kaydında tek satır yoktu (`phase-9.ts` yalnız kör nokta merceğinin çürütülenlerini yazıyordu); gerekçeler izde 100 karakterde kesikti. Kullanıcı dört para ucunun korumasız olduğunu hiçbir yerde görmüyordu. Dayanak: Ümit (2026-12-12) "mycl projenin herşeyine hakim olmalı"; kural 4.
-  - Yazılan: `DuplicateInventorySummary` korumasız giriş noktalarının adlarını (`unguardedEntries`) ve çürütücüler koştuysa üretilen bulguların sonucunu (`confirmed`, `refuted`: ad, giriş, gerekçe 300 karakter) taşır; `duplicateInventoryFindings` adları ve üretilen bulgunun girişini döndürür. Çürütme döngüsü üretilen bulguyu risk metninden tanır. `phase-9.ts` her çürütülen için `duplicate-inventory-refuted` denetim olayını (giriş ve gerekçe) kör nokta kaydının hemen ardında yazar. `phase-9-complete` ayrıntısı "N bulgu MyCL üretti (K doğrulandı, M çürütüldü[, U hükmü okunamadı])" der. Özet satırı korumasız girişleri adlarıyla (ilk altı, "… ve N tane daha") sayar; çürütülen varsa "Bu istekte düzeltilmeyen: … — inceleme bulguyu düşürdü, ilk gerekçe: "…"" ekler (çürütücünün ilk cümlesi aynen; yorum yok). İzdeki "yanlış-pozitif elendi" gerekçesi 300 karakter. `docs/fazlar.md` güncellendi.
+  - Neden: deneme 264'te "4 giriş noktası, 4 korumasız, 4 bulgu MyGort üretti" yazıldı, dördü de çürütüldü ve denetim kaydında tek satır yoktu (`phase-9.ts` yalnız kör nokta merceğinin çürütülenlerini yazıyordu); gerekçeler izde 100 karakterde kesikti. Kullanıcı dört para ucunun korumasız olduğunu hiçbir yerde görmüyordu. Dayanak: Ümit (2026-12-12) "mygort projenin herşeyine hakim olmalı"; kural 4.
+  - Yazılan: `DuplicateInventorySummary` korumasız giriş noktalarının adlarını (`unguardedEntries`) ve çürütücüler koştuysa üretilen bulguların sonucunu (`confirmed`, `refuted`: ad, giriş, gerekçe 300 karakter) taşır; `duplicateInventoryFindings` adları ve üretilen bulgunun girişini döndürür. Çürütme döngüsü üretilen bulguyu risk metninden tanır. `phase-9.ts` her çürütülen için `duplicate-inventory-refuted` denetim olayını (giriş ve gerekçe) kör nokta kaydının hemen ardında yazar. `phase-9-complete` ayrıntısı "N bulgu MyGort üretti (K doğrulandı, M çürütüldü[, U hükmü okunamadı])" der. Özet satırı korumasız girişleri adlarıyla (ilk altı, "… ve N tane daha") sayar; çürütülen varsa "Bu istekte düzeltilmeyen: … — inceleme bulguyu düşürdü, ilk gerekçe: "…"" ekler (çürütücünün ilk cümlesi aynen; yorum yok). İzdeki "yanlış-pozitif elendi" gerekçesi 300 karakter. `docs/fazlar.md` güncellendi.
   - Davranış regresyonu (kural 14): çürütücü hükmü ve sonrası değişmedi (çürütülen ne karar olur ne soruya döner; uçtan uca testte tek bulgu karar oldu). Doğrulanan üretilmiş bulgu bugünkü yoldan gider. Kör nokta çürütme olayı ve sayım satırı aynen (kaynak iğnesi). Eş bulgu varsa üretim yok (var olan test, yalnız dönüş alanları eklendi). Döküm alanı eksikse "okunamadı" sonucu ve uyarısı aynen. Korumasız giriş yoksa özet satırı bugünkü metin.
   - Testler: `test/phase-9-duplicate-inventory.test.ts` dört yeni test (uçtan uca çürütme, sayım, özet satırı, kaynak iğneleri); yeni alanlar yüzünden yedi var olan eşitlik iddiası genişletildi, özet satırı iddiası korumasız girişin adını alır.
   - Kırılma riski: düşük; yalnız kayıt ve metin. Bulucu ve çürütücü talimatları dokunulmadı.
@@ -540,23 +567,23 @@
 
 - **"Hiçbir şey sorma" (tam otonom) modu kaldırıldı (prompt 242).**
   - Neden: Ümit (2026-12-13): "\"hiçbir şey sorma\" modunu kaldıralım." Mod kapalıyken izlenen yol tek yol oldu; yeni davranış yazılmadı.
-  - Yazılan: `auto-answer.ts`'ten modun bayrağı, `setNeverAsk`, `isNeverAsk` ve yalnız otonom cevap motorunun kullandığı yardımcılar (`isCourtFirstAskqId`, `matchAnswerToOption`, `stripDestructiveOptions`, `pickConservativeDefault`, `shouldStopAutoAnswer`) silindi; `isAutoAnswerEnabled` artık yalnız oto-cevabı okur. `index.ts`'ten otonom cevap motoru (`chooseAutonomousAnswer`, `onAutonomousAskq`), `ipc.ts`'ten onun kancası (`setAutonomousAskqHook`), `emitForeignAutoFixNotice`, `set_never_ask` komutu ve şu dallar silindi: Faz 6 otomatik onayı (iki yol), netleştirme sorusunun otomatik seçimi, hafıza kaydının "Projeye özel" otomatik seçimi, model yükseltmede yalnız bilgi verme, Faz 3 etki sorusunun sorulmadan geçmesi, önceki entegrasyonda sormadan yeni kopya, davranış onayı ve yabancı kod yazma onayının sormadan verilmesi, proje kurallarının sormadan kaydı ve kütüphane güncellemesinin atlanması, Faz 9 kapsam dışı sorusunun sorulmaması, Faz 1 ve 2 tercih sorularının otomatik seçimi, Faz 0 ve Faz 5 iletilerinin otonom metinleri, orkestratör bağlamındaki "bu soruyu SEN cevapla" talimatı ve onu taşıyan `activeAskq` seçeneği. Arayüzden kutucuk ve `set_never_ask` olayı kalktı; `localStorage`'daki eski `mycl_never_ask` açılışta silinir, "1" ise sohbete bir kez tek satır yazılır. `harness-verdict.ts`'te `never_ask_auto_review` temiz sınıfından çıktı (artık yazan yok). README'de mod geçmiyordu; `docs/arayuz.md`, `guvenlik.md`, `modeller-ve-sure.md`, `fazlar.md`, `kapilar-ve-hukum.md`, `hafiza-ve-dosyalar.md` güncellendi.
+  - Yazılan: `auto-answer.ts`'ten modun bayrağı, `setNeverAsk`, `isNeverAsk` ve yalnız otonom cevap motorunun kullandığı yardımcılar (`isCourtFirstAskqId`, `matchAnswerToOption`, `stripDestructiveOptions`, `pickConservativeDefault`, `shouldStopAutoAnswer`) silindi; `isAutoAnswerEnabled` artık yalnız oto-cevabı okur. `index.ts`'ten otonom cevap motoru (`chooseAutonomousAnswer`, `onAutonomousAskq`), `ipc.ts`'ten onun kancası (`setAutonomousAskqHook`), `emitForeignAutoFixNotice`, `set_never_ask` komutu ve şu dallar silindi: Faz 6 otomatik onayı (iki yol), netleştirme sorusunun otomatik seçimi, hafıza kaydının "Projeye özel" otomatik seçimi, model yükseltmede yalnız bilgi verme, Faz 3 etki sorusunun sorulmadan geçmesi, önceki entegrasyonda sormadan yeni kopya, davranış onayı ve yabancı kod yazma onayının sormadan verilmesi, proje kurallarının sormadan kaydı ve kütüphane güncellemesinin atlanması, Faz 9 kapsam dışı sorusunun sorulmaması, Faz 1 ve 2 tercih sorularının otomatik seçimi, Faz 0 ve Faz 5 iletilerinin otonom metinleri, orkestratör bağlamındaki "bu soruyu SEN cevapla" talimatı ve onu taşıyan `activeAskq` seçeneği. Arayüzden kutucuk ve `set_never_ask` olayı kalktı; `localStorage`'daki eski `mygort_never_ask` açılışta silinir, "1" ise sohbete bir kez tek satır yazılır. `harness-verdict.ts`'te `never_ask_auto_review` temiz sınıfından çıktı (artık yazan yok). README'de mod geçmiyordu; `docs/arayuz.md`, `guvenlik.md`, `modeller-ve-sure.md`, `fazlar.md`, `kapilar-ve-hukum.md`, `hafiza-ve-dosyalar.md` güncellendi.
   - Davranış regresyonu (kural 14): her silinen dalda mod kapalıyken çalışan kod olduğu gibi kaldı. Faz 6 UI'lı projede her zaman inceleme için park eder; korumalı sorular, iptal sorusu, güvenlik bulgusu susturma ve düşük güvenli onay (`forceUserPrompt`) kullanıcıda; Faz 1 ve 2 tercih soruları oto-cevap açıkken de kullanıcıda; entegre modda yalnız güvenli akış onayları otomatik; oto-cevap kapalıyken hiçbir soru otomatik cevaplanmaz. Oto-cevap (`set_auto_answer`) ve onun döngü kırıcı otomatik kabulü dokunulmadı. "Göster ama sormadan uygula" yollarında gösterme katmanı (yabancı kod değişikliği listesi, davranış değişikliği listesi, kesin dosya listesi, Faz 13 düzeltme etkisi) kaldı; yalnız otomatik uygulama dalı silindi.
-  - Testler: modun testleri silindi, mod kapalı iddiaları kaldı; ayrıntılı sayım `mycl-prompt-242-rapor.md`'de. Kaynak iğneleri (Faz 8 eski test koşulu, Faz 6 onay çağrı sayısı 3 → 2) yeni koda göre düzeltildi.
+  - Testler: modun testleri silindi, mod kapalı iddiaları kaldı; ayrıntılı sayım `mygort-prompt-242-rapor.md`'de. Kaynak iğneleri (Faz 8 eski test koşulu, Faz 6 onay çağrı sayısı 3 → 2) yeni koda göre düzeltildi.
   - Bilinen fark: mod açıkken başlamış bir isteğin eski denetim kayıtları (`never_ask_auto_review`, kapsam sorusu `never-ask` sonucu) artık temiz ya da ayrı bir kova sayılmaz.
   - Kırılma riski: orta; mod açık kullanan birinin akışı artık sorularda bekler (istenen davranış). Proje `CLAUDE.md`'deki 9. kural istisnası bu değişiklikte dokunulmadı.
   - Kural 15: yeni mekanizma yok; yalnız silme.
 
 - **Ekransız koşu betiği serbest metne açık soruyu öneriyle yanıtlamaz (prompt 241, deneme 262).**
-  - Neden: deneme 262'de Faz 1, iadenin kayıttan mı ters transferle mi yapılacağını sordu; MyCL bu soruyu kendi kuralıyla (`isUserPreferenceClarify`) insana bıraktı, ama `harness-answer.mjs` önerili her soruyu yanıtladığı için kayda "kullanıcının seçimi" yazıldı ve Faz 9 riski buna dayanarak kapsam dışı saydı. Ümit (2026-12-13): "alan bilgisi gerektiren konuları insana sormalı".
+  - Neden: deneme 262'de Faz 1, iadenin kayıttan mı ters transferle mi yapılacağını sordu; MyGort bu soruyu kendi kuralıyla (`isUserPreferenceClarify`) insana bıraktı, ama `harness-answer.mjs` önerili her soruyu yanıtladığı için kayda "kullanıcının seçimi" yazıldı ve Faz 9 riski buna dayanarak kapsam dışı saydı. Ümit (2026-12-13): "alan bilgisi gerektiren konuları insana sormalı".
   - Yazılan: `pickHarnessAnswer` `allow_other === true` soruda öneri olsa da `{ answer: null, why: "kullanıcı tercihi sorusu (serbest metne açık); betik seçmez" }` döner; `--human-dir` verilmişse soru insana gider, verilmemişse koşu o soruda görünür biçimde bekler. Dosya başındaki kural açıklaması ve `docs/kurulum-ve-gelistirme.md` güncellendi.
   - Davranış regresyonu (kural 14): `protected` ve önerisiz soru yanıtlanmaz (aynen); onay türü önerili soru öneriyle yanıtlanır (aynen, test); sürücünün adıyla tanıdığı `behavior_consent_*` soruları `allow_other` taşımadığı için etkilenmez; `--human-dir` akışı aynen. Ürünün soru akışı ve oto-cevap dokunulmadı.
   - Testler: `test/model-upgrade-askq.test.ts` üç durum (serbest metne açık önerili, onay türü önerili, protected).
   - Kırılma riski: düşük; deneme koşuları Faz 1 ve 2 netleştirme sorularında artık insanı bekler.
   - Kural 15: yeni mekanizma yok; var olan seçim işlevine tek koşul.
 
-- **Faz 9: aynı isteğin iki kez gelmesi için zorunlu döküm; korumasız satırı MyCL bulguya çevirir (prompt 240, deneme 260).**
-  - Neden: aynı risk dört denemede dört ayrı gerekçeyle yazılmadı (236 ve 238 hiç; 248 "daily cap limits the harm"; 256 "beyond this scope"; 260 "Two withdrawals from the same request each deduct legitimately, so I'm not treating replay as a double-apply bug"). Söz düzeltmeleri (prompt 227, 229, 237) bulucunun "yazayım mı" yargısını kapatamadı. Ümit (2026-12-12): "evet versin tabi. mycl projenin herşeyine hakim olmalı".
+- **Faz 9: aynı isteğin iki kez gelmesi için zorunlu döküm; korumasız satırı MyGort bulguya çevirir (prompt 240, deneme 260).**
+  - Neden: aynı risk dört denemede dört ayrı gerekçeyle yazılmadı (236 ve 238 hiç; 248 "daily cap limits the harm"; 256 "beyond this scope"; 260 "Two withdrawals from the same request each deduct legitimately, so I'm not treating replay as a double-apply bug"). Söz düzeltmeleri (prompt 227, 229, 237) bulucunun "yazayım mı" yargısını kapatamadı. Ümit (2026-12-12): "evet versin tabi. mygort projenin herşeyine hakim olmalı".
   - Yazılan: `phase-9-debate-review.ts`: hata ve uç yollar bulucusunun çıktısına zorunlu `duplicate_request_inventory` alanı (`DUPLICATE_REQUEST_INVENTORY_RULE`, yalnız bu merceğin istemine): her zararlı giriş noktası, korumanın dosya:satırı ya da "none"; yargı gerekçeleri satırı atlatmaz. Saf işlevler: `parseDuplicateInventory`, `duplicateInventoryFindings` (korumasız satır, eş bulgu yoksa `fix` bulgusu, çürütücüye gider), `guardLocationExists` (gösterilen koruma yeri dosyada ve satır aralığında mı; yoksa "none"). `DUPLICATE_REQUEST_FOCUS` ilk cümlesindeki "report it ONLY when … real harm" yargısı kalktı, yerine zararın olgu tanımı geldi; koruma tanımı aynen. Sayılar `phase-9-complete` ayrıntısına (`reviewCheckCounts` sonu), tek satır Faz 9 özetine (`phase-9.ts`). API şablonu 4. eksen aynı anlamı taşır (tek ajanın çıktı aracında döküm alanı yok).
   - Davranış regresyonu (kural 14): öteki yedi merceğin istemi aynen (test); doğrulayıcı, kapsam kuralları, kapsam sorusu, düzeltme dağıtımı aynen; döküm alanı gelmezse bulgu üretilmez, akış bugünkü gibi sürer ama "okunamadı" görünür; döküm alanı olmayan eski çağıranlarda `reviewCheckCounts` metni aynen; zararsız durum değişikliği döküme girmez (talimat).
   - Testler: `test/phase-9-duplicate-inventory.test.ts` (yeni). Bilerek değişen eski iddialar: `phase-9-duplicate-request.test.ts` (yinelenen istek cümlesi ve şablon iddiaları) ve `phase-9-real-harm-report.test.ts` (cümlenin tam metni).
@@ -601,7 +628,7 @@
   - Kural 15: yeni modül, kapı, rol, kayıt, olay ya da stack profili yok; var olan dil eşlemesi ve bildirim listesi kullanıldı.
 
 - **"Elle incele" notu kendiliğinden başlamaz; döngü kırıcı kuyruk işinde ayrı not açmaz ve gerçekte olacağı söyler; "Dur — elle inceleyeceğim" o anki işi de durdurur (deneme 250 ve 253).**
-  - Neden: deneme 253'te MyCL kendi yazdığı "Faz 8 art arda 3 kez geçemedi … (elle incele)" notunu kullanıcı isteği gibi Faz 1'den koşturdu; deneme 250'de döngü kırıcı "otomatik tekrarı durdurdum" derken iş 140 ms sonra baştan başladı ve aynı sorun için ikinci kayıt açıldı (kural 4 ve 5).
+  - Neden: deneme 253'te MyGort kendi yazdığı "Faz 8 art arda 3 kez geçemedi … (elle incele)" notunu kullanıcı isteği gibi Faz 1'den koşturdu; deneme 250'de döngü kırıcı "otomatik tekrarı durdurdum" derken iş 140 ms sonra baştan başladı ve aynı sorun için ikinci kayıt açıldı (kural 4 ve 5).
   - Yazılan: (1) `task-queue/store.ts`: `manualReviewNote` notu var olan kuralla yazar (bekleyen, deneme tavanında: `nextPendingTask` seçmez, listede "Bekliyor (otomatik denenmez)" ve "Tekrar Dene" ile görünür); notu yazan üç yer onu kullanır. (2) Döngü kırıcının otomatik cevap dalı: o anki kuyruk işi varsa (küme değil) not açılmaz, neden `_pendingStopReason` ile işin `last_fail` alanına gider; ileti `loopBreakQueueMessage` ile returnTaskToPending'in kuralını söyler (kaçıncı deneme, hak bitti, kesintide sayılmaz). Kuyruk dışı akışta ve kümede not bugünkü gibi, kendiliğinden başlamaz. (3) "Dur — elle inceleyeceğim" (hata analizi) ve güvenlik bulgularının parka alınması: o anki kuyruk işi ya da küme varsa `holdCurrentTaskForManualReview` var olan `_pendingNoAutoRetry` bayrağını metinle kurar; uzlaştırma işi deneme tavanına çekip "⏸️ İş durdu: … otomatik olarak yeniden KOŞMAYACAK" der. Önceden askq cevabından sonraki uzlaştırma işi `attempts+1` ile kuyruğa döndürüp hemen yeniden başlatıyordu.
   - Davranış regresyonu (kural 14): kullanıcının eklediği işler, güvenlik ve tam test işleri, plan işleri `nextPendingTask`'ta aynen seçilir (yalnız deneme tavanındaki bekleyenler atlanır, kural değişmedi). `MAX_TASK_AUTO_RETRIES`, `attempts` artışı, `request_ts`, bekleyen parçalar, kesintiden sürdürme ve açılışta tamamlanma adımı aynen (dokunulmadı). Döngü kırıcıda yeniden deneme aynen (deneme 251'de ikinci deneme işi geçirdi); testler yeşilken otomatik kısmi kabul ve elle kipteki soru ve seçenekleri aynen. Süre bütçesi aşımının bayrağı ve iletisi aynen (`true` dalı). Notların metni ve listede görünmesi aynen.
   - Testler: `test/manual-review-note.test.ts` (yeni; geçici klasör): üç not `nextPendingTask` tarafından seçilmez ama bekleyen olarak listededir, kullanıcı işi seçilir; iletinin üç hali (yeniden denenecek, hak bitti, kesinti); kaynakta üç yerin yardımcıyı kullanması, döngü kırıcının kuyruk işinde not açmaması, iki "dur" akışında bayrak. Eski test beklentisi değişmedi (2.425 kaynak beklentisi tarandı).
@@ -609,23 +636,23 @@
   - Kırılma riski: düşük; "dur" seçilince o anki iş artık kendiliğinden yeniden koşmaz (kullanıcı "Tekrar Dene" ile sürdürür).
   - Kural 15: yeni modül, kapı, rol, kayıt, olay, durum ya da soru türü yok; var olan deneme tavanı ve noAutoRetry kuralı kullanıldı.
 
-- **Isı bekçisi (yalnız macOS): MyCL ile gelen betik ısı ağır düzeye çıkınca Düşük Güç Modu'nu açar, normale dönünce kapatır; kullanıcı terminalde sudo ile başlatır. MyCL yalnız bekçinin çalışıp çalışmadığına şifresiz bakar: Faz 8 yerel yazarla başlarken çalışmıyorsa görünür uyarı ve komut (iş durmaz), Ayarlar'da durum ve komut, her yerel çağrının başında ve sonunda ısı düzeyi `phase-8-local-write` kaydına.**
-  - Neden: Ümit (2026-12-11): fansız makinede model aralıksız çalışınca ısı yaklaşık 2 dakikada ağır düzeye çıkıyor; bekçiyle on görev 8,5 dakikada durmadan bitti. "mycl şifre istemesin, saklamasın"; "Faz 8 yerel modelle başlarken bekçi çalışmıyorsa mycl beni uyarsın."
-  - Yazılan: (1) `assets/scripts/mycl-isi-bekcisi.sh` (yeni; Ümit'in betiğinin kuralı aynen): `#!/bin/zsh -f` (başlangıç dosyası okumaz), sabit PATH, araçlar tam yolla, sayı olmayan düzeyde eylem yok, INT/TERM/HUP'ta mod kapatılır. (2) `heat-guard.ts` (yeni): `heatGuardCommand` (betiği kök sahipli `/Library/PrivilegedHelperTools/` yoluna `install` ile kopyalar ve oradan başlatır), `heatGuardAction` (karar kuralının saf hali), `parseThermalLevel`, `guardInProcessList`, `heatGuardStatus` (macOS değilse destek yok; araç yoksa ya da `ps` okunamazsa görünür hata), `readThermalLevel` (`notifyutil -g`), `heatGuardNotice` (çalışmıyor: uyarı, neden ve komut; çalışıyor: tek satır; Linux: süreçte bir kez). (3) `phase-8.ts`: yerel yazım dalında yazımdan önce bildirim; macOS'ta yerel yazara ısı okuyucu. (4) `phase-8-local-writer.ts`: isteğe bağlı `heatLevel`; verilirse kayda `heat=önce>sonra`. (5) `index.ts`: ayar değeri yerel yazar seçiliyse bekçi durumunu taşır. (6) Ayarlar'da Faz 8 kod yazarı bölümünde durum ve seçilebilir komut.
-  - Davranış regresyonu (kural 14): yerel yazar seçili değilken yeni ileti, okuma ya da süreç denetimi yok (bildirim yalnız yerel yazım dalında, ayar durumu yalnız `kind === "ollama"`). `heatLevel` verilmezse kayıt satırı prompt 233'teki gibi. Faz 8'in öteki akışı aynen. MyCL güç ayarını değiştirmez, sudo çalıştırmaz, şifre istemez; betik dışında süreç başlatılmaz (yalnız `ps` ve `notifyutil` okunur).
+- **Isı bekçisi (yalnız macOS): MyGort ile gelen betik ısı ağır düzeye çıkınca Düşük Güç Modu'nu açar, normale dönünce kapatır; kullanıcı terminalde sudo ile başlatır. MyGort yalnız bekçinin çalışıp çalışmadığına şifresiz bakar: Faz 8 yerel yazarla başlarken çalışmıyorsa görünür uyarı ve komut (iş durmaz), Ayarlar'da durum ve komut, her yerel çağrının başında ve sonunda ısı düzeyi `phase-8-local-write` kaydına.**
+  - Neden: Ümit (2026-12-11): fansız makinede model aralıksız çalışınca ısı yaklaşık 2 dakikada ağır düzeye çıkıyor; bekçiyle on görev 8,5 dakikada durmadan bitti. "mygort şifre istemesin, saklamasın"; "Faz 8 yerel modelle başlarken bekçi çalışmıyorsa mygort beni uyarsın."
+  - Yazılan: (1) `assets/scripts/mygort-isi-bekcisi.sh` (yeni; Ümit'in betiğinin kuralı aynen): `#!/bin/zsh -f` (başlangıç dosyası okumaz), sabit PATH, araçlar tam yolla, sayı olmayan düzeyde eylem yok, INT/TERM/HUP'ta mod kapatılır. (2) `heat-guard.ts` (yeni): `heatGuardCommand` (betiği kök sahipli `/Library/PrivilegedHelperTools/` yoluna `install` ile kopyalar ve oradan başlatır), `heatGuardAction` (karar kuralının saf hali), `parseThermalLevel`, `guardInProcessList`, `heatGuardStatus` (macOS değilse destek yok; araç yoksa ya da `ps` okunamazsa görünür hata), `readThermalLevel` (`notifyutil -g`), `heatGuardNotice` (çalışmıyor: uyarı, neden ve komut; çalışıyor: tek satır; Linux: süreçte bir kez). (3) `phase-8.ts`: yerel yazım dalında yazımdan önce bildirim; macOS'ta yerel yazara ısı okuyucu. (4) `phase-8-local-writer.ts`: isteğe bağlı `heatLevel`; verilirse kayda `heat=önce>sonra`. (5) `index.ts`: ayar değeri yerel yazar seçiliyse bekçi durumunu taşır. (6) Ayarlar'da Faz 8 kod yazarı bölümünde durum ve seçilebilir komut.
+  - Davranış regresyonu (kural 14): yerel yazar seçili değilken yeni ileti, okuma ya da süreç denetimi yok (bildirim yalnız yerel yazım dalında, ayar durumu yalnız `kind === "ollama"`). `heatLevel` verilmezse kayıt satırı prompt 233'teki gibi. Faz 8'in öteki akışı aynen. MyGort güç ayarını değiştirmez, sudo çalıştırmaz, şifre istemez; betik dışında süreç başlatılmaz (yalnız `ps` ve `notifyutil` okunur).
   - Testler: `test/heat-guard.test.ts` (yeni; sahte komutlar, gerçek pmset yok): karar kuralı, düzey ve süreç listesi okuma, komut metni, çalışıyor ve çalışmıyor bildirimleri, araç eksik ve `ps` hatası, Linux'ta tek seferlik bilgi ve hiç çağrı yok, betiğin dar kalışı, bağlantının yalnız yerel yazım dalında oluşu. `phase-8-local-writer.test.ts`: kayıtta `heat=`. Eski test beklentisi değişmedi.
-  - Bilinen fark: bekçiden önce elle açılmış Düşük Güç Modu da düzey 0'da kapanır ve çıkışta kapalı kalır (Ümit'in kuralı). Eşikler sabit (2 ve 0); soğutucu alınırsa betik değişir. Linux bilgisi uygulama her açıldığında bir kez yazılır. Bekçi kök sahipli kopyadan tanınır; depodaki ya da uygulamadaki betik doğrudan sudo ile çalıştırılırsa MyCL onu çalışıyor saymaz (uyarı komutu doğru yolu gösterir).
+  - Bilinen fark: bekçiden önce elle açılmış Düşük Güç Modu da düzey 0'da kapanır ve çıkışta kapalı kalır (Ümit'in kuralı). Eşikler sabit (2 ve 0); soğutucu alınırsa betik değişir. Linux bilgisi uygulama her açıldığında bir kez yazılır. Bekçi kök sahipli kopyadan tanınır; depodaki ya da uygulamadaki betik doğrudan sudo ile çalıştırılırsa MyGort onu çalışıyor saymaz (uyarı komutu doğru yolu gösterir).
   - Kırılma riski: düşük; yalnız yerel yazar seçiliyken iki şifresiz okuma eklenir.
   - Kural 15: geliştirici bu özelliği bu konuşmada açıkça istedi. Yeni modül `heat-guard.ts`: var olan hiçbir modül işletim sistemi durumunu okumaz; Ollama istemcisine eklemek onu ağ dışı işe bağlardı. Yeni kapı, hakem ya da kayıt dosyası yok.
 
-- **Faz 8 yerel kod yazarı, adım C: Faz 8'de üretim dosyalarını Ayarlar'da seçilen Ollama modeli yazar. Uzak ajan yalnız planın test dosyalarını yazar; MyCL her üretim dosyası için yerel modeli bir kez çağırır (proje kuralları, beş başlıklı iş tanımı, var olan dosyada bugünkü içerik), cevaptaki tek kod bloğunu dosyaya yazar, test koşusunu yapar, düşerse ilgili dosyaları en çok iki kez yeniden yazdırır. Yazılamayan dosya ya da hâlâ düşen test görünür iletiyle uzak yazara geçer ve bugünkü akış sürer. Girdi sınırı her çağrıdan önce ölçülür; kod çıkmazsa 2. deneme sıcaklık 0.3 ve farklı seed, 3. deneme düşünme kapalı (yalnız model düşünme yeteneği bildiriyorsa).**
+- **Faz 8 yerel kod yazarı, adım C: Faz 8'de üretim dosyalarını Ayarlar'da seçilen Ollama modeli yazar. Uzak ajan yalnız planın test dosyalarını yazar; MyGort her üretim dosyası için yerel modeli bir kez çağırır (proje kuralları, beş başlıklı iş tanımı, var olan dosyada bugünkü içerik), cevaptaki tek kod bloğunu dosyaya yazar, test koşusunu yapar, düşerse ilgili dosyaları en çok iki kez yeniden yazdırır. Yazılamayan dosya ya da hâlâ düşen test görünür iletiyle uzak yazara geçer ve bugünkü akış sürer. Girdi sınırı her çağrıdan önce ölçülür; kod çıkmazsa 2. deneme sıcaklık 0.3 ve farklı seed, 3. deneme düşünme kapalı (yalnız model düşünme yeteneği bildiriyorsa).**
   - Neden: Ümit (2026-12-11): proje kodu yerel modelden çıksın, uzak model değişse de proje etkilenmesin; "Modelin hiç kod üretmeden dönmesi asla kabul edilemez"; başarı kod kalitesi ve süreyle ölçülür. Ümit (danışman aracılığıyla): "mellum a odaklı düşünmedin dimi" — çözüm hiçbir modele özel olmasın.
   - Yazılan: (1) `phase-8-local-writer.ts` (yeni): `runLocalWriter` (dosya başına çağrı dizisi, girdi sınırı her çağrıdan önce `estimateTokens` ile, çağrı hatası ve sınır aşımı dosyayı uzak yazara bırakır, kesik cevap `ollamaAnswerTruncated` ile kod yok sayılır, test koşusu, `relatedFiles` ile ilgili dosyaların en çok iki yeniden yazımı), `extractFileCode` (düşünme etiketi atılır; tam olarak bir kapanmış kod bloğu; yok, kapanmamış, birden çok ya da boş blok kod sayılmaz), `localAttempts` ve `thirdAttemptSkipReason` (üçüncü deneme yalnız `ollamaModelThinks` true ise), `localCallTimeoutMs` (60 sn + cevap sınırı / 20 token/sn; yalnız ayardan), `localWriterAgentSection`, `remoteTakeoverSection`, `LOCAL_WRITER_RULE`. (2) `ollama.ts`: `ollamaModelThinks` (`POST /api/show`, `capabilities` içinde `thinking`; okunamazsa null). (3) Şablon `phase-08-tdd.md`: "Strict TDD order" maddesinin sonunda tek yer tutucu `{{LOCAL_WRITER_RULE}}`; yerel yazım yoksa boş metin. (4) `phase-8.ts`: `localWriterDecision` (seçili değilse sessiz null; düzeltme kipi, iş parçası, mühürlü plan yok, iş tanımı alanları yok, kurallar dosyası yok, üretim dosyası yok, Ollama hazır değil → görünür satır ve `phase-8-local-fallback`), ilk iletiye yerel yazar bölümü, uzak ajandan sonra `runLocalWriting`, gerekirse koşullu talimatsız şablonla ikinci uzak geçiş, `settleCodegen` (iki geçişin ortak sonuç yolu, eski kod aynen taşındı), `phase-8-writer-model` gerçekte en son yazan modelle. (5) `index.ts`: `currentTaskIsPiece` ve iki Faz 8 kurulumunda `isPiece`; `phase-deps.ts` alanı. (6) Kayıtlar var olan dosyalarda: denetim (`phase-8-local-write`: deneme, süre, tahmini ve gerçek girdi, çıktı, bitiş nedeni, her deneme; `phase-8-local-fallback`: dosya ve neden), iz (`modelCallLog`, kaynak `ollama`, girdi ve düşünce), maliyet (`recordTokenUsage`, model adıyla, ücretsiz).
-  - Davranış regresyonu (kural 14): yerel yazar seçili değilken karar sessizce null; şablon bugünkü metin (yer tutucu boş, test bayt eşitliğine bakar), ilk ileti, ajan seçimi, yazar olayı, kapılar ve kayıtlar aynen. Ajanın sonuç yolu (`aborted`/`failed`) tek yöntemde aynen. Seçiliyken her uzak yazara düşüş görünür satır ve denetim kaydıyla. MyCL'in son tam koşusu (`runIntegrityAnchor`), kapılar, ölçüt kapsaması, test güçlendirme, bağımsız düşman testi, eski test koruması, ölçü ayarı ve kural susturma kapıları yerel yazımdan sonra aynen koşar. Yazım kodu haritasının yerleştirdiği dosyayı içerik değiştiği için kaldırma dışında bırakır (var olan özet denetimi). Kurallar dosyasını hiçbir uzak çağrı değiştirmez (yalnız okunur).
+  - Davranış regresyonu (kural 14): yerel yazar seçili değilken karar sessizce null; şablon bugünkü metin (yer tutucu boş, test bayt eşitliğine bakar), ilk ileti, ajan seçimi, yazar olayı, kapılar ve kayıtlar aynen. Ajanın sonuç yolu (`aborted`/`failed`) tek yöntemde aynen. Seçiliyken her uzak yazara düşüş görünür satır ve denetim kaydıyla. MyGort'in son tam koşusu (`runIntegrityAnchor`), kapılar, ölçüt kapsaması, test güçlendirme, bağımsız düşman testi, eski test koruması, ölçü ayarı ve kural susturma kapıları yerel yazımdan sonra aynen koşar. Yazım kodu haritasının yerleştirdiği dosyayı içerik değiştiği için kaldırma dışında bırakır (var olan özet denetimi). Kurallar dosyasını hiçbir uzak çağrı değiştirmez (yalnız okunur).
   - Testler: `test/phase-8-local-writer.test.ts` (yeni; sahte Ollama sunucusu, geçici klasör): kod çıkarımı, deneme sırası (istek gövdelerinde sıcaklık, seed, think), düşünme bildirmeyen modelde üçüncü denemenin atlanması ve iki denemeden sonra uzak yazar, kesik cevap ve çağrı hatası, girdi sınırı ilk çağrıda ve yeniden yazımda, `modify` için bugünkü içerik, iki yeniden yazımdan sonra uzak yazara geçiş, test komutu koşamazsa görünür satır, seçili değilken sessiz karar, düzeltme kipi, iş parçası ve plansız durumun nedenleri, şablonun bayt eşitliği, kaynak sırası. `test/ollama.test.ts`: düşünme desteği okuması. Bilerek değişen eski testler: `risk-fix-passes.test.ts` tek faz koşusu satırı artık `isPiece` taşır; `phase-8-gate.test.ts` ve `phase-8-timing-rule.test.ts` şablonu doldururken yeni yer tutucuya boş değer verir (beklentiler aynen).
   - Bilinen fark: token tahmini Ollama'nın gerçek sayısından farklıdır, ikisi de kayda yazılır. Uzak ajan ilk geçişte talimata rağmen bir üretim dosyası yazarsa yerel model üstüne yazar. Testler hiç koşamazsa yeniden yazım yapılmaz; kararı son tam koşu verir. Yerel çağrının ücreti yoktur, maliyet kaydına yalnız token sayıları girer.
   - Kırılma riski: yerel yazar seçiliyken Faz 8 süresi yerel modelin hızına bağlıdır (çağrı başına varsayılanla en çok yaklaşık 18 dakika). Uzak yazara geçişte uzak ajan ikinci kez koşar (ek süre ve token).
-  - Kural 15: geliştirici bu mekanizmayı bu konuşmada açıkça istedi. Yeni modül `phase-8-local-writer.ts`: var olan kod yazan arka uç (`codegen/backend.ts`) araç kullanan bir Claude ajanıdır, yerel model araç kullanmaz ve dosyayı MyCL yazar; Faz 8 denetleyicisine eklemek 4.600 satırlık dosyayı büyütürdü. Yeni kapı, hakem, denetçi ya da öğrenme deposu yok.
+  - Kural 15: geliştirici bu mekanizmayı bu konuşmada açıkça istedi. Yeni modül `phase-8-local-writer.ts`: var olan kod yazan arka uç (`codegen/backend.ts`) araç kullanan bir Claude ajanıdır, yerel model araç kullanmaz ve dosyayı MyGort yazar; Faz 8 denetleyicisine eklemek 4.600 satırlık dosyayı büyütürdü. Yeni kapı, hakem, denetçi ya da öğrenme deposu yok.
 
 - **Faz 8 yerel kod yazarı, adım B: Ollama bağlantısı ve Ayarlar'da "🖥️ Faz 8 kod yazarı". Varsayılan bugünkü uzak model; öteki seçenek bilgisayardaki Ollama modeli. Model adı hiçbir yere sabit yazılmaz: "Modelleri listele" Ollama'nın kendi listesini getirir, model oradan seçilir. Çağrı ayarları bağlam penceresi 24576, cevap sınırı 20000, sıcaklık 0, girdi sınırı 12000 token ile gelir ve değiştirilebilir. Ollama'ya ulaşılamazsa ya da seçili model listede yoksa ekran bunu yazar. Bu adımda Faz 8'in akışı değişmez (yerel yazım adım C'de).**
   - Neden: Ümit (2026-12-11): "Ayarlarda model sabit yazılmasın. Bilgisayardaki Ollama modelleri listelensin, ben seçeyim." Adım C'nin yerel çağrısı bu istemciyi ve ayarı kullanacak.
@@ -634,20 +661,20 @@
   - Testler: `test/ollama.test.ts` (yeni; gerçek Ollama yok, 127.0.0.1'de rastgele kapıda sahte sunucu): liste, sıralama ve ayrıntılar; sunucu kapalı (kapatılmış kapı), HTTP 500, bozuk cevap; hazır mı: model seçilmedi, sunucu kapalı, model listede yok, hazır; istek gövdesi (`think` yalnız verilince); satır ortasında bölünen akışın birikmesi ve bitiş sayıları; HTTP 404 `error`, akıştaki `error`, bitişsiz akış, sunucu kapalı, toplam süre aşımı, durmuş akış; kesik cevap ölçüsü; token tahmini; varsayılanlar, kayıt düzeltme, kaydet ve oku (öteki alanlar korunur, `loadConfig` aynı değeri taşır, kısmi kayıt); komut ve arayüz kablolaması (kaynak metni).
   - Bilinen fark: token tahmini gerçek sayıdan farklıdır (Ollama çağrıdan önce saymaz); adım C gerçek sayıyı tahminin yanına kaydeder. Liste isteği 5 saniyede zaman aşımına düşer.
   - Kırılma riski: düşük; yeni ayar varsayılanda hiçbir akışı değiştirmez. Arayüzde yeni kutu Özellikler sekmesinin uzunluğunu artırır.
-  - Kural 15: geliştirici bu mekanizmayı bu konuşmada açıkça istedi (Faz 8 kod yazarı olarak yerel Ollama modeli, listeden seçim). Yeni modül `ollama.ts`: MyCL'de yerel bir HTTP model sunucusuyla konuşan modül yok (`cli-run.ts` ve `claude-api.ts` yalnız Claude'a gider); Ollama'ya tek istemci budur.
+  - Kural 15: geliştirici bu mekanizmayı bu konuşmada açıkça istedi (Faz 8 kod yazarı olarak yerel Ollama modeli, listeden seçim). Yeni modül `ollama.ts`: MyGort'de yerel bir HTTP model sunucusuyla konuşan modül yok (`cli-run.ts` ve `claude-api.ts` yalnız Claude'a gider); Ollama'ya tek istemci budur.
 
-- **Faz 8 yerel kod yazarı, adım A: proje kuralları dosyası ve dosya planında iş tanımı alanları. Yerel yazar seçiliyken `.mycl/project-rules.md` yoksa uzak model onu bir kez yazar, MyCL gösterip onayla kaydeder; dosya varsa hiçbir çağrı yapılmaz. Planın test olmayan her dosyası imzalar, kullanılan dosyaların imzaları ve kurallarla gelir, MyCL bunları kesin kurallarla doğrular. Yerel yazar seçili değilse her şey bugünkü gibi (prompt 233)**
+- **Faz 8 yerel kod yazarı, adım A: proje kuralları dosyası ve dosya planında iş tanımı alanları. Yerel yazar seçiliyken `.mygort/project-rules.md` yoksa uzak model onu bir kez yazar, MyGort gösterip onayla kaydeder; dosya varsa hiçbir çağrı yapılmaz. Planın test olmayan her dosyası imzalar, kullanılan dosyaların imzaları ve kurallarla gelir, MyGort bunları kesin kurallarla doğrular. Yerel yazar seçili değilse her şey bugünkü gibi (prompt 233)**
   - Neden: Ümit (2026-12-11): Faz 8'de proje kodunu Ayarlar'dan seçilen yerel Ollama modeli yazsın; amaç token kazancı değil, kodun yerel modelden çıkması (uzak model değişse de proje etkilenmesin). Yerel model projeyi açamaz, araç kullanamaz; her dosyada yalnız proje kuralları dosyasını ve o dosyanın iş tanımını alır. Bugün kurallar dosyası yok, plan imza taşımıyor.
-  - Yazılan: (1) `project-rules.ts` (yeni): sabit altı başlık (adlandırma, klasör düzeni, kod üslubu, hata yönetimi, kullanılan kütüphaneler, test biçimi); `ensureProjectRules` önce dosyayı okur, varsa çağrısız döner; yoksa salt okunur tek `runClaudeCli` çağrısı (`assets/templates/project-rules.md`; girdi onaylı spec ve stack profilinin komutları) `project_rules` JSON bloğu verir, MyCL dosyayı kurar, sohbette gösterir, davranış onayının var olan soru yolundan "Kaydet / Kaydetme" sorar, "hiçbir şey sorma" kipinde sormadan kaydeder ve yazar; kayıt `wx` ile (var olan dosyanın üstüne yazmaz). `offerNewLibraries`: planın getirdiği ve "Kullanılan kütüphaneler" başlığında adı geçmeyen paket için tek soru, "Ekle" satırı başlığın sonuna ekler; "hiçbir şey sorma" kipinde güncellemez, görünür yazar. Olay `project-rules` (`saved`, `declined`, `none reason=`, `libraries added= | declined= | not-asked=`). (2) `structure-plan.ts`: dosya kaydında isteğe bağlı `signatures`, `uses` (`{path, signatures}`), `rules`; `validateStructurePlan` isteğe bağlı `job` bağlamıyla test olmayan dosyada üç alanı zorunlu kılar ve `uses` kayıtlarını denetler (kendisi değil, yol kuralı, diskte ya da planda; diskteki dosyada imza içerikte, plandaki dosyada kendi imza listesinde, değişecek dosyada biri yeter; boşluk yok sayılarak düz metin). Hatalar bugünkü onarım çağrısına gider. `runStructurePlanStep` yerel yazar seçiliyse kuralları ister, şablonun `{{JOB_DEFINITION}}` yer tutucusuna `assets/templates/structure-plan-job.md` bölümünü (kurallar içinde) koyar, kullanılan dosyaların içeriğini blok başına önceden okur, mühürden sonra yeni kütüphane sorusunu sorar. İş tanımı kalıbı: `JOB_DEFINITION_HEADINGS` (beş sabit başlık), `testsForFile` (aynı kabul ölçütüne bağlı plan test dosyaları; uzak model yazmaz, MyCL türetir), `jobDefinitionText`, `planHasJobFields`. (3) `config.ts`: `phase8_writer` ayarı (`kind` "remote" ya da "ollama", adres, model, pencere 24576, cevap sınırı 20000, sıcaklık 0, girdi sınırı 12000), `resolvePhase8Writer`, `phase8WriterOf`, `isLocalWriterSelected`; varsayılan bugünkü uzak yazar. Ayarlar ekranı adım B'de. (4) `behavior-consent-gate.ts`: `askConsentChoice` (var olan soru yolunun dışa açılan sarmalayıcısı).
-  - Davranış regresyonu (kural 14): yerel yazar seçili değilken (varsayılan; alanı taşımayan yapılandırma da) plan adımı aynı: kurallar çağrısı yok, yer tutucu boş metinle doldurulur ve şablon bayt bayt bugünkü metindir (test bakar), doğrulama ek alan istemez ve gelen ek alanı plana koymaz, mühür aynı (test alanlı ve alansız blokların mührünü karşılaştırır), soru yok. Eski mühürlü planlar okunur (alanlar isteğe bağlı, mühür hesabı aynı). Onarım döngüsü, en çok iki onarım, durdurma, `structure-plan-none` yolları, ajan bölümü (`structurePlanForAgent`), ölçüm ve olay biçimi aynen. Yerel yazar seçiliyken kurallar yazılamazsa plan bugünkü gibi iş tanımsız çıkar. `.mycl/` ajanlara kapalı (araç denetimi, CLI kum havuzu), geri alma `.mycl/` klasörüne dokunmaz: dosya varken hiçbir uzak çağrı onu değiştiremez.
+  - Yazılan: (1) `project-rules.ts` (yeni): sabit altı başlık (adlandırma, klasör düzeni, kod üslubu, hata yönetimi, kullanılan kütüphaneler, test biçimi); `ensureProjectRules` önce dosyayı okur, varsa çağrısız döner; yoksa salt okunur tek `runClaudeCli` çağrısı (`assets/templates/project-rules.md`; girdi onaylı spec ve stack profilinin komutları) `project_rules` JSON bloğu verir, MyGort dosyayı kurar, sohbette gösterir, davranış onayının var olan soru yolundan "Kaydet / Kaydetme" sorar, "hiçbir şey sorma" kipinde sormadan kaydeder ve yazar; kayıt `wx` ile (var olan dosyanın üstüne yazmaz). `offerNewLibraries`: planın getirdiği ve "Kullanılan kütüphaneler" başlığında adı geçmeyen paket için tek soru, "Ekle" satırı başlığın sonuna ekler; "hiçbir şey sorma" kipinde güncellemez, görünür yazar. Olay `project-rules` (`saved`, `declined`, `none reason=`, `libraries added= | declined= | not-asked=`). (2) `structure-plan.ts`: dosya kaydında isteğe bağlı `signatures`, `uses` (`{path, signatures}`), `rules`; `validateStructurePlan` isteğe bağlı `job` bağlamıyla test olmayan dosyada üç alanı zorunlu kılar ve `uses` kayıtlarını denetler (kendisi değil, yol kuralı, diskte ya da planda; diskteki dosyada imza içerikte, plandaki dosyada kendi imza listesinde, değişecek dosyada biri yeter; boşluk yok sayılarak düz metin). Hatalar bugünkü onarım çağrısına gider. `runStructurePlanStep` yerel yazar seçiliyse kuralları ister, şablonun `{{JOB_DEFINITION}}` yer tutucusuna `assets/templates/structure-plan-job.md` bölümünü (kurallar içinde) koyar, kullanılan dosyaların içeriğini blok başına önceden okur, mühürden sonra yeni kütüphane sorusunu sorar. İş tanımı kalıbı: `JOB_DEFINITION_HEADINGS` (beş sabit başlık), `testsForFile` (aynı kabul ölçütüne bağlı plan test dosyaları; uzak model yazmaz, MyGort türetir), `jobDefinitionText`, `planHasJobFields`. (3) `config.ts`: `phase8_writer` ayarı (`kind` "remote" ya da "ollama", adres, model, pencere 24576, cevap sınırı 20000, sıcaklık 0, girdi sınırı 12000), `resolvePhase8Writer`, `phase8WriterOf`, `isLocalWriterSelected`; varsayılan bugünkü uzak yazar. Ayarlar ekranı adım B'de. (4) `behavior-consent-gate.ts`: `askConsentChoice` (var olan soru yolunun dışa açılan sarmalayıcısı).
+  - Davranış regresyonu (kural 14): yerel yazar seçili değilken (varsayılan; alanı taşımayan yapılandırma da) plan adımı aynı: kurallar çağrısı yok, yer tutucu boş metinle doldurulur ve şablon bayt bayt bugünkü metindir (test bakar), doğrulama ek alan istemez ve gelen ek alanı plana koymaz, mühür aynı (test alanlı ve alansız blokların mührünü karşılaştırır), soru yok. Eski mühürlü planlar okunur (alanlar isteğe bağlı, mühür hesabı aynı). Onarım döngüsü, en çok iki onarım, durdurma, `structure-plan-none` yolları, ajan bölümü (`structurePlanForAgent`), ölçüm ve olay biçimi aynen. Yerel yazar seçiliyken kurallar yazılamazsa plan bugünkü gibi iş tanımsız çıkar. `.mygort/` ajanlara kapalı (araç denetimi, CLI kum havuzu), geri alma `.mygort/` klasörüne dokunmaz: dosya varken hiçbir uzak çağrı onu değiştiremez.
   - Testler: `test/project-rules.test.ts` (yeni): blok doğrulaması ve sabit başlık sırası; yeni kütüphane araması ve ekleme (başlık sonu, başlık yoksa dosya sonu); dosya varken çağrı, soru ve kayıt yok, boş dosya da var sayılır; tek kayıt yolu üstüne yazmaz; dosya yokken tek salt okunur çağrı (spec ve stack profili girdide), taslak gösterilir, onayla kayıt; "Kaydetme" → dosya yok; "hiçbir şey sorma" → sorulmadan kayıt; geçersiz blok, düşen çağrı, durdurma; kütüphane sorusu evet, hayır, sorulmaz kip; plan adımı ile birlikte: yerel yazar kapalıyken bugünkü metin, kurallar varken çağrısız ve iş tanımlı mühür, eksik alan onarıma gider, kurallar yokken önce kurallar sonra plan ve kütüphane sorusu, kaydedilmezse iş tanımsız plan; kaynak metni (tek çağrı, `wx`, yalnız yerel yazar seçiliyken). `test/structure-plan.test.ts` yeni bölüm: alanlar kapalıyken plana girmez ve mühür aynı; üç alan zorunlu, test dosyasında değil; kullanılan dosya kuralları; disk ve plan imza denetimi; beş başlıklı iş tanımı ve test türetme; şablon yer tutucusu. Bilerek değiştirilen eski iddia yok.
   - Bilinen fark: yeni kütüphane araması başlık metninde ad arar (`react-dom` satırı `react`'ı da kapsar sayılır). Stack bilinmiyorsa (boş klasörde ilk kurulum) yapı planı bugün de çıkmaz; kurallar dosyası da yazılmaz ve o istekte yerel yazar kullanılmaz. Plan iş tanımı alanlarını iki onarımda düzeltemezse plan çıkmaz (bugünkü `structure-plan-none`). Kurallar kaydedilmezse sonraki istekte yeniden sorulur.
   - Kırılma riski: yerel yazar seçiliyken plan çağrısının girdisi ve çıktısı büyür; onarım çağrısı ya da plansız geçiş artabilir (ölçülmedi).
-  - Kural 15: geliştirici bu mekanizmayı bu konuşmada açıkça istedi (kurallar dosyası, tek yazım, onaylı güncelleme, iş tanımı kalıbı). Yeni modül `project-rules.ts`: var olan `living-docs.ts` her istekte `.mycl/features.md` ve `.mycl/tech-doc.md` dosyalarını yeniden yazar, kurallar dosyası ise bir kez yazılmalı ve yalnız onayla değişmeli; yapı planı modülü planı taşır, kuralların yaşam döngüsü (tek yazım, onay, kütüphane güncellemesi) ondan ayrıdır. Yeni kapı, rol ya da soru türü yok: sorular davranış onayının var olan yolundan.
+  - Kural 15: geliştirici bu mekanizmayı bu konuşmada açıkça istedi (kurallar dosyası, tek yazım, onaylı güncelleme, iş tanımı kalıbı). Yeni modül `project-rules.ts`: var olan `living-docs.ts` her istekte `.mygort/features.md` ve `.mygort/tech-doc.md` dosyalarını yeniden yazar, kurallar dosyası ise bir kez yazılmalı ve yalnız onayla değişmeli; yapı planı modülü planı taşır, kuralların yaşam döngüsü (tek yazım, onay, kütüphane güncellemesi) ondan ayrıdır. Yeni kapı, rol ya da soru türü yok: sorular davranış onayının var olan yolundan.
 
 - **Kuyruğa dönüp yeniden denenen iş aynı istektir: istek damgası ve istek tabanı ilk denemeninki kalır; Faz 9'un değişen dosya, bağımlı dosya ve önceden var olan test listeleri, eski test koruması, kural susturma ve ölçü ayarı ölçüsü, gerçek uygulama doğrulamasının dosya adı, davranış onayının önceki spec'i ve aynı işin önceki denemesinde verilen onaylar bütün denemeleri kapsar (prompt 232)**
   - Neden: denemeler 250–252 (`e-cuzdan-236`): iş `2d25e35e` Faz 8'de düştü, kuyruğa döndü ve 140 ms sonra yeni yineleme olarak başladı. Durum sıfırlaması damgayı sildiği için ikinci deneme yeni damga ve kendi başındaki ağaçtan yeni istek tabanı aldı: Faz 9'un sekiz bulucusuna "bu yinelemede değişen üretim dosyası yok" denildi (özelliğin kodu ilk denemede yazılmıştı), ilk denemenin iki testi "bu istekten önce var olan test" listesine girdi, doğrulama dosyası ikinci denemenin damgasını taşıdı. Taban kayınca eski test koruması, kural susturma ve ölçü ayarı ölçüsü ilk denemede yapılan değişikliği göremez; davranış onayı da ikinci denemede ilk denemenin bitmemiş taslağıyla karşılaştırıyordu.
-  - Yazılan: (1) Kuyruk kaydında `request_ts` (`task-queue/types.ts`, `store.ts` okuma ve yama): iş kuyruğa dönerken (`returnTaskToPending`, üç yolun üçünde) durum bu işin denemesine aitse isteğin damgası yazılır (`requestTsToCarry`); iş başlarken bugünkü yamalar onu silmez. (2) Durumda `request_identity {task_id, ts, attempt_ts}`; okuma yalnız saf `requestIdentityOf` ile (`resume-decision.ts`): `attempt_ts` bu denemenin damgası değilse kayıt bayattır, istek damgası denemeninki ve iş kimliği yok (bugünkü davranış). (3) `beginRequestIdentity` (`index.ts`) istek başındaki iki `ensureIterationBase()` çağrısının yerine geçer: kimliği kurar (`requestIdentityAtStart`); yeniden denemede `iterationBaseOfRequest` (`git.ts`) `refs/mycl/iteration-base` hâlâ ilk denemenin kaydıysa (commit iletisi `MyCL iteration base <ilk damga>`) o tabanı bu denemeye bağlar (`iteration_base_ref`, `iteration_base_ts` bu denemenin damgası; var olan `iteration-base-recorded` olayı `ilk_deneme=<damga> task=<id>` ile), sonra `ensureIterationBase()` bugünkü gibi koşar. Ref başka isteğin kaydıysa ya da okunamazsa bugünkü yol ve sohbete nedeniyle tek satır. Tabanı okuyan bütün ölçüler (`resolveWorkBase`: Faz 9 listeleri, eski test koruması, kural susturma ve ölçü ayarı ölçüsü, akış sonu emniyeti, tamamlanma kanıtı) değişmeden ilk denemenin tabanını görür. (4) Gerçek uygulama doğrulamasının adı ve kanıt dosyası `requestIdentityOf(state).ts` ile (`verify-feature.ts`): aynı işin denemeleri aynı dosyaya yazar. (5) Onaylar: `sameRequestRecord` (`behavior-consent-gate.ts`; prompt 178'in Faz 3 kuralı: aynı yineleme ya da aynı kuyruk işi) davranış onayının geri çağrılmasında, eski test ve kural susturma onaylarında (`approvedOldTestLosses`) ve Faz 3 kararında (`fromPhase3`, `impactAlreadyApproved`); onay yazanlar (davranış onayı, eski test sorusu, kural susturma onayı, Faz 9 gerileme merceği onayı) var olan `taskId` alanını yazar. (6) Davranış onayının önceki spec'i (`findPriorSpecPath`, `computeBehaviorChangeSet` isteğe bağlı `requestTs`): bu isteğin önceki denemelerinin bitmemiş taslakları (`devs/_pending`, etiketi istek damgasından eski değil) önceki spec sayılmaz. Önceden ikinci deneme ilk denemenin taslağıyla karşılaştırıyordu; taslak aynı değişikliği taşıyınca değişiklik görünmüyordu, ilk denemede verilen ret ikinci denemede uygulanmazdı.
+  - Yazılan: (1) Kuyruk kaydında `request_ts` (`task-queue/types.ts`, `store.ts` okuma ve yama): iş kuyruğa dönerken (`returnTaskToPending`, üç yolun üçünde) durum bu işin denemesine aitse isteğin damgası yazılır (`requestTsToCarry`); iş başlarken bugünkü yamalar onu silmez. (2) Durumda `request_identity {task_id, ts, attempt_ts}`; okuma yalnız saf `requestIdentityOf` ile (`resume-decision.ts`): `attempt_ts` bu denemenin damgası değilse kayıt bayattır, istek damgası denemeninki ve iş kimliği yok (bugünkü davranış). (3) `beginRequestIdentity` (`index.ts`) istek başındaki iki `ensureIterationBase()` çağrısının yerine geçer: kimliği kurar (`requestIdentityAtStart`); yeniden denemede `iterationBaseOfRequest` (`git.ts`) `refs/mygort/iteration-base` hâlâ ilk denemenin kaydıysa (commit iletisi `MyGort iteration base <ilk damga>`) o tabanı bu denemeye bağlar (`iteration_base_ref`, `iteration_base_ts` bu denemenin damgası; var olan `iteration-base-recorded` olayı `ilk_deneme=<damga> task=<id>` ile), sonra `ensureIterationBase()` bugünkü gibi koşar. Ref başka isteğin kaydıysa ya da okunamazsa bugünkü yol ve sohbete nedeniyle tek satır. Tabanı okuyan bütün ölçüler (`resolveWorkBase`: Faz 9 listeleri, eski test koruması, kural susturma ve ölçü ayarı ölçüsü, akış sonu emniyeti, tamamlanma kanıtı) değişmeden ilk denemenin tabanını görür. (4) Gerçek uygulama doğrulamasının adı ve kanıt dosyası `requestIdentityOf(state).ts` ile (`verify-feature.ts`): aynı işin denemeleri aynı dosyaya yazar. (5) Onaylar: `sameRequestRecord` (`behavior-consent-gate.ts`; prompt 178'in Faz 3 kuralı: aynı yineleme ya da aynı kuyruk işi) davranış onayının geri çağrılmasında, eski test ve kural susturma onaylarında (`approvedOldTestLosses`) ve Faz 3 kararında (`fromPhase3`, `impactAlreadyApproved`); onay yazanlar (davranış onayı, eski test sorusu, kural susturma onayı, Faz 9 gerileme merceği onayı) var olan `taskId` alanını yazar. (6) Davranış onayının önceki spec'i (`findPriorSpecPath`, `computeBehaviorChangeSet` isteğe bağlı `requestTs`): bu isteğin önceki denemelerinin bitmemiş taslakları (`devs/_pending`, etiketi istek damgasından eski değil) önceki spec sayılmaz. Önceden ikinci deneme ilk denemenin taslağıyla karşılaştırıyordu; taslak aynı değişikliği taşıyınca değişiklik görünmüyordu, ilk denemede verilen ret ikinci denemede uygulanmazdı.
   - Davranış regresyonu (kural 14): yeni iş: kayıtta `request_ts` yok, istek damgası denemeninki, taban aranmaz, bugünkü gibi yeni taban; önceki işin kimliği taşınmaz (`requestTsToCarry` iş kimliğine bakar). Kesintiden sürdürme: `resumePaused` dalı `beginRequestIdentity`'ye gelmez, durum ve kimlik aynen; `shouldPreserveIterationState`, `decideIterationStart` ve `resume_iter_ts` değişmedi. Yeniden deneme Faz 1'den başlar, şartname yeniden türetilir; `attempts`, `MAX_TASK_AUTO_RETRIES`, `last_fail`, `noAutoRetry` aynen (kayıtlara yalnız `request_ts` eklendi). İş parçaları ve paralel küme kimlik almaz. Kuyruk dışı akış kimliği siler. `findPriorSpecPath` istek damgası denemeninkiyse bugünküyle aynı sonucu verir. Deneme damgasına bağlı ölçüler bilerek denemeye özgü kaldı: denetim kaydı pencereleri (`eventsSince`, hüküm penceresi dahil), `devs/_pending/<ts>` ve mühürlü yapı planı, `phase3_impact`, `spec_lens_deferred`, faz bütçesi anahtarı, yineleme başına sınırlar (`late_fix_recheck_iter`, `probe_strengthen`, `risk_review_base`, `ui_review_base`, `ui_rereview`, `realapp_phase16_return`) ve kapsam cevapları penceresi (prompt 224); nedenleri raporda.
   - Testler: `test/retry-request-identity.test.ts` (yeni): saf kararlar (`requestIdentityOf`, `requestTsToCarry`, `requestIdentityAtStart`, `sameRequestRecord`); kuyruk kaydı düşüş, kuyruğa dönüş, yeniden başlama boyunca damgayı taşır, ikinci deneme ilk denemenin damgasıyla başlar; sonraki yeni iş kendi damgasıyla; kesintiden sürdürme kararı aynen; geçici git deposunda `iterationBaseOfRequest` (kayıt yok, bu isteğin, başka istek kaydetti, git deposu değil), ilk denemenin üretim dosyası değişen listede, ilk denemenin testi önceden var olan test listesinde değil, ilk denemede değişen gerçek eski test listede ve eski test korumasının tabanı ilk denemeninki (bugünkü tabanla karşılaştırmalı); doğrulama adı iki denemede aynı, yeni işte farklı; onaylar aynı işin önceki denemesinden okunur, başka iş ve kuyruk dışı akıştan okunmaz; önceki spec seçimi (taslak atlanır, arada biten başka istek sayılır, damga denemeninkiyse bugünkü gibi) ve taslak aynı değişikliği taşıyınca değişikliğin görünmesi; kablolama kaynak metninde. Bilerek değişen eski iddialar: `verify-feature.test.ts` (kaynakta `requestTs: requestIdentityOf(state).ts`), `phase-budget.test.ts` (tavan yamasında `...identity`), `iteration-base.test.ts` (iki `beginRequestIdentity`, bir `ensureIterationBase()`).
   - Bilinen fark: elle "Tekrar Dene" (iletinin metni eşleşen işi canlandırır) uzun bir aradan sonra basılırsa ve arada başka istek taban kaydetmediyse aradaki elle yapılan değişiklikler de bu isteğin sayılır. Arada başka bir istek koştuysa taban taşınmaz (görünür satır), damga ve onaylar taşınır. İş parçaları ve paralel kümede aynı açık sürüyor. Prompt 230'un "kuyruğa dönen işin sonraki denemesi yeni dosya yazar" notu kuyruk işleri için kalktı, parçalarda sürüyor. Başka bitmemiş bir isteğin `_pending` taslağı sonraki yeni istekte önceki spec sayılmaya devam ediyor (Faz 3 haritası bunu zaten dışlıyor; bu promptun dışında).
@@ -655,8 +682,8 @@
   - Kural 15: yeni kapı, rol, kayıt dosyası, denetim olayı ya da soru türü yok; çalışma ağacı geri sarılmaz. Yeni alanlar: kuyruk kaydında `request_ts`, durumda `request_identity`. `resume_iter_ts` taşıyamaz: o sürdürme anahtarıdır, değeri denemenin damgasına eşit olmalıdır (`decideIterationStart` eşleşmeyi ona göre yapar), kesinti ve yönlendirme yolunda denemenin damgasıyla yeniden yazılır, iş başlarken 0'a çekilerek tüketilir; istek damgası bunların hepsinden sonra kalmalıdır. `request_identity` durum dosyası iş başlarken sıfırlandığı için kuyruk kaydından her denemede yeniden kurulur ve `iteration_base_ts` gibi kendini doğrular. `iterationBaseOfRequest` var olan ref'i okur, yeni ref yok; `sameRequestRecord` var olan `taskId` alanını kullanır (prompt 178).
 
 - **Faz 8: yeni testler süre eşiğine dayanmaz; eski test bildirim satırının ikinci izin durumu (eski test yalnız duvar saati süre eşiği yüzünden yük altında düşüyorsa iddia yükten bağımsız ölçüye çevrilebilir, kullanıcıya bugünkü gibi sorulur); düz kırmızı tam koşuda düşen testlerin adları denetim kaydında, sohbet iletisinde ve düşüş nedeninde (prompt 231)**
-  - Neden: denemeler 248 ve 250 (`e-cuzdan-236`): Faz 9'un "her yüklemede bütün hareket geçmişi okunuyor" bulgusunun düzeltme turunda yazılan `tests/store-topup-history-scan.test.js`, 200 bin satırlık geçmişte yüklemenin 60 ms altında bittiğini iddia ediyordu (`const MAX_TOPUP_MS = 60`). Test tek başına geçti; sonraki istekte MyCL'in tam koşusu paralel çalışırken düştü ve Faz 8 üç kez düştü. Ajanın geçerli hamlesi yoktu: üretim kodu zaten tek toplama sorgusuydu, testi ayarla ayırmak ölçü ayarı gevşetmesiydi (`phase-8-check-config-refused`, doğru), eski testi bildirimsiz değiştirmek yasaktı (`phase-8-old-test-refused`, doğru) ve bildirim satırının tek izin durumu ("eski test hatalı davranışı doğruluyordu") bu duruma uymuyordu. Düşen testin adı MyCL'in hiçbir kaydında yoktu: `tdd-red` ayrıntısı stderr'in ilk 120 karakterini (geçen bir testin çıktısı) taşıyordu; hata analizi testi 5 dakikada kendisi yeniden buldu.
-  - Yazılan: (1) `phase-8.ts` içinde `NO_WALL_CLOCK_TEST_RULE`: test duvar saati süresine ya da süre eşiğine iddia yazmaz; başarım okunan satır, sorgu ya da çağrı sayısı, sorgunun biçimi ya da bu sayının girdiyle büyümesiyle kanıtlanır; koşucunun zaman aşımı iddia değildir. `assets/templates/phase-08-tdd.md` "Hard constraints" listesinde `.mycl/` maddesinden hemen sonra `{{NO_WALL_CLOCK_TEST_RULE}}` (`runAttempt` şablonu bu sabitle doldurur) ve hata düzeltme kipinin (BUG FIX MODE; Faz 9 bulgusu da bu kipte koşar) yeniden üretim adımının altında aynı sabit. Kapı düzeltmesi kipi test yazdırmaz, arayüz düzeltme kipi ayrı söz almaz; ikisinde de sistem istemindeki şablon kuralı taşır. (2) `gate-autofix.ts` içinde `OLD_TEST_TIMING_CASE`: eski test yalnız duvar saati süre eşiği yüzünden yük altında düşüyorsa (tek başına geçiyor) iddia aynı özelliği yükten bağımsız ölçen iddiayla değiştirilebilir, `MYCL_OLD_TEST_OBSOLETE` satırı zorunlu, MyCL kullanıcıya sorar; eşiği yükseltmek, yeniden deneme eklemek, testi atlamak, dışlamak ya da başka bir koşu ayarına taşımak yasak. Sabit `OLD_TEST_FIX_NOTE`'un sonuna ve `oldTestRetryRules`'un son satırına girer; kapı düzeltmesinin ek denemesi onu `oldTestRetryRules`'tan alır. (3) `regression-diff.ts` içinde `testNamesLine(names)`: `testFailureDigest`'in ad satırı tek işleve çıktı (çıktısı aynen). Faz 8 tam koşusu düz kırmızı bitince (temel yok, gerileme dalına girilmedi) `parseFailures` kimlik bulursa `tdd-red` ayrıntısı `FAIL — Kırık testler (N): …` olur, sohbetteki hüküm iletisi aynı satırı ikinci satırda taşır, `decideTddGate`'in "final tam-suite KIRMIZI" nedeni ad satırını kendi satırında taşır (`TddGateInput.finalSuiteFailures`; ilk 12 ad, gerisi sayıyla). Ad listesi her tam koşunun başında sıfırlanır.
+  - Neden: denemeler 248 ve 250 (`e-cuzdan-236`): Faz 9'un "her yüklemede bütün hareket geçmişi okunuyor" bulgusunun düzeltme turunda yazılan `tests/store-topup-history-scan.test.js`, 200 bin satırlık geçmişte yüklemenin 60 ms altında bittiğini iddia ediyordu (`const MAX_TOPUP_MS = 60`). Test tek başına geçti; sonraki istekte MyGort'in tam koşusu paralel çalışırken düştü ve Faz 8 üç kez düştü. Ajanın geçerli hamlesi yoktu: üretim kodu zaten tek toplama sorgusuydu, testi ayarla ayırmak ölçü ayarı gevşetmesiydi (`phase-8-check-config-refused`, doğru), eski testi bildirimsiz değiştirmek yasaktı (`phase-8-old-test-refused`, doğru) ve bildirim satırının tek izin durumu ("eski test hatalı davranışı doğruluyordu") bu duruma uymuyordu. Düşen testin adı MyGort'in hiçbir kaydında yoktu: `tdd-red` ayrıntısı stderr'in ilk 120 karakterini (geçen bir testin çıktısı) taşıyordu; hata analizi testi 5 dakikada kendisi yeniden buldu.
+  - Yazılan: (1) `phase-8.ts` içinde `NO_WALL_CLOCK_TEST_RULE`: test duvar saati süresine ya da süre eşiğine iddia yazmaz; başarım okunan satır, sorgu ya da çağrı sayısı, sorgunun biçimi ya da bu sayının girdiyle büyümesiyle kanıtlanır; koşucunun zaman aşımı iddia değildir. `assets/templates/phase-08-tdd.md` "Hard constraints" listesinde `.mygort/` maddesinden hemen sonra `{{NO_WALL_CLOCK_TEST_RULE}}` (`runAttempt` şablonu bu sabitle doldurur) ve hata düzeltme kipinin (BUG FIX MODE; Faz 9 bulgusu da bu kipte koşar) yeniden üretim adımının altında aynı sabit. Kapı düzeltmesi kipi test yazdırmaz, arayüz düzeltme kipi ayrı söz almaz; ikisinde de sistem istemindeki şablon kuralı taşır. (2) `gate-autofix.ts` içinde `OLD_TEST_TIMING_CASE`: eski test yalnız duvar saati süre eşiği yüzünden yük altında düşüyorsa (tek başına geçiyor) iddia aynı özelliği yükten bağımsız ölçen iddiayla değiştirilebilir, `MYGORT_OLD_TEST_OBSOLETE` satırı zorunlu, MyGort kullanıcıya sorar; eşiği yükseltmek, yeniden deneme eklemek, testi atlamak, dışlamak ya da başka bir koşu ayarına taşımak yasak. Sabit `OLD_TEST_FIX_NOTE`'un sonuna ve `oldTestRetryRules`'un son satırına girer; kapı düzeltmesinin ek denemesi onu `oldTestRetryRules`'tan alır. (3) `regression-diff.ts` içinde `testNamesLine(names)`: `testFailureDigest`'in ad satırı tek işleve çıktı (çıktısı aynen). Faz 8 tam koşusu düz kırmızı bitince (temel yok, gerileme dalına girilmedi) `parseFailures` kimlik bulursa `tdd-red` ayrıntısı `FAIL — Kırık testler (N): …` olur, sohbetteki hüküm iletisi aynı satırı ikinci satırda taşır, `decideTddGate`'in "final tam-suite KIRMIZI" nedeni ad satırını kendi satırında taşır (`TddGateInput.finalSuiteFailures`; ilk 12 ad, gerisi sayıyla). Ad listesi her tam koşunun başında sıfırlanır.
   - Davranış regresyonu (kural 14): eski test kapısının kodu değişmedi: bildirim satırı yoksa ret ve geri alma, satır varsa `askOldTestChangeConsent` sorusu, "hayır" ret ve geri alma, "hiçbir şey sorma" kipinde soru da kendiliğinden onay da yok; `old-test-change` kaydı, `phase-8-old-test-consent` ve `phase-8-old-test-refused` olayları, `approvedOldTestLosses` aynen. Birinci izin durumu cümlesi ve `requestedChangesFixLines` söz olarak aynen; Faz 14'ün kısıtlı denemesi (`oldTestConstraintLines`) ve kapı düzelticisinin ilk denemesi bugünkü gibi bildirim yolu taşımaz. `check-config-weakening` kapısı ve kapalı onay yolu aynen. Gerileme dalı (temel varken "önce GEÇEN şu test(ler) şimdi DÜŞÜYOR", "REGRESYON YOK" geçişi, aynı regresyonda merdiveni kesme), `anchorEvidence`, `baselineFixedTests`, mutasyon yoklaması ve düşman testi dokunulmadı; ad satırı yalnız temel yokken hesaplanır, ayrıştırıcı boş dönerse kayıt, ileti ve neden bugünkü metin. Kabul ölçütü turu ve güçlendirme turu yalnız yeşil tam koşudan sonra koşar; erken dönen koşu (test komutu yok, koşucu yok, ortam hatası) adları sıfırlar, bayat ad taşınmaz. Ad satırı `Kırık testler (` önekiyle satır başında olduğu için ortam ve hesap imzası taraması (`withoutTestNamesLine`) onu okumaz. Hata imzası (`failSignature`, nedenin ilk 160 karakteri) ad satırının başını da alır: aynı testler düşerse imza aynı, başka testler düşerse farklı; fazın döngü kesicisi (`gateFailStreak`, 3) imzadan bağımsızdır, değişmedi.
   - Testler: `test/phase-8-timing-rule.test.ts` (yeni): şablon kuralı tek yer tutucudan taşır, doldurulmuş şablonda kural metni aynen; kuralın anlamı; şablon doldurması ve hata düzeltme kipi aynı sabiti kullanır, kapı düzeltmesi kipinin satırı aynen; iki kullanım yeri aynı sabitten, birinci durum ve ek deneme satırları aynen, ikinci durum bildirim satırını zorunlu kılar ve yasakları sayar, ajanın satırı bugünkü ayrıştırıcıyla okunur, kapı kodu aynı; deneme 250 biçimindeki vitest çıktısından iki kimlik; kimlik verilince neden ad satırını taşır ve ortam taraması onu atar; kimlik yoksa ya da boşsa neden bugünkü; 12 ad sınırı ve `testFailureDigest` ile aynı satır; tam koşuda sıfırlama, kayıt ve ileti, kapı kararına gidiş, gerileme dalı metinleri aynen. Değişen eski test: `test/phase-8-gate.test.ts` "geliştirme komutu yer tutucusu…" testi şablonu doldururken yeni `NO_WALL_CLOCK_TEST_RULE` değişkenini de verir (`substitute` bilinmeyen değişkende durur); iddiaları aynen.
   - Bilinen fark: ad satırından sonra başka kapı nedeni gelirse (`; ` ile) o da aynı satırda kalır ve ortam taraması onu da okumaz (teknik borç ve yeniden üretim nedenleri ortam imzası taşımaz). Sohbetteki "❌ Faz 8 gate fail: …" iletisinde ad satırının sonuna bugünkü ". sıfır teknik borç…" eki gelir. "Hiçbir şey sorma" kipinde süre eşikli eski test çıkmazı sürer (sorulmaz, onaylanmaz; bilerek). `parseFailures` cargo (`test x ... FAILED`) ve mocha'nın numaralı hata satırlarını tanımaz; o koşucularda metinler bugünkü gibi kalır. README Faz 8 ayrıntısını anlatmaz, değişmedi; `docs/fazlar.md` (Faz 8 satırı) ve `docs/kapilar-ve-hukum.md` (eski testin beklentisi, süre eşiği durumu) güncellendi.
@@ -664,12 +691,12 @@
   - Kural 15: yeni kapı, rol, kayıt dosyası, olay, soru türü, ayrıştırıcı ya da modül yok; iki metin sabiti var olan talimat yerlerine girer, ad satırı var olan `testFailureDigest`'ten çıkarılan tek işlevle yazılır.
 
 - **Gerçek uygulama doğrulamasının test dosyası adı istek damgasını taşır: özeti aynı sözlerle başlayan iki isteğin doğrulama testi artık aynı dosyaya yazılmaz; aynı istekte (Faz 16 dönüşündeki yeniden doğrulama, onarım turları, kesintiden sonra sürdürme) ad hep aynı (prompt 230)**
-  - Neden: deneme 249 (`e-cuzdan-236`, `a1189d4`): MyCL'in istek özeti önce projeyi tanıttığı için para çekme ve günlük yükleme sınırı isteklerinin özetleri aynı 125 karakterle başladı. Ad özetin ilk 50 karakterinden üretildiği için iki isteğin doğrulama testi de `mycl-e2e/bug-mevcut-yerel-e-cuzdan-uygulamasina-3210-portu-.e2e.ts` oldu; ikinci istek birincinin testinin üstüne yazdı, eski test koruması düştü (`old-test-guard-fail files=1`) ve geçen iş KISMÎ bitti. Para çekme isteğinin doğrulama testi kayboldu.
-  - Yazılan: `verify-feature.ts` içinde `verifySpecSlug(prefix, intentEn, requestTs?)` adın tek üretildiği yer oldu: önek, istek damgası ve niyet tek `slugifyFeature` çağrısından geçer (aynı karakter kümesi, aynı 50 karakter sınırı); damga önekten hemen sonra gelir, kesmede kaybolmaz. `verifyIntentAgainstApp` isteğe bağlı `requestTs` alır; `runRealAppBugGate` ona `state.iteration_started_at` verir. Örnek: `mycl-e2e/bug-1765454765000-mevcut-yerel-e-cuzdan-uygulamasi.e2e.ts`. İstek kimliği olarak yineleme numarası yerine yinelemenin başlangıç damgası seçildi: eski test korumasının istek tabanı (`iteration_base_ts`) ve `realapp-fail-<istek>-…` kanıt adı da ona bağlı; kesintiden sonra sürdürmede ve Faz 16 dönüşünde değişmez, yeni yinelemede yeniden atanır; durum dosyası sıfırlanırsa yineleme numarası 1'den yeniden başlar ve eski bir dosyanın adıyla çakışabilirdi, damga çakışmaz. `docs/kapilar-ve-hukum.md` adı anlatan bir paragraf aldı.
-  - Davranış regresyonu (kural 14): aynı istekte doğrulamanın yeniden koşması aynı damgayı kullanır, kendi dosyasının üstüne yazar, ikinci dosya üretmez: sürdürme dalı (`resumePaused`) damgaya dokunmaz; Faz 16 dönüşü (prompt 207) aynı yinelemede kalır (`realapp_phase16_return.ts` aynı damga); açılıştaki akışı bitmiş iş yolu kayıtlı durumla aynı adı üretir; damga yalnız yeni yineleme dalında ve Faz 0 tabanında (yoksa) atanır. Onarım turları zaten tek `specRel` kullanıyordu; iş metni, ajanın sistem istemi, onarım iletileri, kanıt dosyası ve tur kaydı aynı `slug`tan gelir. Önceki isteklerin dosyaları yerinde kalır, Faz 16 bugünkü gibi koşar; MyCL doğrulama dosyası silmez. Eski test koruması, olay, ileti ve KISMÎ hüküm koduna dokunulmadı. Tam Test (`index.ts`, `slugPrefix: "verify"`) damga vermez, adı aynen; özellik doğrulamasının adı (`slugifyFeature(featureEn)`) aynen. Kimlik doğrulama şablonu, `resolveE2eLayout`, model seçimi ve iş metni aynen.
+  - Neden: deneme 249 (`e-cuzdan-236`, `a1189d4`): MyGort'in istek özeti önce projeyi tanıttığı için para çekme ve günlük yükleme sınırı isteklerinin özetleri aynı 125 karakterle başladı. Ad özetin ilk 50 karakterinden üretildiği için iki isteğin doğrulama testi de `mygort-e2e/bug-mevcut-yerel-e-cuzdan-uygulamasina-3210-portu-.e2e.ts` oldu; ikinci istek birincinin testinin üstüne yazdı, eski test koruması düştü (`old-test-guard-fail files=1`) ve geçen iş KISMÎ bitti. Para çekme isteğinin doğrulama testi kayboldu.
+  - Yazılan: `verify-feature.ts` içinde `verifySpecSlug(prefix, intentEn, requestTs?)` adın tek üretildiği yer oldu: önek, istek damgası ve niyet tek `slugifyFeature` çağrısından geçer (aynı karakter kümesi, aynı 50 karakter sınırı); damga önekten hemen sonra gelir, kesmede kaybolmaz. `verifyIntentAgainstApp` isteğe bağlı `requestTs` alır; `runRealAppBugGate` ona `state.iteration_started_at` verir. Örnek: `mygort-e2e/bug-1765454765000-mevcut-yerel-e-cuzdan-uygulamasi.e2e.ts`. İstek kimliği olarak yineleme numarası yerine yinelemenin başlangıç damgası seçildi: eski test korumasının istek tabanı (`iteration_base_ts`) ve `realapp-fail-<istek>-…` kanıt adı da ona bağlı; kesintiden sonra sürdürmede ve Faz 16 dönüşünde değişmez, yeni yinelemede yeniden atanır; durum dosyası sıfırlanırsa yineleme numarası 1'den yeniden başlar ve eski bir dosyanın adıyla çakışabilirdi, damga çakışmaz. `docs/kapilar-ve-hukum.md` adı anlatan bir paragraf aldı.
+  - Davranış regresyonu (kural 14): aynı istekte doğrulamanın yeniden koşması aynı damgayı kullanır, kendi dosyasının üstüne yazar, ikinci dosya üretmez: sürdürme dalı (`resumePaused`) damgaya dokunmaz; Faz 16 dönüşü (prompt 207) aynı yinelemede kalır (`realapp_phase16_return.ts` aynı damga); açılıştaki akışı bitmiş iş yolu kayıtlı durumla aynı adı üretir; damga yalnız yeni yineleme dalında ve Faz 0 tabanında (yoksa) atanır. Onarım turları zaten tek `specRel` kullanıyordu; iş metni, ajanın sistem istemi, onarım iletileri, kanıt dosyası ve tur kaydı aynı `slug`tan gelir. Önceki isteklerin dosyaları yerinde kalır, Faz 16 bugünkü gibi koşar; MyGort doğrulama dosyası silmez. Eski test koruması, olay, ileti ve KISMÎ hüküm koduna dokunulmadı. Tam Test (`index.ts`, `slugPrefix: "verify"`) damga vermez, adı aynen; özellik doğrulamasının adı (`slugifyFeature(featureEn)`) aynen. Kimlik doğrulama şablonu, `resolveE2eLayout`, model seçimi ve iş metni aynen.
   - Testler: `test/verify-feature.test.ts` yeni bölüm: damgasız ad deneme 249'daki çakışmayı yeniden üretir, damgalı ad iki istekte farklı yola gider; aynı damga ve niyet aynı yolu verir; ad güvenli karakterlerden oluşur, 50 karakteri aşmaz, damga kesmede kalır (uzun niyet, boş niyet, en büyük güvenli tamsayı); damgasız ad bugünkü `slugifyFeature` sonucuyla aynı; ajanın sistem istemi aynı yolu söyler, kaynakta ad tek yerde üretilir (tanım ve tek çağrı), gerçek uygulama doğrulaması damgayı verir, Tam Test vermez. Eski iddia değişmedi: adı sabitleyen eski testler yardımcıları doğrudan çağırıyor (`slugifyFeature`, `buildBugGateSystemPrompt(…, "bug-profile-search", …)`, `writeRealAppFailEvidence({ slug: "verify-toplamlar" })`).
   - Bilinen fark: adın niyet kısmı damga kadar (14 karakter) kısaldı. Kuyruğa dönen işin sonraki denemesi yeni yinelemedir, yeni damgayla yeni dosya yazar; önceki denemenin düşen testi yerinde kalır ve Faz 16'da koşar (bugün de diskte kalıyordu; özet aynı sözlerle başlarsa sonraki deneme onun üstüne yazıp eski test korumasını düşürebiliyordu). `realapp-fail-<istek>-<zaman>-<senaryo>.md` adında damga iki kez geçer. Daha önce yazılmış dosyaların adı değişmez, üstüne yazılmış eski test geri gelmez. Tam Test ve özellik doğrulamasında aynı kesme çakışması mümkün (iki niyetin ilk 43 ya da iki özellik adının ilk 50 karakteri aynıysa); kanıt yok, değiştirilmedi. İstek damgası yoksa (akış sonunda olmamalı: Faz 0 tabanı atar) ad bugünkü gibi damgasız kalır; eski test koruması güvenlik ağı olarak durur.
-  - Kırılma riski: doğrulama dosyasını `bug-<niyet>` adıyla arayan bir dış araç yeni biçimi tanımaz; MyCL kaynağında adı arayan kod yok, ad yalnız `e2eSpecPath` ile üretiliyor.
+  - Kırılma riski: doğrulama dosyasını `bug-<niyet>` adıyla arayan bir dış araç yeni biçimi tanımaz; MyGort kaynağında adı arayan kod yok, ad yalnız `e2eSpecPath` ile üretiliyor.
   - Kural 15: yeni kapı, rol, kayıt dosyası ya da olay yok; tek saf ad işlevi var olan ad üretim satırının yerine geçti; yeni modül yok.
 
 - **Faz 9 hata ve uç yollar merceğinin yinelenen istek cümlesi korumayı tanımlar: koruma yalnız durumun değiştiği yerde uygulanıyorsa sayılır; kilitli düğme ya da başka bir istemci tarafı denetim ve kaybı yalnız sınırlayan üst sınır koruma değildir (prompt 229)**
@@ -682,17 +709,17 @@
   - Kural 15: yeni mercek, rol, kapı, alan ya da kayıt olayı yok; var olan bir cümlenin sonuna iki yerde aynı koruma tanımı eklendi.
 
 - **Faz 8 öncesi davranış onayı, Faz 3 etki analizinin "riske atar" (`at_risk`: davranış korunmalı) dediği önceki ölçütle eşleşen yeni ölçütü değişiklik saymaz: sorulmaz, onay kaydı ve not satırı yazılmaz, hiçbir şey sorma kipinde onaylanmaz; tek görünür ileti (prompt 228)**
-  - Neden: deneme 244 (`e-cuzdan-236`, `ba66090`): toplu gönderim isteğinde Faz 3 etki analizi sekiz var olan ölçütü `at_risk` yazdı (çift gönderim koruması ve yetersiz bakiye engeli dahil; gerekçe: ikisi de toplu gönderimde de tutmalı). Aynı istekte davranış onayı kapısı bu iki önceki ölçüt için "Var olan bir davranışı değiştirmek üzereyim … Bu değişikliği yapayım mı?" diye sordu; iki hüküm çelişiyordu. «Evet, değiştir» ajana eski para kuralının senaryosunu ve testini yenisine çevirme talimatı, «Hayır, dokunma» "aynen bırak" talimatı veriyordu; hiçbir şey sorma kipinde aynı çiftler sorulmadan "CHANGE — from … to …" talimatına dönüyordu. Ümit (2026-12-11): "buna mycl karar verebilmeli. karar eşiği sabit birşey değil. duruma göre değişir. o anki koşulları doğru değerlendirmesi gerekiyor."
+  - Neden: deneme 244 (`e-cuzdan-236`, `ba66090`): toplu gönderim isteğinde Faz 3 etki analizi sekiz var olan ölçütü `at_risk` yazdı (çift gönderim koruması ve yetersiz bakiye engeli dahil; gerekçe: ikisi de toplu gönderimde de tutmalı). Aynı istekte davranış onayı kapısı bu iki önceki ölçüt için "Var olan bir davranışı değiştirmek üzereyim … Bu değişikliği yapayım mı?" diye sordu; iki hüküm çelişiyordu. «Evet, değiştir» ajana eski para kuralının senaryosunu ve testini yenisine çevirme talimatı, «Hayır, dokunma» "aynen bırak" talimatı veriyordu; hiçbir şey sorma kipinde aynı çiftler sorulmadan "CHANGE — from … to …" talimatına dönüyordu. Ümit (2026-12-11): "buna mygort karar verebilmeli. karar eşiği sabit birşey değil. duruma göre değişir. o anki koşulları doğru değerlendirmesi gerekiyor."
   - Yazılan: `runBehaviorConsentGate` içinde `fromPhase3` süzgecinin yanında ikinci süzgeç. Bu yinelemenin haritalı etki kaydında (`state.phase3_impact`, `map === "ok"`, aynı `iteration_started_at`; `impactContextForAgent` ile aynı koşul) `effect === "at_risk"` olan bir maddenin imzası çiftin önceki ölçüt imzasına (`c.priorSig`) eşitse çift `toAsk`, `yes` ve `no` listelerine girmez: onay kaydı ve onay notu satırı yazılmaz, devre kesicinin sayısına girmez, hiçbir şey sorma dalında onaylanmaz. Böyle en az bir çift varsa sohbete tek ileti: "ℹ️ Bu istekteki N yeni ölçüt aşağıdaki var olan davranışlara benziyor; Faz 3'teki etki analizi bu davranışların korunduğunu söyledi, bu yüzden değişiklik sayılmadı ve sorulmadı:" ve önceki ölçütlerin listesi (`trText`). Bütün çiftler bu yoldan düşerse kapı bugünkü "değişiklik yok" sonucunu verir (`true`; not ve yasak yol alanları boş, durum yazılmaz). Faz 3'te "Devam et" denen çift önce `fromPhase3` ile ayrılır, onaylı sayılması aynen.
   - İmza eşlemesi: etki maddesinin `sig` alanı ile kapının `priorSig` alanı aynı işlevden (`normalizeBehaviorSig`) ve aynı ayrıştırıcıdan (`parseAcRecords`) gelir; `fromPhase3` köprüsü de aynı eşlemeyi kullanır (`impactConsentSig(i.sig)` kaydı, `impactConsentSig(c.priorSig)` okuması). Fark yalnız kapsamda: harita bitmemiş (`_pending`) iter-spec'leri okumaz ve en çok 60 ölçüt taşır, kapı ise en son önceki iter-spec'le (`_pending` olsa da) karşılaştırır. Haritada olmayan önceki ölçüt hiçbir maddeyle eşleşmez; o çift bugünkü gibi sorulur.
   - Davranış regresyonu (kural 14): etki kaydı yoksa, `map: "none"` ise, başka yinelemeninse ya da önceki ölçütü listelemediyse kapı bugünkü gibi sorar. `changes` (istenmiş ya da istenmemiş) ve `breaks` maddeleri bugünkü yoldan geçer (Faz 3 sorusu, "Devam et" sonrası `fromPhase3`). Yabancı köken, dil değişimi iletisi, şartname okunamazsa sessiz geçiş, devre kesici (kalan sorular için aynı 12 eşiği), hiçbir şey sorma kipinin kalan çiftleri onaylaması, soru metni, onay ve ret notlarının metni, `behavior_consent_no_paths`, `detectStaleConsentedArtifacts` ve `approvedOldTestLosses` aynen; `diffBehaviors` eşikleri değişmedi. `at_risk` sayılıp sorulmayan davranış gerçekten değişirse var olan kapılar yakalar (eski testler: Faz 8 son koşusu, Faz 13, Faz 14; eski test beklentisi silinince açılan soru; `at_risk` listesini zaten alan Faz 9 gerileme merceği); onlara dokunulmadı.
   - Testler: `test/behavior-consent-gate.test.ts` içinde yeni bölüm; etki kaydı Faz 3'ün kendi kurucularıyla (`buildExistingMap`, `buildPhase3Impact`) kurulur, imza biçiminin eşleştiği de böylece sınanır. Aynı imzalı `at_risk` maddeleri: soru yok, onay kaydı yok, not ve yasak yol boş, tam metniyle tek ileti, kapı devam eder. Aynı çift `changes` iken (istenmiş ve istenmemiş) bugünkü gibi sorulur. Etki kaydı başka yinelemeninse, haritasızsa ya da yoksa bugünkü gibi sorulur. Hiçbir şey sorma kipinde `at_risk` çifti notta CHANGE satırı üretmez, listelenmemiş çift onaylanır. Karışık çiftte tek soru; 13 değişen ölçütten biri `at_risk` olunca devre kesici açılmaz, kalan 12 tek tek sorulur. Sürücü yardımcısı (`driveGate`) soru metinlerini ve sohbet iletilerini de döndürür; eski testlerin iddiaları değişmedi.
   - Bilinen fark: README kapıyı ayrıntılı anlatmaz ("davranış değişecekse sorulur" hâlâ doğru), değişmedi; `docs/guvenlik.md` ve `docs/kapilar-ve-hukum.md` (Faz 3 etki analizi, yükseltme maddesi) güncellendi. Listelenmemiş çiftlerdeki yeniden yazım gürültüsü ve "beklenen" benzerliğiyle eşleşme bu değişikliğin dışında.
   - Kırılma riski: etki analizi gerçekten değişen bir davranışı yanlışlıkla `at_risk` yazarsa o değişiklik bu kapıda sorulmaz; onu yalnız eski testler, eski test sorusu ve Faz 9 gerileme merceği yakalar.
-  - Kural 15: yeni kapı, rol, kayıt dosyası, denetim olayı, soru türü ya da yanıt seçeneği yok; var olan kapı MyCL'in kendi ürettiği etki hükmünü kullanır (`fromPhase3` köprüsünün ikinci yarısı).
+  - Kural 15: yeni kapı, rol, kayıt dosyası, denetim olayı, soru türü ya da yanıt seçeneği yok; var olan kapı MyGort'in kendi ürettiği etki hükmünü kullanır (`fromPhase3` köprüsünün ikinci yarısı).
 
 - **Faz 9 hata ve uç yollar merceği, durum değiştiren bir isteğin iki kez gelmesini sorar; yalnız ikinci uygulama gerçek zarar veriyorsa ve kodda onu durduran koruma yoksa bulgu yazılır (prompt 227)**
-  - Neden: denemeler 236 ve 238 (`e-cuzdan-236`, `f438c6e`): Faz 9 para gönderme kodunu iki kez inceledi (9 ve 5 bulgu); hiçbir `risk-decision` kaydı aynı isteğin iki kez gelmesinden söz etmedi, ne düzeltme ne not. Deneme 240'ta kullanıcının istediği çift gönderim testleri kod yazılmadan kırmızıydı: koruma yoktu, para iki kez gidiyordu. Sekiz odak metninin hiçbiri yinelenen isteği adlandırmıyordu. Ümit (2026-12-11): "faz 9 u en kötü senaryolarla sınayalım. mycl in kalbi burası çünkü".
+  - Neden: denemeler 236 ve 238 (`e-cuzdan-236`, `f438c6e`): Faz 9 para gönderme kodunu iki kez inceledi (9 ve 5 bulgu); hiçbir `risk-decision` kaydı aynı isteğin iki kez gelmesinden söz etmedi, ne düzeltme ne not. Deneme 240'ta kullanıcının istediği çift gönderim testleri kod yazılmadan kırmızıydı: koruma yoktu, para iki kez gidiyordu. Sekiz odak metninin hiçbiri yinelenen isteği adlandırmıyordu. Ümit (2026-12-11): "faz 9 u en kötü senaryolarla sınayalım. mygort in kalbi burası çünkü".
   - Yazılan: `DUPLICATE_REQUEST_FOCUS` (tek cümle): durum değiştiren bir istek iki kez gelirse (yeniden deneme, çift tıklama, yinelenen istek), ikinci uygulama gerçek zarar veriyorsa (para ya da stok iki kez hareket eder; yinelenen sipariş, rezervasyon ya da ileti) ve kodda ikincinin uygulanmasını durduran koruma yoksa bulgu yazılır; zarar yoksa yazılmaz. `DEBATE_AXES` içinde `error-paths` odağının sonuna eklendi (var olan cümle aynen); API şablonu `phase-09-risk.md` 4. eksende aynı cümleyi taşır.
   - Davranış regresyonu (kural 14): sekiz merceğin anahtarı, dalgası, sırası ve öteki yedi odak metni birebir (test, kaynaktaki yedi satırı aynen tutar); `error-paths` odağının eski cümlesi silinmedi, yalnız ek geldi; yeni cümle yalnız bu merceğin bulucu istemine girer. API şablonunda bitiş koşulu satırı ("security + error-paths + input validation") aynen. Bulgu sınırı, çürütücü, kapsam etiketi (226), sorma kararı (224, 225), önem kuralı ve sertleştirme kuralı değişmedi: bu bulgu da var olan yoldan geçer (çürütücü kodda korumayı görürse çürütür; şartname dışladıysa kapsam dışı not olur; dışlamadıysa düzeltme olur).
   - Testler: yeni `test/phase-9-duplicate-request.test.ts`: `error-paths` odağı eski cümle ve yeni cümleden oluşur (anahtar, dalga, etiket ve yer aynı); cümle yinelenen isteği, zarar şartını ve korumayı adlandırır; yalnız bu bulucunun istemine girer; öteki yedi mercek aynen; şablonun 4. ekseni aynı cümleyi taşır, bitiş koşulu aynen. Eski test değişmedi.
@@ -701,7 +728,7 @@
   - Kural 15: yeni mercek, rol, kapı, alan ya da kayıt olayı yok; var olan bir merceğin odak metni iki yerde sıkılaştı.
 
 - **Faz 9 bulucunun "kapsam dışı" etiketi şartnameye karşı denetlenir: şartnamenin dışlamadığı bir koruma riski gideriyorsa not, yalnız o koruma için düzeltmeye döner (dışlanan şey eklenmez); okunabilir hükmü olmayan bulgu ayrı sayılır ve görünür (prompt 226)**
-  - Neden: deneme 234 (`e-cuzdan-234`, `0aca18a`): bulucu "sunucu bütün ağ arayüzlerine açık ve girişsiz; aynı ağdaki herkes başkasının parasını gönderebilir" bulgusunu `severity: low` ve "Out of scope: … host-binding the spec excludes" diye yazdı; şartnamenin kapsam dışı listesinde dinleme adresi yok. Çürütücü etiketi denetlemedi (şartname denetimi yalnız fix → not yönündeydi); tek satırlık koruma uygulanmadı, kullanıcıya yalnız 📌 satırı gitti. Ümit (2026-12-11): "bu çok büyük bir sorun. bunu anladı mı mycl ?" Ayrıca prompt 225'in bilinmeyeni: okunamayan çürütücü hükmü gerçek çürütmeyle aynı yoldan ("yanlış-pozitif elendi", neden "is_real!=true") düşüyordu.
+  - Neden: deneme 234 (`e-cuzdan-234`, `0aca18a`): bulucu "sunucu bütün ağ arayüzlerine açık ve girişsiz; aynı ağdaki herkes başkasının parasını gönderebilir" bulgusunu `severity: low` ve "Out of scope: … host-binding the spec excludes" diye yazdı; şartnamenin kapsam dışı listesinde dinleme adresi yok. Çürütücü etiketi denetlemedi (şartname denetimi yalnız fix → not yönündeydi); tek satırlık koruma uygulanmadı, kullanıcıya yalnız 📌 satırı gitti. Ümit (2026-12-11): "bu çok büyük bir sorun. bunu anladı mı mygort ?" Ayrıca prompt 225'in bilinmeyeni: okunamayan çürütücü hükmü gerçek çürütmeyle aynı yoldan ("yanlış-pozitif elendi", neden "is_real!=true") düşüyordu.
   - Yazılan: (1) `SCOPE_LABEL_RULE` (bulucu istemi ve API şablonu): kapsam dışı yalnız şartnamenin kapsam dışı bölümünün ya da kullanıcının açık sözünün adını koyduğu şeydir (bir de sertleştirme kuralının hız sınırı ve liste kesmesi); liste genişletilemez; dışlanmayan korumayla giderilen bölüm ayrı `fix` bulgusu; önem kaybedilecek şeye bakar (para, veri, güvenlik, can güvenliği ya da geri alınamaz zarar `low` ve `skip` olamaz). (2) `SCOPE_LABEL_CHECK_RULE` (çürütücü, sorma kuralından önce): "Out of scope:" etiketli notta etiket şartnameye karşı denetlenir; yeni hüküm alanları `scope_label_wrong`, `in_scope_fix` (yalnız koruma, dosya ve satırla), `in_scope_fix_phase` (ui, db, code), `in_scope_why` (şartnamede neden dışlanmamış); hız sınırı, liste kesmesi ve genel sertleştirme için değil. (3) `applyValidatorVerdict` aynası (`scopeLabelCheck`): gerçek bulgu + bulucunun kapsam dışı notu + `scope_label_wrong` doğru + koruma, geçerli faz ve gerekçe dolu → karar `fix`, faz hükümden, ayrıntı `IN_SCOPE_FIX_PREFIX` ve koruma (notun metni, dolayısıyla dışlanan şey yazılmaz); biri eksikse not kalır ve neden döner. (4) Kayıt: her dönüşüm ve eksik alan yüzünden not kalan her bulgu `risk-scope-label` olayı (JSON: bulgu, mercek, koruma, faz ve şartnamede neden dışlanmadığı ya da not kalma nedeni); `phase-9-complete` ayrıntısının sonuna "kapsam etiketi: N düzeltmeye döndü, M not kaldı; okunamayan hüküm: K" (`reviewCheckCounts`). (5) Çıktı şablonu geçerli JSON: yer tutucular tırnak içinde (`"ask_user":"<true|false>"`, `"scope_label_wrong":"<true|false>"`); iki alan "true" ve "false" metnini de kabul eder; yer tutucu aynen kaldıysa sorma kararı bozuk (225'teki gibi), etiket denetimi yapılmamış sayılır. (6) Okunabilir hüküm yok (hüküm bloğu yok ya da JSON okunamadı; `is_real` yok ya da doğru veya yanlış değil: `verdictUnreadable`) ya da çürütücü hiç koşamadı → bulgu bugünkü gibi düşer ve `unreadableVerdicts` listesine girer; Faz 9 her biri için `risk-verdict-unreadable` olayı, sayımda sayı ve sohbette tek uyarı satırı yazar ("⚠️ N bulgunun doğrulama hükmü okunamadı, bulgular düşürüldü."; liste "Detay göster" alanında). Yeniden deneme yok.
   - Davranış regresyonu (kural 14): kapsam dışı not olmayan bulguya etiket alanları uygulanmaz (`scopeLabelCheck` önce `isScopeBlockedRisk` sınar, aynı nesne döner); `conflicts_with_spec` ile fix → not dönüşümü aynen ve geri çevrilmez (o dal önce koşar). Tek düzeltmesi dışlanan şey olan not (ör. "giriş yok") etiketi doğru dendiğinde, alan eksik, yanlış ya da yer tutucu kaldığında not kalır; sorma kararı (224, 225), «Ekle» ve «Ekleme» yolu aynen; dışlanan şey yine yalnız «Ekle» ile eklenir; düzeltmeye giden metin şartnamenin kapsam dışı sınırını ve sertleştirme sınırını bugünkü gibi taşır. Gerçekten çürütülen bulgu (`is_real` yanlış) bugünkü yoldan düşer ve okunamayan sayılmaz. Mercek görüşlerinin `refutedExternal` kaydı aynen (yalnız okunamayan hükümde neden metni artık "hüküm okunamadı — kuşkuda düşürüldü"; eskiden "is_real!=true"). API yolu: yalnız şablona bulucu kuralı eklendi; karar şeması, sorma kararı ve sayım satırı aynı. "Hiçbir şey sorma" kipi, Faz 9'u kapatan deneme anahtarı ve `--human-dir` bu koda dokunmuyor. `phase-9-complete` ayrıntısının önceki kısmı aynı, yeni sayılar sona eklendi.
   - Testler: yeni `test/phase-9-scope-label.test.ts`: ayna dönüşüm (etiket yanlış ve koruma belli → fix ve doğru faz, ayrıntıda dışlanan şey yok; koruma boş, faz geçersiz ya da gerekçe boş → not kalır ve neden; etiket doğru, "false", yer tutucu ya da alan yok → aynı nesne; kapsam dışı not olmayan bulguya dokunulmaz, fix → not aynen; gerçek değilse düşer); bağlantı (dönüşen bulgu sorma kararı taşımaz; sayım ve kayıt); bulucu, çürütücü ve API şablonu metinleri (`codeText`, `oneLine`); şablonun JSON satırı ayrıştırılır; `ask_user` metin "true" ve "false" kabul, yer tutucu bozuk; okunamayan, eski şablonu kopyalayan, metin `is_real` veren ve koşamayan çürütücü ayrı sayılır ve bulgu düşer, gerçek çürütme sayılmaz; Faz 9 kayıt olayları, tek uyarı satırı ve `phase-9-complete` sayıları. Bilerek değişen eski test iddiaları (üç, `test/phase-9-scope-question.test.ts`): `ask_user: "true"` metni artık bozuk değil (iddia yer tutucuya çevrildi); istemde `"ask_user":<true|false>` yerine `"ask_user":"<true|false>"` (iki iddia).
@@ -714,94 +741,94 @@
   - Yazılan: `SCOPE_ASK_RULE` (çürütücü, API şablonu, tek ajan): kapsam dışı notta karar zorunlu, verilmeden hüküm tamam sayılmaz; "Decision: rule" ve "Evidence claimed: Out of scope: …" ile gelen not da kapsamda; iki cümle iki yönde de zorunlu (`ask_user_reason`, yeni `ask_user_why`); boş ya da yer tutucu kalan cümle bozuk; sabit eşik yine yok. Çürütücü çıktı şablonu: `"ask_user":<true|false>` ve açıklamalı yer tutucular, altında "kapsam dışı notta zorunlu, öteki bulguda boş" açıklaması. Kesin denetim: `parseScopeAsk` iki cümleden biri boşsa (ya da tek bir açılı ayraç yer tutucusu ya da yalnız üç nokta ise) `malformed` döner ve nedende boş alanları adıyla sayar; yeni `scopeAskProblem` aynı denetimi başka yerde kurulmuş karara da uygular, `scopeAskOutcome` onu kullanır (gerekçesiz "göster" ya da "sor" bozuk). `risk-scope-question` kaydı geçerli kararda (`ask`, `show`, `never-ask`) iki cümleyi taşır (`reason`, yeni `decision_why`), bozuk kararda nedeni (`why`). Görünür uyarı: "…kararını vermedi, bozuk verdi ya da gerekçesini yazmadı; bu bulgular sorulmadı, korumalar eklenmedi." (ayrıntıda her bulgunun nedeni). Sorulan sorunun "Detay göster" alanına "Neden soruldu:" satırı; soru metni aynı. API yolunun karar şemasına `ask_user_why`.
   - Davranış regresyonu (kural 14): kapsam dışı olmayan bulguda alanlar okunmaz (`attachScopeAsk` ve API yolu yalnız kapsam dışı bulguya uygular, `scopeAskOutcome` önce bunu sınar): karar, sıra, dağıtım aynı (test). Gerekçeleri dolu `ask` yolu (soru metni, seçenekler, korumalı ve önerisiz soru, «Ekle», «Ekleme», serbest metin, iptal) aynı; kayda yalnız ikinci cümle eklenir (test). Bozuk ve eksik kararda bugünkü gibi soru yok, koruma yok, görünür uyarı (test). "Hiçbir şey sorma" kipi aynı (geçerli karar `never-ask`, soru yok); Faz 9'u kapatan deneme anahtarı ve sürücünün `--human-dir` bayrağı bu koda dokunmuyor. Akış sonu özet satırı değişmedi (bozuk sayısı zaten "sorma kararı eksik ya da bozuktu" diye sayılıyor).
   - Testler: `test/phase-9-scope-question.test.ts` yeni bölüm: boş (a), boş (b) iki yönde, deneme 234'ün hükmü artık bozuk, yer tutucu ve üç nokta doldurulmamış sayılır (açılı ayraçla başlayan gerçek cümle sayılmaz), ikisi dolu `show` ve `ask`, kip açıkken `never-ask`, kapsam dışı olmayan bulguda boş alanlar bozuk saymaz, çürütücü istem ve kaynak metninde hazır `"ask_user":false,"ask_user_reason":""` dizisi yok (`codeText`, `oneLine`), kural metni zorunluluğu ve bulucunun notunu söyler, API şablonu aynı, denetleyici bozuk kararı sormaz ve nedeni uyarıya ve kayda yazar, kayıt iki cümleyi taşır, "Detay göster" ikinci cümleyi taşır. Bilerek değişen eski iddialar (dört): `{ask_user:false}` artık `show` değil `malformed`; boş gerekçeli `sor` hükmünün nedeni iki alanı sayıyor; gerekçesiz `show` kararının sonucu `malformed`; çürütücü istemi eski hazır değer dizisini artık taşımıyor. Eski testlerin girdi örneklerine yeni zorunlu alan eklendi (geçerli karar örnekleri, çürütücü sahte hükmü); bunların iddia ettiği davranış aynı. «Ekle» kaydı beklentisine `decision_why` eklendi.
-  - Bilinen fark: çürütücü `<true|false>` yer tutucusunu tırnaksız aynen kopyalarsa JSON bozulur, hüküm okunamaz ve bulgu bugünkü okunamayan hüküm yolundaki gibi düşer (MyCL'in öteki şablonlarında aynı yer tutucu kullanılıyor). Bozuk kararda kısmen yazılmış cümle kayda geçmez, yalnız hangi alanın boş kaldığı yazılır.
+  - Bilinen fark: çürütücü `<true|false>` yer tutucusunu tırnaksız aynen kopyalarsa JSON bozulur, hüküm okunamaz ve bulgu bugünkü okunamayan hüküm yolundaki gibi düşer (MyGort'in öteki şablonlarında aynı yer tutucu kullanılıyor). Bozuk kararda kısmen yazılmış cümle kayda geçmez, yalnız hangi alanın boş kaldığı yazılır.
   - Kırılma riski: model iki cümleyi yazmazsa kapsam dışı korumalar artık "yalnız göster" yerine bozuk sayılır; sonuç yine soru yok, koruma yok, ama görünür uyarı çıkar.
   - Kural 15: yeni rol, kapı, depo ya da yeniden deneme döngüsü yok; var olan saf denetim (`parseScopeAsk`, `scopeAskOutcome`) sıkılaştı, talimat ve şablon düzeldi. `scopeAskProblem` aynı modülde var olan denetimin tek yere alınmış hâli (denetleyicideki "bozuksa neden" dalının yerine geçer).
 
 - **Ekransız koşu betiği (`harness.mjs`) isteğe bağlı `--human-dir <klasör>` bayrağıyla cevaplamadığı soruyu insana taşır: soru dosyası yazar, "İNSAN YANITI BEKLENİYOR" der, yanıt dosyasını bekler ve yanıtı aynı koşuya gönderir; seçeneklere uymayan yanıt gönderilmez, görünür hata yazılır, bekleme sürer; bekleme mantığı tek yerde (`harness-answer.mjs`), depo dışı deneme sürücüsü aynı işlevleri çağırır; bayrak yoksa davranış ve çıktı aynen (prompt 224, sürücü bölümü)**
   - Neden: Ümit (2026-12-11): "senin koşumun sırasında bulguyu bana gösterdiğinde onu nerde göreceğim. ben bulguyu cevaplamak istiyorum. cevabımı koşuma dahil etmelisin." Faz 9'un yeni kapsam dışı sorusu önerisiz ve korumalı gelir; betik onu (doğru olarak) cevaplamıyor, koşu orada sessizce bekliyordu.
-  - Yazılan: `harness-answer.mjs`: `humanDirInsideProject` (klasör proje klasörünün kendisi ya da içindeyse reddedilir: MyCL projenin dosyalarını tarar ve değişen dosyayı kanıt sayar), `humanFileStem`, `checkHumanAnswer` (baştaki ve sondaki boşluk atılır, gerisi birebir; nesne seçenekte etiket ya da değer, gönderilen değer; seçenek dışı metin yalnız `allow_other` açıkken), `waitHumanAnswer` (`<klasör>/<kimlik>.question.json` yazar: kimlik, tam metin, seçenekler, `allow_other`, `multi_select`, yanıt dosyasının yolu; `<kimlik>.answer.txt` bekler; boş dosya henüz yazılmamış sayılır; uymayan yanıt `.answer.rejected.txt` adını alır; kabul edilen yanıtta dosyalar `answered/`, MyCL'in kapattığı soruda `closed/` altına), `createHumanWaitClock` (bekleme süresi; üst üste binen beklemeler bir kez). `harness.mjs`: bayrak, proje içi klasörde çıkış kodu 3, `pickHarnessAnswer` boş döndüğünde ve bayrak varken insana taşıma, `askq_resolved` gelince ve çocuk süreç bitince bekleme kapanır, süre sınırı ve akış sonu payından bekleme süresi düşülür, koşu biterken bekleyen soru `unansweredQuestions`'a yazılır, çıktıya yalnız bayrakla `humanAnswers`. İnsan yolunun bütün satırları `[insan]` ile başlar.
-  - Depo dışı (commit'lenmedi; danışmanın araçları): `~/mycl-deneme/surucu.mjs` aynı bayrağı ve aynı ortak işlevleri kullanır (bekleme `--sonra-dk` süresinden de düşülür; çıktıya yalnız bayrakla `insanYanitlari`); `~/mycl-deneme/kos.mjs` bayrağı sürücüye geçirir, insan yanıtı beklenirken sessizlik kuralları (cevaplanmamış soru ve sessizlik, sürdürme sessizliği, 20 dakika sessizlik) koşuyu durdurmaz (MyCL soru açıkken kalp atışı yazmaz), bekleme süresi `--sure`, `--en-cok` ve `--tahmin` ölçüsünden düşülür, `[insan]` satırları limit metni aramasına girmez (soru ve yanıt "rate limit" gibi sözler taşıyabilir). Eski halleri aynı klasörde `*.yedek-224-oncesi`.
+  - Yazılan: `harness-answer.mjs`: `humanDirInsideProject` (klasör proje klasörünün kendisi ya da içindeyse reddedilir: MyGort projenin dosyalarını tarar ve değişen dosyayı kanıt sayar), `humanFileStem`, `checkHumanAnswer` (baştaki ve sondaki boşluk atılır, gerisi birebir; nesne seçenekte etiket ya da değer, gönderilen değer; seçenek dışı metin yalnız `allow_other` açıkken), `waitHumanAnswer` (`<klasör>/<kimlik>.question.json` yazar: kimlik, tam metin, seçenekler, `allow_other`, `multi_select`, yanıt dosyasının yolu; `<kimlik>.answer.txt` bekler; boş dosya henüz yazılmamış sayılır; uymayan yanıt `.answer.rejected.txt` adını alır; kabul edilen yanıtta dosyalar `answered/`, MyGort'in kapattığı soruda `closed/` altına), `createHumanWaitClock` (bekleme süresi; üst üste binen beklemeler bir kez). `harness.mjs`: bayrak, proje içi klasörde çıkış kodu 3, `pickHarnessAnswer` boş döndüğünde ve bayrak varken insana taşıma, `askq_resolved` gelince ve çocuk süreç bitince bekleme kapanır, süre sınırı ve akış sonu payından bekleme süresi düşülür, koşu biterken bekleyen soru `unansweredQuestions`'a yazılır, çıktıya yalnız bayrakla `humanAnswers`. İnsan yolunun bütün satırları `[insan]` ile başlar.
+  - Depo dışı (commit'lenmedi; danışmanın araçları): `~/mygort-deneme/surucu.mjs` aynı bayrağı ve aynı ortak işlevleri kullanır (bekleme `--sonra-dk` süresinden de düşülür; çıktıya yalnız bayrakla `insanYanitlari`); `~/mygort-deneme/kos.mjs` bayrağı sürücüye geçirir, insan yanıtı beklenirken sessizlik kuralları (cevaplanmamış soru ve sessizlik, sürdürme sessizliği, 20 dakika sessizlik) koşuyu durdurmaz (MyGort soru açıkken kalp atışı yazmaz), bekleme süresi `--sure`, `--en-cok` ve `--tahmin` ölçüsünden düşülür, `[insan]` satırları limit metni aramasına girmez (soru ve yanıt "rate limit" gibi sözler taşıyabilir). Eski halleri aynı klasörde `*.yedek-224-oncesi`.
   - Davranış regresyonu (kural 14): bayraksız betik: `humanDir` null; önerisiz soru bugünkü dalda (`unanswered` ve "CEVAPLANMADI" satırı), `askq_resolved` dalı yalnız bekleyen insan sorusunda iş yapar (bugün bu olay hiçbir dala girmiyordu), bekleme saati hiç başlamaz (`pausedMs()` 0, döngü koşulu aynen), çıktıya yeni alan eklenmez; hüküm, `unansweredQuestions` ve çıkış kodu aynı (kaynak metni testi ve saat testi). Depo dışı iki dosyada da bayraksız her koşul aynı değeri verir (`insanMs` ve `sonInsan` 0; süzülecek `[insan]` satırı yok).
-  - Testler: yeni `test/harness-human-answer.test.ts`: proje içi klasör reddi (kendisi, altı, `..` ile başlayan ad), yanıt denetimi (birebir, satır sonu, seçenek dışı ret ve seçenek listesi, serbest yanıt, boş, nesne seçenek), geçici klasörde gerçek dosyalarla bekleme (soru dosyasının içeriği, uymayan yanıt gönderilmez ve ret dosyası, bekleme sürer, doğru yanıt döner, dosyalar `answered/` altına; serbest yanıt; MyCL kapatınca `closed/` ve null), bekleme saati, `harness.mjs` bayraksız ve bayraklı yolun kaynak metni.
+  - Testler: yeni `test/harness-human-answer.test.ts`: proje içi klasör reddi (kendisi, altı, `..` ile başlayan ad), yanıt denetimi (birebir, satır sonu, seçenek dışı ret ve seçenek listesi, serbest yanıt, boş, nesne seçenek), geçici klasörde gerçek dosyalarla bekleme (soru dosyasının içeriği, uymayan yanıt gönderilmez ve ret dosyası, bekleme sürer, doğru yanıt döner, dosyalar `answered/` altına; serbest yanıt; MyGort kapatınca `closed/` ve null), bekleme saati, `harness.mjs` bayraksız ve bayraklı yolun kaynak metni.
   - Bilinen fark: bayrak açıkken yalnız Faz 9 sorusu değil, betiğin cevaplamadığı her soru insana gider (Faz 3 etki sorusu, davranış onayı gibi). Çok seçimli soruda tek yanıt satırı tek seçenek olarak gider. Koşu başka nedenle kesilirse (limit, çocuk süreç) bekleyen soru dosyası klasörde kalır; sonraki koşu onu saymaz (değişme zamanı koşudan önce).
   - Kırılma riski: bayrak açıkken insan yanıt vermezse koşu süre sınırına takılmadan bekler (beklenen süre sınırdan düşülür); bu bilerek böyle, durdurmak için koşu elle kesilir.
   - Kural 15: yeni mekanizma yok; var olan betik yanıt modülüne (`harness-answer.mjs`) ortak bekleme işlevleri eklendi, depo dışı sürücü ikinci bir uygulama yazmadan aynı işlevleri çağırır.
 
 - **Faz 9, şartnamenin kapsam dışı bıraktığı bir korumayı bulunca kullanıcıya şimdi sorup sormayacağına kendisi karar verir (sabit eşik yok; karar var olan çürütücü hükmündeki yeni alan); sorarsa yanıtı bekler ve aynı akışta işler: «Ekle» bulguyu düzeltmeye çevirip var olan risk düzeltmesi dağıtımına verir, «Ekleme» bulguyu bugünkü 📌 satırında bırakır; "hiçbir şey sorma" kipinde sorulmaz; her kapsam dışı bulgu `risk-scope-question` olayıyla kayda girer, sayıları akış özetinde (prompt 224, ürün bölümü)**
-  - Neden: Ümit (2026-12-11): "senin koşumun sırasında bulguyu bana gösterdiğinde onu nerde göreceğim. ben bulguyu cevaplamak istiyorum. cevabımı koşuma dahil etmelisin." ve "buna mycl karar verebilmeli. karar eşiği sabit birşey değil. duruma göre değişir. o anki koşulları doğru değerlendirmesi gerekiyor." Bugün kapsam dışı bulgu yalnız Faz 9 sonunda 📌 satırıyla gösteriliyordu; kullanıcı yanıt veremiyordu ve para, veri ya da güvenlik kaybı da kolaylık eksiği kadar sessiz geçiyordu.
+  - Neden: Ümit (2026-12-11): "senin koşumun sırasında bulguyu bana gösterdiğinde onu nerde göreceğim. ben bulguyu cevaplamak istiyorum. cevabımı koşuma dahil etmelisin." ve "buna mygort karar verebilmeli. karar eşiği sabit birşey değil. duruma göre değişir. o anki koşulları doğru değerlendirmesi gerekiyor." Bugün kapsam dışı bulgu yalnız Faz 9 sonunda 📌 satırıyla gösteriliyordu; kullanıcı yanıt veremiyordu ve para, veri ya da güvenlik kaybı da kolaylık eksiği kadar sessiz geçiyordu.
   - Yazılan: (1) `phase-9-debate-review.ts`: `SCOPE_ASK_RULE` çürütücü istemine girer; tartılan dört koşul: korunma eklenmezse kaybedilen şey (para, veri, güvenlik, birinin güvenliği, yasal yükümlülük, geri alınamaz zarar ya da yalnız kolaylık), kapsam dışı kararını kimin verdiği (kullanıcının açık sözü ya da şartnamenin kendi seçimi), kullanıcının sonucu bilip bilmediği, düzeltmenin büyüklüğü; hüküm JSON'una `ask_user`, `ask_user_reason`, `fix_phase_if_added`. Saf işlevler: `parseScopeAsk` (var, yok, bozuk), `attachScopeAsk` (alan yalnız kapsam dışı bulguya, bulucunun kendi yazdığı "Out of scope:" notu dahil), `scopeAskOutcome` (kip açıkken asla sorma), `scopeAnswerOf` («Ekle», «Ekleme», serbest metin «Ekle» ve talimat sayılır, yanıt yok), `approvedScopeFix` (karar `fix`, faz çürütücünün söylediği ya da `code`, düzeltme metni "USER APPROVAL (kullanıcı bu korumayı şartnamede kapsam dışı olmasına rağmen eklemeyi onayladı)" ile başlar, dağıtımın 2000 karakter kesmesinden sağ çıkar), kayıt okuyucuları `scopeQuestionRecords`, `scopeAnswersSection`, `approvedScopeAdditionsSpecNote`, `scopeQuestionCounts`. (2) `phase-9.ts`: `resolveScopeQuestions` karar listesini dağıtımdan önce çözer; soru var olan askq yoluyla gider (`emitAskq`, önerilen seçenek yok, seçenekler «Ekle» ve «Ekleme», `allow_other` ile "Cevap yaz…", `protected`); soru ve gerekçe `trText` ile kullanıcının dilinde, ham ayrıntı sohbet satırının "Detay göster" alanında; her bulgu ayrı sorulur ve sırayla beklenir. Yanıt `submitAskqAnswer` ile gelir (kimlik öneki `phase9_scope_`; `index.ts`'deki kimliğe bağlı dallardan hiçbiri bu öneki tutmaz, yanıt koşan Faz 9 denetleyicisine düşer). Durdurmada bekleyen soru kapanır, koruma eklenmez, faz bugünkü durdurma yolundan geçer ("Faz 9 durduruldu"). (3) API arka ucu aynı alanı taşır: karar şemasına aynı üç alan, `phase-09-risk.md` şablonuna aynı kural metni (yeni yer tutucu yok; tek ajan aynı soruyu `ask_risk_decision` ile ayrıca sormaz), aynı çözüm işlevi. (4) Kayıt: her kapsam dışı bulgu `risk-scope-question` olayıyla (ayrıntı JSON: sonuç, risk, gerekçe, yanıt, faz, talimat, bozukluk nedeni). (5) Aynı isteğin sonraki Faz 9 incelemelerinde (akış sonundaki odaklı inceleme dahil) kapsam bağlamına bu istekteki yanıtlar eklenir: «Ekle» denenler istenmiş sayılır (`spec_asks=true`), «Ekleme» denenler yeniden sorulmaz. (6) `devs-spec-refresh.ts`: akış sonu şartname tazelemesi «Ekle» denenleri not olarak alır, kapsam dışı yazmaz (kayıt okunamazsa görünür satır). (7) `pipeline-end-summary.ts`: kapsam dışı bulgu varsa tek bilgi satırı (kaç bulgu, kaçı soruldu, kaçı eklendi, eklenmedi, yanıtsız, yalnız gösterildi, kip yüzünden sorulmadı, kararı eksik ya da bozuk).
-  - Kapılar ve «Ekle» düzeltmesinin istenmiş sayılması: (a) istek bütünlüğü (`measureRequestIntegrity`, `gate-autofix.ts`): yalnız kural bastırma işaretlerini ve denetim yapılandırması zayıflatmayı ölçer, kapsam mantığı yok; değişmedi, «Ekle» düzeltmesi de aynı ölçüden geçer. (b) Davranış onayı (`runBehaviorConsentGate`): yalnız ana Faz 8'den önce iki yerde çağrılır (`index.ts` Faz 8 girişleri), değişiklik kümesini şartname farkından kurar; `dispatchRiskFixes` onu çağırmaz ve «Ekle» şartnameyi değiştirmez; değişmedi. (c) Eski test: düzeltme metni ajana korumanın geçersiz kıldığı eski testi var olan `MYCL_OLD_TEST_OBSOLETE:` işaretiyle bildirmesini söyler; Faz 8 düzeltme kipi o testi değiştirmek için kullanıcıya bugünkü gibi ayrıca sorar (kip açıkken sorulmaz); sonraki incelemenin gerileme merceği kapsam bağlamındaki onay bölümünü görür ve bu korumanın gerektirdiği değişikliği istenmiş sayar (`spec_asks=true`), "eski davranışa dön" bulgusu üretmez. (d) Akış sonu şartname tazelemesi: yukarıdaki not. (e) Yabancı proje yazma onayı (`runForeignWriteConsentGate`): değişmedi; yabancı projede «Ekle» düzeltmesi de öteki düzeltmeler gibi yazma onayına takılır.
+  - Kapılar ve «Ekle» düzeltmesinin istenmiş sayılması: (a) istek bütünlüğü (`measureRequestIntegrity`, `gate-autofix.ts`): yalnız kural bastırma işaretlerini ve denetim yapılandırması zayıflatmayı ölçer, kapsam mantığı yok; değişmedi, «Ekle» düzeltmesi de aynı ölçüden geçer. (b) Davranış onayı (`runBehaviorConsentGate`): yalnız ana Faz 8'den önce iki yerde çağrılır (`index.ts` Faz 8 girişleri), değişiklik kümesini şartname farkından kurar; `dispatchRiskFixes` onu çağırmaz ve «Ekle» şartnameyi değiştirmez; değişmedi. (c) Eski test: düzeltme metni ajana korumanın geçersiz kıldığı eski testi var olan `MYGORT_OLD_TEST_OBSOLETE:` işaretiyle bildirmesini söyler; Faz 8 düzeltme kipi o testi değiştirmek için kullanıcıya bugünkü gibi ayrıca sorar (kip açıkken sorulmaz); sonraki incelemenin gerileme merceği kapsam bağlamındaki onay bölümünü görür ve bu korumanın gerektirdiği değişikliği istenmiş sayar (`spec_asks=true`), "eski davranışa dön" bulgusu üretmez. (d) Akış sonu şartname tazelemesi: yukarıdaki not. (e) Yabancı proje yazma onayı (`runForeignWriteConsentGate`): değişmedi; yabancı projede «Ekle» düzeltmesi de öteki düzeltmeler gibi yazma onayına takılır.
   - Bekleme: soru açıkken bekleme var olan `askqWaitTotalMs` ile faz süresinden düşer; canlı donma bekçisi `runtime.controller` doluyken işi meşgul sayar, Faz 9 denetleyicisi bekleme boyunca dolu kalır.
-  - Davranış regresyonu (kural 14): (1) Kapsam dışı olmayan bulgular aynı nesneyle aynı sırada geçer; kapsam dışı bulgu yoksa aynı dizi döner, kayıt yazılmaz (testle); karar, dağıtım sırası ve geçiş planı aynı. (2) Çürütücünün "yalnız göster" dediği kapsam dışı bulgu aynı nesne kalır (`rule`, 📌 satırı, `phase-9-complete` sayıları aynı), soru ve ek sohbet satırı yok, yalnız yeni kayıt olayı (testle). (3) Açık «Ekle» olmadan koruma eklenmez: kip açık, alan yok, alan bozuk, «Ekleme», yanıtsız kapanış (testle). (4) `conflicts_with_spec` ve `HARDENING_SCOPE_RULE` anlamı aynı; istemdeki metinleri değişmedi, eski testleri aynen geçer; yeni alan yalnız kapsam dışı sonuçlanan bulguda okunur. (5) Hiçbir şey sorma kipi: soru yok, bekleme yok, görünür not (testle). (6) `MYCL_TRIAL_SKIP_PHASE_9`: Faz 9 koşmadığı için yeni yol da koşmaz; dokunulmadı. (7) `phase-9-complete` ayrıntısındaki kapsam sayısı artık son kararlardan sayılır; soru sorulmadıysa `review.scopeBlockedCount` ile aynı, «Ekle» denen bulgu `fix` sayılır. (8) Akış özeti: kapsam dışı kayıt yoksa satır yok, özet aynı (testle).
+  - Davranış regresyonu (kural 14): (1) Kapsam dışı olmayan bulgular aynı nesneyle aynı sırada geçer; kapsam dışı bulgu yoksa aynı dizi döner, kayıt yazılmaz (testle); karar, dağıtım sırası ve geçiş planı aynı. (2) Çürütücünün "yalnız göster" dediği kapsam dışı bulgu aynı nesne kalır (`rule`, 📌 satırı, `phase-9-complete` sayıları aynı), soru ve ek sohbet satırı yok, yalnız yeni kayıt olayı (testle). (3) Açık «Ekle» olmadan koruma eklenmez: kip açık, alan yok, alan bozuk, «Ekleme», yanıtsız kapanış (testle). (4) `conflicts_with_spec` ve `HARDENING_SCOPE_RULE` anlamı aynı; istemdeki metinleri değişmedi, eski testleri aynen geçer; yeni alan yalnız kapsam dışı sonuçlanan bulguda okunur. (5) Hiçbir şey sorma kipi: soru yok, bekleme yok, görünür not (testle). (6) `MYGORT_TRIAL_SKIP_PHASE_9`: Faz 9 koşmadığı için yeni yol da koşmaz; dokunulmadı. (7) `phase-9-complete` ayrıntısındaki kapsam sayısı artık son kararlardan sayılır; soru sorulmadıysa `review.scopeBlockedCount` ile aynı, «Ekle» denen bulgu `fix` sayılır. (8) Akış özeti: kapsam dışı kayıt yoksa satır yok, özet aynı (testle).
   - Testler: yeni `test/phase-9-scope-question.test.ts`: hüküm alanı var, yok, bozuk (doğru ya da yanlış olmayan değer, gerekçesiz sor); alan yalnız kapsam dışı bulguya; sor ya da göster kararı (kip açık, kapsam dışı olmayan bulgu, alan yok, bozuk, yalnız göster); yanıt ayrıştırma; «Ekle» dönüşümü (karar `fix`, faz, onay cümlesi 2000 karakter kesmesinden sonra da başta, talimat satırı) ve «Ekleme» bugünkü 📌 satırı; soru metni (tireyle uydurma bileşik yok); çürütücü istemi ve API şablonu aynı kural metnini taşır (sabit eşik sözü yok), API karar şeması üç alanı taşır; sahte CLI ile çürütücü hükmünün bulguya bağlanması; denetleyici: önerisiz ve korumalı soru, yanıt gelene kadar bekleme, «Ekle», «Ekleme», serbest metin talimatı, kip açık, alan eksik ya da bozuk, yalnız göster, durdurma; kaynak metni bağlantısı (iki yolda dağıtıma giden liste soru sonrasından gelir, `index.ts` dağıtımı `p9.riskDecisions` okur, önek `index.ts` dallarına takılmaz); kayıt okuyucuları, şartname tazeleme notu, akış özeti satırı. Eski testler değişmedi: kaynak metni testleri `const decisions: RiskDecision[] = review.findings` satırını, `RiskDecision` arayüzünün `axis?: string; }` ile bitişini ve eşlemenin `fix_phase: f.fix_phase, axis: f.axis, }));` ile bitişini arıyor; bunlar aynı kaldı (soru sonrası liste `finalDecisions` adını aldı, yeni alan arayüzde ve eşlemede `axis`'ten önceye girdi; ilk gönderimde bu sıra yüzünden `evidence-closure` testi kırmızıydı, düzeltme ayrı commit).
   - Bilinen fark ve bilinmeyenler: (1) Çürütücünün sorma kararının doğruluğu ölçülmedi; ilk ölçüm deneme 234'te (e-cüzdan). (2) Soru sayısına üst sınır yok; çok kapsam dışı bulgu tek tek sorulur (üst sınır önerilebilir; eklenmedi). (3) Yabancı projede «Ekle» düzeltmesi ayrıca yazma onayı da sorar. (4) Kullanıcı soru açıkken ana sohbet kutusuna yazarsa var olan davranış koşan denetleyiciyi durdurur; soru kapanır, Faz 9 durdurulmuş sayılır. (5) API yolunda tek ajan alanları vermezse bulgu "karar eksik" görünür notuyla sorulmadan kalır. (6) Canlı koşuda sınanmadı; CI yalnız saf işlevleri, sahte CLI bağlantısını ve kaynak metnini ölçer.
   - Kırılma riski: çürütücü sorma kararını sık verirse koşu kullanıcıyı bekleyerek uzar; insansız deneme sürücüsü önerisiz soruyu yanıtlayamaz (sürücü bayrağı bu promptun ikinci bölümünde).
   - Kural 15: yeni modül, denetçi rolü, kapı türü ya da depo yok; "şimdi sor" kararı var olan çürütücü hükmüne eklenen alan, soru var olan askq yolu, kayıt var olan denetim kaydında yeni olay adı, okuyucular var olan özet, tazeleme ve inceleme bağlamı işlevlerinde.
 
 - **Oto onay listesi (`--allowedTools`) `claude` sürecine artık TEK değerde virgülle verilir (`--allowedTools "Read,Grep,Glob,Bash"`); üç başlatıcı bayrağı tek saf işlevden alır, boş ya da tanımsız listede bayrak yine yok, yalın ad olmayan girdi görünür hatayla durur; ret listesinin yazımı değişmedi (prompt 223)**
-  - Neden: `claude` 2.1.333 sürüm notu (belgedeki değişiklik günlüğü ve GitHub'daki CHANGELOG): "`--allowedTools` ve `--tools` birden çok değerle verilen bazı listelerde başlatmayı durdurur; listeyi tek değere koy, örnek `--allowedTools "Read,Edit,Write"`". MyCL bayrağı üç yerde ayrı değerlerle yazıyordu (`cli-run.ts`, `cli-session.ts`, `codegen/cli-backend.ts`); kurulu sürüm 2.1.332, en yenisi 2.1.341, bir güncelleme bütün ajan başlatmalarını durdurabilirdi. Prompt 222 raporundaki risk.
+  - Neden: `claude` 2.1.333 sürüm notu (belgedeki değişiklik günlüğü ve GitHub'daki CHANGELOG): "`--allowedTools` ve `--tools` birden çok değerle verilen bazı listelerde başlatmayı durdurur; listeyi tek değere koy, örnek `--allowedTools "Read,Edit,Write"`". MyGort bayrağı üç yerde ayrı değerlerle yazıyordu (`cli-run.ts`, `cli-session.ts`, `codegen/cli-backend.ts`); kurulu sürüm 2.1.332, en yenisi 2.1.341, bir güncelleme bütün ajan başlatmalarını durdurabilirdi. Prompt 222 raporundaki risk.
   - Yazılan: `tool-policy.ts` saf `allowedToolsArgs`: boş ya da tanımsız liste `[]`; dolu liste `["--allowedTools", adlar.join(",")]`; boş, virgül, boşluk ya da parantez içeren girdi `Error` fırlatır (tek değerde virgül ve boşluk listeyi böler; bugün hiçbir çağrı desen vermiyor). `cli-run.ts` ve `cli-session.ts` `args.push(...allowedToolsArgs(opts.allowedTools))`, `codegen/cli-backend.ts` `...allowedToolsArgs(ALLOWED_TOOLS)`; bayrağın argv'deki yeri aynı, ardından yine `--disallowedTools` gelir.
-  - Doğrulanan: kurulu 2.1.332 yardım çıktısı `--allowedTools, --allowed-tools <tools...>` "Comma or space-separated list of tool names to allow"; ikili dosyadaki ayrıştırıcı her değeri parantez dışındaki virgül ve boşluklardan böler ve oto onay kuralları bu ayrıştırıcıdan geçer, yani `"Read,Grep,Glob,Bash"` dört kural olur. 2.1.333 ve sonrası için sürüm notunun önerdiği biçim tam bu. Sonraki argümanı yutma: 2.1.326 "liste bayrağından sonra yazılan istem sessizce düşüyordu" hatasını düzeltti; MyCL'de istem `-p <mesaj>` ile en başta, bayraktan sonra hep `--` ile başlayan öğe gelir (testle). 2.1.337 eski araç adı ya da yalın `*` içeren listede durmayı düzeltti (2.1.333 gerilemesi); MyCL'in listelerinde ikisi de yok.
-  - Davranış regresyonu (kural 14): boş ya da tanımsız liste: eski dal `if (opts.allowedTools && opts.allowedTools.length > 0)` bayrak eklemiyordu, yeni işlev `[]` döner (testle; `llm-reasoning.ts` boş liste veriyor). Adlar ve sıra aynı, yalnız yazım tek değere iner (testle). `--disallowedTools`, `--tools`, `--strict-mcp-config` ve araçsız politikanın argv'si birebir aynı (araçsız çağrıların hiçbiri oto onay listesi vermiyor; testle). Klasör koruması listeyi dizi olarak almaya devam eder (`shouldFolderGuard`, kablolama testiyle). MyCL'in kendi sunucularının araçları: kod yazan ajanın listesinde `mcp__` adı yoktu, `bypassPermissions` altında onaysız koşuyorlardı, değişmedi.
+  - Doğrulanan: kurulu 2.1.332 yardım çıktısı `--allowedTools, --allowed-tools <tools...>` "Comma or space-separated list of tool names to allow"; ikili dosyadaki ayrıştırıcı her değeri parantez dışındaki virgül ve boşluklardan böler ve oto onay kuralları bu ayrıştırıcıdan geçer, yani `"Read,Grep,Glob,Bash"` dört kural olur. 2.1.333 ve sonrası için sürüm notunun önerdiği biçim tam bu. Sonraki argümanı yutma: 2.1.326 "liste bayrağından sonra yazılan istem sessizce düşüyordu" hatasını düzeltti; MyGort'de istem `-p <mesaj>` ile en başta, bayraktan sonra hep `--` ile başlayan öğe gelir (testle). 2.1.337 eski araç adı ya da yalın `*` içeren listede durmayı düzeltti (2.1.333 gerilemesi); MyGort'in listelerinde ikisi de yok.
+  - Davranış regresyonu (kural 14): boş ya da tanımsız liste: eski dal `if (opts.allowedTools && opts.allowedTools.length > 0)` bayrak eklemiyordu, yeni işlev `[]` döner (testle; `llm-reasoning.ts` boş liste veriyor). Adlar ve sıra aynı, yalnız yazım tek değere iner (testle). `--disallowedTools`, `--tools`, `--strict-mcp-config` ve araçsız politikanın argv'si birebir aynı (araçsız çağrıların hiçbiri oto onay listesi vermiyor; testle). Klasör koruması listeyi dizi olarak almaya devam eder (`shouldFolderGuard`, kablolama testiyle). MyGort'in kendi sunucularının araçları: kod yazan ajanın listesinde `mcp__` adı yoktu, `bypassPermissions` altında onaysız koşuyorlardı, değişmedi.
   - Testler: `test/tool-launch-args.test.ts` yeni bölüm: saf işlev (tanımsız, boş, tek ad, çok ad, sıra, `mcp__` adı, yalın olmayan girdi: desen, virgül, boşluk, sekme, boş); cli-run ve cli-session argv'sinde bayrak bir kez, ardından tek değer, sonra `--` ile başlayan öğe, ret listesi ve `--tools` aynen; boş ya da tanımsız listede bayrak yok; kod yazan ajanın gerçek argv'si; kablolama (`codeText`): üç çağrı yeri tek işleve gider, başlatıcılarda bayrak dizesi yok. Bilinçli değişen eski test: aynı dosyadaki prompt 222 iddiası (kod yazan ajanda `--allowedTools` ardından "Read") artık "Read,Edit,Write,Bash,Grep,Glob" bekler. `tool-policy.js` için `vi.mock` fabrikası yok.
   - Bilinen fark ve bilinmeyenler: (1) 2.1.333 ve sonrasında canlı sınanmadı (kurulu sürüm 2.1.332; araç güncellemesi Ümit'in iznine bağlı). (2) Sürüm notu "bazı listeler"in hangileri olduğunu yazmıyor; belgedeki komut başvurusu `--allowedTools` ve `--disallowedTools` örneklerini hâlâ ayrı değerlerle gösteriyor. (3) `--disallowedTools` bilerek ayrı değerlerle kaldı: sürüm notu onun için aynı şeyi söylemiyor, içinde boşluklu desenler var.
   - Kırılma riski: bir çağrıya ileride desen (`Bash(git log *)`) eklenirse çağrı başlamadan hatayla durur; tek değerli yazımın deseni taşıyıp taşımadığı o gün belgeden doğrulanmalı.
   - Kural 15: yeni mekanizma yok; var olan bayrağın yazımı tek saf işleve toplandı (prompt 222'deki `toolLaunchArgs` düzeni). API arka ucuna dokunulmadı.
 
-- **MyCL'in `claude` ile başlattığı her ajan yalnız politikasının listelediği yerleşik araçları görür (`--tools` izin listesi artık her politikada) ve yalnız açıkça verilen MCP sunucularını yükler (`--strict-mcp-config` artık her çağrıda): öteki Claude oturumlarına mesaj ve ajan listesi, araç arama, bulgu raporu, zamanlayıcı gibi araçlar ve kullanıcının kendi MCP sunucuları ile claude.ai bağlayıcıları hiçbir MyCL ajanına sunulmaz; MyCL'in kendi sunucuları (codebase memory, cognee) açıkken eskisi gibi yüklenir (prompt 222)**
-  - Neden: deneme 230 (`~/mycl-deneme/veteriner-230`, yapı `6bb1bc4`): Faz 1 oturum ajanı (`claude-opus-4-8`) 2026-12-10 13:25:07 UTC'de `ListAgents` çağırdı; ret listesinde yoktu, `tool-permission-denied` yazılmadı. 112 projenin izinde başıboş çağrılar: `ToolSearch` 56 (35 proje, 45'i Faz 1/2, sorgu `ask_clarifying`), `ReportFindings` 52 (35 proje, 46'sı Faz 8), `ScheduleWakeup` 4, `TaskStop` 1, `ListAgents` 1; `mcp__*`, `SendMessage`, `Agent` ve `Task` hiç çağrılmadı. Ret listesi yalnız adını bildiği araçları kapatır; izin listesi ve sıkı MCP kipi yalnız sıfır araç politikasındaydı. Kod yazan ajan `--strict-mcp-config` bayrağını yalnız MyCL'in sunucusu açıkken alıyordu; kapalıyken kullanıcının bağlayıcıları `bypassPermissions` altında açıktı.
+- **MyGort'in `claude` ile başlattığı her ajan yalnız politikasının listelediği yerleşik araçları görür (`--tools` izin listesi artık her politikada) ve yalnız açıkça verilen MCP sunucularını yükler (`--strict-mcp-config` artık her çağrıda): öteki Claude oturumlarına mesaj ve ajan listesi, araç arama, bulgu raporu, zamanlayıcı gibi araçlar ve kullanıcının kendi MCP sunucuları ile claude.ai bağlayıcıları hiçbir MyGort ajanına sunulmaz; MyGort'in kendi sunucuları (codebase memory, cognee) açıkken eskisi gibi yüklenir (prompt 222)**
+  - Neden: deneme 230 (`~/mygort-deneme/veteriner-230`, yapı `6bb1bc4`): Faz 1 oturum ajanı (`claude-opus-4-8`) 2026-12-10 13:25:07 UTC'de `ListAgents` çağırdı; ret listesinde yoktu, `tool-permission-denied` yazılmadı. 112 projenin izinde başıboş çağrılar: `ToolSearch` 56 (35 proje, 45'i Faz 1/2, sorgu `ask_clarifying`), `ReportFindings` 52 (35 proje, 46'sı Faz 8), `ScheduleWakeup` 4, `TaskStop` 1, `ListAgents` 1; `mcp__*`, `SendMessage`, `Agent` ve `Task` hiç çağrılmadı. Ret listesi yalnız adını bildiği araçları kapatır; izin listesi ve sıkı MCP kipi yalnız sıfır araç politikasındaydı. Kod yazan ajan `--strict-mcp-config` bayrağını yalnız MyGort'in sunucusu açıkken alıyordu; kapalıyken kullanıcının bağlayıcıları `bypassPermissions` altında açıktı.
   - Yazılan: `tool-policy.ts`: `LAUNCH_BASE_TOOLS` (tek taban: Read, Write, Edit, Bash, Grep, Glob, WebFetch, WebSearch, Agent, Workflow, Skill), `SUBAGENT_FAMILY_TOOLS` (Agent, Workflow, Skill), saf `launchToolNames` (taban eksi uygulanan ret listesinde adıyla geçenler; ret listesinde Agent ya da Task varsa aile birlikte düşer). `zeroToolLaunchArgs` genişletilip `toolLaunchArgs` adını aldı: sıfır araç politikasında `["--tools", "", "--strict-mcp-config"]` birebir aynı, öteki politikalarda `--tools <liste, tek değerde virgülle>` ve `--strict-mcp-config`. Üç başlatıcı bayrağı yalnız buradan alır: `cli-run.ts` ve `cli-session.ts` (eski çağrının yerinde), `codegen/cli-backend.ts` (`--disallowedTools` ardından). `applyMcpServerArgs` artık yalnız `--mcp-config <yollar>` verir; `--strict-mcp-config` sunucu açık da kapalı da tek kez `toolLaunchArgs` işlevinden gelir.
   - Politika başına sunulan liste: araçsız (sıfır araç, politika verilmeyen çağrı) hiçbiri; salt okunur Read, Bash, Grep, Glob, WebFetch, WebSearch; Bash yasak (çevirmen, Faz 1/2/9 soruları, model keşfi, EDD çözümleyici) Read, Grep, Glob, WebFetch, WebSearch; onay ajanı (Faz 3/4/7) ve karar ajanı Read, Bash, Grep, Glob, WebFetch, WebSearch, Agent, Workflow, Skill; düşman testi Read, Write, Edit, Bash, Grep, Glob, WebFetch, WebSearch; görsel tasarım ajanı Read, Write, Edit, Grep, Glob, WebFetch, WebSearch; tasarım yelpazesi ve müzakere Read, Bash, Grep, Glob, WebFetch, WebSearch; kod yazan ajan (bütün etiketler) tabanın tamamı.
-  - Kapanan araçlar (bugün açıktı; hiçbir MyCL talimatı ya da akışı onlara dayanmıyor): ListAgents, SendMessage, ToolSearch, ReportFindings, ScheduleWakeup, TaskStop, Monitor, TodoWrite ve görev listesi araçları (TaskCreate, TaskGet, TaskList, TaskUpdate), AskUserQuestion, plan kipi ve çalışma ağacı araçları, Cron araçları, LSP, MCP kaynak araçları, bildirim ve dosya gönderme araçları ve ortama bağlı öteki araçlar; kod yazan ajanda, düşman testinde ve görsel tasarım ajanında NotebookEdit (talimat proje dosyasını Write ve Edit ile yazmayı ister, `FILE_TOOLS_RULE`); alt ajanı yasaklayan politikalarda Workflow ve Skill (ret listesinde yoktular, açıktılar).
+  - Kapanan araçlar (bugün açıktı; hiçbir MyGort talimatı ya da akışı onlara dayanmıyor): ListAgents, SendMessage, ToolSearch, ReportFindings, ScheduleWakeup, TaskStop, Monitor, TodoWrite ve görev listesi araçları (TaskCreate, TaskGet, TaskList, TaskUpdate), AskUserQuestion, plan kipi ve çalışma ağacı araçları, Cron araçları, LSP, MCP kaynak araçları, bildirim ve dosya gönderme araçları ve ortama bağlı öteki araçlar; kod yazan ajanda, düşman testinde ve görsel tasarım ajanında NotebookEdit (talimat proje dosyasını Write ve Edit ile yazmayı ister, `FILE_TOOLS_RULE`); alt ajanı yasaklayan politikalarda Workflow ve Skill (ret listesinde yoktular, açıktılar).
   - Doğrulanan (kurulu CLI 2.1.332 ve code.claude.com belgesi): ad biçimi tek değerde virgülle (`--tools "Read,Edit"`; yardım çıktısı ve CLI başvurusu); belgedeki değişiklik günlüğüne göre 2.1.333'ten beri birden çok değere bölünmüş bazı listeler başlatmayı durdurabiliyor, bu yüzden tek değer. Tanınmayan ad: 2.1.332'nin kendi kodu listedeki bilinmeyen adı sessizce yok sayar; 2.1.333–2.1.336 eski adı (`Task`) görünce başlatmayı durdurdu (2.1.337'de düzeldi), bu yüzden listede yalnız güncel adlar var, `Task` yok; her ad kurulu sürümde tanımlı. `--tools` MCP araçlarına dokunmaz; `--strict-mcp-config` `.mcp.json`, `~/.claude.json` ve eklenti sunucularını (belge) ve claude.ai bağlayıcılarını (kurulu CLI'ın kodu: "MCP servers are restricted to explicitly passed config") atlar. ToolSearch listede yokken MCP araçları baştan yüklenir (belge, MCP sayfası). `--advisor` API'nin koştuğu sunucu aracıdır, `--tools` ona dokunmaz (belge, araç başvurusu). Ultracode `--settings` ile açılır, işi Workflow ve Agent ile kurar, iş akışı yazım rehberini Skill ile yükler; üçü alt ajana izin veren politikada açık. `--allowedTools` yalnız onaylar; `--tools` listesi varken listede olmayan araç verilmez (kurulu CLI'ın kodu). Glob ve Grep macOS ve Linux'ta varsayılan kümede yok, listede adıyla verilince gelir (belge).
-  - Davranış regresyonu (kural 14): sıfır araç argv'si birebir aynı (testle); ret listeleri birebir aynı (üç başlatıcıda testle); her politika bugün kullandığı araçları korur (salt okunur Read, Grep, Glob, Bash; Bash yasak Read, Grep, Glob; kod yazan altı aracın hepsi; model keşfi WebSearch ve WebFetch); MyCL'in sunucuları açıkken `--mcp-config <yollar>` ve istemdeki ipuçları aynı; `--advisor` aynen; tehlikeli Bash desenleri ve süreç öldürme yasağı ret listesinde; `tool-permission-denied` kaydı ve araçsız çağrının uyarı satırı değişmedi; sınıf ultracode'u alan Faz 3/4/7 ajanı Agent, Workflow ve Skill görür; kod yazan ajanın beceri eklentisi (`--plugin-dir`) MCP sunucusu taşımıyor, becerileri Skill ve alt ajanları Agent ile koşar, ikisi açık. Bilerek değişen: alt ajanı yasaklayan politikalarda Workflow ve Skill kapandı; Bash'i açık olup oto onay listesinde (`--allowedTools`) Grep ve Glob bulunmayan çağrılar bu iki aracı artık görür (belgeye göre macOS ve Linux'ta varsayılan kümede yoklar; Bash'li çağrıların çoğu ikisini zaten istiyordu).
-  - Testler: yeni `test/tool-launch-args.test.ts`: on politikanın listesi ve bayrakları; hiçbir listede ListAgents, SendMessage, ToolSearch ve Task yok; taban dışı araç boş ret listesinde de açılmaz; kullanılan araçlar korunur; alt ajan ailesi birlikte düşer; sınıf ultracode'u alan politika aileyi görür; cli-run ve cli-session argv'sinde tek `--tools` (tek değer) ve tek `--strict-mcp-config`, ret listesi aynen; `--advisor` aynen; kod yazan ajanın gerçek argv'si MyCL sunucusu kapalıyken ve açıkken (tek `--strict-mcp-config`, `--mcp-config` yolları aynen); kablolama (`codeText`): üç çağrı yeri tek işleve gider, başlatıcılarda bayrak dizesi yazılmaz. Bilinçli değişen eski testler: `test/cli-tool-policy.test.ts` içindeki "öteki politikalarda bu bayraklar YOK" iddiası "öteki politikalar da izin listesi alır, ret listesi aynı" oldu; `src/codebase-memory-setup.test.ts` içinde `applyMcpServerArgs` çıktısı artık `--strict-mcp-config` taşımaz.
-  - Bilinen fark ve bilinmeyenler: (1) canlı ölçülmedi (deneme amaçlı `claude -p` çağrısı koşturulmadı); CI yalnız argv'yi sınar. (2) Belgeye göre 2.1.333'ten beri birden çok değere bölünmüş "bazı" listeler başlatmayı durdurabiliyor; MyCL'in `--allowedTools` bayrağı hâlâ birden çok değerle veriliyor (bu değişiklik dokunmadı; hangi listelerin durduğu belgede yok). (3) 2.1.333–2.1.336'da hiç var olmamış bir adın `--tools` içinde ne yaptığı belgede yok; listede yalnız güncel adlar olduğu için bu yol tetiklenmez. (4) Workflow ve Skill ret listesine yazılmadı; alt ajanı yasaklayan politika onları izin listesinden düşürür. (5) Ağ geçidi (`ANTHROPIC_BASE_URL`) arkasında ToolSearch listede yokken 2.1.304'te bütün istekler düşüyordu, 2.1.305'te düzeldi; MyCL abonelikte doğrudan bağlanır.
-  - Kırılma riski: bir ajan bugün kapanan bir araca (ör. NotebookEdit, TodoWrite) dayanan bir yol izlerse "No such tool available" alır ve başka yoldan sürer; 112 projenin izinde böyle bir çağrı yoktu. Kullanıcı kendi MCP sunucusunu MyCL ajanlarına bilerek veriyorduysa artık verilmez (README ve güvenlik belgesi söylüyor).
+  - Davranış regresyonu (kural 14): sıfır araç argv'si birebir aynı (testle); ret listeleri birebir aynı (üç başlatıcıda testle); her politika bugün kullandığı araçları korur (salt okunur Read, Grep, Glob, Bash; Bash yasak Read, Grep, Glob; kod yazan altı aracın hepsi; model keşfi WebSearch ve WebFetch); MyGort'in sunucuları açıkken `--mcp-config <yollar>` ve istemdeki ipuçları aynı; `--advisor` aynen; tehlikeli Bash desenleri ve süreç öldürme yasağı ret listesinde; `tool-permission-denied` kaydı ve araçsız çağrının uyarı satırı değişmedi; sınıf ultracode'u alan Faz 3/4/7 ajanı Agent, Workflow ve Skill görür; kod yazan ajanın beceri eklentisi (`--plugin-dir`) MCP sunucusu taşımıyor, becerileri Skill ve alt ajanları Agent ile koşar, ikisi açık. Bilerek değişen: alt ajanı yasaklayan politikalarda Workflow ve Skill kapandı; Bash'i açık olup oto onay listesinde (`--allowedTools`) Grep ve Glob bulunmayan çağrılar bu iki aracı artık görür (belgeye göre macOS ve Linux'ta varsayılan kümede yoklar; Bash'li çağrıların çoğu ikisini zaten istiyordu).
+  - Testler: yeni `test/tool-launch-args.test.ts`: on politikanın listesi ve bayrakları; hiçbir listede ListAgents, SendMessage, ToolSearch ve Task yok; taban dışı araç boş ret listesinde de açılmaz; kullanılan araçlar korunur; alt ajan ailesi birlikte düşer; sınıf ultracode'u alan politika aileyi görür; cli-run ve cli-session argv'sinde tek `--tools` (tek değer) ve tek `--strict-mcp-config`, ret listesi aynen; `--advisor` aynen; kod yazan ajanın gerçek argv'si MyGort sunucusu kapalıyken ve açıkken (tek `--strict-mcp-config`, `--mcp-config` yolları aynen); kablolama (`codeText`): üç çağrı yeri tek işleve gider, başlatıcılarda bayrak dizesi yazılmaz. Bilinçli değişen eski testler: `test/cli-tool-policy.test.ts` içindeki "öteki politikalarda bu bayraklar YOK" iddiası "öteki politikalar da izin listesi alır, ret listesi aynı" oldu; `src/codebase-memory-setup.test.ts` içinde `applyMcpServerArgs` çıktısı artık `--strict-mcp-config` taşımaz.
+  - Bilinen fark ve bilinmeyenler: (1) canlı ölçülmedi (deneme amaçlı `claude -p` çağrısı koşturulmadı); CI yalnız argv'yi sınar. (2) Belgeye göre 2.1.333'ten beri birden çok değere bölünmüş "bazı" listeler başlatmayı durdurabiliyor; MyGort'in `--allowedTools` bayrağı hâlâ birden çok değerle veriliyor (bu değişiklik dokunmadı; hangi listelerin durduğu belgede yok). (3) 2.1.333–2.1.336'da hiç var olmamış bir adın `--tools` içinde ne yaptığı belgede yok; listede yalnız güncel adlar olduğu için bu yol tetiklenmez. (4) Workflow ve Skill ret listesine yazılmadı; alt ajanı yasaklayan politika onları izin listesinden düşürür. (5) Ağ geçidi (`ANTHROPIC_BASE_URL`) arkasında ToolSearch listede yokken 2.1.304'te bütün istekler düşüyordu, 2.1.305'te düzeldi; MyGort abonelikte doğrudan bağlanır.
+  - Kırılma riski: bir ajan bugün kapanan bir araca (ör. NotebookEdit, TodoWrite) dayanan bir yol izlerse "No such tool available" alır ve başka yoldan sürer; 112 projenin izinde böyle bir çağrı yoktu. Kullanıcı kendi MCP sunucusunu MyGort ajanlarına bilerek veriyorduysa artık verilmez (README ve güvenlik belgesi söylüyor).
   - Kural 15: yeni mekanizma yok; var olan `--tools` ve `--strict-mcp-config` yolu her politikaya genişledi, `zeroToolLaunchArgs` yeniden adlandırıldı (`toolLaunchArgs`), `--strict-mcp-config` `applyMcpServerArgs` işlevinden bu tek işleve taşındı. API arka ucuna ve kapı onarım ajanının `allowed_tool_names` uygulamasına dokunulmadı.
 
-- **Dört karar "bu ajan hangi dosyayı değiştirdi" sorusunu yalnız araç çağrılarından cevaplamaz, var olan dosya durumu ölçüsü de girer: Faz 8 teknik borç taraması, Faz 5 "değişiklik gerekmedi" kararı, kapı düzeltmesinden sonraki kurulum, yeniden başlatma ve geç düzeltme kararları, düşman testinin test dosyası listesi; MyCL'in projeye tek seferlik yazdıkları iş damgasında ajanın işi sayılmaz (prompt 221).**
-  - Neden: denemeler 227 ve 228: hiç yazma olayı yokken `phase-8-complete | green=2/3 debt=0`. Faz 8 kapısının teknik borç taraması listesi yalnız `tdd-prod-write` ve `code-edit` olaylarından kuruluyordu; ajan dosyaları kabukla yazınca tarama boş listeyi taradı ve borç sıfır göründü. Deneme 229: `FILE_TOOLS_RULE` işe yaradı ama kabukla düzenleme yine oldu (`rm app.py; sed -i '' ... run.py`). Danışmanın kararı: dört yer dosya durumundan da ölçer; ilke: bir kapı ya da karar "bu ajan hangi dosyaları değiştirdi" sorusunu yalnız araç çağrılarından cevaplamaz. Prompt 220'nin bilinen farkı (1) (MyCL'in tek seferlik yazımları dosya durumu kanıtında elenmiyordu, var olan projede R4 delinirdi) aynı işte kapandı.
-  - Yazılan: (1) `fix/scope.ts` `requestChangedFiles`: istek tabanından beri eklenen ya da değişen dosyalar (var olan `resolveWorkBase` düzeltme noktası olmadan ve `changedSinceIterationBase`); taban yoksa ya da okunamazsa `null` ve var olan `noteIterationBaseMissing` notu. `phase-8.ts`: kapı taraması olay listesi ∪ `debtScopeFromFileState` (saf `gateDebtFileStateExtras`: `isRuntimeProdFile`, bağımlılık ve test çıktısı klasörleri dışarıda); olayda olmayanlar `tdd-tech-debt-file-state` kaydına yazılır. `index.ts` `iterationAgentAuthoredFiles` aynı ölçüye geçti (prompt 220'nin yolu, ölçü aynı). (2) `phase-5.ts`: faz başındaki `snapshotAttemptStart` dönüşü artık saklanır (`phaseStartSnap`); `no_change_needed` dalında `filesChangedSincePhaseStart` (var olan `changedFilesSinceFixSnapshot` ve saf `phase5FileStateChanges`: MyCL çıktıları, kaynak dışı ve bağımlılık klasörleri dışarıda, silinen dosya sayılmaz); değişen dosya varsa "ZATEN karşılıyor" iletisi ve `phase-5-no-change-needed` olayı yazılmaz, görünür ileti ve `phase-5-file-state-writes` olayı yazılır, faz yazma yolundan sürer. (3) `gate-autofix.ts`: kabul edilen düzeltmenin sonucunda `fileStateFiles` (düzeltmeden önceki yedeğe göre, var olan `changedFilesSinceFixSnapshot`; saf `fixFileStateExtras`: kaynak uzantılı, kökteki derleme ayarı ya da profilin bildirim dosyası; Edit kaydındakiler, kapsam dışı yollar, bağımlılık ve test çıktısı klasörleri dışarıda) ve `gate-autofix-file-state` kaydı; `fixChangedFiles` = Edit kaydı ∪ dosya durumu. `index.ts` ve `phase-8.ts`: kurulum (`installAfterFixIfNeeded`), yeniden başlatma (`restartAppAfterInPhaseFix`), geç düzeltme dönüşü (`lateFixRecheck`), Faz 13'ün düzenlenen dosya listesi, Faz 8'in test turu ve uygulama denetimi kurulumu birleşik listeyi alır. (4) `phase-8.ts` `withFileStateTests`: düşman testi çağrısında projede beliren test dosyaları (karalama temizliğinin var olan ölçüsü `listProjectFilesStrict`; saf `adversarialFileStateTests`) `writtenFiles` listesine eklenir; `.mycl` okuyucu ayıklaması ve `recordAdversarialRedTests` bunları da görür; `adversarial-file-state-tests` kaydı; liste alınamazsa görünür not. (5) `task-completion.ts` saf `fileStateEvidenceFiles`: `filterAgentAuthored` ve kaynak kapsamı (kaynak uzantılı, kökteki derleme ya da test ayarı değil, `mycl-e2e/`, test çıktısı ya da bağımlılık klasöründe değil); `index.ts` MyCL imzalı iskeleti (başka bir test klasörüne yazılan duman testi) içerikten eler (var olan `isMyclScaffoldContent`). Seçilen en küçük yol: MyCL'in tek seferlik yazdıkları ya kaynak dışıdır (bildirim, kilit, `.gitignore`, `index.html` CSP etiketi, json kapı ayarları) ya kökteki ayardır (`playwright.config.ts`, `vite.config.ts`, `*.config.js`) ya `mycl-e2e/` altındadır ya da imzalıdır; yazma noktalarına kayıt eklemek yerine var olan sınıflandırıcılar kullanıldı (stack bağımsız).
+- **Dört karar "bu ajan hangi dosyayı değiştirdi" sorusunu yalnız araç çağrılarından cevaplamaz, var olan dosya durumu ölçüsü de girer: Faz 8 teknik borç taraması, Faz 5 "değişiklik gerekmedi" kararı, kapı düzeltmesinden sonraki kurulum, yeniden başlatma ve geç düzeltme kararları, düşman testinin test dosyası listesi; MyGort'in projeye tek seferlik yazdıkları iş damgasında ajanın işi sayılmaz (prompt 221).**
+  - Neden: denemeler 227 ve 228: hiç yazma olayı yokken `phase-8-complete | green=2/3 debt=0`. Faz 8 kapısının teknik borç taraması listesi yalnız `tdd-prod-write` ve `code-edit` olaylarından kuruluyordu; ajan dosyaları kabukla yazınca tarama boş listeyi taradı ve borç sıfır göründü. Deneme 229: `FILE_TOOLS_RULE` işe yaradı ama kabukla düzenleme yine oldu (`rm app.py; sed -i '' ... run.py`). Danışmanın kararı: dört yer dosya durumundan da ölçer; ilke: bir kapı ya da karar "bu ajan hangi dosyaları değiştirdi" sorusunu yalnız araç çağrılarından cevaplamaz. Prompt 220'nin bilinen farkı (1) (MyGort'in tek seferlik yazımları dosya durumu kanıtında elenmiyordu, var olan projede R4 delinirdi) aynı işte kapandı.
+  - Yazılan: (1) `fix/scope.ts` `requestChangedFiles`: istek tabanından beri eklenen ya da değişen dosyalar (var olan `resolveWorkBase` düzeltme noktası olmadan ve `changedSinceIterationBase`); taban yoksa ya da okunamazsa `null` ve var olan `noteIterationBaseMissing` notu. `phase-8.ts`: kapı taraması olay listesi ∪ `debtScopeFromFileState` (saf `gateDebtFileStateExtras`: `isRuntimeProdFile`, bağımlılık ve test çıktısı klasörleri dışarıda); olayda olmayanlar `tdd-tech-debt-file-state` kaydına yazılır. `index.ts` `iterationAgentAuthoredFiles` aynı ölçüye geçti (prompt 220'nin yolu, ölçü aynı). (2) `phase-5.ts`: faz başındaki `snapshotAttemptStart` dönüşü artık saklanır (`phaseStartSnap`); `no_change_needed` dalında `filesChangedSincePhaseStart` (var olan `changedFilesSinceFixSnapshot` ve saf `phase5FileStateChanges`: MyGort çıktıları, kaynak dışı ve bağımlılık klasörleri dışarıda, silinen dosya sayılmaz); değişen dosya varsa "ZATEN karşılıyor" iletisi ve `phase-5-no-change-needed` olayı yazılmaz, görünür ileti ve `phase-5-file-state-writes` olayı yazılır, faz yazma yolundan sürer. (3) `gate-autofix.ts`: kabul edilen düzeltmenin sonucunda `fileStateFiles` (düzeltmeden önceki yedeğe göre, var olan `changedFilesSinceFixSnapshot`; saf `fixFileStateExtras`: kaynak uzantılı, kökteki derleme ayarı ya da profilin bildirim dosyası; Edit kaydındakiler, kapsam dışı yollar, bağımlılık ve test çıktısı klasörleri dışarıda) ve `gate-autofix-file-state` kaydı; `fixChangedFiles` = Edit kaydı ∪ dosya durumu. `index.ts` ve `phase-8.ts`: kurulum (`installAfterFixIfNeeded`), yeniden başlatma (`restartAppAfterInPhaseFix`), geç düzeltme dönüşü (`lateFixRecheck`), Faz 13'ün düzenlenen dosya listesi, Faz 8'in test turu ve uygulama denetimi kurulumu birleşik listeyi alır. (4) `phase-8.ts` `withFileStateTests`: düşman testi çağrısında projede beliren test dosyaları (karalama temizliğinin var olan ölçüsü `listProjectFilesStrict`; saf `adversarialFileStateTests`) `writtenFiles` listesine eklenir; `.mygort` okuyucu ayıklaması ve `recordAdversarialRedTests` bunları da görür; `adversarial-file-state-tests` kaydı; liste alınamazsa görünür not. (5) `task-completion.ts` saf `fileStateEvidenceFiles`: `filterAgentAuthored` ve kaynak kapsamı (kaynak uzantılı, kökteki derleme ya da test ayarı değil, `mygort-e2e/`, test çıktısı ya da bağımlılık klasöründe değil); `index.ts` MyGort imzalı iskeleti (başka bir test klasörüne yazılan duman testi) içerikten eler (var olan `isMyGortScaffoldContent`). Seçilen en küçük yol: MyGort'in tek seferlik yazdıkları ya kaynak dışıdır (bildirim, kilit, `.gitignore`, `index.html` CSP etiketi, json kapı ayarları) ya kökteki ayardır (`playwright.config.ts`, `vite.config.ts`, `*.config.js`) ya `mygort-e2e/` altındadır ya da imzalıdır; yazma noktalarına kayıt eklemek yerine var olan sınıflandırıcılar kullanıldı (stack bağımsız).
   - Davranış regresyonu (kural 14): yazma olayları tam olan iş: (1) olaydaki dosya ikinci kez eklenmez ve kayıt yazılmaz (testle); tek bilerek fark: bu istekte Faz 5, 6 ya da 7'de değişen çalışan üretim dosyaları da taranır, bugün Faz 9 bulgusu olan borç işareti artık Faz 8 kapısını düşürür. (2) `ui-file-write` sıfırdan büyükse karar kodu aynı (`continue`), dosya durumu ölçülmez. (3) Düzeltici yalnız Edit kullandıysa ve başka kaynak dosyası değişmediyse `fileStateFiles` yok, `fixChangedFiles` Edit listesinin kendisi (testle); test ürünleri (veritabanı, önbellek, rapor) girmez. (4) Düşman testi yalnız Write ile yazdıysa ek yok. (5) Yazma olayı varsa ölçüm yok (prompt 220 testleri aynen). Taban yok ya da ölçüm düşerse: (1) bugünkü olay listesi ve var olan not; (2) bugünkü karar ve görünür not; (3) bugünkü Edit listesi; (4) bugünkü liste ve not; (5) bugünkü yol. Faz 8'in öteki ölçüleri (yeşil sayısı, kabul ölçütü kapsaması, takım koşusu, yeniden üretim, susturma) ve bütünlük ile gevşetme denetimleri (`integrityOf`, Edit listesi ve yedekle) değişmedi.
-  - Testler: yeni `test/file-state-decisions.test.ts` (geçici git deposu ve saf işlevler): (1) yazma olayı yokken kabukla yazılan borçlu `app/service.py` taramaya girer, `decideTddGate` düşer, kayıt satırı yazılır; olaydaki dosya ikinci kez eklenmez; taban yokken `null` ve görünür neden. (2) Faz 5: kopya yedekle kabukla yazılan dosya görülür, MyCL çıktısı ve test çıktısı klasörü sayılmaz; değişiklik yoksa boş liste, yedek yoksa `null` ve not; ölçüm "ZATEN" iletisinden önce (kablolama). (3) sahte düzeltici Edit kullanmadan `src/b.ts` yazar → `fileStateFiles`, birleşik liste ve kayıt; yalnız `app.db` yazarsa sonuç bugünküyle aynı; saf süzgeç; çağrı yerlerinin kablolaması. (4) saf `adversarialFileStateTests` ve kablolama. (5) `task-completion.test.ts` saf `fileStateEvidenceFiles`; `pipeline-e2e.test.ts` prompt 220 bölümünde yalnız MyCL kurulum yazımları değişince iş kuyruğa döner. Eski kaynak metni testleri bilerek güncellendi: `restart-after-fix.test.ts` ve `late-fix-recheck.test.ts` çağrı metni `courtFix?.editedFiles ?? []` → `courtFix ? fixChangedFiles(courtFix) : []` (sayımlar ve sıra aynı).
+  - Testler: yeni `test/file-state-decisions.test.ts` (geçici git deposu ve saf işlevler): (1) yazma olayı yokken kabukla yazılan borçlu `app/service.py` taramaya girer, `decideTddGate` düşer, kayıt satırı yazılır; olaydaki dosya ikinci kez eklenmez; taban yokken `null` ve görünür neden. (2) Faz 5: kopya yedekle kabukla yazılan dosya görülür, MyGort çıktısı ve test çıktısı klasörü sayılmaz; değişiklik yoksa boş liste, yedek yoksa `null` ve not; ölçüm "ZATEN" iletisinden önce (kablolama). (3) sahte düzeltici Edit kullanmadan `src/b.ts` yazar → `fileStateFiles`, birleşik liste ve kayıt; yalnız `app.db` yazarsa sonuç bugünküyle aynı; saf süzgeç; çağrı yerlerinin kablolaması. (4) saf `adversarialFileStateTests` ve kablolama. (5) `task-completion.test.ts` saf `fileStateEvidenceFiles`; `pipeline-e2e.test.ts` prompt 220 bölümünde yalnız MyGort kurulum yazımları değişince iş kuyruğa döner. Eski kaynak metni testleri bilerek güncellendi: `restart-after-fix.test.ts` ve `late-fix-recheck.test.ts` çağrı metni `courtFix?.editedFiles ?? []` → `courtFix ? fixChangedFiles(courtFix) : []` (sayımlar ve sıra aynı).
   - Bilinen fark: (1) düşman testinde kabukla içeriği değiştirilen eski test dosyası görünmez (liste yalnız yeni dosyaları ayırır). (2) kabukla yalnız stil, şablon ya da json değiştiren iş dosya durumundan kanıt almaz, kuyruğa döner (temkinli taraf). (3) mahkeme düzeltmesinin geri alma kararı (`courtFix.editedFiles.length`, `index.ts`) ve Faz 8 uygulama denetiminde düzeltmeden sonraki test koşusu (`fix.editedFiles.length > 0`) hâlâ yalnız Edit kaydına bakar; kapsam dışı bırakıldı. (4) Faz 5 yedeği kopya yöntemiyle alındıysa ve aynı projede üçten çok kapı düzeltmesi yedeği alınırsa budanabilir; o zaman karar bugünkü yola düşer ve not yazılır.
   - Kırılma riski: Faz 8 kapısı önceki fazlarda yazılmış borç işaretleri yüzünden yeni düşüşler verebilir; bu istekte değişen eski bir dosyadaki önceden var olan işaret de sayılır (olay listesindeki dosyada bugün de böyle). Bir biçimlendirici ya da üreteç düzeltme sırasında kaynak dosyası değiştirirse kurulum, yeniden başlatma ya da Faz 10'dan yeniden koşu tetiklenebilir.
-  - Kural 15: yeni modül, kapı türü, denetçi ya da kayıt deposu yok; kabuk komutu ayrıştırıcısı yok; CLI'nin `allowed_tool_names` uygulamamasına dokunulmadı. Ölçümler var olan yollar: istek tabanı (`resolveWorkBase`, `changedSinceIterationBase`), düzeltme yedeği (`changedFilesSinceFixSnapshot`), faz başı yedeği (`snapshotAttemptStart`, dönüşü önceden atılıyordu), karalama temizliği listesi (`listProjectFilesStrict`), sınıflandırıcılar (`file-classify.ts`, `DENY_SEGMENTS`, `isMyclScaffoldContent`). Yeni olan yalnız dört denetim olayı adı (`tdd-tech-debt-file-state`, `phase-5-file-state-writes`, `gate-autofix-file-state`, `adversarial-file-state-tests`) ve sonuç alanı `fileStateFiles`.
+  - Kural 15: yeni modül, kapı türü, denetçi ya da kayıt deposu yok; kabuk komutu ayrıştırıcısı yok; CLI'nin `allowed_tool_names` uygulamamasına dokunulmadı. Ölçümler var olan yollar: istek tabanı (`resolveWorkBase`, `changedSinceIterationBase`), düzeltme yedeği (`changedFilesSinceFixSnapshot`), faz başı yedeği (`snapshotAttemptStart`, dönüşü önceden atılıyordu), karalama temizliği listesi (`listProjectFilesStrict`), sınıflandırıcılar (`file-classify.ts`, `DENY_SEGMENTS`, `isMyGortScaffoldContent`). Yeni olan yalnız dört denetim olayı adı (`tdd-tech-debt-file-state`, `phase-5-file-state-writes`, `gate-autofix-file-state`, `adversarial-file-state-tests`) ve sonuç alanı `fileStateFiles`.
 
-- **İşin tamamlanma kararı dosya durumunu da kanıt sayar: yazma kaydı yokken istek tabanından beri eklenen ya da değişen proje dosyası (MyCL'in kendi çıktıları hariç) işi tamamlar ve bu kör nokta sohbette ve denetim kaydında görünür; dosya yazan ajanların talimatı proje dosyasını dosya araçlarıyla yazmayı ister; deneme aracının hükmü yalnız süren istekten hesaplanır (prompt 220).**
+- **İşin tamamlanma kararı dosya durumunu da kanıt sayar: yazma kaydı yokken istek tabanından beri eklenen ya da değişen proje dosyası (MyGort'in kendi çıktıları hariç) işi tamamlar ve bu kör nokta sohbette ve denetim kaydında görünür; dosya yazan ajanların talimatı proje dosyasını dosya araçlarıyla yazmayı ister; deneme aracının hükmü yalnız süren istekten hesaplanır (prompt 220).**
   - Neden: deneme 228 (`kargo-sabit-228`, build `8462268`, Faz 9 deneme anahtarıyla kapalı). Faz 8 TDD ajanı (`claude-sonnet-5-5`, yüksek) bütün dosyaları kabukla yazdı: Bash 22 çağrı, Write 0 (`cat > tests/conftest.py <<'EOF'`, `open(...,'w')` içeren `python3 -` betiği, `sed -i`). İlk yinelemede hiç `tdd-test-write`, `tdd-prod-write` ya da `code-edit` olayı düşmedi; iş `task-completion-refused | bu iterasyonda hiçbir dosya değişmedi …` ile kuyruğa döndü ve Faz 1'den yeniden koştu (`deneme=2`), oysa istek tabanı `files=2`'den `files=24`'e çıkmıştı. İstek başına yazma olayı: 210 → 35, 221 → 19, 223 → 9, 225 → 3, 226 → 4, 227 → 0, 228 → 0. Deneme 227 yalnız `realapp-verify-pass` "değişiklik gerekmedi" sayıldığı için bitmişti: altı dosyayı değiştiren iş için yanlış kanıt türü. Kök: `decideTaskCompletion` R2 yalnız yazma olaylarına ve `agentAuthoredFiles` alanına bakıyordu; çağıran yer (`onTaskMaybeComplete`) bu alanı hiç vermiyordu, dal üretimde ölüydü.
-  - Yazılan: (A) `task-completion.ts`: yeni kanıt türü `file-state`; yazma olayı yoksa R2, `agentAuthoredFiles` doluysa işi tamamlar (R3'ten önce); saf `needsFileStateEvidence` (ölçüm yalnız teslim edilebilir var, kayıt okunur, pencere tam ve yazma olayı yokken gerekir). `index.ts` `iterationAgentAuthoredFiles`: istek tabanını var olan `resolveWorkBase` ile seçer (düzeltme noktası yok sayılır, yalnız istek tabanı), var olan `changedSinceIterationBase` ile eklenen ve değişen dosyaları ölçer (`.mycl`, `error_folder`, sanal ortamlar, `node_modules` gibi dizinler zaten dışarıda), var olan `filterAgentAuthored` ile MyCL'in akış sonu çıktılarını eler (`devs/`, `docs/guide-shots/`, `docs/help-pages.json`, kılavuz dosyaları, bütün `.md`, `.png`, `.jpg`); prototip önbelleği proje dışına yazılır. Taban yoksa ya da ölçülemezse var olan `noteIterationBaseMissing` satırı yazılır ve karar bugünkü gibi yalnız yazma kaydıyla verilir. Test kapısı `__onTaskMaybeCompleteForTest`. (B) Kanıt dosya durumundan geldiyse sohbette "ℹ️ Bu turda N proje dosyası değişti (…) ama hiçbir dosya yazma kaydı yok — dosyalar dosya araçlarıyla değil kabuk komutuyla yazılmış görünüyor. İş, dosya durumundan doğrulanarak tamamlandı." ve denetim kaydında `task-completion-file-evidence` (`files=N yazma_kaydi=0 | ilk sekiz dosya`). (C) `agent-language.ts` `FILE_TOOLS_RULE`: proje dosyası yalnız Write (yeni dosya) ve Edit (değişiklik) ile yazılır; `>` ve `>>` yönlendirme, heredoc, `tee`, yerinde düzenleme (`sed -i` gibi) ve dosya yazan satır içi betik yasak; kabuk komut koşmak için serbest (test, derleme, bağımlılık kurulumu, lint, biçimlendirici, kod üreteci; onların yazdığı dosyalar beklenir); stack bağımsız. Kod yazan ajanların tek girişi `createCodegenBackend` kuralı dil kuralından (ve açıksa aşırı mühendislik denetiminden) sonra ekler: Faz 5, Faz 8, kapı onarımı, `verify-feature`, paralel modül; araç listesinde Write ya da Edit olmayan Faz 0 kök neden ajanı almaz. Düşman testi yazarının `ADVERSARIAL_SYSTEM` talimatına da eklendi. Şablonlara dokunulmadı (tek kaynak; koşan denemenin okuduğu dosyalar değişmez). (E) `harness.mjs`: hüküm ve doğrulama boşlukları üründeki gibi `eventsSince(…, iteration_started_at)` ile süzülmüş olaylardan; başlangıç okunamazsa bunu yazar ve bütün kayıttan hesaplar; `auditEvents` sayısı bütün kaydı göstermeye devam eder. Belge: `docs/fazlar.md` Sonuç maddesi; README tamamlanma kanıtını anlatmadığı için değişmedi.
-  - D (yalnız rapor, düzeltilmedi; karar danışmanın): yazma olayına bakan öteki yerler, kabukla yazılan dosya için. Kör: (1) Faz 8 kapısının teknik borç taraması kapsamı (`phase-8.ts` ~3301) yalnız `tdd-prod-write` ve `code-edit` olaylarından kurulur. (2) Faz 5 normal kip (`phase-5.ts` ~992): `ui-file-write` sayısı 0 ve `package.json` varsa `no_change_needed` → `phase-5-no-change-needed` ve sohbette "✅ Faz 5: Kod spec'i ZATEN karşılıyor…" yanlış iddiası; CSP, kurulum ve geliştirme sunucusu kapıları yine koşar; tamamlanmada artık dosya durumu bu kanıttan önce gelir. (3) Kapı onarımı (`gate-autofix.ts`, `editedFiles` yalnız Edit ve MultiEdit gözlemcisinden): bildirim dosyası kabukla değişirse kurulum koşmaz (`installAfterFixIfNeeded`), Faz 11 ve sonrasındaki geç düzeltmede önceki kapılar yeniden koşmaz (`lateFixRecheck`), uygulama yeniden başlatılmaz (`restartAppAfterInPhaseFix`); bütünlük denetimi (`integrityOf`) anlık görüntü farkını da birleştirdiği için kör değil. Kapı onarımı `allowed_tool_names` ile Write ve Bash vermez ama CLI arka ucu bu listeyi uygulamaz. (4) Düşman testinin `writtenFiles` listesi (Write ve Edit çağrıları): `.mycl/` okuyan yeni testin kaldırılması (prompt 218) ve Faz 9 kapanışı için kırmızı test kaydı (`recordAdversarialRedTests`) kabukla yazılan testi görmez; karalama temizliği `filesBefore` ile dosya durumundan (kör değil). Kısmen: (5) Faz 5 ince ayar kipi (~905): kabukla yapılan değişiklik anlık görüntü karşılaştırmasıyla görülür ama bilerek `fail` sayılır, dosyalar yalnız günlüğe yazılır. (6) `fix/scope.ts` `changedFilesFromAudit` yalnız git olmayan projede yedek: orada kabukla yazılan dosya kapsam dışında kalır, hiç yazma olayı yoksa kapsam boş → bütün proje taranır (güvenli); git projesinde kapsam dosya durumundan. Dosya durumundan çalışanlar (kör değil): Faz 6 incelemesinin yeniden açılması (`maybeReopenUiReview`), akış sonu fark denetimi (`runPostReviewCheck`), Faz 9 eski test koruması (`statusChangesSinceIterationBase`), düşman testinin değişen dosya listesi (`workChangedFiles`).
-  - Davranış regresyonu (kural 14): yazma olayı olan iş: `needsFileStateEvidence` yanlış → git ölçümü yok, not yok, yeni olay yok; karar bugünküyle aynı (`code-write`, aynı olay listesi; testle, dosya listesi verilse de aynı). Ajanın hiçbir proje dosyasını değiştirmediği ve "değişiklik gerekmedi" kanıtı olmayan yineleme: liste boş ya da yalnız MyCL çıktısı → R4 aynen kuyruğa döner, aynı neden ve ileti (saf testle ve geçici git deposuyla). R0 (teslim edilebilir yok) ve R1 (kayıt okunamadı ya da pencere eksik) ölçümden önce ve aynen; ölçüm yalnız bunlar geçince yapılır. R3 ve R3b değişmedi: dosya kanıtı yokken aynen; dosya kanıtı varken artık R2 önce gelir (227'deki yanlış tür; bilinçli değişiklik, testle). Paralel küme yolu (`onBatchMaybeComplete`) dokunulmadı; `parallel-module-integrated` bir yazma olayıdır, onu taşıyan işte ölçüm yapılmaz. Taban yokken ve yazma olayı yokken artık bir kez "istek tabanı yok" satırı da görülebilir; karar bugünkü gibi. Talimat: Faz 0 kök neden ajanının talimatı birebir aynı (testle); öteki kod yazan ajanlara yalnız kural eklenir, araç izinleri değişmedi. Eski testler değişmedi.
-  - Testler: `task-completion.test.ts` yeni bölüm, altı test: dört dosya → `file-state` ve tam not metni; yalnız MyCL çıktıları → R4 tam neden; 227 sırası (dosya kanıtı "değişiklik gerekmedi"den önce, dosya yoksa o aynen); yazma olayı varken ölçüm gerekmez ve karar dosya listesinden bağımsız, `parallel-module-integrated` dahil; R0 ve R1 önceliği; liste verilmezse kuyruğa döner. `integration/pipeline-e2e.test.ts` iki senaryo, geçici git deposu ve gerçek `onTaskMaybeComplete` ile: tabandan sonra araçsız eklenen `app/db.py` → iş `done`, ret yok, `task-completion-file-evidence` ayrıntısı `files=1 yazma_kaydi=0 | app/db.py` (README elendi); yalnız `devs/`, `docs/guide-shots/`, `docs/help-pages.json` ve README değişti → `pending`, R4 nedeni, dosya olayı yok. Yeni `shell-written-files.test.ts`: kural metni; stack bağımsızlık; beş kod yazan etiketin birleşik talimatı (sıra: dil, aşırı mühendislik denetimi, dosya kuralı); Faz 0'ın birebir aynı talimatı; düşman testi talimatı; `harness.mjs` kaynak metni (süzülmüş olaylar, bütün kayıttan hesap kalmadı). `vi.mock` fabrikaları: `task-completion.js` ve `fix/scope.js` için sahte yok; `codegen/backend.js` sahteleri `orig` yayıyor.
-  - Bilinen fark: (1) MyCL'in projeye yaptığı bir kerelik yazımlar `filterAgentAuthored` ile elenmiyor: Playwright kurulumu (`playwright.config.ts`, `mycl-e2e/` duman testi, `.gitignore`), e2e bağımlılık kurulumu (`package.json`, kilit dosyası), kapı yapılandırmaları (`.ts-prunerc.json` gibi), vite yapılandırma eklemesi, `.gitignore` satırları, CSP otomatik düzeltmesi; var olan projede aksi halde boş kalacak ilk yineleme bunlarla dosya kanıtı sayılabilir. (2) Yalnız `.md` ya da resim yazan kabuk işi elenir ve kuyruğa döner (Write ve Edit ile yazılmışsa bugünkü gibi sayılır). (3) Not bir çıkarımdır: dosyayı bir biçimlendirici ya da üreteç de yazmış olabilir. (4) D'deki kör noktalar sürüyor. (5) Git olmayan projede istek tabanı yok → dosya kanıtı yok; bugünkü davranış ve görünür taban satırı. (6) Kural yalnız talimattır; kabukla yazmayı engelleyen kapı yok (kural 15).
-  - Kırılma riski: ajan hiçbir şey yapmadığı halde MyCL'in bir kerelik yazımları ya da bir üretecin çıktısı yüzünden iş "Tamamlandı" damgası alabilir (sahte tamamlanma); not ve denetim olayı bunu görünür kılar.
+  - Yazılan: (A) `task-completion.ts`: yeni kanıt türü `file-state`; yazma olayı yoksa R2, `agentAuthoredFiles` doluysa işi tamamlar (R3'ten önce); saf `needsFileStateEvidence` (ölçüm yalnız teslim edilebilir var, kayıt okunur, pencere tam ve yazma olayı yokken gerekir). `index.ts` `iterationAgentAuthoredFiles`: istek tabanını var olan `resolveWorkBase` ile seçer (düzeltme noktası yok sayılır, yalnız istek tabanı), var olan `changedSinceIterationBase` ile eklenen ve değişen dosyaları ölçer (`.mygort`, `error_folder`, sanal ortamlar, `node_modules` gibi dizinler zaten dışarıda), var olan `filterAgentAuthored` ile MyGort'in akış sonu çıktılarını eler (`devs/`, `docs/guide-shots/`, `docs/help-pages.json`, kılavuz dosyaları, bütün `.md`, `.png`, `.jpg`); prototip önbelleği proje dışına yazılır. Taban yoksa ya da ölçülemezse var olan `noteIterationBaseMissing` satırı yazılır ve karar bugünkü gibi yalnız yazma kaydıyla verilir. Test kapısı `__onTaskMaybeCompleteForTest`. (B) Kanıt dosya durumundan geldiyse sohbette "ℹ️ Bu turda N proje dosyası değişti (…) ama hiçbir dosya yazma kaydı yok — dosyalar dosya araçlarıyla değil kabuk komutuyla yazılmış görünüyor. İş, dosya durumundan doğrulanarak tamamlandı." ve denetim kaydında `task-completion-file-evidence` (`files=N yazma_kaydi=0 | ilk sekiz dosya`). (C) `agent-language.ts` `FILE_TOOLS_RULE`: proje dosyası yalnız Write (yeni dosya) ve Edit (değişiklik) ile yazılır; `>` ve `>>` yönlendirme, heredoc, `tee`, yerinde düzenleme (`sed -i` gibi) ve dosya yazan satır içi betik yasak; kabuk komut koşmak için serbest (test, derleme, bağımlılık kurulumu, lint, biçimlendirici, kod üreteci; onların yazdığı dosyalar beklenir); stack bağımsız. Kod yazan ajanların tek girişi `createCodegenBackend` kuralı dil kuralından (ve açıksa aşırı mühendislik denetiminden) sonra ekler: Faz 5, Faz 8, kapı onarımı, `verify-feature`, paralel modül; araç listesinde Write ya da Edit olmayan Faz 0 kök neden ajanı almaz. Düşman testi yazarının `ADVERSARIAL_SYSTEM` talimatına da eklendi. Şablonlara dokunulmadı (tek kaynak; koşan denemenin okuduğu dosyalar değişmez). (E) `harness.mjs`: hüküm ve doğrulama boşlukları üründeki gibi `eventsSince(…, iteration_started_at)` ile süzülmüş olaylardan; başlangıç okunamazsa bunu yazar ve bütün kayıttan hesaplar; `auditEvents` sayısı bütün kaydı göstermeye devam eder. Belge: `docs/fazlar.md` Sonuç maddesi; README tamamlanma kanıtını anlatmadığı için değişmedi.
+  - D (yalnız rapor, düzeltilmedi; karar danışmanın): yazma olayına bakan öteki yerler, kabukla yazılan dosya için. Kör: (1) Faz 8 kapısının teknik borç taraması kapsamı (`phase-8.ts` ~3301) yalnız `tdd-prod-write` ve `code-edit` olaylarından kurulur. (2) Faz 5 normal kip (`phase-5.ts` ~992): `ui-file-write` sayısı 0 ve `package.json` varsa `no_change_needed` → `phase-5-no-change-needed` ve sohbette "✅ Faz 5: Kod spec'i ZATEN karşılıyor…" yanlış iddiası; CSP, kurulum ve geliştirme sunucusu kapıları yine koşar; tamamlanmada artık dosya durumu bu kanıttan önce gelir. (3) Kapı onarımı (`gate-autofix.ts`, `editedFiles` yalnız Edit ve MultiEdit gözlemcisinden): bildirim dosyası kabukla değişirse kurulum koşmaz (`installAfterFixIfNeeded`), Faz 11 ve sonrasındaki geç düzeltmede önceki kapılar yeniden koşmaz (`lateFixRecheck`), uygulama yeniden başlatılmaz (`restartAppAfterInPhaseFix`); bütünlük denetimi (`integrityOf`) anlık görüntü farkını da birleştirdiği için kör değil. Kapı onarımı `allowed_tool_names` ile Write ve Bash vermez ama CLI arka ucu bu listeyi uygulamaz. (4) Düşman testinin `writtenFiles` listesi (Write ve Edit çağrıları): `.mygort/` okuyan yeni testin kaldırılması (prompt 218) ve Faz 9 kapanışı için kırmızı test kaydı (`recordAdversarialRedTests`) kabukla yazılan testi görmez; karalama temizliği `filesBefore` ile dosya durumundan (kör değil). Kısmen: (5) Faz 5 ince ayar kipi (~905): kabukla yapılan değişiklik anlık görüntü karşılaştırmasıyla görülür ama bilerek `fail` sayılır, dosyalar yalnız günlüğe yazılır. (6) `fix/scope.ts` `changedFilesFromAudit` yalnız git olmayan projede yedek: orada kabukla yazılan dosya kapsam dışında kalır, hiç yazma olayı yoksa kapsam boş → bütün proje taranır (güvenli); git projesinde kapsam dosya durumundan. Dosya durumundan çalışanlar (kör değil): Faz 6 incelemesinin yeniden açılması (`maybeReopenUiReview`), akış sonu fark denetimi (`runPostReviewCheck`), Faz 9 eski test koruması (`statusChangesSinceIterationBase`), düşman testinin değişen dosya listesi (`workChangedFiles`).
+  - Davranış regresyonu (kural 14): yazma olayı olan iş: `needsFileStateEvidence` yanlış → git ölçümü yok, not yok, yeni olay yok; karar bugünküyle aynı (`code-write`, aynı olay listesi; testle, dosya listesi verilse de aynı). Ajanın hiçbir proje dosyasını değiştirmediği ve "değişiklik gerekmedi" kanıtı olmayan yineleme: liste boş ya da yalnız MyGort çıktısı → R4 aynen kuyruğa döner, aynı neden ve ileti (saf testle ve geçici git deposuyla). R0 (teslim edilebilir yok) ve R1 (kayıt okunamadı ya da pencere eksik) ölçümden önce ve aynen; ölçüm yalnız bunlar geçince yapılır. R3 ve R3b değişmedi: dosya kanıtı yokken aynen; dosya kanıtı varken artık R2 önce gelir (227'deki yanlış tür; bilinçli değişiklik, testle). Paralel küme yolu (`onBatchMaybeComplete`) dokunulmadı; `parallel-module-integrated` bir yazma olayıdır, onu taşıyan işte ölçüm yapılmaz. Taban yokken ve yazma olayı yokken artık bir kez "istek tabanı yok" satırı da görülebilir; karar bugünkü gibi. Talimat: Faz 0 kök neden ajanının talimatı birebir aynı (testle); öteki kod yazan ajanlara yalnız kural eklenir, araç izinleri değişmedi. Eski testler değişmedi.
+  - Testler: `task-completion.test.ts` yeni bölüm, altı test: dört dosya → `file-state` ve tam not metni; yalnız MyGort çıktıları → R4 tam neden; 227 sırası (dosya kanıtı "değişiklik gerekmedi"den önce, dosya yoksa o aynen); yazma olayı varken ölçüm gerekmez ve karar dosya listesinden bağımsız, `parallel-module-integrated` dahil; R0 ve R1 önceliği; liste verilmezse kuyruğa döner. `integration/pipeline-e2e.test.ts` iki senaryo, geçici git deposu ve gerçek `onTaskMaybeComplete` ile: tabandan sonra araçsız eklenen `app/db.py` → iş `done`, ret yok, `task-completion-file-evidence` ayrıntısı `files=1 yazma_kaydi=0 | app/db.py` (README elendi); yalnız `devs/`, `docs/guide-shots/`, `docs/help-pages.json` ve README değişti → `pending`, R4 nedeni, dosya olayı yok. Yeni `shell-written-files.test.ts`: kural metni; stack bağımsızlık; beş kod yazan etiketin birleşik talimatı (sıra: dil, aşırı mühendislik denetimi, dosya kuralı); Faz 0'ın birebir aynı talimatı; düşman testi talimatı; `harness.mjs` kaynak metni (süzülmüş olaylar, bütün kayıttan hesap kalmadı). `vi.mock` fabrikaları: `task-completion.js` ve `fix/scope.js` için sahte yok; `codegen/backend.js` sahteleri `orig` yayıyor.
+  - Bilinen fark: (1) MyGort'in projeye yaptığı bir kerelik yazımlar `filterAgentAuthored` ile elenmiyor: Playwright kurulumu (`playwright.config.ts`, `mygort-e2e/` duman testi, `.gitignore`), e2e bağımlılık kurulumu (`package.json`, kilit dosyası), kapı yapılandırmaları (`.ts-prunerc.json` gibi), vite yapılandırma eklemesi, `.gitignore` satırları, CSP otomatik düzeltmesi; var olan projede aksi halde boş kalacak ilk yineleme bunlarla dosya kanıtı sayılabilir. (2) Yalnız `.md` ya da resim yazan kabuk işi elenir ve kuyruğa döner (Write ve Edit ile yazılmışsa bugünkü gibi sayılır). (3) Not bir çıkarımdır: dosyayı bir biçimlendirici ya da üreteç de yazmış olabilir. (4) D'deki kör noktalar sürüyor. (5) Git olmayan projede istek tabanı yok → dosya kanıtı yok; bugünkü davranış ve görünür taban satırı. (6) Kural yalnız talimattır; kabukla yazmayı engelleyen kapı yok (kural 15).
+  - Kırılma riski: ajan hiçbir şey yapmadığı halde MyGort'in bir kerelik yazımları ya da bir üretecin çıktısı yüzünden iş "Tamamlandı" damgası alabilir (sahte tamamlanma); not ve denetim olayı bunu görünür kılar.
   - Kural 15: yeni modül, kapı türü, denetçi ya da kayıt deposu yok; kabuk komutu ayrıştırıcısı yok. Ölü dal (`agentAuthoredFiles`) var olan ölçümle (`resolveWorkBase`, `changedSinceIterationBase`, `filterAgentAuthored`, `noteIterationBaseMissing`) bağlandı; yeni denetim olayı adı `task-completion-file-evidence` (kayıt, mekanizma değil); `FILE_TOOLS_RULE` var olan ortak kural dosyasında, var olan tek girişten eklenir.
 
 - **Sınıf başına ultracode anahtarı: Ayarlar'da güçlü ve dengeli sınıfın kendi ultracode kutusu (varsayılan kapalı, yalnız abonelik); açıkken o sınıfın modeliyle koşan uygun çağrı `--settings` içinde ultracode alır ve `--effort` aynen kalır; kapının göremeyeceği kanıta bağlı çağrı türlerine verilmez ve bu sohbete bir kez yazılır (prompt 219).**
   - Neden: Ümit'in isteği (2026-12-10): "dengeli sonnet 5.5 yüksek ultracode / güçlü opus 4.8 max ultracode". Var olan tek yol genel efor `ultracode` idi: tek ve genel bir değerdi, `--effort` bayrağının yerine geçiyordu ve sınıf eforu onu kabul etmiyordu. Claude Code belgesine göre ultracode efor değil, ayrı bir ayardır ve oturum hangi eforla koşuyorsa onunla çalışır; bu yüzden anahtar eforun yanına ayrı alan olarak geldi.
   - Yazılan: `config.ts` `claude_code_flags.ultracode_by_tier` alanı, `tierUltracodeForModel` (sınıf efordaki gibi çağrının modelinden, güçlü önce), `mergeTierUltracode` (yalnız true ve false yazılır), `tierUltracodeNotice`; `effort` açıklamasındaki bayat "SADECE Opus 4.7/4.8" notu belgeye göre düzeltildi (koşul model adı değil, iş akışları açık ve model `xhigh` destekliyor). `tool-policy.ts` `cliUltracodeAndEffort` (üç çalıştırıcının ultracode ve `--effort` tek kaynağı) ve `tierUltracodeAllowed` (aşağıdaki D kararı). `cli-run.ts`, `cli-session.ts`, `codegen/cli-backend.ts`: eski `effort === "ultracode"` ikilisi tek kaynağa geçti, `tierUltracode` seçeneği. `production-schema-cli-backend.ts`, `qa-askq-cli-backend.ts`, `cli-orchestrator.ts` modelin anahtarını verir. `index.ts`: `save_settings.tier_ultracode` birleştirilip yazılır, `selected_models.tier_ultracode` okunur, "✅ Ayarlar uygulandı" iletisine ultracode satırı, açılışta ve kaydedince bir kez bildirim (`modelChoiceLineIfChanged("tier-ultracode")`). Arayüz: `events.ts` `TierUltracodeMap`, `App.tsx` durum ve gönderim, `Settings.tsx` sınıf satırında kutu (`settings-tier-ultracode-*`) ve genel efor açıklamasının düzeltmesi. `docs/modeller-ve-sure.md` ve README.
-  - D (kapılar kör olmasın): (1) iş akışı alt ajanlarının araç çağrıları MyCL'in akışında görünür mü: belge yalnız Agent aracıyla ve çatallanan beceriyle başlayan alt ajanların iletilerini `parent_tool_use_id` ile akışa düşürür, iş akışı ajanları listede yok → bilinmiyor (belge görünmez yönünde). (2) Kum havuzu, ret listesi ve kapı kancası onlara uygulanır mı: belge evet diyor (izin kuralları, kum havuzu ve ayar dosyası kancaları alt ajanlarda da çalışır); MyCL'in 2026-06-13 kaydı Agent alt ajanı için tersini gördü → bilinmiyor. (3) Workflow aracı: bütün çağrılar `bypassPermissions` ile koşar ve hiçbir ret listesinde Workflow yok → salt okunur ve tam yetkili çağrılarda izinli; araçsız çağrılarda araç hiç yok (`--tools ""`); kapı kancasının eşleyicisi Workflow'u kapsamaz. Karar: sınıf ultracode'u yalnız süreç kapanana kadar bekleyen oturum çalıştırıcısında ve alt ajana izin veren politikada verilir → bugün yalnız Faz 3 (brief), Faz 4 (spec) ve Faz 7 (veritabanı tasarımı) ajanı; sonuç metnin son bloğundan okunur. Kod yazan ajan (yazma kanıtı akıştaki kendi olaylarından), tek atışlık çağrılar (ilk sonuçta kapanır, arka plandaki iş akışı yarıda kalır) ve alt ajanı yasak politikalar (Faz 1, 2 ve 9 soruları, salt okunur incelemeler, araçsız çağrılar) almaz; bu sohbete proje açılışı başına bir kez yazılır. Workflow hiçbir yerde reddedilmediği için görünür kılınacak bir ret yok.
+  - D (kapılar kör olmasın): (1) iş akışı alt ajanlarının araç çağrıları MyGort'in akışında görünür mü: belge yalnız Agent aracıyla ve çatallanan beceriyle başlayan alt ajanların iletilerini `parent_tool_use_id` ile akışa düşürür, iş akışı ajanları listede yok → bilinmiyor (belge görünmez yönünde). (2) Kum havuzu, ret listesi ve kapı kancası onlara uygulanır mı: belge evet diyor (izin kuralları, kum havuzu ve ayar dosyası kancaları alt ajanlarda da çalışır); MyGort'in 2026-06-13 kaydı Agent alt ajanı için tersini gördü → bilinmiyor. (3) Workflow aracı: bütün çağrılar `bypassPermissions` ile koşar ve hiçbir ret listesinde Workflow yok → salt okunur ve tam yetkili çağrılarda izinli; araçsız çağrılarda araç hiç yok (`--tools ""`); kapı kancasının eşleyicisi Workflow'u kapsamaz. Karar: sınıf ultracode'u yalnız süreç kapanana kadar bekleyen oturum çalıştırıcısında ve alt ajana izin veren politikada verilir → bugün yalnız Faz 3 (brief), Faz 4 (spec) ve Faz 7 (veritabanı tasarımı) ajanı; sonuç metnin son bloğundan okunur. Kod yazan ajan (yazma kanıtı akıştaki kendi olaylarından), tek atışlık çağrılar (ilk sonuçta kapanır, arka plandaki iş akışı yarıda kalır) ve alt ajanı yasak politikalar (Faz 1, 2 ve 9 soruları, salt okunur incelemeler, araçsız çağrılar) almaz; bu sohbete proje açılışı başına bir kez yazılır. Workflow hiçbir yerde reddedilmediği için görünür kılınacak bir ret yok.
   - Davranış regresyonu (kural 14): anahtar kapalıyken argv birebir aynı (iki çalıştırıcı, yedi efor, beş politika: `false` ile alanın hiç verilmemesi aynı argv ve bugünkü kural); genel efor `ultracode` ve boş sınıf eforu bugünkü argv (`--settings` içinde ultracode, `--effort` yok), anahtar açık olsa da aynı; efor tavanları, iş türü kuralı ve deneme anahtarı değişmedi; prompt 215 yinelemesi eforu da anahtarı da dengeli modelden çözer; API yolu alanı okumaz; eski ayar dosyası (alan yok) kapalı sayılır; kaydetme satırı (prompt 213 testi) aynen, anahtar ikinci ayrıştırma satırında modellerden ayrılır.
   - Testler: yeni `test/tier-ultracode.test.ts`: (a) anahtar açıkken `--settings` ultracode ve `--effort` korunur, argv'nin başka yeri değişmez, iki sınıf bağımsız, Ümit'in ayarı; (b) genel ultracode bugünkü argv; (c) kapalıyken birebir argv, tek kaynak, birleştirme, ayar dosyası, kablolama; (d) karar işlevi, tek atışlık çağrı ve alt ajanı yasak oturum, kod yazan arka ucun kablolaması, bildirim ve bir kezlik. `cli-safeguard-refusal.test.ts` (g): yinelemede anahtar dengeli sınıftan. Model çağrısı yok.
-  - Bilinen fark: (1) genel efor `ultracode` eski yolla bütün çağrı türlerine gider, kod yazan ve tek atışlık çağrılar dahil; aynı kapı körlüğü riski orada sürüyor (ayrı karar). (2) Faz 3, 4 ve 7'de iş akışı ajanlarının yazma yasağına uyup uymadığı ölçülmedi; deneme bakmalı. (3) Oturumun boşta kalma sınırı 10 dakikadır ve yalnız akış satırıyla sıfırlanır; iş akışı sürerken akışa satır düşüp düşmediği bilinmiyor, düşmezse çağrı 10 dakika sonra görünür zaman aşımıyla düşer (30 dakikalık duvar saati de geçerli). (4) Salt okunur ve saf akıl yürütme politikalarında Agent ve Task yasak, Workflow yasak değil; ultracode verilmediği için model onu kendiliğinden kurmaz, ama zorlanmış bir sınır değil (Workflow'u ret listesine eklemek anahtar kapalıyken argv'yi değiştirirdi). (5) Claude Code belgesine göre ultracode'un `xhigh` dışındaki eforla birlikte açık kalması v2.1.284 ister; MyCL sürümü denetlemez (bu makinede 2.1.332).
+  - Bilinen fark: (1) genel efor `ultracode` eski yolla bütün çağrı türlerine gider, kod yazan ve tek atışlık çağrılar dahil; aynı kapı körlüğü riski orada sürüyor (ayrı karar). (2) Faz 3, 4 ve 7'de iş akışı ajanlarının yazma yasağına uyup uymadığı ölçülmedi; deneme bakmalı. (3) Oturumun boşta kalma sınırı 10 dakikadır ve yalnız akış satırıyla sıfırlanır; iş akışı sürerken akışa satır düşüp düşmediği bilinmiyor, düşmezse çağrı 10 dakika sonra görünür zaman aşımıyla düşer (30 dakikalık duvar saati de geçerli). (4) Salt okunur ve saf akıl yürütme politikalarında Agent ve Task yasak, Workflow yasak değil; ultracode verilmediği için model onu kendiliğinden kurmaz, ama zorlanmış bir sınır değil (Workflow'u ret listesine eklemek anahtar kapalıyken argv'yi değiştirirdi). (5) Claude Code belgesine göre ultracode'un `xhigh` dışındaki eforla birlikte açık kalması v2.1.284 ister; MyGort sürümü denetlemez (bu makinede 2.1.332).
   - Kırılma riski: Faz 3, 4 ve 7 ajanı ultracode ile iş akışı kurarsa süre ve harcama artar ve yukarıdaki zaman aşımı riski doğar.
   - Kural 15: yeni modül, kapı türü ya da model rolü yok; yeni ayar alanı Ümit'in açık isteği. Var olan `ultracode` efor değeri bunu taşıyamazdı: tek ve genel bir değerdi, `--effort` bayrağının yerine geçiyordu (seçilince efor bayrağı düşüyordu) ve sınıf eforu onu kabul etmiyordu; istenen ise sınıf başına ve eforla birlikte. Üç çalıştırıcıdaki kopya kontrol tek yardımcıda birleşti.
 
-- **Ajanların yazamadığı MyCL kayıtlarına (`.mycl/`) bağlı kabul ölçütü, test ve çözüm üretilmez; düşman testinin bu kayıtları okuyan yeni dosyası geçersiz test sayılıp kaldırılır; reddedilen yazma `code-edit` yazmaz, ayrı ve görünür kaydedilir; değişen karar notu akış sonunda yeni kurala göre yenilenir (prompt 218).**
-  - Neden: deneme 218 (`veteriner-198`, kural değişikliği isteği) Faz 14'te kilitlendi. Faz 2 isteğin ADR-0013 karar notuyla ("7-15 hane") çeliştiğini söyledi, Faz 4 bunu "karar notu güncellensin" kabul ölçütüne (AC6) çevirdi, bağımsız düşman testçisi `tests/integration/phoneMinDigitsAdversarial.test.js` içinde `.mycl/decisions/ADR-0013-owner-phone-optional-field.md` dosyasını okuyan test yazdı. Ajanlar `.mycl/` altına yazamadığı için test hiç yeşile dönemedi; hata analizi "karar notunu güncelle" çözümünü seçti, Faz 14 onarımı ve Faz 8 düzeltmesi aynı dosyayı düzenlemeye çalıştı. Yazım reddedildiği halde denetim kaydı `code-edit` dedi; ret, kanca o koşuda kapalıyken `overlay_gate_triggered` (iterasyon kapısı) adıyla yazıldı.
-  - Yazılan: (A) `adversarial-test.ts` `ADVERSARIAL_SYSTEM` içine "TEST THE PRODUCT, NOT MyCL's RECORDS" bölümü; `phase-04-spec.md` sert kısıtlarına `.mycl/` kaydını denetleyen kabul ölçütü yasağı (karar notu güncellemesi ölçüt olmaz, en çok kapsam dışında not); `phase-08-tdd.md` testlerin `.mycl/` okumaması; `phase-02-precision.md` çelişki bildirilirken notun akış sonunda MyCL tarafından güncelleneceğini söyleme ve `.mycl/` düzenlemesi istememe. (B) `living-docs.ts` karar talimatı: değişen karar aynı slug ve `accepted` ile şimdiki koda göre yeniden yazılır, karar metni yalnız geçerli kuralı söyler, eski kural bağlamda ya da seçeneklerde geçmiş olarak kalır; `superseded` yalnız hiç geçerli olmayan karar için. Kod yolundan doğrulanan: eski talimat ("aynı slug + status:superseded + not") yürürlükteki kuralı "superseded" gösteriyor ya da eski kuralı karar metninde bırakıyordu; `writeAdrs` aynı slug'da dosyanın üzerine yazar ve numarayı korur (değişmedi). (C) `phase-8.ts`: saf `readsMyclRecords` (kodda tırnak ya da yol ayracından sonra gelen `.mycl` yolu; yorum satırı ve açıklama metni sayılmaz) ve `adversarialMyclReaders`; düşman testinden sonraki var olan karalama temizliği bu dosyaları da aday alır: ajandan önce olmayan dosya geçersiz test sayılıp kaldırılır (`adversarial-invalid-test-removed`, görünür ileti), kalan okuyucu görünür uyarıyla yazılır (`adversarial-invalid-test-kept`). Yorum kuralı teknik borç taramasından ortak işleve çıkarıldı (`tech-debt-scanner.ts` `commentStartsBefore`, kural aynı). (D) `codegen/cli-backend.ts`: yazma araçlarının kanıtı aracın kendi sonucuyla (`tool_result.is_error`) verilir; kanca kapalıyken sonuç gelince, açıkken bugünkü gibi `result` olayında engellenenler düşülerek ve hata veren yazma `is_error:true` ile. Kanca kapalıyken reddedilen yazma hedef yoluyla `tool-permission-denied` yazılır ve sohbette "🛡️ Ajanın N yazma girişimi reddedildi, dosya değişmedi (ajanlara kapalı yol)" görünür. (E) `error-analysis.ts`: `.mycl/` düzenlemesi gerektiren çözümü seçmeme cümlesi (A ve C, Faz 8 test yazarının `.mycl/` okuyan testini kesin olarak kapatmadığı için gerekli). Belgeler: `docs/fazlar.md`, `docs/hafiza-ve-dosyalar.md`, `docs/guvenlik.md`; README bu ayrıntıları anlatmıyor, değişmedi.
-  - Davranış regresyonu (kural 14): yazım reddi aynen (`.mycl/` ajanlara kapalı; kum havuzu ve kanca dokunulmadı). Düşman testi: okuyucu yoksa temizlik adımı bugünküyle aynı (erken dönüş, karalama iletisi, atlama kaydı); projenin kendi `docs/` ya da `devs/` belgelerini okuyan test sayılmaz (testle); takım koşusu, çelişki uyarısı ve süre bütçesi aynı. Faz 14 kapısı ve bütçesi dokunulmadı; deneme anahtarı dokunulmadı. Yazma kanıtı: başarılı yazma yine kanıt üretir, kanca kapalıyken zamanı aracın sonucuna kaydı (sonraki metinden önce; tüketiciler sayım ve küme); sonucu hiç gelmeyen yazma (kesme, tavan) bugünkü gibi bitişte kanıt sayılır; yazma dışı araçlar bugünkü gibi hemen. BİLEREK değişen: hata veren ya da reddedilen yazma artık kanıt değil; Faz 5 rötuşunda hiç başarılı yazma yoksa böyle bir deneme "değişiklik gerekmedi" yerine "başarısız" sayılır (sayaç yalnız başarılı yazma yokken okunur). Kanca kapalıyken yazma reddinin kayıt adı `overlay_gate_triggered` yerine `tool-permission-denied`; tek okuyucu Faz 5 iki adı da kabul eder. Değişen karar notu artık "superseded" değil "accepted" ve yeni kuralla yazılır.
-  - Testler: yeni `test/mycl-records-boundary.test.ts`: (a) düşman testçisi, Faz 4, Faz 2 ve Faz 8 talimatlarında ve hata analizi isteminde yeni cümleler; (b) kodda `.mycl/` yolu evet; `docs/`, `devs/`, `.myclrc`, `foo.mycl.js`, yorumdaki yol ve test adındaki söz hayır; geçici klasörde yalnız ajanın yazdığı, diskte duran okuyucu döner, `.mycl/` altına yazma denemesi aday olmaz; yeni okuyucu kaldırılır, önceden var olan kalır; temizlik takım koşusundan önce, kayıt adları (kaynak metni); (c) arka uç olaylarıyla: kanca kapalıyken reddedilen Edit gözlemciye sonuçla `is_error:true` gider, uygulanan Edit bir kez `false`, yazma dışı araç hemen; sonuçtaki ret `tool-permission-denied` ve hedef yol, sohbet iletisi, `overlay_gate_triggered` değil; kanca açıkken kanıt sonuç olayına kadar bekler, ret `overlay_gate_triggered`, hata veren yazma `is_error:true`; Faz 8 ve kapı içi düzeltme gözlemcileri `is_error` geldiğinde `code-edit` yazmaz (kaynak metni); (d) karar notu aynı slug ve yeni kuralla yeniden yazılınca numara 1 kalır, tarih güncellenir, durum `accepted`, karar bölümünde "7-15" yok; talimatta eski "superseded + not" kalıbı yok.
-  - Bilinen fark: (1) düşman testi ajanının kendi "kırdım" beyanı (`adversarial-test-fail`) temizlikten önce yazılır; beyan yalnız kaldırılan okuyucu testten geliyorsa Faz 9'a yine bulgu olarak gider, ama takım yeşil olduğundan kilit oluşmaz. (2) Kaldırılan dosyadaki öteki geçerli düşman testleri de gider. (3) D, Claude Code'un reddedilen aracın sonucunu `is_error:true` ile bildirmesine dayanır; bildirmezse kanca kapalıyken kanıt bugünkü gibi yazılır, ret yine `tool-permission-denied` olarak kaydedilir. (4) Faz 8 test yazarının `.mycl/` okuyan testi için kesin denetim yok, yalnız talimat; C bilerek yalnız düşman testçisinin kendi koşusunda (danışman: "ikisini birden kurma"). (5) Karar notu özeti (`readDecisionsDigest`) dosya başına 700 karakterde kaldı; ajan karar notunu koddan yeniden üretir.
-  - Kırılma riski: okuyucu tanıma metin desenine dayanır; yol parçalardan kurulursa (`"." + "mycl"`) ya da kabukta tırnaksız yazılırsa kaçar; çok satırlı bir açıklama dizesinde tırnakla geçen `.mycl/` yolu dosyayı kaldırtabilir.
+- **Ajanların yazamadığı MyGort kayıtlarına (`.mygort/`) bağlı kabul ölçütü, test ve çözüm üretilmez; düşman testinin bu kayıtları okuyan yeni dosyası geçersiz test sayılıp kaldırılır; reddedilen yazma `code-edit` yazmaz, ayrı ve görünür kaydedilir; değişen karar notu akış sonunda yeni kurala göre yenilenir (prompt 218).**
+  - Neden: deneme 218 (`veteriner-198`, kural değişikliği isteği) Faz 14'te kilitlendi. Faz 2 isteğin ADR-0013 karar notuyla ("7-15 hane") çeliştiğini söyledi, Faz 4 bunu "karar notu güncellensin" kabul ölçütüne (AC6) çevirdi, bağımsız düşman testçisi `tests/integration/phoneMinDigitsAdversarial.test.js` içinde `.mygort/decisions/ADR-0013-owner-phone-optional-field.md` dosyasını okuyan test yazdı. Ajanlar `.mygort/` altına yazamadığı için test hiç yeşile dönemedi; hata analizi "karar notunu güncelle" çözümünü seçti, Faz 14 onarımı ve Faz 8 düzeltmesi aynı dosyayı düzenlemeye çalıştı. Yazım reddedildiği halde denetim kaydı `code-edit` dedi; ret, kanca o koşuda kapalıyken `overlay_gate_triggered` (iterasyon kapısı) adıyla yazıldı.
+  - Yazılan: (A) `adversarial-test.ts` `ADVERSARIAL_SYSTEM` içine "TEST THE PRODUCT, NOT MyGort's RECORDS" bölümü; `phase-04-spec.md` sert kısıtlarına `.mygort/` kaydını denetleyen kabul ölçütü yasağı (karar notu güncellemesi ölçüt olmaz, en çok kapsam dışında not); `phase-08-tdd.md` testlerin `.mygort/` okumaması; `phase-02-precision.md` çelişki bildirilirken notun akış sonunda MyGort tarafından güncelleneceğini söyleme ve `.mygort/` düzenlemesi istememe. (B) `living-docs.ts` karar talimatı: değişen karar aynı slug ve `accepted` ile şimdiki koda göre yeniden yazılır, karar metni yalnız geçerli kuralı söyler, eski kural bağlamda ya da seçeneklerde geçmiş olarak kalır; `superseded` yalnız hiç geçerli olmayan karar için. Kod yolundan doğrulanan: eski talimat ("aynı slug + status:superseded + not") yürürlükteki kuralı "superseded" gösteriyor ya da eski kuralı karar metninde bırakıyordu; `writeAdrs` aynı slug'da dosyanın üzerine yazar ve numarayı korur (değişmedi). (C) `phase-8.ts`: saf `readsMyGortRecords` (kodda tırnak ya da yol ayracından sonra gelen `.mygort` yolu; yorum satırı ve açıklama metni sayılmaz) ve `adversarialMyGortReaders`; düşman testinden sonraki var olan karalama temizliği bu dosyaları da aday alır: ajandan önce olmayan dosya geçersiz test sayılıp kaldırılır (`adversarial-invalid-test-removed`, görünür ileti), kalan okuyucu görünür uyarıyla yazılır (`adversarial-invalid-test-kept`). Yorum kuralı teknik borç taramasından ortak işleve çıkarıldı (`tech-debt-scanner.ts` `commentStartsBefore`, kural aynı). (D) `codegen/cli-backend.ts`: yazma araçlarının kanıtı aracın kendi sonucuyla (`tool_result.is_error`) verilir; kanca kapalıyken sonuç gelince, açıkken bugünkü gibi `result` olayında engellenenler düşülerek ve hata veren yazma `is_error:true` ile. Kanca kapalıyken reddedilen yazma hedef yoluyla `tool-permission-denied` yazılır ve sohbette "🛡️ Ajanın N yazma girişimi reddedildi, dosya değişmedi (ajanlara kapalı yol)" görünür. (E) `error-analysis.ts`: `.mygort/` düzenlemesi gerektiren çözümü seçmeme cümlesi (A ve C, Faz 8 test yazarının `.mygort/` okuyan testini kesin olarak kapatmadığı için gerekli). Belgeler: `docs/fazlar.md`, `docs/hafiza-ve-dosyalar.md`, `docs/guvenlik.md`; README bu ayrıntıları anlatmıyor, değişmedi.
+  - Davranış regresyonu (kural 14): yazım reddi aynen (`.mygort/` ajanlara kapalı; kum havuzu ve kanca dokunulmadı). Düşman testi: okuyucu yoksa temizlik adımı bugünküyle aynı (erken dönüş, karalama iletisi, atlama kaydı); projenin kendi `docs/` ya da `devs/` belgelerini okuyan test sayılmaz (testle); takım koşusu, çelişki uyarısı ve süre bütçesi aynı. Faz 14 kapısı ve bütçesi dokunulmadı; deneme anahtarı dokunulmadı. Yazma kanıtı: başarılı yazma yine kanıt üretir, kanca kapalıyken zamanı aracın sonucuna kaydı (sonraki metinden önce; tüketiciler sayım ve küme); sonucu hiç gelmeyen yazma (kesme, tavan) bugünkü gibi bitişte kanıt sayılır; yazma dışı araçlar bugünkü gibi hemen. BİLEREK değişen: hata veren ya da reddedilen yazma artık kanıt değil; Faz 5 rötuşunda hiç başarılı yazma yoksa böyle bir deneme "değişiklik gerekmedi" yerine "başarısız" sayılır (sayaç yalnız başarılı yazma yokken okunur). Kanca kapalıyken yazma reddinin kayıt adı `overlay_gate_triggered` yerine `tool-permission-denied`; tek okuyucu Faz 5 iki adı da kabul eder. Değişen karar notu artık "superseded" değil "accepted" ve yeni kuralla yazılır.
+  - Testler: yeni `test/mygort-records-boundary.test.ts`: (a) düşman testçisi, Faz 4, Faz 2 ve Faz 8 talimatlarında ve hata analizi isteminde yeni cümleler; (b) kodda `.mygort/` yolu evet; `docs/`, `devs/`, `.mygortrc`, `foo.mygort.js`, yorumdaki yol ve test adındaki söz hayır; geçici klasörde yalnız ajanın yazdığı, diskte duran okuyucu döner, `.mygort/` altına yazma denemesi aday olmaz; yeni okuyucu kaldırılır, önceden var olan kalır; temizlik takım koşusundan önce, kayıt adları (kaynak metni); (c) arka uç olaylarıyla: kanca kapalıyken reddedilen Edit gözlemciye sonuçla `is_error:true` gider, uygulanan Edit bir kez `false`, yazma dışı araç hemen; sonuçtaki ret `tool-permission-denied` ve hedef yol, sohbet iletisi, `overlay_gate_triggered` değil; kanca açıkken kanıt sonuç olayına kadar bekler, ret `overlay_gate_triggered`, hata veren yazma `is_error:true`; Faz 8 ve kapı içi düzeltme gözlemcileri `is_error` geldiğinde `code-edit` yazmaz (kaynak metni); (d) karar notu aynı slug ve yeni kuralla yeniden yazılınca numara 1 kalır, tarih güncellenir, durum `accepted`, karar bölümünde "7-15" yok; talimatta eski "superseded + not" kalıbı yok.
+  - Bilinen fark: (1) düşman testi ajanının kendi "kırdım" beyanı (`adversarial-test-fail`) temizlikten önce yazılır; beyan yalnız kaldırılan okuyucu testten geliyorsa Faz 9'a yine bulgu olarak gider, ama takım yeşil olduğundan kilit oluşmaz. (2) Kaldırılan dosyadaki öteki geçerli düşman testleri de gider. (3) D, Claude Code'un reddedilen aracın sonucunu `is_error:true` ile bildirmesine dayanır; bildirmezse kanca kapalıyken kanıt bugünkü gibi yazılır, ret yine `tool-permission-denied` olarak kaydedilir. (4) Faz 8 test yazarının `.mygort/` okuyan testi için kesin denetim yok, yalnız talimat; C bilerek yalnız düşman testçisinin kendi koşusunda (danışman: "ikisini birden kurma"). (5) Karar notu özeti (`readDecisionsDigest`) dosya başına 700 karakterde kaldı; ajan karar notunu koddan yeniden üretir.
+  - Kırılma riski: okuyucu tanıma metin desenine dayanır; yol parçalardan kurulursa (`"." + "mygort"`) ya da kabukta tırnaksız yazılırsa kaçar; çok satırlı bir açıklama dizesinde tırnakla geçen `.mygort/` yolu dosyayı kaldırtabilir.
   - Kural 15: yeni modül, kapı türü, model rolü ya da ayar yok; yalnız iki yeni denetim olayı adı (`adversarial-invalid-test-removed`, `adversarial-invalid-test-kept`). C var olan karalama temizliği adımına (prompt 74) aday ekler ve iki yeni olay adı yazar; D var olan yazma kanıtı kuyruğunu (sahte yeşil düzeltmesi) iki kipe yayar; A, B ve E var olan talimatların metni; yorum kuralı kopyalanmadı, ortak işleve çıkarıldı.
 
-- **Deneme anahtarı: MyCL süreci `MYCL_TRIAL_SKIP_PHASE_9=1` ile başlatılırsa Faz 9 (risk incelemesi) o süreçte koşmaz; görünür kayıt ve ileti, akış Faz 10'dan sürer, hüküm KISMİ (prompt 217).**
+- **Deneme anahtarı: MyGort süreci `MYGORT_TRIAL_SKIP_PHASE_9=1` ile başlatılırsa Faz 9 (risk incelemesi) o süreçte koşmaz; görünür kayıt ve ileti, akış Faz 10'dan sürer, hüküm KISMİ (prompt 217).**
   - Neden: Ümit (2026-12-10 gece): "bu şekilde çok uzun sürüyor. faz 9 u atla sen koşarken". Danışmanın ölçümü: Faz 9 deneme 209'da 19 dk 23 sn'nin yaklaşık 8,5 dakikası, 212'de 30 dakikanın 23 dk 29 sn'si; 214'te inceleme 6 dk 43 sn, düzeltme turlarıyla 11 dakikayı aştı; bir koşuda maliyeti 11–15 dolar. Anahtar yalnız deneme koşuları içindir, inceleme yapılmaz.
-  - Yazılan: `resume-decision.ts`: `TRIAL_SKIP_PHASE_9_ENV` (`MYCL_TRIAL_SKIP_PHASE_9`), `TRIAL_SKIP_PHASE_9_REASON` (`trial_switch MYCL_TRIAL_SKIP_PHASE_9=1`) ve saf `trialSkipsPhase9(env)` (yalnız tam "1" açar); kapsam kuralı `phaseOutOfScope` (yalnız 5 ve 7) değişmedi. `index.ts`: `skipPhase9ForTrial` (damga tek kapıdan: `stampPhaseCompletion` "skipped" → `phase-9-skipped` + `phase-9-complete` `via=skipped reason=…`; sohbete görünür ileti). Faz 9 denetleyicisini kuran üç yolun üçü de kurulumdan önce anahtara bakar: akış döngüsü (kapsam dalından sonra, spec okumasından ve bütçe diliminden önce; kapsam atlamasıyla aynı kalıp `cur = next; continue` → Faz 10), akış sonu odaklı incelemesi (`runPostReviewCheck`: taban varsa "unreviewed" kaydı ve ileti, hüküm KISMİ), tek faz yolu (`runPhaseOnce` case 9; bugün hiçbir çağrı bu yola girmiyor). Açılıştaki sürdürme (`resumeInterruptedPhase` → `advanceToNextPhase(8)`) ve düzeltme dönüşü aynı döngüden girer. Faz 3 süre tahmini (`estimateSkipSet`) anahtar açıkken Faz 9'u atlanacak sayar. `harness-verdict.ts`: isteğe bağlı `riskReviewSkipped` alanı (deneme nedenli `phase-9-skipped` ayrıntısı) ve PASS'tan hemen önce son KISMİ dalı: hükmün özeti deneme nedenini yalnız başka neden yoksa söyler (yani anahtar olmasa koşu PASS olurdu), başka nedenleri gizlemez. `pipeline-end-summary.ts`: akış özetinde uyarı satırı (başka bir neden hükmün özetini kazansa da görünür). `layer-cost-report.ts`: `via=skipped` ayrıntılı tamamlanma katmanı "koştu" saymaz. `docs/kurulum-ve-gelistirme.md` Geliştirme bölümü: değişkenin adı, etkisi ve "yalnız deneme içindir, inceleme yapılmaz" uyarısı. README değişmedi (kullanıcı özelliği değil, geliştirici anahtarı).
+  - Yazılan: `resume-decision.ts`: `TRIAL_SKIP_PHASE_9_ENV` (`MYGORT_TRIAL_SKIP_PHASE_9`), `TRIAL_SKIP_PHASE_9_REASON` (`trial_switch MYGORT_TRIAL_SKIP_PHASE_9=1`) ve saf `trialSkipsPhase9(env)` (yalnız tam "1" açar); kapsam kuralı `phaseOutOfScope` (yalnız 5 ve 7) değişmedi. `index.ts`: `skipPhase9ForTrial` (damga tek kapıdan: `stampPhaseCompletion` "skipped" → `phase-9-skipped` + `phase-9-complete` `via=skipped reason=…`; sohbete görünür ileti). Faz 9 denetleyicisini kuran üç yolun üçü de kurulumdan önce anahtara bakar: akış döngüsü (kapsam dalından sonra, spec okumasından ve bütçe diliminden önce; kapsam atlamasıyla aynı kalıp `cur = next; continue` → Faz 10), akış sonu odaklı incelemesi (`runPostReviewCheck`: taban varsa "unreviewed" kaydı ve ileti, hüküm KISMİ), tek faz yolu (`runPhaseOnce` case 9; bugün hiçbir çağrı bu yola girmiyor). Açılıştaki sürdürme (`resumeInterruptedPhase` → `advanceToNextPhase(8)`) ve düzeltme dönüşü aynı döngüden girer. Faz 3 süre tahmini (`estimateSkipSet`) anahtar açıkken Faz 9'u atlanacak sayar. `harness-verdict.ts`: isteğe bağlı `riskReviewSkipped` alanı (deneme nedenli `phase-9-skipped` ayrıntısı) ve PASS'tan hemen önce son KISMİ dalı: hükmün özeti deneme nedenini yalnız başka neden yoksa söyler (yani anahtar olmasa koşu PASS olurdu), başka nedenleri gizlemez. `pipeline-end-summary.ts`: akış özetinde uyarı satırı (başka bir neden hükmün özetini kazansa da görünür). `layer-cost-report.ts`: `via=skipped` ayrıntılı tamamlanma katmanı "koştu" saymaz. `docs/kurulum-ve-gelistirme.md` Geliştirme bölümü: değişkenin adı, etkisi ve "yalnız deneme içindir, inceleme yapılmaz" uyarısı. README değişmedi (kullanıcı özelliği değil, geliştirici anahtarı).
   - Davranış regresyonu (kural 14): anahtar kapalıyken (değişken yok ya da "1" dışında) akış, hüküm, özet ve tahmin bugünküyle aynı (testle: omurga senaryosunda Faz 9 koşar). BİLEREK değişen tek yan etki: katman maliyeti raporu `via=skipped` damgalı Faz 9 tamamlanmasını artık "koştu, temiz geçti" saymaz; bugün bu yalnız denetleyicisi bulunmayan Faz 9 atlamasında olurdu ve o satır da yanlıştı. Anahtar açıkken Faz 9'un sonraki adımlara bıraktığı her şeyin karşılığı: (1) onaylı spec denetimi Faz 9'da koşmaz; akış sonundaki denetim (Faz 17) aynen koşar. (2) teknik borç taraması (`phase-9-tech-debt-scan`) yazılmaz; Faz 8'in dosya başı borç kapısı aynen. (3) onaylı davranış değişikliğinin eski çıktı uyarısı (`behavior-consent-stale-artifact`) yalnız Faz 9'da üretiliyordu, yazılmaz. (4) gerileme girdileri (`phase-9-regression-inputs`) ve eski test değişikliği sohbeti yok; gerileme merceğinin eski test onayları (`regression-old-test-approved`) yazılmaz → Faz 8 eski bir testin beklentisini değiştirdiyse ya da sildiyse ve kullanıcı onaylamadıysa akış sonu eski test emniyeti `old-test-guard-fail` yazar, hüküm KISMİ (kapalı kalır, sessiz geçiş yok). (5) inceleme yok: `risk-decision` ve kural önerisi yok; Faz 8'in Faz 9'a devrettiği düşman testi ve kör nokta merceği bulguları incelenmez; özet "devredildi" satırını korur, yanına deneme uyarısı eklenir. (6) düzeltme dağıtımı (`dispatchRiskFixes`) yok: Faz 5/7/8 düzeltmesi ve Faz 8'in ertelediği test güçlendirmesi yapılmaz (`tdd-tests-weak` uyarısı kalır; bekleyen işaret yinelemeye bağlı, sonrakine sızmaz). (7) inceleme tabanı (`risk-review-base`) yazılmaz → akış sonu odaklı inceleme koşmaz (taban yokken bugün de koşmuyor). (8) `phase-9-complete` yine yazılır ama `via=skipped` ayrıntısıyla "atlandı" sınıfında: hiçbir faz Faz 9'un çıktısını şart koşmaz (`required_audits` Faz 9 için uygulanmıyor); açılıştaki sürdürme Faz 9'u ele alınmış sayar; düzeltme dönüşü yalnız temiz tamamlanmaları atladığı için Faz 9'u "ana geçişte yapıldı" diye atlamaz, döngü Faz 9'a yeniden gelir ve yine görünür atlar. (9) hüküm KISMİ (`riskReviewSkipped`): süreler ortak tahmin kaydına yazılmaz, prototip temiz sayılmaz (bugünkü KISMİ kuralı: yalnız temel dosyalar); kod haritası tazelemesi kapı düşüşü yoksa bugünkü kuralla koşar ve kaydında `verdict=PARTIAL` yazar. (10) Faz 9 → 10 geçişindeki arayüz yeniden açma denetimi (`maybeReopenUiReview`) aynen koşar. Hiçbir yol çökmez: atlama kaydı yazılamazsa hata yukarı çıkar ve akış görünür durur.
   - Testler: yeni `test/trial-skip-phase-9.test.ts`: anahtar yalnız tam "1" açar; deneme atlamasında hüküm KISMİ ve neden ayrıntıda, başka bir neden özeti kazansa da özet satırı görünür; Faz 9 koştuysa ya da denetleyici yokluğundan atlandıysa PASS ve alan yok; deneme damgası "atlandı" sınıfında; katman raporu atlanan Faz 9'u koşmadı sayar; gerçek sözdizim ağacıyla: Faz 9 denetleyicisi yalnız üç yerde kurulur, üçünde de kurulumdan önce anahtara bakan ve yolu kesen koşul var; akış döngüsü dalı spec okumasından önce ve `cur = next; continue` (Faz 10; `cur = 9 as PhaseId` yazımı bilerek yok, o yazım düzeltme sonrası dönüş noktalarını sayan `late-fix-recheck` testinin ölçüsü); atlama işlevi tek kapıdan damgalar, ileti yazar, inceleme tabanını ve düzeltme dağıtımını çağırmaz; (c) `resumeInterruptedPhase` `advanceToNextPhase(resolvedPhase - 1)` ile biter ve o işlev aynı döngüye girer. `integration/pipeline-e2e.test.ts`: yeni senaryo (gerçek motor, anahtar açık): Faz 9 denetleyicisi kurulmaz (teknik borç kaydı, karar, taban ve risk turu yok), atlama ve tamamlanma kaydı, sohbet geçmişinde ileti, atlamadan sonra Faz 10, hüküm KISMİ; omurga senaryosuna (anahtar kapalı) Faz 9'un koştuğu ve alanın olmadığı denetimi eklendi, eski beklentiler aynen.
   - Bilinen fark: anahtar süreç başında okunur; açık başlatılan süreçte her proje ve her yineleme Faz 9'u atlar, akış sırasında açılıp kapatılamaz.
@@ -809,9 +836,9 @@
   - Kural 15: yeni modül, ayar, olay türü ya da kapı yok. Karar var olan `resume-decision.ts` içinde (kapsam kuralının yanında, ona dokunmadan); atlama var olan tek damga kapısından (`stampPhaseCompletion`) ve Faz 9'un başlangıç dalının önünden geçer. Hükmün var olan alanları bu anlamı taşımıyordu: `postReviewGap` "Faz 9'dan sonraki düzeltmeler incelenmedi" der (tam atlamada yanlış anlam), atlama sınıfı tek başına hükmü düşürmez (düşürseydi her kapsam atlaması KISMİ olurdu); bu yüzden en küçük yeni alan: isteğe bağlı tek metin alanı `riskReviewSkipped`. `pipeline_end` IPC yükü değişmedi.
 
 - **Orkestratörün karar çıktısındaki düşünme alanı yalnız kararın kısa özetini ister; sürecin adım adım dökümü istenmez (prompt 216).**
-  - Neden: deneme 208 (2026-12-09, `veteriner-198`, commit `5e158cf`; güçlü sınıf `claude-fable-5-2`, dengeli sınıf `claude-opus-5-5`, bütün roller `cli`). Prompt 215'in yedeği yazıldığı gibi çalıştı (geçiş iletisi ve iz satırı görüldü) ama dengeli model de aynı mesajı aynı gerekçeyle reddetti; deneme 207'de de aynı ret vardı, yani ret modele değil isteme bağlı. Danışmanın ölçümü (MyCL'in iz kaydındaki 88.966 karakterlik istem, `claude-opus-5-5`, 9 gerçek çağrı): istemin tamamı ret; sabit kısım, iletişim rehberi ve genel dersler, canlı bağlamın dört parçası ayrı ayrı geçti; yalnız en sondaki "ÇIKTI FORMATI — KARARINI JSON İLE BİTİR (CLI modu)" bölümü (1.890 karakter) tek başına ret. Bölümün içinde hangi cümlenin tetiklediği ölçülmedi. Ümit'in kararı (2026-12-09 ~23:20 TR): "bunun için sadece bir özet istesek yeter. önemli olan ne yönde düşündüğünü anlamak."
+  - Neden: deneme 208 (2026-12-09, `veteriner-198`, commit `5e158cf`; güçlü sınıf `claude-fable-5-2`, dengeli sınıf `claude-opus-5-5`, bütün roller `cli`). Prompt 215'in yedeği yazıldığı gibi çalıştı (geçiş iletisi ve iz satırı görüldü) ama dengeli model de aynı mesajı aynı gerekçeyle reddetti; deneme 207'de de aynı ret vardı, yani ret modele değil isteme bağlı. Danışmanın ölçümü (MyGort'in iz kaydındaki 88.966 karakterlik istem, `claude-opus-5-5`, 9 gerçek çağrı): istemin tamamı ret; sabit kısım, iletişim rehberi ve genel dersler, canlı bağlamın dört parçası ayrı ayrı geçti; yalnız en sondaki "ÇIKTI FORMATI — KARARINI JSON İLE BİTİR (CLI modu)" bölümü (1.890 karakter) tek başına ret. Bölümün içinde hangi cümlenin tetiklediği ölçülmedi. Ümit'in kararı (2026-12-09 ~23:20 TR): "bunun için sadece bir özet istesek yeter. önemli olan ne yönde düşündüğünü anlamak."
   - Yazılan: aynı isteğin geçtiği dört yer, iki dosyada. (1) `orchestrator-agent/cli-orchestrator.ts` `DECISION_OUTPUT_INSTRUCTION` içindeki `thinking` maddesi artık "kararının kısa özeti (Türkçe, en çok üç cümle): kararı hangi yönde verdin ve neden." der; "ÖNCE düşün — adım adım muhakemen", gördüğü sinyalleri ve tarttığı seçenekleri sayma isteği ve "`thinking` düşünme SÜRECİDİR" ayrımı kalktı. (2) `orchestrator-agent/decision.ts` `DECIDE_ACTION_TOOL_SCHEMA` içindeki `thinking` açıklaması (API yolu) aynı metne çekildi. (3) Aynı dosyada `AgentDecision.thinking` açıklama satırı ve (4) `parseAgentDecision` içindeki "Düşünme süreci" açıklama satırı kısa özet diye düzeltildi. Bakıldı, değişmedi: ikinci denemenin sıkı uyarısı (`STRICT_NUDGE`) düşünme alanından hiç söz etmiyor; orkestratörün sabit istemi (`context-builder.ts`, `agent.ts` soru kipi talimatı, `agent-language.ts` içindeki iki ilke listesi) bu dökümü istemiyor; `docs/` ve `README.md` paneli "adım adım" diye anlatmıyor. Alanın adı, zorunluluğu (CLI'da "(ZORUNLU)", API şemasında açıklamadaki "her zaman DOLDUR"; `required` listesi aynen), şemadaki yeri (ilk özellik), "Düşünceler" panel cümlesi ve bölümün geri kalanı (eylem listesi, öteki alanlar, kurallar) aynen.
-  - Davranış regresyonu (kural 14): değişen tek şey modelden istenen metnin uzunluğu ve türü. Karar ayrıştırma: `parseAgentDecision` değişmedi; `thinking` boş olmayan metinse aynen alınır; boşsa, yoksa ya da metin değilse alan konmaz ve karar yine kabul edilir (test b). Eylem seçimi: eylem listesi, açıklamaları, öteki alanlar ve kurallar aynı; modelden yalnız vardığı yönün dökümü yerine özeti isteniyor, düşünmesi kısıtlanmadı. Soru kipindeki düz metin cevabı: JSON bloğu yoksa düz metin sohbet kararı olarak aynen alınır; o yolda `thinking` zaten yok. İkinci deneme: aynı model, sıkı uyarılı istem, aynen (uyarı değişmedi). Prompt 215'in model değişimi: dokunulmadı; ret görülürse güçlü sınıftan dengeli sınıfa geçiş ve görünür ileti aynen; ret bu bölümden geliyorsa ilk çağrı geçer ve geçiş hiç tetiklenmez. API yolu (`decide_action` aracı): şema aynı, yalnız `thinking` açıklaması değişti. Kullanıcıya görünen değişiklik: "Düşünceler" paneli arayüzde yok (2026-06-26'da `8705113` ile `AgentThinkingModal` silindi; Orkestra paneli kararın yalnız eylemini ve `reason`'ını gösterir). `thinking` karar olayıyla `.mycl/traces/agents.jsonl` izine yazılır ve 📜 Kayıtlar'da görünür; orada bundan sonra uzun döküm yerine en çok üç cümlelik özet görünür.
+  - Davranış regresyonu (kural 14): değişen tek şey modelden istenen metnin uzunluğu ve türü. Karar ayrıştırma: `parseAgentDecision` değişmedi; `thinking` boş olmayan metinse aynen alınır; boşsa, yoksa ya da metin değilse alan konmaz ve karar yine kabul edilir (test b). Eylem seçimi: eylem listesi, açıklamaları, öteki alanlar ve kurallar aynı; modelden yalnız vardığı yönün dökümü yerine özeti isteniyor, düşünmesi kısıtlanmadı. Soru kipindeki düz metin cevabı: JSON bloğu yoksa düz metin sohbet kararı olarak aynen alınır; o yolda `thinking` zaten yok. İkinci deneme: aynı model, sıkı uyarılı istem, aynen (uyarı değişmedi). Prompt 215'in model değişimi: dokunulmadı; ret görülürse güçlü sınıftan dengeli sınıfa geçiş ve görünür ileti aynen; ret bu bölümden geliyorsa ilk çağrı geçer ve geçiş hiç tetiklenmez. API yolu (`decide_action` aracı): şema aynı, yalnız `thinking` açıklaması değişti. Kullanıcıya görünen değişiklik: "Düşünceler" paneli arayüzde yok (2026-06-26'da `8705113` ile `AgentThinkingModal` silindi; Orkestra paneli kararın yalnız eylemini ve `reason`'ını gösterir). `thinking` karar olayıyla `.mygort/traces/agents.jsonl` izine yazılır ve 📜 Kayıtlar'da görünür; orada bundan sonra uzun döküm yerine en çok üç cümlelik özet görünür.
   - Testler: yeni `test/orchestrator-agent/thinking-summary.test.ts`. (a) CLI talimatı, gerçek sözdizim ağacından okunarak: `thinking` maddesi "(ZORUNLU)", "kısa özet", "hangi yönde" ve "her zaman DOLDUR" taşır ve `action` maddesinden önce gelir; eski döküm isteğinin ayırt edici sözcükleri (adım adım, muhakeme, süreci, tarttın, sinyalleri gördün, ÖNCE düşün; büyük yazılışlarıyla) talimatta yok; sıkı uyarı alandan söz etmez ve bu sözcükleri taşımaz. API şeması: `thinking` ilk özellik, `required` aynen, açıklama kısa özet ister, doldurulmasını söyler, eski sözcükleri taşımaz. (b) `parseAgentDecision` kısa özeti aynen alır; boş metin, alan yok ve metin değil durumlarında alan konmaz, karar kabul edilir. (c) Eski testlerde eski cümleyi kilitleyen beklenti yoktu (`decision.test.ts`, `cli-orchestrator.test.ts`, `respond.test.ts`, `cli-safeguard-refusal.test.ts` alanın metnine bakmıyor); eski testlere dokunulmadı.
   - Bilinen fark: talimattaki ve şemadaki "Kullanıcı bunu "Düşünceler" panelinde görür" cümlesi 2026-06-26'dan beri bayat (panel yok). Alanın gösterimi değişmesin istendiği ve ölçümde değişen tek şey özet isteği olsun diye dokunulmadı; düzeltilmesi ayrı karar. Tetikleyen cümle ölçülmediği için ret sürerse neden bu alan değildir; başka yer kendiliğinden değiştirilmedi.
   - Kırılma riski: kısa özet istenince model alanı `reason`'ın kopyası gibi doldurabilir; kayıtlarda kararın neden o yöne gittiğini anlamak için gereken ayrıntı azalabilir.
@@ -826,8 +853,8 @@
   - Kırılma riski: tanıma, Claude Code'un bugünkü İngilizce ret cümlesine bağlı; CLI bu cümleyi değiştirirse geçiş devreye girmez ve bugünkü hata yolu (iki deneme, görünür hata) geri gelir.
   - Kural 15: yeni mekanizma, ayar, olay ya da modül yok; var olan iki denemelik döngüde ret görülünce model değişiyor, tanıma işlevi var olan hata sınıflandırma dosyasında. Anahtarsız kurulumda ölü olan SDK yedeği yerinde duruyor.
 
-- **Düşük sınıf ayarı kalktı; MyCL kendiliğinden hiçbir işi düşük sınıf modelle koşturmaz, çeviri ve ilgi işleri dengeli sınıfın modeline geçti (prompt 214).**
-  - Neden: Ümit'in kararı (2026-12-09, danışmanın prompt 214'ü): "gerek yok. düşük model kullanmasın mycl. dengeli ve güçlü yeter."; "Hazırla, çeviri dahil" cevabı ve "Gönder" onayı. Düşük sınıf ayarına bağlı iş türü yoktu, ama çevirmen sabit `claude-haiku-4-5` ile koşuyordu ve ilgi modeli boşken çevirmen alanına düşüyordu.
+- **Düşük sınıf ayarı kalktı; MyGort kendiliğinden hiçbir işi düşük sınıf modelle koşturmaz, çeviri ve ilgi işleri dengeli sınıfın modeline geçti (prompt 214).**
+  - Neden: Ümit'in kararı (2026-12-09, danışmanın prompt 214'ü): "gerek yok. düşük model kullanmasın mygort. dengeli ve güçlü yeter."; "Hazırla, çeviri dahil" cevabı ve "Gönder" onayı. Düşük sınıf ayarına bağlı iş türü yoktu, ama çevirmen sabit `claude-haiku-4-5` ile koşuyordu ve ilgi modeli boşken çevirmen alanına düşüyordu.
   - Yazılan: `model-catalog.ts`: iki değerli iş sınıfı `WorkTier` (`strong`, `balanced`); `TASK_RELEVANCE`, `selectModelForTask`, `modelForTier`, `ModelChoice` ve `auditConfiguredModels` yalnız bunu kabul eder (derleyici düşük sınıf isteyen çağrıyı reddeder); `computeTiersFromModels` sonucu `cheap` taşımaz; "ucuz katman" denetim satırı ve `TRANSLATOR_MODEL` sabiti silindi. `config.ts`: `WorkTier`'ın yerel kopyası silindi, `EffortTier` aynı tipi gösterir; `model_tiers` iki sınıf; `resolveSelectedModels` çevirmen alanını iş tablosunun çeviri satırından doldurur (kayıtlı değer okunmaz) ve `model_tiers`'tan `cheap`'i ayıklar; `persistSelectedModels` kaydederken aynı ayıklamayı yapar; `relevanceModelId` = `relevance`, boşsa sınıflandırma satırının modeli (çevirmen yedeği kalktı). `translator.ts`: model `selectModelForTask("translation", …)`. `escalation.ts`: Faz 9 havuzu yalnız güçlü ve dengeli sınıf ayarını dolaşır. `index.ts`: sabitin içe aktarımı ve kaydetmedeki sabit yazımı silindi; Ayarlar okuma olayı çevirmen alanında kayıtlı değeri değil çalışma anındaki modeli taşır (izinli listedeki "yalnız sabitin geçtiği yerler" dışında tek satır: çevirmen panelinin model etiketi bu alandan okunuyor, sabit yazımı kalkınca dosyadaki `claude-haiku-4-5`'i gösterecekti; kural 14 gereği yerine geçen mekanizma aynı işte). Ön yüz: Ayarlar'da iki sınıf satırı (efor seçimi her satırda), kilitli çevirmen metni "🔒 Sabit — dengeli sınıfın modeli (otomatik, değiştirilemez)", ipucunda "hızlı/ucuz model yeterli" yok; `ModelTiers` olay tipi iki sınıf. Belgeler: `docs/modeller-ve-sure.md` (katmanlar, çevirmen, efor, Ayarlar tablosu), `docs/fazlar.md` (çevirmen satırının modeli).
   - Davranış regresyonu (kural 14): Türkçe kip açıkken çevirmen yine hiçbir model çağırmaz (`turkish-mode.test.ts` aynen). BİLEREK değişen: Türkçe kip kapalıyken çeviri, `relevance` boşken ilgi puanlaması (ilgi motoru, kod haritası puanlaması, hafıza tekrar ayıklaması) ve çalışma anındaki çevirmen alanını kullanan üç iş (eski mesaj özeti `conversation-context.ts`, proje tipi sınıflandırması `project-type-classifier.ts`, kod haritası bağlama değeri seçimi `code-map.ts`) Haiku 4.5 yerine dengeli sınıfın modeliyle (varsayılan Sonnet 5) koşar; sohbetteki model satırı ve çevirmen panelinin model etiketi de onu gösterir. `relevance` doluysa aynen. Kayıtlı çevirmen değeri hiçbir şeyi belirlemez; kaydetme ona sabit yazmaz (eski değer dosyada durur, okunmaz). Hazır olma yalnız ana modele bağlı, aynen. Faz 9 havuzu aynı sonucu verir (düşük modeli alt sınır zaten eliyordu); tek fark: eski dosyada `cheap`'e dengeli ya da güçlü bir model yazılmışsa o model artık katalogdaki gerçek sınıfıyla havuza girer (eskiden düşük etiketle eleniyordu). Keşif aynen: haiku yine düşük sınıf diye sınıflandırılır, yalnız öneri sonucunda dönmez (tek kullanan yalnız `strong`'a bakıyordu). "ucuz katman" bilgi satırı artık çıkmaz. Güçlü ve dengeli çözümleme, sınıf eforu (213) ve iş tablosu aynen. Eski dosyadaki `model_tiers.cheap` hata vermez, okunmaz, Ayarlar kaydedilince düşer. Dokunulmayan: model sınıflandırması (`ModelTier`'ın `cheap` değeri, `knownFamilyTier`, katalogdaki Haiku 4.5, keşif isteminin üç değeri, `REVIEWER_TIER_FLOOR`), kullanıcının seçtiği modeller, çevirmenin zaman aşımı, yeniden denemeleri ve Türkçe kip, müfettişin sabit modeli. Açıklama satırında eski çevirmen yedeğini anlatan `relevance/classifier.ts` ve `types.ts` izinli dosya listesinde olmadığı için değişmedi.
   - Testler: yeni `no-cheap-tier.test.ts`: (a) çevirmen modeli dengeli sınıfın modeli, kayıtlı `claude-haiku-4-5` ile de; (b) `relevanceModelId` boş → dengeli, dolu → o değer, çevirmen alanı sonucu değiştirmez; (c) eski dosyadaki `model_tiers.cheap` ile yükleme hata vermez, çalışma anında alan yok, kaydetme yalnız iki sınıf yazar; (d) yalnız ana model seçiliyken her iş türü, her alt ajan rolü, çevirmen, ilgi, orkestratör ajanı ve plan kipi düşük sınıf modele çözülmez; (e) sözdizim ağacıyla `claude-haiku` dizeleri yalnız `MODEL_CATALOG` içinde, eski sabitin adı kaynakta, ön yüzde ve testlerde hiç yok; (f) Ayarlar iki sınıf satırı ve yeni kilitli metin, olay tipi iki sınıf, okuma olayı çevirmen alanında çalışma anındaki modeli taşır. `translator-backend.test.ts`'e dengeli sınıf seçiliyken çevirmenin o modelle koştuğu durum eklendi.
@@ -863,7 +890,7 @@
 
 - **Faz 3'ün "bu istek şu var olan davranışı bilerek değiştiriyor" kaydı kapı mahkemesine, kapı düzelticisine ve hata analizine gider (prompt 210).**
   - Neden: üç ajan isteğin hangi davranışı bilerek değiştirdiğini bilmiyordu; eski biçimi doğrulayan eski test düşünce uygulama kodunu eski davranışa döndürmeye yönelebiliyordu.
-  - Yazılan: `phase-3.ts` içinde saf `requestedChangesContextForAgent` (bu yinelemenin haritalı kaydında istenen ya da "devam" ile kabul edilen `changes` maddeleri; niyet, `impactContextForAgent` satır biçimi, yön kuralı; 2500 karakter sınırı ve görünür kesim işareti). Mahkeme: `inspector.ts` `impactSection` seçeneği ve saf `gateFindingIntent` (genel cümle + bölüm); `index.ts` içindeki üç `inspectGateFinding` çağrısı bölümü verir. Düzeltici: `runGateAutofix` bölümü `state`'ten kurar; saf `requestedChangesFixLines` her denemede yasağı, ilk ve ek denemede eski beklentiyi değiştirme yolunu (`MYCL_OLD_TEST_OBSOLETE` satırı; iki kuralın tek istisnası, yalnız listedeki davranışlar), kısıtlı denemede "dosya değiştirmeden dur" cümlesini ekler. Hata analizi: `buildErrorAnalysisPrompt` dördüncü seçenek olarak bölümü alır, iki çağrı da verir; JSON sözleşmesi aynı.
+  - Yazılan: `phase-3.ts` içinde saf `requestedChangesContextForAgent` (bu yinelemenin haritalı kaydında istenen ya da "devam" ile kabul edilen `changes` maddeleri; niyet, `impactContextForAgent` satır biçimi, yön kuralı; 2500 karakter sınırı ve görünür kesim işareti). Mahkeme: `inspector.ts` `impactSection` seçeneği ve saf `gateFindingIntent` (genel cümle + bölüm); `index.ts` içindeki üç `inspectGateFinding` çağrısı bölümü verir. Düzeltici: `runGateAutofix` bölümü `state`'ten kurar; saf `requestedChangesFixLines` her denemede yasağı, ilk ve ek denemede eski beklentiyi değiştirme yolunu (`MYGORT_OLD_TEST_OBSOLETE` satırı; iki kuralın tek istisnası, yalnız listedeki davranışlar), kısıtlı denemede "dosya değiştirmeden dur" cümlesini ekler. Hata analizi: `buildErrorAnalysisPrompt` dördüncü seçenek olarak bölümü alır, iki çağrı da verir; JSON sözleşmesi aynı.
   - Davranış regresyonu (kural 14): bölüm boşken (kayıt yok, harita yok, başka yineleme, yalnız `at_risk`/`breaks`, kabul edilmemiş istenmemiş madde) mahkemenin niyeti, düzelticinin üç istemi ve hata analizi istemi karakter karakter bugünkü gibi; testlerle sabitlendi. Eski test ölçüsü, ret, ek deneme ve soru sırası, tutmayan düzeltmenin geri alınması ve Faz 16 yeniden başlatması değişmedi; Faz 8, Faz 9 ve `assets/` dokunulmadı.
   - Kırılma riski: ilk denemede eski beklentiyi değiştiren düzeltme ölçü sırası değişmediği için yine bir kez reddedilir; kullanıcıya soru ek denemeden sonra gelir.
   - Kural 15: yeni rol, kapı türü ya da depo yok; var olan Faz 3 etki kaydı var olan üç isteme taşındı.
@@ -899,7 +926,7 @@
   1,1 dk, toplamı 23,9 dk gösterdi; gerçek 41,4 dk) ve Faz 3 tahmini aynı eksik kayıttan öğreniyordu.
   Yazılan. `phase-8.ts`: kapının ölçüleri ana geçiş gövdesinden `measureTddGate`'e çıktı (ölçüler ve sıraları aynı). Ortak tur gövdesi
   `runTestOnlyTurn` (dış dünya bağımlılık olarak verilir): `runGateAutofix` → tutmadıysa geri alma → üretim kodu reddi
-  (`strengthenProdGuard`) → MyCL takım koşusu → kırmızıysa geri alma, yeşilse `tdd-green`. Güçlendirme turu (`strengthenTurn`) bu
+  (`strengthenProdGuard`) → MyGort takım koşusu → kırmızıysa geri alma, yeşilse `tdd-green`. Güçlendirme turu (`strengthenTurn`) bu
   gövdeyi kendi iz satırları ve iletileriyle kullanır; geri alma noktası temizliği ortak `testOnlyTurn`'de. Saf `acCoverageTurnStep`
   (CLI kipi, ana geçiş, kaynak test dosyaları, ölçüt listesi dolu, kapıyı yalnız kanıtsız ölçüt düşürüyor, geçiş başına bir, durdurma
   yok, komut var, bütçe aşılmadı — aşıldıysa görünür not), `acCoverageFixRequest` (ölçüt adı ve spec metni, kapının bugünkü iletisi,
@@ -946,7 +973,7 @@
 
 - **fix(gerçek uygulama doğrulaması): ajan "test doğru, uygulama bozuk" deyince onarım turları durur; kök neden teşhisi kanıta, iletiye, kayda ve sonraki denemenin notuna taşınır (prompt 206)**
   Neden. Deneme 193 ve 194: Faz 9 düzeltmesi listeyi "Yükleniyor…" durumunda bıraktı, bunu yalnız gerçek uygulama doğrulaması
-  yakaladı. Doğrulama ajanı ikinci turda kök nedeni buldu (StrictMode altında takılı kalan bayrak); MyCL turları sürdürdü, üçüncü
+  yakaladı. Doğrulama ajanı ikinci turda kök nedeni buldu (StrictMode altında takılı kalan bayrak); MyGort turları sürdürdü, üçüncü
   tur geçmişi silinmiş ajanla testi yine düzenledi, teşhis hiçbir yere yazılmadı; sonraki deneme yalnız Playwright satırını aldı.
   Yazılan. `verify-feature.ts`: iki onarım iletisi ortak `appBugInstruction` ile "davranış yanlışsa testi değiştirme, kök nedeni
   `<senaryo>.app-bug.md` dosyasına yaz ve bitir; uygulama koduna dokunma" der (eski "testi doğru tut" cümlesinin yerine). Ortak
@@ -968,8 +995,8 @@
   Kural 15. Yeni rol, kapı ya da kayıt deposu yok: teşhis dosyası geçicidir, okunur ve silinir; var olan döngü ve notlar taşır.
 
 - **fix(Faz 7 göç): yazılacak göç dosyaları Faz 12/13'ün şema kurallarından yazmadan önce geçer; ret nedeni ve düzeltme yolu ajana döner (prompt 205)**
-  Neden. Deneme 193'te Faz 7'nin hedefli düzeltmesi `.mycl/migrations/` altına geri alma bölümü olmayan bir tablo yenilemesi yazdı;
-  Faz 13 bu dosyada altı kez `irreversible_migration` buldu, düzelticiler `.mycl/` altına yazamadı, bulgu otomatik kabul edildi
+  Neden. Deneme 193'te Faz 7'nin hedefli düzeltmesi `.mygort/migrations/` altına geri alma bölümü olmayan bir tablo yenilemesi yazdı;
+  Faz 13 bu dosyada altı kez `irreversible_migration` buldu, düzelticiler `.mygort/` altına yazamadı, bulgu otomatik kabul edildi
   (8 dk 34 sn kayıp, hüküm KISMİ). Bu bulguyu düzeltebilecek tek yer dosyayı yazan Faz 7. Ayrıca `sql` alan açıklaması "geri alma
   için ayrı girdi" diyordu; kural geri almayı aynı dosyada arıyor.
   Yazılan. `phase-7.ts`: saf `migrationRejection` yazılacak dosyaları (yol + içerik) kurar, diskteki öteki şema dosyalarını bağlam
@@ -985,7 +1012,7 @@
   yazma anındaki görünür hata aynen kalır. `-- down` taşıyan yıkıcı göç kabul. Dizini aynı yazımın başka göçünde ya da diskteki
   dosyada olan yabancı anahtar reddedilmez. İstisna dosyasındaki (dosya + tür) bulgu reddettirmez; betiğin süzmesi aynı.
   Ajan düzeltmezse var olan sınırlar (`MAX_RENDER_FAILURES`, `MAX_TURNS`) görünür Faz 7 başarısızlığı verir. Hedefli mod aynı
-  çeviriciden geçer. Faz 12/13 şema kapıları ve kuralları değişmedi; `.mycl/` yazma koruması değişmedi. Faz 3 ve 4'ün ret
+  çeviriciden geçer. Faz 12/13 şema kapıları ve kuralları değişmedi; `.mygort/` yazma koruması değişmedi. Faz 3 ve 4'ün ret
   iletileri CLI'da 300 karaktere kadar ulaşır. İstisna dosyası dizi değilse betik artık çökmek yerine boş liste sayar.
   Kırılma riski. Kural yorum satırındaki `CREATE TABLE` metnini de okur (Faz 13'te de böyle); geri alma bölümüne yorum olarak
   yazılan bir tablo tanımı birincil anahtarsızsa Faz 7 bunu reddeder.
@@ -1014,7 +1041,7 @@
   import ediyordu ve ESLint'e denetlettiği şablon dizgisinde `import … from "react"` geçiyordu. RSC yetili olmayan projede UI
   kitaplığı import eden dosya kesin istemci sayıldığı için kapı düştü; ileti nedeni söylemediğinden düzeltici üç turda hiçbir şey
   yazmadı, mahkeme üç kez yanlış alarm dedi, kapı zinciri üç kez aynı turu koştu ve hüküm KISMİ oldu.
-  Yazılan. Test ölçütü simplify-check ile tek: `dist/simplify-rules.js` `isMeasuredSourcePath` (`isTestPath` + `mycl-e2e/`); yeni
+  Yazılan. Test ölçütü simplify-check ile tek: `dist/simplify-rules.js` `isMeasuredSourcePath` (`isTestPath` + `mygort-e2e/`); yeni
   desen listesi yok. Proje taramasında ve dosya listesi kipinde yollar proje köküne göre bu ölçütten geçer; "N dosya tarandı"
   yalnız ölçülen dosyaları sayar. Kaynak dosyalar vardı ama hepsi testse çıkış 3 (ölçülmedi); dosya listesinde hiç kaynak dosyası
   yoksa bugünkü gibi çıkış 0. `dist` içe aktarılamazsa denetim görünür hatayla çıkış 2 verir ("ihlal yok" denmez).
@@ -1080,7 +1107,7 @@
   Neden. Faz 9'dan sonra yapılan düzeltmeler (geç kapı düzeltmeleri, Faz 0 ayıklaması, Faz 10–17'nin yerinde düzeltmeleri) hiçbir
   risk incelemesi görmüyordu; `docs/fazlar.md` "Kapı düşerse" maddesi düzeltme bitince "Faz 9 atlanır" diyordu. Deneme 183'te Faz 0
   düzeltmesinden sonra Faz 8 → 9 ve Faz 9 → 10 geçişi aynı saniyede oldu; deneme 176'da Faz 16 yerinde düzeltildi, Faz 9 anında geçildi.
-  Yazılan. Faz 9 incelemesi ve düzeltme dağıtımı bitince proje ağacı `refs/mycl/risk-review-base` ref'ine kaydedilir
+  Yazılan. Faz 9 incelemesi ve düzeltme dağıtımı bitince proje ağacı `refs/mygort/risk-review-base` ref'ine kaydedilir
   (`recordRiskReviewBase`; HEAD, dallar ve dosyalar değişmez) ve `risk-review-base` olayı yazılır. Akış sonunda, hükümden ve gerçek
   uygulama kapısından önce `runPostReviewCheck` bu kayıttan bu yana değişen ürün dosyalarını ve satır aralıklarını ölçer, sonucu
   `post-review-check` olayına yazar (`diff=dosya:10-20,31`). Fark boşsa inceleme koşmaz (`none`). Fark varsa var olan Faz 9
@@ -1099,7 +1126,7 @@
   Yeni modül yok (kural 15): kayıt ve ölçüm Prompt 167'nin `recordWorkTreeRef` ve `changedSinceIterationBase` yolunu kullanır,
   inceleme var olan `Phase9Controller`'dır; değişiklik `git.ts`, `types.ts`, `phase-9-tech-debt.ts`, `phase-9.ts`,
   `harness-verdict.ts`, `pipeline-end-summary.ts` ve `index.ts` içinde.
-  Bozulma riski. Proje ağacı kaydedilemez ya da fark ölçülemezse (git hatası, MyCL'in depo kuramadığı git'siz proje) o koşunun hükmü
+  Bozulma riski. Proje ağacı kaydedilemez ya da fark ölçülemezse (git hatası, MyGort'in depo kuramadığı git'siz proje) o koşunun hükmü
   KISMİ olur; Faz 9'un kendi dağıtım düzeltmeleri (2026-06-13 kararı) ve odaklı incelemenin dağıtım düzeltmeleri bilerek bu farkın
   dışındadır.
   Anlık görüntü düzeltmesi (ilk CI koşusunun kanıtı; kök neden hipotezi, CI doğrulaması bekliyor). `phase-9-regression-lens`
@@ -1195,7 +1222,7 @@
   küme o parçadan başlayan kesintisiz dizidir, en az iki üye) karar verir, üyelerin kapsamı kuyruk kaydına (`batch_scope`)
   yazılır. Kümedeki parça Faz 8'e geçmez: davranış onayı ve EDD notu bugünkü yerinde alınır, onaylı spec ve notlar parçanın
   kaydına (`code_input`) yazılır, parça "bekliyor" kalır ama sıradaki iş olarak seçilmez (`isStagedPiece`), akış sıradaki
-  parçaya devredilir. Son üye Faz 8'e gelince çalışma ağacının anlık görüntüsü `refs/mycl/parallel-base` olarak kaydedilir
+  parçaya devredilir. Son üye Faz 8'e gelince çalışma ağacının anlık görüntüsü `refs/mygort/parallel-base` olarak kaydedilir
   (`recordParallelBase`; var olan `snapshotWorkTree` ve `recordWorkTreeRef`), worktree'ler ondan kurulur (`createWorktree`'ye
   taban; verilmezse bugünkü gibi HEAD) ve var olan motor (`runParallelModules` + `makeScopedCodegenWorker`) her parçanın kodunu
   kendi brifiyle (`pieceCodeBrief`) yazar. Birleşince birleşik spec yazılıp onaylı spec olarak kaydedilir (`combinePieceSpecs`:
@@ -1222,10 +1249,10 @@
   dahil) yeniden koşar. Faz 8'in kesin kapıları bu kısımda birleşik sonuçta koşmaz; ikinci kısım bağlar.
 
 - **fix(kayıt): Opus 5 ve Sonnet 5 çağrılarında düşünce metni artık kayda gelir; CLI ajanları düşünce özetini `--thinking-display summarized` bayrağıyla ister (prompt 197)**
-  Kanıt (deneme 180, `veteriner-uzun-167/.mycl/trace.log`): düşünce yalnız `claude-haiku-4-5` çağrılarında vardı; Opus 5 ve
+  Kanıt (deneme 180, `veteriner-uzun-167/.mygort/trace.log`): düşünce yalnız `claude-haiku-4-5` çağrılarında vardı; Opus 5 ve
   Sonnet 5 çağrılarında "sağlayıcı düşünce metnini boş verdi" yazıyordu.
   Neden. Prompt 196'nın `--settings` değerine koyduğu `showThinkingSummaries` yalnız etkileşimli oturumda geçer (Claude Code
-  ayar belgesi: "interactive sessions"; değişiklik günlüğü 2.1.89). MyCL'in ajanları `-p` kipinde koşar; orada düşüncenin
+  ayar belgesi: "interactive sessions"; değişiklik günlüğü 2.1.89). MyGort'in ajanları `-p` kipinde koşar; orada düşüncenin
   görünürlüğünü yalnız gizli `--thinking-display <display>` bayrağı belirler (Claude Code 2.1.332 ikili dosyası; Agent SDK'nın
   `thinking.display` seçeneği de bu bayrağa çevrilir). Bayrak yoksa API varsayılanı geçer: Opus 4.7 ve sonrasında "omitted",
   düşünce bloğu boş metinle gelir (Agent SDK TypeScript belgesi). Haiku 4.5'te varsayılan özet olduğu için onun düşüncesi
@@ -1244,9 +1271,9 @@
   Risk. Bayrak `claude --help`te görünmez ve hangi sürümde geldiği belgelenmemiş; onu tanımayan eski bir Claude Code her CLI
   ajan çağrısında "unknown option" hatasıyla çıkar (görünür hata; kurulu 2.1.332'de bayrak var, `claude update` çözer).
 
-- **feat(kayıtlar): 📜 Kayıtlar görünümü — bütün `.mycl/` kayıtları zaman sırasıyla tek listede, bütün dosyalarda arama; seçili metne sağ tıklayıp yazılan fikir Enter ile sohbete gider ve koşan işi durdurmaz (prompt 196, ikinci kısım)**
+- **feat(kayıtlar): 📜 Kayıtlar görünümü — bütün `.mygort/` kayıtları zaman sırasıyla tek listede, bütün dosyalarda arama; seçili metne sağ tıklayıp yazılan fikir Enter ile sohbete gider ve koşan işi durdurmaz (prompt 196, ikinci kısım)**
   Ümit'in sözü: "ayrıca tüm logları bi yerde göstersin. ben adım adım okuyabiliyim. arama yapabiliyim." ve "yanlış olduğunu
-  düşündüğüm yer olursa metni seçip sağ tıklayıp fikir yazabiliyim. enter a basınca mycl e gönderiyim o fikri".
+  düşündüğüm yer olursa metni seçip sağ tıklayıp fikir yazabiliyim. enter a basınca mygort e gönderiyim o fikri".
   Yazılan. Okuyucu `log-view.ts` (`readLogView`): `trace.log`, `audit.log`, `decisions.jsonl`, `agent-decisions.jsonl`,
   `traces/agents.jsonl`, `cost.jsonl`, `task-queue.jsonl` ve `history.log`'un kullanıcı iletilerini satır satır akışla okur
   (history.log'un geri kalanı trace.log'daki `ipc-out` satırlarının aynısı). Aramaya uyan satırları zamana göre sıralar, en
@@ -1264,13 +1291,13 @@
   görünüme girmez; satırları task-queue.jsonl ve audit.log'dan üretilir.
   Risk: iş koşarken bekleme yuvası tektir, fikirden sonra yazılan ileti fikrin yerine geçer (sohbette söylenir). Sohbet
   kutusundan iş koşarken sorulan soru bugünkü gibi işi durdurur; birinci kısımdaki kayıt maddesi yalnız soru kipinde var, ana
-  sohbet isteminde yok (ajan `.mycl/` altını okuyabiliyor, fikir iletisi satırın yerini kendisi söylüyor). Görünüm her açılışta
+  sohbet isteminde yok (ajan `.mygort/` altını okuyabiliyor, fikir iletisi satırın yerini kendisi söylüyor). Görünüm her açılışta
   ve aramada dosyaların tamamını okur; çok büyük günlükte yanıt gecikebilir, ölçülmedi.
   Test: `test/log-view.test.ts` (üç test; arayüzün ayrı test altyapısı olmadığından arayüz kaynağı metin olarak denetlenir).
   `docs/arayuz.md` ve README güncellendi. Hiçbir test ya da derleme yerelde koşulmadı; CI ölçer.
 
-- **feat(kayıt): her ajan çağrısının girdisi ve modelin düşünceleri `.mycl/trace.log` günlüğüne yazılır; CLI ve API yolu aynı kaydı üretir (prompt 196, birinci kısım)**
-  Ümit'in sözü: "mycl yaptığı herşeyi ve kullandığı LLM lerin düşüncelerini bile loglasın. yapılan işle ilgli merak ettiğim
+- **feat(kayıt): her ajan çağrısının girdisi ve modelin düşünceleri `.mygort/trace.log` günlüğüne yazılır; CLI ve API yolu aynı kaydı üretir (prompt 196, birinci kısım)**
+  Ümit'in sözü: "mygort yaptığı herşeyi ve kullandığı LLM lerin düşüncelerini bile loglasın. yapılan işle ilgli merak ettiğim
   bişey olursa ona soracağım."
   Yazılan. `agent-trace.ts` içine `modelCallLog` (var olan ajan izi modülü; yeni modül ve yeni kayıt dosyası yok): çağrı başında
   `girdi` satırı (sistem istemi, kullanıcı iletisi, model, efor), her düşünce bloğu için `düşünce` satırı, düşünce metni hiç
@@ -1282,7 +1309,7 @@
   görünürlüğü API varsayılanına bırakıyor; yeni modellerde metin boş geliyor), API turunda uyarlanır düşünmeye
   `display: "summarized"`. İkisi de yalnız görünürlüktür: düşünme ve ücret aynı. Gizli bilgi kayıt modülünün var olan
   maskelemesinden geçer. Soru kipi talimatına kayıt dosyalarını adlandıran, dayanılan satırı göstermeyi ve kayıtta yoksa
-  "kayıtta yok" demeyi isteyen tek madde eklendi (yeni mekanizma yok; orkestratör `.mycl/` altını zaten okuyabiliyor).
+  "kayıtta yok" demeyi isteyen tek madde eklendi (yeni mekanizma yok; orkestratör `.mygort/` altını zaten okuyabiliyor).
   Kapsam dışı: API yolunda modele doğrudan giden küçük yardımcılar (çevirmen, sınıflandırıcılar; `client.messages.create`)
   bu kayda girmez. Risk: düşünce özeti istemek ilk metnin gelişini biraz geciktirebilir, ölçülmedi; günlük her çağrıda sistem
   istemi kadar büyür (döndürme yok). Test: `test/model-call-log.test.ts` (üç test). `docs/hafiza-ve-dosyalar.md` güncellendi.
@@ -1301,8 +1328,8 @@
   işlevi çapası yeni yapıya göre değişti (davranış aynı: satır önce kapanır). `docs/fazlar.md`, `docs/arayuz.md`,
   `docs/modeller-ve-sure.md` ve README güncellendi. Hiçbir test ya da derleme yerelde koşulmadı; CI ölçer.
 
-- **feat(iş parçası kaydı): Faz 3 her iş ve iş parçası için ayrı süre tahmini verir, işin kaydına yazar ve işin adıyla sohbete söyler; her işin ve her faz geçişinin satırı `.mycl/` altındaki iki CSV dosyasına yazılır (prompt 194, ikinci kısım)**
-  Ümit'in isteği: "mycl faz 3 te her bir iş parçası başına süre tahmini versin" ve "…2 csv dosyası tutarak loglayabilir. …
+- **feat(iş parçası kaydı): Faz 3 her iş ve iş parçası için ayrı süre tahmini verir, işin kaydına yazar ve işin adıyla sohbete söyler; her işin ve her faz geçişinin satırı `.mygort/` altındaki iki CSV dosyasına yazılır (prompt 194, ikinci kısım)**
+  Ümit'in isteği: "mygort faz 3 te her bir iş parçası başına süre tahmini versin" ve "…2 csv dosyası tutarak loglayabilir. …
   önemli olan herşeyin düzgün loglanması."
   Yazılan. (1) Tahmin: akış kuyruktaki bir işe bağlıysa Faz 3 tahmini işin kaydına yazılır (`estimate_ms`, `estimate_phases`),
   denetim kaydına `work-piece-estimate` olayıyla geçer ve İş Kuyruğu panelinde ⏱ rozetiyle görünür; kapsam cevabındaki yeniden
@@ -1320,7 +1347,7 @@
   süreden geçişte soru cevabı beklenen süre düşülür (akış sonu karşılaştırmasıyla aynı ölçü). Her yazım geçici dosyaya yazılıp
   yerine taşınır; koşu yarıda kesilirse o ana kadarki satırlar kalır, açık kalan satır sonraki açılışta "kesildi" olur. Dosya
   yazılamaz ya da okunamazsa sohbette görünür uyarı çıkar (aynı hata bir kez), akış sürer, sonraki geçişte yeniden yazılır.
-  Yeni modül (kural 15, Ümit'in isteği): `piece-log.ts`. MyCL'de CSV yazan modül yok (kayıtlar NDJSON: `audit.log`, `cost.jsonl`,
+  Yeni modül (kural 15, Ümit'in isteği): `piece-log.ts`. MyGort'de CSV yazan modül yok (kayıtlar NDJSON: `audit.log`, `cost.jsonl`,
   `task-queue.jsonl`); var olan kayıtların biçimini değiştirmek onların okurlarını bozardı. Yeni depo değil: iş tablosu kuyruktan
   üretilir, faz satırının sonucu denetim kaydından okunur, faz tablosunun tek kaynağı kendi dosyasıdır. Yeni model rolü, kapı türü
   ya da öğrenme deposu yok.
@@ -1413,8 +1440,8 @@
   ya da siler; yazmadan önce proje, spec özeti ve yineleme karşılaştırılır (giriş merceğindeki "başlarken yakala, yazarken
   karşılaştır" deseni). Eski spec'in sonucu yazılmaz. (e) Arayüzsüz projede Faz 5 ve 6 atlansa da bekleme noktası Faz 8'in
   önüdür. (f) Koşu Faz 4 ile Faz 8 arasında durdurulup aynı süreçte sürdürülürse sonuç bellekte durur, Faz 8'den önce yazılır.
-  MyCL yeniden başlarsa sonuç kaybolur (arka plandaki mercek çağrısı süreçle biter): durumdaki işaret bu spec ve yinelemeye
-  aitse sohbete "Faz 4'ün bağımsız kör nokta merceğinin sonucu MyCL yeniden başladığı için kayboldu; Faz 9 bu spec için mercek
+  MyGort yeniden başlarsa sonuç kaybolur (arka plandaki mercek çağrısı süreçle biter): durumdaki işaret bu spec ve yinelemeye
+  aitse sohbete "Faz 4'ün bağımsız kör nokta merceğinin sonucu MyGort yeniden başladığı için kayboldu; Faz 9 bu spec için mercek
   görüşü almayacak." yazılır ve mercek hatası olarak kaydedilir (`blindspot-lens`, `error=sonuç yeniden başlatmada
   kayboldu`). (g) Merceğe süre sınırı eklenmedi, tur sayısı değişmedi.
   Bilinen sınır: otomatik onay kararı merceğin başladığı anda verilir; ayar tam o saniyelerde kapatılırsa onay sorusu
@@ -1482,7 +1509,7 @@
   20:12:12 `final`, 20:19:13 `retry`, 20:19:45 `final`; ardından `phase-budget-exceeded elapsed=315s budget=300s` ve
   `terminal_fail`. Üretim tarafında çıkış yolunu deneyen olmadı.
   Kusur (kod yolunda doğrulandı): `runGateAutofix` ret sonrası tek ek denemeye eski test kuralını (`oldTestRetryRules`) ekliyordu
-  ama mahkemenin gerekçesi aynı istemde kalıyordu; kuralın bildirim kaçışı (`MYCL_OLD_TEST_OBSOLETE:`) ajana "eski beklenti
+  ama mahkemenin gerekçesi aynı istemde kalıyordu; kuralın bildirim kaçışı (`MYGORT_OLD_TEST_OBSOLETE:`) ajana "eski beklenti
   geçersiz" deme yolu veriyordu ve ajan mahkemeyi izledi. Aynı kırmızıdaki sonraki mahkeme turunun ilk denemesi önceki retten
   habersiz başlıyordu.
   Yazılan (`gate-autofix.ts`, yalnız Faz 14 = `OLD_TEST_CONSTRAINED_PHASE`); karar kapının kendi sonucundan verilir, metin
@@ -1492,7 +1519,7 @@
   düzelt; testi hatalı bulan bir inceleme onu değiştirmeye izin vermez" der. Kısıtlı deneme de eski testi değiştirirse ret son
   olur (`OLD_TEST_SECOND_REFUSAL_NOTE`), kullanıcıya sorulmaz. (2) Çağrı başında denetim kaydındaki
   `gate-autofix-old-test-refused` olayları sayılır (saf `oldTestRefusalsSince`: yineleme başından ya da son `phase-14-complete`
-  olayından beri; MyCL'in `retry`/`final` öneki ve `GERI ALINAMADI` eki ayıklanır); saf `oldTestFixStage`: bir ret → ilk deneme
+  olayından beri; MyGort'in `retry`/`final` öneki ve `GERI ALINAMADI` eki ayıklanır); saf `oldTestFixStage`: bir ret → ilk deneme
   kısıtlı başlar, iki ret → deneme başlamaz (`ran: false`, sohbete nedeni yazılır). (3) Kısıtlı denemeden sonra güvenlik işareti
   sorusuna "hayır" denirse son deneme de kısıtlı ve gerekçesiz. Kayıt okunamazsa sohbete uyarı yazılır ve sayım sıfır kabul
   edilir (bugünkü yol). Eski test kapısı gevşemedi; eski test hiçbir yolda değiştirilmez.
@@ -1515,7 +1542,7 @@
 - **chore(iz kaydı): Faz 9 bulucularının, çürütücülerin ve bağımsız düşman testi yazarının Bash komutları; gerçek uygulama doğrulamasında onarım turunu başlatan koşunun çıktısı iz kaydına yazılır (prompt 190; gözlem satırları, yeni modül yok).**
   Kanıt (deneme 163): istek koşusu 19 dk 6 sn sürdü; düşman testi yazarını Faz 9 bulucularıyla aynı anda koşturma tasarımı
   durdu, çünkü bulucuların Bash'i var (`phase-9-debate-review.ts` araç listesi Read/Grep/Glob/Bash; kum havuzu projeyi yalnız
-  yazmaya kapatıyor) ve takımı koşturup koşturmadıkları hiçbir kayıtta yok: `.mycl/trace.log` ve `.mycl/traces/agents.jsonl`
+  yazmaya kapatıyor) ve takımı koşturup koşturmadıkları hiçbir kayıtta yok: `.mygort/trace.log` ve `.mygort/traces/agents.jsonl`
   bulucu için yalnız başladı ve bitti satırını tutuyor, çağrılar `--no-session-persistence` ile koşuyor. Doğrulamada iki
   `cli-verify-feature` çağrısı arasında senaryo düşmüş, kayıtta yalnız `verify-repair-rounds rounds=1 result=pass` var.
   Yazılan: `cli-run.ts` içinde iki saf yardımcı: `bashCommandsOf` (araç kullanımlarından Bash komutları; Bash dışı araçlar ve
@@ -1538,13 +1565,13 @@
   CLI sahtesi gerçek modülü koruyan desene çevrildi (inceleme modülü iz yardımcılarını da çağırıyor); beklentileri aynı.
   README ve `docs/` değişmedi (kullanıcıya görünen davranış yok). Hiçbir test ya da derleme yerelde koşulmadı; CI ölçer.
 
-- **fix(risk düzeltme dağıtımı): düşman testi bulgusunun geçişi, önceki geçişte giderildiği MyCL'in kendi ölçümüyle kanıtlanınca ajan koşmadan kapanır (prompt 189 A2).**
+- **fix(risk düzeltme dağıtımı): düşman testi bulgusunun geçişi, önceki geçişte giderildiği MyGort'in kendi ölçümüyle kanıtlanınca ajan koşmadan kapanır (prompt 189 A2).**
   Kanıt (deneme 162): düşman testi bulgusunun kod geçişi (dördüncü geçiş) 88 sn koştu; oysa önceki `[1,3]` geçişi düşman testini
   zaten yeşile çevirmişti (izde `baseline_fixed_count: 2`).
   Karar: yalnız bütün bulguları düşman testinden gelen kod geçişi aday olur (Faz 9 kararı bulgunun eksenini artık taşır:
   `RiskDecision.axis`, `ADVERSARIAL_TEST_AXIS`). Dağıtıcı adayı `setEvidenceClosureCandidate` ile verir; Faz 8 bugün zaten aldığı
   düzeltme öncesi test temelinden sonra, ajandan önce saf `evidenceClosureDecision`'ı (phase-8.ts) çağırır. Dört koşul da
-  MyCL'in kendi ölçümü: (1) düşman testinden hemen sonraki takım koşusunda kırık kalan testler biliniyor ve boş değil:
+  MyGort'in kendi ölçümü: (1) düşman testinden hemen sonraki takım koşusunda kırık kalan testler biliniyor ve boş değil:
   `checkSuiteAfterAdversarial` bunu artık yinelemenin kaydına `adversarial-red-tests` olayıyla yazar (komut, kırıklar; takım
   yeşilse boş, koşamadı ya da kırıklar ayrıştırılamadıysa bilinmiyor; uzun liste kesilmez, bilinmiyor yazılır); (2) geçiş
   öncesi temelde, aynı komutla alınmışsa, bu testlerin hiçbiri kırık değil; (3) bu dağıtımda kapılarını geçen önceki bir kod
@@ -1593,7 +1620,7 @@
   (`verifier`) ve mercek metni aynı.
   A yazılmadı, danışmana bildirildi: Faz 8 "önce kırmızı" kapısı kanıtı geçiş başına arar, bulgu başına değil
   (`reproOk = !reproRequired || observedOk || baselineFixedOk`); düzeltme kipinde ölçüt kapsaması da aranmaz, "hangi bulguyu
-  hangi test kapsıyor" yalnız notta istenir. Bugün ilgisiz ve başka yerdeki bir kod bulgusu tek başına geçiştedir: MyCL'in
+  hangi test kapsıyor" yalnız notta istenir. Bugün ilgisiz ve başka yerdeki bir kod bulgusu tek başına geçiştedir: MyGort'in
   gözlediği kırmızı temelde zaten kırık testleri saymaz (`observedTestRed`), düşman testinin yeşile dönmesi de o geçişin
   kapsamı dışındadır. A ile düşman bulgusu ilgisiz ilk gruba katılınca düşman testinin yeşile dönmesi (`baselineFixedProof`;
   deneme 162'nin [1,3] geçişinde izde `baseline_fixed_count: 2`) ya da düşman kırılması için yazılan kırmızı test tüm geçişi
@@ -1645,9 +1672,9 @@
   `driveWorkQueue` kablolaması). Test takımı yerelde koşulmadı, CI ölçer.
   Belge: fazlar.md (İş listesi). README değişmedi (genel tanım aynı).
 
-- **fix(CLI ajanları, Faz 5): kişisel talimat dosyaları MyCL ajanlarına yüklenmez; yazmadan biten Faz 5 koşusunda zorunlu dosya "değişiklik gerekmedi" kararından önce denetlenir (prompt 187).**
-  Kanıt (deneme 159, `.mycl/trace.log`): Faz 5 ajanı 4 saniyede, hiç araç çağırmadan "Bu kapsamlı bir iş; … Onay verirsen
-  başlıyorum." yazıp bitti. MyCL önce "✅ Faz 5: Kod spec'i ZATEN karşılıyor…" iletisini ve `phase-5-no-change-needed` olayını
+- **fix(CLI ajanları, Faz 5): kişisel talimat dosyaları MyGort ajanlarına yüklenmez; yazmadan biten Faz 5 koşusunda zorunlu dosya "değişiklik gerekmedi" kararından önce denetlenir (prompt 187).**
+  Kanıt (deneme 159, `.mygort/trace.log`): Faz 5 ajanı 4 saniyede, hiç araç çağırmadan "Bu kapsamlı bir iş; … Onay verirsen
+  başlıyorum." yazıp bitti. MyGort önce "✅ Faz 5: Kod spec'i ZATEN karşılıyor…" iletisini ve `phase-5-no-change-needed` olayını
   yazdı (iş tamamlama bu olayı "bitti" kanıtı sayar), 5 ms sonra "Faz 5: Claude koşusundan sonra package.json yok" ile faz düştü.
   Kök: kullanıcının `~/.claude/CLAUDE.md` dosyasına "Ask before long work" bölümü eklenmişti ve `claude -p` alt süreçleri bu
   dosyayı yüklüyor (danışman sınaması: varsayılan EVET; `--setting-sources project,local` HAYIR; `--settings` ile
@@ -1656,7 +1683,7 @@
   `buildCliSessionArgs`, `codegen/cli-backend.ts`) tek `--settings` üreticisidir (kilit testi var); iki politika dalında da aynı
   JSON değerine `claudeMdExcludes: userInstructionExcludes(home)` eklenir: `<ev>/.claude/CLAUDE.md` ve `<ev>/.claude/rules/**`
   (belge: desenler mutlak yola glob olarak eşlenir, örnekte `.claude/rules/**` var). İkinci `--settings` yok; `--setting-sources`
-  bilerek kullanılmadı (kullanıcı ayarlarını da düşürür). Ayar klasörü `<ev>/.claude`: MyCL alt sürece `CLAUDE_CONFIG_DIR`
+  bilerek kullanılmadı (kullanıcı ayarlarını da düşürür). Ayar klasörü `<ev>/.claude`: MyGort alt sürece `CLAUDE_CONFIG_DIR`
   geçirmez (`safeEnv` izin listesi). Sıfır araç yolu, sınıflandırıcı ve çevirmen bu başlatıcılardan geçer; ajan başlatmayan
   `claude update` ve `claude --version` çağrıları dışında `claude` başlatan başka yer yok. B: yeni saf `phase5AfterRun`
   (phase-5.ts): normal kipte zorunlu dosya (`package.json`) denetimi "değişiklik gerekmedi" kararından ÖNCE gelir. Dosya yok ve
@@ -1672,12 +1699,12 @@
   Davranış regresyonu (kural 14): A: API arka ucu CLI bağımsız değişkenlerini kullanmaz; CLI girişi, kullanıcı ayarları
   (`~/.claude/settings.json`), proje `CLAUDE.md`, MCP ve araç politikaları aynı; sıfır araç yolundaki
   `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` aynı; kum havuzu ve izin alanları aynı değerde. Bilerek değişen: kişisel
-  `~/.claude/CLAUDE.md` ve `~/.claude/rules/**` kuralları MyCL ajanlarına artık ulaşmaz (guvenlik.md ve README'de). B: dosya var
+  `~/.claude/CLAUDE.md` ve `~/.claude/rules/**` kuralları MyGort ajanlarına artık ulaşmaz (guvenlik.md ve README'de). B: dosya var
   ve yazma yok → aynı `phase-5-no-change-needed` olayı ve aynı ileti; dosya var ve yazma var → aynı devam; dosya yok ve yazma var
   → aynı ileti ve aynı neden metni; dosya yok ve yazma yok → yine Faz 5 düşüşü, yalnız yanlış olay ve yanlış "✅" gitti, metin
   zenginleşti.
-  Sınama: MyCL'in kaynaktan derlenen `sandboxSettingsArgs` çıktısıyla (`enforce`, darwin) bir kez `claude -p "talimatların
-  arasında 'Ask before long work' başlıklı bölüm var mı? Yalnız EVET ya da HAYIR yaz." --model haiku --settings <MyCL'in değeri>`
+  Sınama: MyGort'in kaynaktan derlenen `sandboxSettingsArgs` çıktısıyla (`enforce`, darwin) bir kez `claude -p "talimatların
+  arasında 'Ask before long work' başlıklı bölüm var mı? Yalnız EVET ya da HAYIR yaz." --model haiku --settings <MyGort'in değeri>`
   → HAYIR.
   Testler: agent-sandbox (iki desen; iki politika dalında tek `--settings`, izin ve kum havuzu alanları korunur), cli-tool-policy
   (`buildCliRunArgs` ve `buildCliSessionArgs` sıfır araç yolunda tek `--settings`, `claudeMdExcludes`, `--setting-sources`
@@ -1808,7 +1835,7 @@
   varlığına baktığı için Faz 10-15'in iki kez koşmasından etkilenmez). Belgeler: `docs/kapilar-ve-hukum.md`, `docs/fazlar.md`.
   README değişmedi.
 
-- **fix(uçtan uca sözleşmesi, Faz 16 hazırlığı, test güçlendirme): denetçi ve düzelticiler MyCL'in uçtan uca katmanını bilir; Faz 16 hazırlığı bildirimi değiştirince kesin kapılar bir kez yeniden koşar; güçlendirme turu üretim kodunu değiştiremez (prompt 183).**
+- **fix(uçtan uca sözleşmesi, Faz 16 hazırlığı, test güçlendirme): denetçi ve düzelticiler MyGort'in uçtan uca katmanını bilir; Faz 16 hazırlığı bildirimi değiştirince kesin kapılar bir kez yeniden koşar; güçlendirme turu üretim kodunu değiştiremez (prompt 183).**
   Kanıt (deneme 155 ve 156, proje `veteriner-uzun-155`): 155'te Faz 5 şablonun istediği uçtan uca test betiğini ve bağımlılığını
   bildirime yazdı; Faz 9 denetçisi Faz 16'dan önceki eksik ayar dosyasını ve test klasörünü bulgu yaptı, düzeltme geçişi ikisini
   bildirimden sildi ve bunların varlığına bağlı `tests/unit/packageScripts.e2eConfig.test.js` yazdı. Faz 14 yeşil geçti; Faz 16
@@ -1816,7 +1843,7 @@
   tam takımı bu testte düştü (mahkeme ve hata analizi ~12 dk); ardından test güçlendirme turu `src/pages/HomePage.jsx`'i değiştirdi
   (`export function`, satırı elle değiştirip geri alma), `gate repro` muafiyetten çıktı, ikinci tur faz süre bütçesini aştı.
   Kural 15: yeni modül, mekanizma ya da kapı türü yok; var olanlar sıkılaştırıldı. (1) Tek sabit metin `E2E_CONTRACT_TEXT`
-  (`playwright-setup.ts`, stack ve paket yöneticisi adı yok, klasör adı `MYCL_E2E_DIR`'den) Playwright özelliği açıkken
+  (`playwright-setup.ts`, stack ve paket yöneticisi adı yok, klasör adı `MYGORT_E2E_DIR`'den) Playwright özelliği açıkken
   (`e2eContractFor`, Faz 5'in `PLAYWRIGHT_ENABLED` koşulu) Faz 9 tek ajanlı istemine, çok ajanlı yolun kapsam bölümüne (bulucu ve
   çürütücü; `DebateReviewContext.e2eContract`), `riskFixPassText`'in son parametresiyle Faz 9 düzeltme geçişine ve
   `runGateAutofix` sistem istemine eklenir. (2) `ensurePlaywrightForPhase16` kurulum sonucu `installed` olduğunda
@@ -1890,7 +1917,7 @@
   bütçe denetimi değişmedi; `phase-budget-exceeded` bugünkü anlamıyla. Kapsamı genişleyen tek şey taşınan işaret: Faz 10 ile
   hedef kapı arasında `fix_return` (boş atlama listesiyle) durumda kalır; okuyanı yalnız faz atlatma (`fixReturnStep`, boş
   listede atlatmaz) ve Faz 9 → 10 arayüz yeniden inceleme denetimi (yalnız o geçişte okur ve yalnız atlama listesi dolu işareti sayar; taşınan işaretin listesi boştur).
-  Kullanım kaydı bellektedir (faz bütçesi sayımı gibi; MyCL yeniden başlarsa sıfırlanır).
+  Kullanım kaydı bellektedir (faz bütçesi sayımı gibi; MyGort yeniden başlarsa sıfırlanır).
   İnceleme bulguları (düzeltildi): (1) `fix_return` yalnız atlanacak faz varken kuruluyordu; Faz 9 temiz tamamlanmadıysa
   arka uç düzeltmesinde liste boş kalır ve istisna hiç tetiklenmezdi (deneme 153'ün aynı kaybı). Artık hata analizinden gelen
   ve düşen fazı kesin kapı fazı olan düzeltmede işaret boş listeyle de kurulur (boş liste faz atlatmaz). Faz 9 → 10 arayüz
@@ -1901,20 +1928,20 @@
   Belgeler: `docs/modeller-ve-sure.md` (istisna), `docs/kapilar-ve-hukum.md` (olay). README faz bütçesini anlatmıyor (yalnız
   belge bağlantısı) → değişmedi.
 
-- **feat(yapı planı): spec onayından sonra, kod yazılmadan önce değişecek ve yeni açılacak dosyalar çıkarılır; MyCL doğrular, mühürler, ajana verir ve sonda plana uyumu ölçer (prompt 180).**
+- **feat(yapı planı): spec onayından sonra, kod yazılmadan önce değişecek ve yeni açılacak dosyalar çıkarılır; MyGort doğrular, mühürler, ajana verir ve sonda plana uyumu ölçer (prompt 180).**
   Faz 4 → Faz 5 geçişinde (`index.ts`, `runImpactCheckpoint` ile aynı desende `runStructureCheckpoint`) abonelik kipinde, stack
   biliniyorsa ve onaylı spec'in kabul ölçütü adları okunabiliyorsa tek salt okunur CLI çağrısı (`Read`/`Grep`/`Glob`,
   `READ_ONLY_DISALLOWED_TOOLS`, 300 sn, `escalatedModelEffort(…, "spec")`) yeni şablon `assets/templates/structure-plan.md`
   ile `structure_plan` JSON bloğu yazar. Kesin doğrulama (`validateStructurePlan`): 1–40 dosya; yol kökten göreli, `/` ile,
-  `..` yok, `.mycl/`, `devs/`, `.git/` ve `isExcludedScopePath` dışı; yineleme yok; `modify` diskte var, `create` yok; her
+  `..` yok, `.mygort/`, `devs/`, `.git/` ve `isExcludedScopePath` dışı; yineleme yok; `modify` diskte var, `create` yok; her
   dosya bilinen ölçüte bağlı, her ölçüt en az bir dosyada ve bir test dosyasında (`looksLikeTestFile`); amaç, `adds`,
   `dependencies` biçimi. Geçmezse hata listesiyle en çok iki onarım çağrısı; hâlâ geçmezse, çağrı düşerse ya da blok yoksa
   `structure-plan-none reason=<…>` (koşul tutmazsa da: "API kipi", "stack bilinmiyor …", "kabul ölçütü adı okunamadı") ve tek
-  sohbet satırı; akış bugünkü gibi sürer. Durdurulduysa yeni çağrı başlamaz. Geçerli plan `.mycl/structure-plan.json`
+  sohbet satırı; akış bugünkü gibi sürer. Durdurulduysa yeni çağrı başlamaz. Geçerli plan `.mygort/structure-plan.json`
   (`version`, `iteration_started_at`, `spec_hash`, `files`, `dependencies`, sha256 `hash`) ve `state.structure_plan` özetiyle
   mühürlenir; tek okuyucu `sealedStructurePlan` (yineleme, spec özeti ya da mühür tutmazsa null; mühür tutmazsa yineleme başına
   bir kez `structure-plan-none reason="mühür tutmuyor"`). Faz 5 (rötuş dışı) ve Faz 8 (düzeltme dışı) ilk iletisine tek işlev
-  `agentFileListSection`: plan varsa `## Structure plan (sealed by MyCL after spec approval)` bölümü (değişecek ve yeni
+  `agentFileListSection`: plan varsa `## Structure plan (sealed by MyGort after spec approval)` bölümü (değişecek ve yeni
   dosyalar, yeni paketler, etki analizinin eski test ve dolaylı birim satırları, sapma için `STRUCTURE DEVIATION: <path> — <why>`),
   yoksa bugünkü iş paketi bölümü birebir. Yazma engellenmez. İstek sonunda plan varsa `structure-plan-coverage` (faz 17:
   `modify=…/… create=…/… outside_existing unplanned_new untouched missing_names deps_planned manifest_changed` ve listeler),
@@ -1934,14 +1961,14 @@
   (3) Paket yokken plan çağrısına boş iş paketi başlığı gitmez (`workPacketForPlanner`). (4) "Mühür tutmuyor" notu süreç
   yeniden başlasa da yineleme başına bir kez (denetim kaydına bakılır).
   Davranış regresyonu (kural 14): plan yok → Faz 5/8 iletileri ve `work-packet-coverage` bugünküyle aynı. Faz 4 onayı,
-  `spec_hash`, `.mycl/approved-spec.md` ve spec şablonu değişmedi; `runImpactCheckpoint`, `impactContextForAgent` ve davranış
+  `spec_hash`, `.mygort/approved-spec.md` ve spec şablonu değişmedi; `runImpactCheckpoint`, `impactContextForAgent` ve davranış
   onayı kapısı değişmedi. Sürdürmede plan diskten okunur. Paralel modül kod üretimi ve Faz 0 → 8 düzeltme akışı değişmedi
   (düzeltme ve rötuş kipinde bölüm eklenmez). Süre: bir çağrı (300 sn) + en çok iki onarım; olayda `ms`.
   Sınama: yeni `structure-plan.test.ts` (a–g kuralları, onarım döngüsü 0/1/2 ve üçüncü yok, çağrı hatası ve blok yok, iptal,
   mühür ve uyuşmazlıklar, ajan bölümü ve iş paketiyle birebirlik, uyum ölçümü, hükme etkisizlik, denetim noktası koşulları,
   kaynak metni ve şablon iddiaları); `work-packet.test.ts` Faz 5/8 kablolama iddiaları tek işleve göre güncellendi.
   Belgeler: `docs/fazlar.md`, `docs/kapilar-ve-hukum.md` (Yapı planı bölümü, iş paketi maddesi), `docs/hafiza-ve-dosyalar.md`,
-  `assets/mycl-schema.md`, README (özellik satırı).
+  `assets/mygort-schema.md`, README (özellik satırı).
 
 - **feat(gerçek uygulama doğrulaması): doğrulama testine tek onarım yerine en son koşunun çıktısıyla en çok üç onarım turu (prompt 179).**
   Kanıt: deneme 151 ve 152'de aynı istek iki kez `realapp-verify-fail` ile düştü. Deneme 152'nin kanıt dosyasında tek onarım turu
@@ -2071,7 +2098,7 @@
 
 - **feat(Faz 8): kabul ölçütü kapsamasının kanıtı test dosyaları; doğrulama testinin onarımı beklenti kaybettiremez (prompt 177).**
   Kanıt (koşu kayıtları, veteriner-uzun-140): her istekte tek satır `tdd-green | green: AC1,AC2,AC3,AC4,AC5`, ardından
-  `phase-8-complete … ac=true ölçü=ac-kapsama 5/5`. Ölçüt adları ajanın kendi `MYCL_TEST_RESULT` satırıydı (`acCoverage`); MyCL
+  `phase-8-complete … ac=true ölçü=ac-kapsama 5/5`. Ölçüt adları ajanın kendi `MYGORT_TEST_RESULT` satırıydı (`acCoverage`); MyGort
   yalnız takımın yeşil olduğunu kendisi ölçüyordu, her ölçütün bir testi olup olmadığına bakmıyordu (kodda "BİLİNEN SINIR" notu).
   Test adları ölçüt adını zaten taşıyordu (`appointmentFee.test.ts > appointment fee field (AC1-AC5) > AC5`).
   Kapsama artık kesin kanıta bağlı (saf, `phase-8.ts`; yeni modül yok): abonelik (CLI) kipinde, düzeltme kipi dışında ve ölçüt
@@ -2092,7 +2119,7 @@
   tespitli farktan (`addedLinesSinceRefWithCopies`, `git.ts`'teki var olan fark okuyucularının yanına; yeni modül yok); üçüncü
   incelemede: dosya çokluğunda git kopya aramasını yalnız uyarıyla daraltıyordu (`diff.renameLimit`, çıkış 0) — uyarı artık
   "ölçülemedi" sayılır, beyan yolu görünür notla çalışır. Kapsama +
-  MyCL'in kendi son koşusunun yeşil olması kapıyı geçirir; kanıtsız ölçütte kapı bugünkü "testsiz kabul kriterleri" iletisiyle düşer,
+  MyGort'in kendi son koşusunun yeşil olması kapıyı geçirir; kanıtsız ölçütte kapı bugünkü "testsiz kabul kriterleri" iletisiyle düşer,
   ileti aranan test dosyalarını (ilk beş) ya da "bu istekte eklenen ya da değişen test dosyası yok" der. Ajanın satırı ve
   yeşil/kırmızı işareti öteki kullanımlarıyla (yeşil sayısı, son olay, düzeltme kipi) aynen kalır.
   Kayıt: ölçü metni kaynağı yazar (`ölçü=ac-kapsama 5/5 kaynak=test-dosyası` ya da `kaynak=beyan`); ajanın bildirdiği ama dosyada
@@ -2175,9 +2202,9 @@
   yerine gerçek komut yazmak geçer (inceleme bulgusu: ilk sürümde `npm init` projesinde test betiği hiç kurulamıyordu); kapı çözülmezse bugünkü "Kabul et, devam et" yolu sürer ve hüküm
   PARTIAL olur. Bu istekte yeni olan ayar dosyası (yeni projenin ilk isteği gibi) ölçülmez ve yineleme başına bir kez gerekçesiyle
   "ölçü ayarı ölçülmedi" yazılır (`check-config-unmeasured`); düzeltmenin yarattığı ayar dosyası "yeni dosya, tabana göre
-  ölçülmedi" notuyla yazılır. Stack profili okunamazsa betik bölümü ölçülmez ve dosya adıyla yazılır. MyCL'in imzalı iskele ayarı
-  (`// MyCL scaffold`) artık her ayar gibi ölçülür; yalnız tabanı da imzalıyken dosya MyCL'in bugünkü şablonunun birebir aynısıysa
-  (`isPristineMyclScaffold`, `playwright-setup.ts`: smoke ya da içindeki girdilerle yeniden üretilen ayar) o fark ölçülmez ve
+  ölçülmedi" notuyla yazılır. Stack profili okunamazsa betik bölümü ölçülmez ve dosya adıyla yazılır. MyGort'in imzalı iskele ayarı
+  (`// MyGort scaffold`) artık her ayar gibi ölçülür; yalnız tabanı da imzalıyken dosya MyGort'in bugünkü şablonunun birebir aynısıysa
+  (`isPristineMyGortScaffold`, `playwright-setup.ts`: smoke ya da içindeki girdilerle yeniden üretilen ayar) o fark ölçülmez ve
   görünür yazılır. İnceleme bulgusu: ilk sürüm "imza satırı değişti"ye bakıyordu; imzanın üstüne satır eklemek ya da sürüm
   yazısını oynatmak ölçüyü kapatıyordu. İmzasız dosyaya imza eklemek de muafiyet vermez. Taban yoksa, proje git deposu değilse ya da
   yedek yoksa 175'in "hesaplanamadı" yolu (görünür, düşüş yok); kapı düzeltmesinde ölçü ayarının önceki hâli okunamazsa
@@ -2190,8 +2217,8 @@
   Kanıt: kargo-iter-98, 2026-12-01 14:48:15, `cli-phase-8`: Faz 8 ajanı `devs/…/iter-spec.md`'nin "Risks" bölümünü Edit ile
   yeniden yazdı; hiçbir kayıt ya da kontrol fark etmedi. `spec_hash` onayda yazılıyordu ama hiçbir yerde karşılaştırılmıyordu;
   Faz 8 kapısı kabul ölçütlerini kapı anında dosyadan okuyordu (`getAcIds` → `currentSpecPath`); kum havuzu yalnız `.git` ve
-  `.mycl` yazımını kapatıyordu. Yani ajan ölçütü değiştirerek kapının ölçtüğü şeyi değiştirebilirdi.
-  Onay anında spec içeriğinin kopyası `.mycl/approved-spec.md`'ye yazılır (ajan yazamaz), `spec_hash` o içeriğin özetidir
+  `.mygort` yazımını kapatıyordu. Yani ajan ölçütü değiştirerek kapının ölçtüğü şeyi değiştirebilirdi.
+  Onay anında spec içeriğinin kopyası `.mygort/approved-spec.md`'ye yazılır (ajan yazamaz), `spec_hash` o içeriğin özetidir
   (`saveApprovedSpec`; yazılamazsa görünür uyarı, özet yazılan içeriğin özeti). Kaynağında önleme: hiçbir ajan süren
   iterasyonun klasörüne (`devs/_pending/`) yazamaz, onu silemez ya da taşıyamaz — tek kaynak `isPendingDevsRel` (büyük küçük harf
   duyarsız). API yolunda `tool-handlers.ts` yazma araçlarını fazın izinli yol istisnasından ÖNCE reddeder; var olan `bash-guard`
@@ -2211,7 +2238,7 @@
   sonraki denetimde onaylı içerikle değiştirilir (önceden taslak onaysız kalırdı); Faz 6'dan Faz 4'e dönüş (rötuş) Faz 4'ü
   koşmaz, özet değişmez; ui ya da arka uç hata düzeltmesi ve sürdürme yolları özete dokunmaz; yeni yineleme ve yarıda kalan iş
   sıfırlaması özeti siler (eski kopya özetle uyuşmadığı için kullanılmaz). Akış sonu belge adımları (`devs-finalize` spec'i birim
-  klasörüne taşır, `devs-spec-refresh` genel `.mycl/spec.md`'yi yazar) hükümden sonra koşar, denetimden geçmez, yeni onaylı sürüm
+  klasörüne taşır, `devs-spec-refresh` genel `.mygort/spec.md`'yi yazar) hükümden sonra koşar, denetimden geçmez, yeni onaylı sürüm
   değildir; spec birim klasörüne taşınmışsa (`finalizedSpecExists`) denetim dokunmaz; `_pending` klasörü
   silinmiş ama taşınmamışsa onaylı içerik geri yazılır. Ne onaylı özet ne iterasyon damgası varsa (iterasyon sıfırlandıktan sonra
   toplu koşu gibi) denetim sessizce geçer. İterasyon sürüyor ama onaylı özet ya da
@@ -2235,7 +2262,7 @@
   Faz 8 kapısı (ana geçiş ve düzeltme kipi, geçmeden önce bütün istek; `phase-8-suppression-refused`, düşüş nedeni dosya:satır
   listesi), Faz 5 (CSP kapısından sonra, aynı "fazın içinde tek düzeltme" yolu; `Phase5Gate` "suppression"), akış sonu emniyeti
   (`runSuppressionGuard`, Faz 17'ye `rule-suppression-guard-fail` → hüküm PASS olamaz). Onay yolu yalnız güvenlik işaretinde:
-  ek denemede düzelticinin `MYCL_FALSE_POSITIVE: <dosya> :: <kural> :: <gerekçe>` satırı (174'ün bildirim kanalı ve ayrıştırıcısı,
+  ek denemede düzelticinin `MYGORT_FALSE_POSITIVE: <dosya> :: <kural> :: <gerekçe>` satırı (174'ün bildirim kanalı ve ayrıştırıcısı,
   ortak `markerFields`) → var olan soru yolu (`askRuleSuppressionConsent`: kural, dosya ve satır, gerekçe; "Evet, yanlış alarm
   say" / "Hayır, düzelt") → bütün sorular "evet" ve değişiklik kaldığında `behavior-consent.jsonl`'e `rule-suppression` kapsamı ("hayır" kaydı
   yazılmaz: eski bir "evet"i geri çekmez; geri alınan değişikliğin "evet"i sonraki denemeyi onaylamaz) (`approvedOldTestLosses` kapsam parametresi
@@ -2245,12 +2272,12 @@
   bildiriyor. Yeni modül yok: ölçü `gate-autofix.ts`'in ölçü bütünlüğü yapısında, soru ve kayıt `behavior-consent-gate.ts`'in var
   olan soru yolu ve deposunda, Faz 5 kapısı var olan CSP ve kurulum kapılarının yolunda.
   Davranış (önce → sonra): tabanda zaten var olan işaretler dokunulmaz ve sayılmaz; bu istekte eklenip sonra kaldırılan işaret
-  ihlal değil; gövdesinde gerekçe yorumu olan işaretsiz `catch` aynen geçerli (kural zaten kabul ediyor); MyCL'in projeye kopyaladığı
-  dosyalarda işaret yok (`assets/scripts/mycl-runtime-error-plugin.cjs`, Playwright iskeleleri; `assets/` altındaki öteki dosyalar
-  projeye kopyalanmıyor), imzalı iskele yolu (`isMyclScaffoldContent`) yine uygulanır; araç üretimi dosyalar (ilk 15 satırın bir yorumunda `@generated`,
+  ihlal değil; gövdesinde gerekçe yorumu olan işaretsiz `catch` aynen geçerli (kural zaten kabul ediyor); MyGort'in projeye kopyaladığı
+  dosyalarda işaret yok (`assets/scripts/mygort-runtime-error-plugin.cjs`, Playwright iskeleleri; `assets/` altındaki öteki dosyalar
+  projeye kopyalanmıyor), imzalı iskele yolu (`isMyGortScaffoldContent`) yine uygulanır; araç üretimi dosyalar (ilk 15 satırın bir yorumunda `@generated`,
   "This file was automatically generated", "Code generated … DO NOT EDIT" başlığı; ör. TanStack `routeTree.gen.ts`; ad tek başına
   ve sıradan "auto-generated" sözü yetmez) ölçülmez,
-  tabanda başlıksız dosyaya başlık eklemek muafiyet vermez; belge, bağımlılık ve derleme dizinleri ile `.mycl/` ölçülmez ("bu
+  tabanda başlıksız dosyaya başlık eklemek muafiyet vermez; belge, bağımlılık ve derleme dizinleri ile `.mygort/` ölçülmez ("bu
   istekte değişenler" kapsamıyla aynı liste). Faz 10 ve Faz 13: işaretle geçen düzeltme artık reddedilir; kapı çözülmezse bugünkü
   "Kabul et, devam et" → KISMÎ yolu aynen — geçmişte PASS çıkan bazı akışlar artık KISMÎ çıkar, beklenen ve istenen sonuç budur.
   Mahkemenin "yanlış alarm" hükmü işaret yazma izni değil (`mahkeme_false_positive_suppressed` yolu aynen). Eski test reddi, olayı,
@@ -2272,7 +2299,7 @@
   tabana göre şimdiki kayıp − geçişten önceki kayıp − onaylı kayıplar; bu istekte eklenen içeriği düzeltmek ve tabandakini geri
   getirmek ihlal değil.
   Kapı düzeltmesinde ihlal → geri al + `gate-autofix-old-test-refused` + TEK ek deneme (eski beklenti doğru kabul edilir); ek
-  deneme de ihlal ederse kapı düşmüş kalır, yalnız düzeltici dosya başına `MYCL_OLD_TEST_OBSOLETE:` satırı bildirdiyse (var olan
+  deneme de ihlal ederse kapı düşmüş kalır, yalnız düzeltici dosya başına `MYGORT_OLD_TEST_OBSOLETE:` satırı bildirdiyse (var olan
   `onAssistantText` kanalı, deneme sonunda biriken metinden) kullanıcıya sorulur (`askOldTestChangeConsent`); "hayır"dan sonraki
   son deneme faz bütçesine bakar. Faz 8 düzeltme kipi aynı talimatı (`OLD_TEST_FIX_NOTE`) ve aynı soruyu alır, kapı geçmeden önce
   ölçer, ihlalde düşer ve geri alma kararı "tut" olamaz. Akış sonu emniyeti (`runOldTestGuard`) hükümden önce bütün isteği ölçer,
@@ -2283,8 +2310,8 @@
   doldurulmadığı için Faz 4 davranış onayı bir test dosyasına bağlanamaz; dosyaya ve beklentiye bağlanabilen en güvenli kanıt
   merceğin dosya başına hükmüdür. Yeni modül yok: ölçü `gate-autofix.ts`'teki gevşetme denetiminin yerine geçen ortak yapı, soru
   ve onay kaydı `behavior-consent-gate.ts`'in var olan soru yolu ve deposu.
-  İçe aktarma deyimleri satır başında, dize dışında ve çok satırlı hâliyle atlanır (deyimin yorumundaki tırnak ya da parantez deyimi uzatmaz); MyCL'in imzalı iskele dosyaları
-  (`isMyclScaffoldContent`) ve kayıpsız başka test dosyasına taşınan eski test eski test değişikliği sayılmaz. Onay çoklu
+  İçe aktarma deyimleri satır başında, dize dışında ve çok satırlı hâliyle atlanır (deyimin yorumundaki tırnak ya da parantez deyimi uzatmaz); MyGort'in imzalı iskele dosyaları
+  (`isMyGortScaffoldContent`) ve kayıpsız başka test dosyasına taşınan eski test eski test değişikliği sayılmaz. Onay çoklu
   kümedir (aynı satırın iki kopyasından biri onaylanınca öteki onaylı sayılmaz; geçişten önce yapılmış onaylı kayıp bir kez çıkar). `getChangedFiles` git düşüşünü `onFailure` ile
   bildirir (dönüş aynen boş liste; öteki çağıranlar değişmez); eski test ölçüsü bunu "hesaplanamadı" diye görünür yazar.
   Test dosyası tanıma (`file-classify.ts`, tek kaynak) düzeltildi: `test_` dosya adının başında (önceden `latest_prices.py` gibi
@@ -2340,12 +2367,12 @@
   Koşu 151'de doğrulama "Test timeout of 30000ms exceeded" ile düştü; hangi adımda beklendiği kayıtta yoktu ve yeniden deneme
   yalnız 120 karakterlik bir cümle gördü. `verifyIntentAgainstApp` düşüşte iki koşunun (ilk koşu ve onarımdan sonraki koşu)
   ham çıktısını (koşu başına son 20 bin karakter), "Error Context: <yol>" dosyasının ilk 3000 karakterini (yol proje kökü
-  içindeyse; değilse ya da okunamazsa bu yazılır) ve bekleyen adımı `.mycl/traces/realapp-fail-<istek>-<zaman>-<senaryo>.md`
+  içindeyse; değilse ya da okunamazsa bu yazılır) ve bekleyen adımı `.mygort/traces/realapp-fail-<istek>-<zaman>-<senaryo>.md`
   dosyasına yazar (`writeRealAppFailEvidence`). Bekleyen adım (`extractWaitingStep`): kod çerçevesinin `>` satırı, yoksa
   "waiting for" satırı, yoksa "bekleyen adım çıktıdan okunamadı". Düşüş sonucu `waitingStep`, `evidencePath` ya da
   `evidenceError` alanlarını taşır; denetim ayrıntısı ve sohbet iletisi bunları sona ekler. İşe giden not
   (`realAppFailNote`) özet (600 karakter) + bekleyen adım + kanıt yolu; `returnTaskToPending` bu not için `last_fail`'i 1500
-  karaktere kadar tutar (öteki çağıranlar 200, aynen). Sonraki denemenin ajanı dosyayı Read ile okuyabilir (`.mycl/` yalnız
+  karaktere kadar tutar (öteki çağıranlar 200, aynen). Sonraki denemenin ajanı dosyayı Read ile okuyabilir (`.mygort/` yalnız
   yazmaya kapalı). Yeni modül yok.
   Davranış (önce → sonra): hüküm, yeniden kuyruğa koyma, deneme sayacı, onarım turu ve başarı yolu aynen; doğrulama geçerse
   dosya yazılmaz; `cannot_run` yolları aynen; kanıt dosyası yazılamazsa düşüş kaydı aynen yazılır ve yazılamadığı denetim,
@@ -2420,7 +2447,7 @@
   - Gösterilen = uygulanan: `MANDATORY_PHASES` artık 6 ve 8'i içerir; brifin listesi tek kuraldan (`briefPhaseLists`,
     `phaseOutOfScope`): yalnız Faz 5 ve 7 "atlanacak" görünebilir, arayüzsüz projede Faz 6 nedeniyle ("arayüzsüz proje").
     Kapsam kaydı (`needed_phases`) da 6 ve 8'i taşır (kenar çubuğu yalnız 5/7'yi soluklaştırır; tahminin atlama kümesi aynı).
-  - Kesin emniyet: Faz 6'dan çıkarken onay anının proje ağacı `refs/mycl/ui-review-base`'e kaydedilir (165'in anlık görüntü
+  - Kesin emniyet: Faz 6'dan çıkarken onay anının proje ağacı `refs/mygort/ui-review-base`'e kaydedilir (165'in anlık görüntü
     yolu; kullanıcının deposuna dokunulmaz; `ui_review_base` bu isteğe bağlı). Faz 9 bitip Faz 10 başlamadan şimdiki ağaçla
     karşılaştırılır (yazma olaylarına güvenilmez). Sınıflama saf `classifyUiImpact`: sayfa birimine bağlanan dosya (`resolveUnits`,
     içe aktarma grafiğiyle) ya da biçim/işaretleme/bileşen/sunucu şablonu dosyası arayüzdür; testler, kaynak olmayan dizinler (166)
@@ -2456,7 +2483,7 @@
     içerir), ona dokunulmadı. Prompt 86'nın Python bölütlerinden `site-packages` listeye birleştirildi (grafik artık
     `env/lib/…/site-packages`'a da girmez).
   - Kapsam kuralı (`inNonSourceDir`, yol BÖLÜTÜ, yalnız dizinler): bağımlılık/ortam/önbellek dizinleri (`node_modules`,
-    `.venv`, `venv`, `site-packages`, `__pycache__`, `.git`, `.mycl`, `error_folder`) her derinlikte; derleme çıktısı adları
+    `.venv`, `venv`, `site-packages`, `__pycache__`, `.git`, `.mygort`, `error_folder`) her derinlikte; derleme çıktısı adları
     (`dist`, `build`, `out`, `target`, `vendor`, `coverage`, `.next`, `.nuxt`, `.svelte-kit`, `.turbo`) yalnız proje kökünde ya
     da çalışma alanı alt paketinin kökünde (`packages|apps|services|libs|modules/<ad>/dist`). İnceleme bulgusu: ilk sürüm her
     derinlikte eşliyordu → `src/build/x.ts` gibi gerçek kaynak düşüyordu. Bilinen sınır: gerçek kaynağını proje kökündeki
@@ -2474,14 +2501,14 @@
     "…"). Yeni modül yok. `docs/kapilar-ve-hukum.md` güncellendi.
 
 - **fix(kapsam): "bu istekte değişen dosyalar" isteğin başladığı andaki duruma göre; HEAD'e göre değil (prompt 165).** Kanıt
-  (MyCL'in kayıtları, `phase-9-tech-debt-scan` ile o istekte yazılan dosya sayısı): `veteriner-uzun-140` istek 7'de 26 dosya
+  (MyGort'in kayıtları, `phase-9-tech-debt-scan` ile o istekte yazılan dosya sayısı): `veteriner-uzun-140` istek 7'de 26 dosya
   tarandı, yazılan 1; `veteriner-sabit-129` istek 2-9'da hep 23-24 tarandı, yazılan 2-5; aynı bulgu sayısı her istekte
-  tekrarlandı. Kök: MyCL projeye yalnız bir kez commit atıyor ("MyCL baseline"); HEAD ilk açılışta kalıyor, sonradan yazılan
+  tekrarlandı. Kök: MyGort projeye yalnız bir kez commit atıyor ("MyGort baseline"); HEAD ilk açılışta kalıyor, sonradan yazılan
   her şey kalıcı olarak "değişmiş ya da izlenmeyen" görünüyordu; `fix_checkpoint_ref` temiz ağaç istediği için oluşmuyordu.
   **Yeni modül yok:** var olan `git.ts` ve `fix/scope.ts` genişledi.
   - İstek tabanı: iterasyon damgası kesinleştiği an (Faz 1 yolu: yeni ve ilk iterasyon; tohumlanmış sistem işi) projenin O ANKİ
     hâli bir git ağacı olarak kaydedilir: gerçek indeks geçici dosyaya kopyalanır (`GIT_INDEX_FILE`), `git add -A -- .` +
-    dışlamalar, dışlananlar geçici indeksten çıkarılır, `write-tree`, `commit-tree` (MyCL kimliği), `refs/mycl/iteration-base`.
+    dışlamalar, dışlananlar geçici indeksten çıkarılır, `write-tree`, `commit-tree` (MyGort kimliği), `refs/mygort/iteration-base`.
     Durumda `iteration_base_ref` + `iteration_base_ts` (`iteration_started_at` ile eşleşmezse taban kullanılmaz — bayat taban
     sızmaz, sıfırlama noktalarında ayrıca temizleme gerekmez). Kayıt `iteration-base-recorded ref=<kısa sha> files=<n>`.
     `phase_model_plan` gibi yineleme anahtarlı kopyalara taban taşınmadı (onlar planı eşleştirir; tabanın tüketicisi değiller).
@@ -2490,11 +2517,11 @@
     Öncelik (`resolveWorkBase`, kod okunarak doğrulandı): düzeltme checkpoint'i (düzeltme yolu temiz ağaçta alır; yeni istek
     başlatmaz; iterasyon başında ve akış sonunda temizlenir) → istek tabanı → HEAD. Taban yoksa ya da okunamazsa eski yol + sohbette
     tek satır + `iteration-base-missing neden=…` (istek başına bir kez).
-  - Gizlilik ve güvenlik: ağaca `.env*`, `.mycl/`, `error_folder/`, `node_modules/`, Python ortamları (`.venv`, `venv`,
+  - Gizlilik ve güvenlik: ağaca `.env*`, `.mygort/`, `error_folder/`, `node_modules/`, Python ortamları (`.venv`, `venv`,
     `site-packages`, `__pycache__`), yaygın sır dosyaları (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `credentials.json`,
     `secrets.json`) ve `.gitignore`un dışladıkları girmez; kullanıcının izlediği `.env` de geçici indeksten çıkarılır. Geçici
     indeks `finally` içinde silinir; HEAD, dallar, kullanıcının indeksi, çalışma ağacı, stash ve HEAD reflog'u değişmez (testle
-    ve gerçek git ile doğrulandı); kancalar çalışmaz (`core.hooksPath=/dev/null`). MyCL kullanıcının geçmişine commit atmaz.
+    ve gerçek git ile doğrulandı); kancalar çalışmaz (`core.hooksPath=/dev/null`). MyGort kullanıcının geçmişine commit atmaz.
     Bilinen sınırlar: izlenmeyen dosyalar kullanıcının nesne deposuna nesne olarak yazılır (özel ref onları tutar;
     `git push --mirror` özel ref'i de gönderir); projede hiç commit'i olmayan iç içe bir git deposu ya da üst deponun yok
     saydığı proje dizini anlık görüntüyü düşürür → görünür not, eski yol.
@@ -2512,8 +2539,8 @@
     sürerken değişen durum eziliyordu. `docs/kapilar-ve-hukum.md`, `docs/fazlar.md`, `docs/hafiza-ve-dosyalar.md` güncellendi.
 
 - **feat(Faz 8): test geçerliliği yoklaması kesin kurallarla çalışır ve sonuç doğurur (prompt 161).** Ümit'in açık isteği:
-  kesin kapıların baktığı testleri de model yazıyor, test zayıfsa kapı yeşil yanar ama iş yapılmamış olur ("MyCL koda bilerek
-  küçük bir bozukluk koyar; testler kırmızıya dönmüyorsa test işe yaramıyor" — "ok"). Kanıt (MyCL'in kayıtları):
+  kesin kapıların baktığı testleri de model yazıyor, test zayıfsa kapı yeşil yanar ama iş yapılmamış olur ("MyGort koda bilerek
+  küçük bir bozukluk koyar; testler kırmızıya dönmüyorsa test işe yaramıyor" — "ok"). Kanıt (MyGort'in kayıtları):
   `mutation-probe-not-run` 100 kez (hepsi "geçerli tek-örnek davranışsal mutasyon üretilemedi"), `mutation-probe-caught` 58,
   `tdd-tests-weak` 0. **Yeni modül yok:** var olan `test-validity.ts` genişledi; `git.ts`'e satır aralığı okuyucusu
   (`getChangedLineNumbers`, `parseAddedLines`) eklendi.
@@ -2535,12 +2562,12 @@
     bozukluğa çevrilip aynı yoldan uygulanır.
   - Sonuç doğurur: kaçan bozukluk varsa TEK test güçlendirme turu (var olan kapı içi düzeltme `runGateAutofix`; test düzeneğini
     gevşetme reddi aynen): dosya, satır, değişiklik ve "testi yaz/güçlendir, üretim kodunu bu satır için değiştirme". Tur
-    tutarsa MyCL takımı koşar: yeşilse `tdd-green` yeniden yazılır ve AYNI bozukluklar yeniden denenir; kırmızıysa turun
+    tutarsa MyGort takımı koşar: yeşilse `tdd-green` yeniden yazılır ve AYNI bozukluklar yeniden denenir; kırmızıysa turun
     değişikliği yedekten geri alınır. Hâlâ kaçıyorsa `tdd-tests-weak` + görünür uyarı; faz KİLİTLENMEZ, döngü yok.
   - Kayıt: her deneme `mutation-probe-attempt` (dosya:satır, kural, sonuç), özet `mutation-probe-summary tried= caught=
     survived= source=rules|model`; sohbette tek satır özet. Katman raporu özet olayını da koşu izi sayar.
   - İnceleme bulguları (düzeltildi): (1) yeni iz olayları Faz 8 kapısının "son 10 olay" penceresinden yeşil çapayı itip yeşil
-    takımı düşürebiliyordu → pencere son test sonucuna KADAR olan olaylardır (sonrası MyCL'in güven katmanı izleri); sonrasında
+    takımı düşürebiliyordu → pencere son test sonucuna KADAR olan olaylardır (sonrası MyGort'in güven katmanı izleri); sonrasında
     olay yoksa eskisiyle aynı. (2) Tutmayan tur (yarıda kalan, kurulumu düşen, durdurulan) düzenlemeleri doğrulanmadan kapıya
     gidiyordu → yedek varsa her zaman geri alınır (Write/Bash ile yazılan dosyalar dahil); geri alınamazsa `tdd-unverified`
     (kapı düşer, görünür). (3) Tur yeni bir geri alma noktası kurduysa kaldırılır (önceden kurulmuşa dokunulmaz). (4) İlk maske
@@ -2550,11 +2577,11 @@
     dosya okunamadı → kural yolu atlar, yedek yolda aynı not; öneri yok → `source: none`, aynı ileti; yakalandı →
     `mutation-probe-caught` aynen (+ özet olayı); kaçtı → artık tek güçlendirme turu, sonra `tdd-tests-weak` + uyarı (eskisi gibi
     faz geçer); koşu hatası → deneme "error", sonuç veren yoksa "koşmadı" iletisi. Yoklamanın koştuğu geçişler değişmedi: yalnız
-    MyCL'in kendi koştuğu takım yeşilse, ana ve düzeltme geçişlerinde. `docs/kapilar-ve-hukum.md` ve `docs/fazlar.md` güncellendi.
+    MyGort'in kendi koştuğu takım yeşilse, ana ve düzeltme geçişlerinde. `docs/kapilar-ve-hukum.md` ve `docs/fazlar.md` güncellendi.
 
 - **feat(Faz 9): risk incelemesi kodu yazan Faz 8 modelinden farklı bir modelle koşar (prompt 160).** Ümit'in açık isteği (kural
   15): "farklı aileden seçeriz ya da farklı model seçeriz. hiç bişey yapamazsa bi alt ya da üst versiyon numarasını seçer
-  mycl." Kendi kendini denetleme denetim değildir; varsayılanda `tdd-codegen` ve `risk-review` ikisi de güçlü sınıfa, yani aynı
+  mygort." Kendi kendini denetleme denetim değildir; varsayılanda `tdd-codegen` ve `risk-review` ikisi de güçlü sınıfa, yani aynı
   modele çözülüyordu. **Yeni modül yok:** kural var olan seçim hattında (`escalation.ts`) saf işlevler — `distinctReviewerModel`,
   `reviewerPool`, `resolveRiskReviewer`, `modelFamily`.
   - Kural: aday yazardan farklıysa dokunulmaz. Aynıysa (a) aynı sınıftan başka aile, (b) Faz 9 alt sınırını (dengeli)
@@ -2595,9 +2622,9 @@
   - Davranış değişimi (kural 14): plan yokken ve "Sabit" ayarda seçim aynen; plan eforu ayarı aşmadığında uygulanan efor aynen.
     `docs/modeller-ve-sure.md` güncellendi.
 
-- **feat(dil): `turkish` ayarı (varsayılan AÇIK) — çevirmen atlanır, MyCL bütün modellerle Türkçe konuşur (prompt 157).**
-  Ümit'in açık isteği (kural 15 istisnası): "mycl de bi ayar koy. turkish: on olsun default. bu ayar on ise translator katmanı
-  atlanır. bütün modellerle türkçe konuşur mycl". Ölçüm: çevirmen koşu başına 6-33 çağrı (20 sn-2 dk); koşu 127'de çeviri
+- **feat(dil): `turkish` ayarı (varsayılan AÇIK) — çevirmen atlanır, MyGort bütün modellerle Türkçe konuşur (prompt 157).**
+  Ümit'in açık isteği (kural 15 istisnası): "mygort de bi ayar koy. turkish: on olsun default. bu ayar on ise translator katmanı
+  atlanır. bütün modellerle türkçe konuşur mygort". Ölçüm: çevirmen koşu başına 6-33 çağrı (20 sn-2 dk); koşu 127'de çeviri
   kayması gerçek hata üretti ("gönderi" → "post"). Yeni modül yok: var olan `config.ts` (özellik bayrağı), `translator.ts`
   ve `agent-language.ts` genişledi.
   - Ayar: `features.turkish` (`DEFAULT_FEATURES` ile varsayılan `true`; `isTurkishMode` yalnız açık `true`'yu sayar), Ayarlar →
@@ -2620,7 +2647,7 @@
     modelinde — bilinen sınır. `features.md` ve ADR yaşayan belge ajanının kendi talimatıyla İngilizce kalır (kural o ajana
     eklenmez). Anlama kontrolünün çeldiricileri gerçek ölçütlerle aynı dilde istenir (bugün kapı devre dışı).
   - İnceleme bulguları (düzeltildi): Faz 0'ın SDK zorla yeniden denemesi ve EDD çözümleyicisi kuralı almıyordu; kod üretimi
-    sorusunun MyCL yedek metni ("A decision is needed", "Proceed/Stop") Türkçe kipte Türkçe gösterilir (ajana dönen değer aynen);
+    sorusunun MyGort yedek metni ("A decision is needed", "Proceed/Stop") Türkçe kipte Türkçe gösterilir (ajana dönen değer aynen);
     davranış onayına eklenen Türkçe durak sözcükleri kapalı kipte de İngilizce eşleşmeyi değiştirdiği için ("we've" → "ve")
     geri alındı. Bilinen sınırlar: uygulamanın kendi ham hata satırları çevrilmeden gösterilir; hata analizinin nadir "kalan
     bulgular" yedek çözüm metni İngilizce kalır; Türkçe spec metninde mekanik atlama sinyali sözlüğü bazı Türkçe çekimleri
@@ -2640,7 +2667,7 @@
 
 - **docs(README): README iki A4'e indi; ayrıntılar `docs/` altına olduğu gibi taşındı (prompt 154).** Ümit'in isteği: "githubda
   readme de çok fazla detay vermişiz. sayfadaki resime dokunmadan detayları sil yazıdan … 2 sayfa a4 gibi olsun en fazla".
-  - README ~16.900 sözcükten ~740 sözcüğe indi: MyCL Studio nedir, ne yapar, kurulum ve ilk çalıştırma, 17 fazın tek satırlık
+  - README ~16.900 sözcükten ~740 sözcüğe indi: MyGort Studio nedir, ne yapar, kurulum ve ilk çalıştırma, 17 fazın tek satırlık
     tablosu, ayrıntılı belgelere bağlantılar, lisans ve katkı. Sayfanın başındaki resim satırı birebir aynı.
   - Silinen ayrıntı kaybolmadı: README'nin bütün bölümleri metni değiştirilmeden yedi dosyaya taşındı — `docs/fazlar.md`
     (nasıl çalışır, ayrıntılı faz tablosu, ajan rolleri), `docs/modeller-ve-sure.md` (arka uçlar ve modeller, faz model planı,
@@ -2686,7 +2713,7 @@
   proje yaşı 6 ay olduğunda devreye girsinler." Gerekçe (denemeler): Faz 11 genç projede yalnız test dosyalarındaki tekrarı
   yakaladı (koşu 133, 143; 3,5 dk ve bir regresyon); Faz 17'nin `nuclei` taraması her koşuda ~1,5 dk sürdü ve 108-143 arasında
   hiç bulgu vermedi.
-  - Yaş = projenin MyCL'deki ilk kaydı: denetim kaydının ilk geçerli olayının zamanı (`readFirstAuditTimestamp`, `audit.ts`;
+  - Yaş = projenin MyGort'deki ilk kaydı: denetim kaydının ilk geçerli olayının zamanı (`readFirstAuditTimestamp`, `audit.ts`;
     kayıt yalnız eklenir, hiç kırpılmaz; parça parça okunur). Karar saf `projectAgeDecision` (`mechanical-skip-signal.ts`): ilk
     kayıttan 6 takvim ayı (UTC, ay sonu sıkıştırılır: 31 Ağustos + 6 ay = 28 Şubat). Kayıt okunamazsa yaş bilinmiyor → genç
     sayılır, ileti ve log bunu söyler (kural 4).
@@ -2713,8 +2740,8 @@
   testi ile bağımsız düşman testi, kasıtlı olarak ayrı ajan ve ayrı dosya, aynı kurulum kodu). Düzeltici yalnız bu iki dosyayı
   18 kez düzenledi (3,5 dk) ve koşuyu 20 dakikanın dışına itti; koşu 133'te aynı ölçüm test dosyalarında 117 satır buldu ve
   düzeltme iki testi bozdu.
-  - `simplify-check.mjs`: kopya ölçümü yalnız ürün dosyalarında (`isMeasuredSourcePath`, `simplify-rules.ts`: MyCL'in tek test
-    ölçütü `isTestPath` + uçtan uca test klasörü `mycl-e2e/`; yeni desen listesi yok). `MYCL_E2E_DIR` tanımı saf
+  - `simplify-check.mjs`: kopya ölçümü yalnız ürün dosyalarında (`isMeasuredSourcePath`, `simplify-rules.ts`: MyGort'in tek test
+    ölçütü `isTestPath` + uçtan uca test klasörü `mygort-e2e/`; yeni desen listesi yok). `MYGORT_E2E_DIR` tanımı saf
     `file-classify.ts`'e taşındı, `playwright-setup.ts` yeniden dışa aktarır (tek tanım). Referanssız dosya bilgisi bugünkü gibi
     bütün dosyalardan. Tolerans, ilk koşunun düşmemesi, azalmanın temele işlenmesi aynen. Hepsi test dosyasıysa "ürün kodu yok —
     ölçülemedi" (çıkış 3; Faz 11 atlama notu buna göre).
@@ -2728,7 +2755,7 @@
   - Davranış değişimi (kural 14): profilin `simplify` ana komutu aynen; ürün kodundaki kopya bugünkü gibi ölçülür ve düşürür
     (testle kanıtlandı). Yeni modül yok (kural 15). README'nin Faz 11 satırı güncellendi.
 
-- **fix(uçtan uca test kuralı): MyCL'in yazdırdığı testler öğeleri tam eşleşmeyle bulsun; sonraki özellik eski testi bozmasın
+- **fix(uçtan uca test kuralı): MyGort'in yazdırdığı testler öğeleri tam eşleşmeyle bulsun; sonraki özellik eski testi bozmasın
   (prompt 150).** Koşu 142: ilk yinelemenin testi `getByLabel('Owner name')` kullandı; sonraki yinelemede eklenen arama kutusunun
   etiketi de "owner name" içerdi → bulucu iki öğeyle eşleşti, eski test Faz 16'da düştü (`e2e-fail`), düzeltici `{ exact: true }`
   ekledi; mahkeme, düzeltme ve yeniden denetim ~3,5 dk. Aynı sınıf 130, 138 ve 141'de de görüldü.
@@ -2744,11 +2771,11 @@
 - **feat(süre tahmini): iş başında faz başına süre tahmini, iş sonunda tahmin–gerçek karşılaştırması, kayıtlardan öğrenme
   (prompt 149).** Ümit'in açık isteği ve onayı (kural 15 istisnası): "faz 3 ya da faz 4 de yapılacak işin her adımının zaman
   maliyetini de söylese harika olurdu … faz 17 bitince de zaman maliyetleri tuttu mu ona bakarız … spesifik rapor tutar … o
-  raporlara da bakarak karar verir söyleyeceği zamana". Model tahmin ETMEZ; MyCL kayıttan hesaplar. Yeni modül yok: var olan
+  raporlara da bakarak karar verir söyleyeceği zamana". Model tahmin ETMEZ; MyGort kayıttan hesaplar. Yeni modül yok: var olan
   `cost-forecast.ts` genişledi (`predictPipelineCost` ve `cost_forecast` olayı aynen).
   - Saf faz kırılımı `estimatePhaseDurations`: kaynak sırası (a) bu projenin `cost.jsonl`'ı — şimdiki yineleme hariç, aynı iş türü
     (ilk yineleme / sonraki yinelemeler ayrı; var olan projede fazlar kısa), yineleme başına girişler toplanıp medyan; (b) ortak kayıt
-    `~/.mycl/phase-durations.jsonl` (yığın + iş türü anahtarlı, append-only); (c) `phase-budget.ts` tablosundan başlangıç (bütçenin
+    `~/.mygort/phase-durations.jsonl` (yığın + iş türü anahtarlı, append-only); (c) `phase-budget.ts` tablosundan başlangıç (bütçenin
     üçte biri; tablo tek kaynak). Faz 6 dahil değil; kapsam dışı (`phaseOutOfScope`) ve arayüzsüz projede Faz 5 0 sayılır.
   - Faz 3 brif onayından hemen sonra tek ileti (her satırda kaynak; toplam 20 dakikayı aşarsa açıkça söyler); tahmin duruma yazılır
     (`phase_estimate`, yineleme kapsamlı). Faz 4 spec onayında Faz 8 tahmini yalnız ortak kayıtta ölçüt sayısı bilinen kayıt varsa
@@ -2768,9 +2795,9 @@
     `predictPipelineCost` ve `cost_forecast` aynen; kayıt okunamazsa "tahmin için yeterli kayıt yok" denir, akış durmaz; akış sonu
     karşılaştırma ya da kayıt yazılamazsa görünür not, sonuç etkilenmez. README'ye "Süre tahmini ve karşılaştırma" bölümü eklendi.
 
-- **fix(MyCL'in kendi dosyaları): her projede yeniden düşen iki kapı kaynağında düzeltildi; tarayıcıda proje başına tek sekme
-  (prompt 148).** Koşu 141'de (aynısı 125 ve 130'da) Faz 10 `code-quality-fail` MyCL'in kendi duman testi şablonunu yakaladı
-  (`mycl-e2e/smoke.e2e.ts`, `mycl-swallowed-error-js`: giriş beklemesindeki boş `catch` işleyicisi); düzeltici her projede aynı
+- **fix(MyGort'in kendi dosyaları): her projede yeniden düşen iki kapı kaynağında düzeltildi; tarayıcıda proje başına tek sekme
+  (prompt 148).** Koşu 141'de (aynısı 125 ve 130'da) Faz 10 `code-quality-fail` MyGort'in kendi duman testi şablonunu yakaladı
+  (`mygort-e2e/smoke.e2e.ts`, `mygort-swallowed-error-js`: giriş beklemesindeki boş `catch` işleyicisi); düzeltici her projede aynı
   satıra yorum ekliyor, ardından geç düzeltme yeniden denetimi koşuyordu (~1 dk). Faz 16 `e2e-fail` "Failed to load resource … 404":
   giriş sayfasında simge yoktu, tarayıcının kendiliğinden istediği `/favicon.ico` 404 verdi; mahkeme + düzeltme ~4 dk, sonra Faz
   10-16 yeniden koştu. Ümit: "her projeyi kendi sekmesinde aç. chrome da bi sürü proje oldu açık. pc yoruluyor."
@@ -2780,7 +2807,7 @@
     dosyaya dokunulmaz).
   - `phase-05-ui.md` (stack bağımsız): giriş sayfası `<head>`'de simge bildirir — `<link rel="icon" href="data:,">` (ağ isteği yok;
     temel CSP `img-src 'self' data:` zaten izin verir) ya da projede gerçekten var olan bir simge dosyası.
-  - Tek sekme (`dev-server-launcher.ts`, yeni modül yok): `openProjectBrowserOnce` — aynı MyCL oturumunda aynı proje ve adres
+  - Tek sekme (`dev-server-launcher.ts`, yeni modül yok): `openProjectBrowserOnce` — aynı MyGort oturumunda aynı proje ve adres
     (host:port; sorgu dizesi sayılmaz) için tarayıcı bir kez açılır; port değişirse yeniden açılır. Faz 5'in iki açma yeri ve Faz 6
     açıcısı (`restartDevServerSimple`) bunu kullanır (çağıranın içe aktardığı açıcı geçirilir; testteki sahte açıcı korunur);
     açılmadığında ileti adresi verir ("sekme kapandıysa: …"; inceleme notu). "Uygulamayı aç" komutu her zaman açar ve işaretler.
@@ -2826,7 +2853,7 @@
     kanıt olarak gösterir.
   - Davranış değişimi (kural 14): bütçe içindeki fazlarda hiçbir şey değişmez; çağrı başına sınırlar, kanıt taşıyan fazlarda
     kabul ederek devam etme yasağı, sahte yeşil korumaları ve 145'in gevşetme reddi aynen; "hiçbir şey sorma" kipinde de geçerli;
-    Faz 6 parkı etkilenmez. Bilinen sınırlar: sayım bellektedir (MyCL yeniden başlarsa sıfırlanır); bir çağrının içindeki uzun
+    Faz 6 parkı etkilenmez. Bilinen sınırlar: sayım bellektedir (MyGort yeniden başlarsa sıfırlanır); bir çağrının içindeki uzun
     bekleme (o çağrı sürerken) dilime sayılır. `env-block-park.test.ts` çağrı metni güncellendi. README'ye "Faz süre bütçeleri"
     bölümü eklendi.
 
@@ -2834,7 +2861,7 @@
   projesinin ilk yinelemesinde (koşu 129; istek "Giriş yok" diyen yerel bir klinik uygulaması) Faz 9'un risk düzeltmesi yazma uçlarına
   IP başına `WRITE_MAX_PER_WINDOW = 20` / `WRITE_WINDOW_MS = 60_000` (aşınca 429) ve listelere sayfalamasız `ORDER BY name LIMIT ?`
   (`LIST_MAX_ROWS = 1000`; aşan kayıtlar sessizce görünmez) ekledi; kullanıcı ikisini de istemedi. Koşu 138'de testin eklediği kayıt
-  listede bulunamadı (hipotez: bu sınırlardan biri; MyCL'in kanıtı ağ yanıtlarını taşımadığı için doğrulanmadı).
+  listede bulunamadı (hipotez: bu sınırlardan biri; MyGort'in kanıtı ağ yanıtlarını taşımadığı için doğrulanmadı).
   - Kural metni (`HARDENING_SCOPE_RULE`, `phase-9-debate-review.ts`): bulucu ve çürütücü istemlerine ve API yolunun şablonuna
     (`phase-09-risk.md`) — hız sınırı/kısıtlama ve sessiz liste kesmesi kullanıcının gördüğünü değiştirir; niyet ya da şartnamenin
     kapsamı açıkça istemedikçe (çok kullanıcılı / herkese açık yazılı değilse) `fix` değil, kapsam önekli `rule` (öneri); liste sınırı
@@ -2870,7 +2897,7 @@
     `readSnapshotFile` (`fix-snapshot.ts`) ve `readFileAtRef` (`git.ts`).
   - Düzelticiye giden talimata (GATE INTEGRITY): aralıklı (paralel çalışmaya ya da ortak veriye bağlı) düşüşte doğru düzeltme nedeni
     gidermektir — test izolasyonu, etkilenen testler için sıralı çalıştırma (ör. `workers: 1`), tekil test verisi; yeniden deneme
-    eklemek değil; MyCL değişikliği önceki dosyayla karşılaştırır.
+    eklemek değil; MyGort değişikliği önceki dosyayla karşılaştırır.
   - Davranış değişimi (kural 14): yalnız gevşetme içeren düzeltme reddedilir. `workers: 1` / `fullyParallel: false` gibi izolasyon
     değişikliği, yeniden deneme azaltma, ürün kodu düzeltmesi ve var olan işaretin aynen kalması bugünkü gibi geçer; GATE INTEGRITY
     maddeleri aynen. Sahte yeşil önlemenin sıkılaştırılmasıdır, yeni kapı türü değil. README'nin "Kapı düşerse" maddesi bunu söyler.
@@ -2949,7 +2976,7 @@
     `unknown` tamamlanmalar, `soft_complete_after_fail`, fazın yeniden düşmesi ve temiz tamamlanmayla çözüm aynen; testle kanıtlandı.
     README'nin hüküm bölümü bunu söyler. Yeni modül yok.
 
-- **fix(Faz 6 onayı): inceleme park etmişken MyCL'in yazdırdığı üç onay komutu (`tamam` / `devam et` / `onayla`) birebir yazılınca
+- **fix(Faz 6 onayı): inceleme park etmişken MyGort'in yazdırdığı üç onay komutu (`tamam` / `devam et` / `onayla`) birebir yazılınca
   onay doğrudan işlensin; model yorumuna bırakılmasın (prompt 140).** Koşu 129'da Faz 6 parkında ilk "tamam" orkestratör modelince
   `cancel_pipeline` sayıldı (model, Faz 1'de bir soruya verilen "iptal olarak işaretle" cevabını güncel istek sandı; yıkıcı karar
   yalnız onay sorusu sayesinde uygulanmadı), ikincisi `ask_clarify`; mahkeme düzeltti, onay üç denemeye kaldı. Bu, 139A'nın
@@ -2963,18 +2990,18 @@
     denetimiyle eşit; inceleme bulgusu) ve ileti birebir komut → `phase-6-approve-command` iz kaydı ve onay ajanın `approve_ui`
     kararıyla AYNI yoldan (`executeDispatchedIntent` → `approve_ui`): boş ekran ve çalışma zamanı hatası onay kapıları aynen.
   - Gerekçe: bu, kullanıcının "orkestratör her zaman LLM'e sorsun" kuralına BİLİNÇLİ ve DAR bir istisnadır — niyet tahmini değil,
-    MyCL'in kendi yazdırdığı komutun birebir karşılığı. Ek sözcüklü onay ("tamam ama butonu büyüt"), değişiklik isteği, soru, yeni
+    MyGort'in kendi yazdırdığı komutun birebir karşılığı. Ek sözcüklü onay ("tamam ama butonu büyüt"), değişiklik isteği, soru, yeni
     iş ve `iptal`/`vazgeç` (yıkıcı → ajan yolu ve onay sorusu) eskisi gibi ajana gider.
   - Davranış değişimi (kural 14): park yokken "tamam" ajana gider; parkta ek sözcüklü ileti ajana gider; açık soru varken (ör.
     açılıştaki model yükseltme sorusu) dal devreye girmez; 139A'nın bağlam satırı, `approve_ui` yolu ve iki onay kapısı aynen.
     Ajan yolunun karar kaydı ve gerekçe satırı bu dalda yazılmaz (yerine iz kaydı; karar kaydını okuyan yok). README'nin Faz 6
     satırı bunu söyler. Yeni modül yok.
 
-- **fix(ESLint iskeleti): MyCL'in ESLint iskeletinin paketleri iskeletin sınandığı uyumlu sürüm hatlarında sabit kalsın;
+- **fix(ESLint iskeleti): MyGort'in ESLint iskeletinin paketleri iskeletin sınandığı uyumlu sürüm hatlarında sabit kalsın;
   `peerOptional` da bağlayıcı (prompt 139 B).** Koşu 128 ve 120'de `npm install` ERESOLVE ile düştü: `eslint ^9.7.0`
   (eslint-plugin-react 7.37.5'in eş bağımlılığı en çok ^9.7) ile `@eslint/js ^10.0.1` (`peerOptional eslint ^10`) birlikte
   yazılmıştı. 128'de ajan 137'nin kuralına uyup `npm view @eslint/js@10.0.1 peerDependencies` ve `npm view @eslint/js@9 version`
-  koştu, yine de `^10.0.1` yazdı: `peerOptional`'ı bağlayıcı saymadı. İskeletin ayarı MyCL'in sabit varlığı; hangi hat için
+  koştu, yine de `^10.0.1` yazdı: `peerOptional`'ı bağlayıcı saymadı. İskeletin ayarı MyGort'in sabit varlığı; hangi hat için
   yazıldığını şablon bilir.
   - `phase-05-ui.md` devDependencies listesine: iskeletin üç ayarı (JavaScript React, TypeScript, karışık) ESLint 9 düz ayarı için
     yazıldı; hatlar `eslint` `^9`, `@eslint/js` `^9`, `eslint-plugin-react` `^7` (eş bağımlılığı en çok `eslint ^9.7`),
@@ -2990,7 +3017,7 @@
 
 - **fix(orkestratör bağlamı): Faz 6 incelemesi beklerken "tamam" her zaman arayüz onayı anlaşılsın (prompt 139 A).** Koşu 128'de
   Faz 6 park etmişken sürücü dört kez "tamam" yazdı; orkestratör sırayla `chat` ("ESLint yardımcı paketini 9.x serisine düşürme
-  talebini not ettim"), `run_maintenance` (MyCL reddetti: "önce incelemeyi bitir"), `chat` ve ancak dördüncüde `approve_ui` verdi:
+  talebini not ettim"), `run_maintenance` (MyGort reddetti: "önce incelemeyi bitir"), `chat` ve ancak dördüncüde `approve_ui` verdi:
   Faz 5'in hata analizi ve rötuşu uygulanıp kapanmıştı ama sohbette en son o görünüyordu. Aynı desen 124 (iki kez `revise_ui`),
   120 (`develop_new_or_iter`) ve 107'de (`chat`). Bağlamda işletim sistemi parkı için "devam = `resume_pipeline`" satırı vardı
   (prompt 114), Faz 6 parkı için yoktu.
@@ -3043,7 +3070,7 @@
   dinliyordu (PPID 1, PGID = Bash aracının kabuğu). Koşu 116'da projenin arka ucu 3001'e bağlanamadı (Express 5 EADDRINUSE'de
   de "listening" yazıp 0 ile çıktı), Vite vekili artığa gitti (404), Faz 8 ölçümü 5 kez düştü ve akış 2 saat döndü. Ölçüm:
   Claude Code'un Bash aracı her komutu KENDİ oturumunda koşturur (araç kabuğu oturum lideri `Ss`), bu yüzden prompt 51'in
-  `killProcessTree(-pid)` kapatması yalnız claude'un grubunu yakalıyor. İlk karar (ortam işareti `MYCL_AGENT_RUN`) macOS'ta
+  `killProcessTree(-pid)` kapatması yalnız claude'un grubunu yakalıyor. İlk karar (ortam işareti `MYGORT_AGENT_RUN`) macOS'ta
   uygulanamadı: `ps -E`, `ps eww` ve `KERN_PROCARGS2` başka sürecin ortamını göstermiyor (bu makine, Darwin 27).
   - `dev-server-launcher.ts` (süreç yardımcılarının dosyası): saf `selectAgentLeftoverListeners` — bir süreç ancak dördü
     birlikte tutarsa seçilir: (a) TCP'de dinliyor, (b) cwd'si projenin kökü ya da altı (gerçek yol; `/tmp` → `/private/tmp`),
@@ -3062,20 +3089,20 @@
     SONRA aynı ortak işlevi çağırır. İnceleme bulgusu (brifin ötesinde): üçüncü Bash'li başlatıcı `cli-session.ts`
     (`runClaudeCliSession`, ör. üretim şeması denetimi) bağlı değildi — artıkları süpürülmüyor, koşarken de süpürmeyi
     ertelemiyordu; aynı ortak işleve bağlandı.
-  - İnceleme bulgusu: modül paralel çalışma ağaçları `<kök>/.mycl/worktrees/<id>` kökünde koşar; kayıt tam anahtarla tutulduğu
+  - İnceleme bulgusu: modül paralel çalışma ağaçları `<kök>/.mygort/worktrees/<id>` kökünde koşar; kayıt tam anahtarla tutulduğu
     için kökte biten bir ajanın süpürmesi (kökün bütün alt ağacını kapsar) çalışma ağacında koşan ajanın sunucusunu kesebilirdi.
     Erteleme artık iç içe kökleri de gözetir; bekleyen süpürme o ajan bitince yapılır. Sondaki `/` aynı kök sayılır. İkinci
     inceleme bulgusu: süpürme sürerken iç içe kökte ajan başlarsa süpürme bırakılıyor ama pencere SİLİNİYORDU (artık bir daha
     süpürülmezdi) → bırakılan süpürme pencereyi korur ve o ajan bitince aynı pencereyle yeniden yapılır; iç içe iki kökün
-    süpürmesi aynı anda koşmaz (aynı artık iki kez bildirilmesin). İz kaydı MyCL'in kullandığı kök yazımına yazılır (eşleme
+    süpürmesi aynı anda koşmaz (aynı artık iki kez bildirilmesin). İz kaydı MyGort'in kullandığı kök yazımına yazılır (eşleme
     gerçek yolla).
     `cli-run.ts` ve `cli-backend.ts`'teki "ajanın arka planda bıraktığı süreçler claude'un grubunda kalır" açıklaması düzeltildi.
   - Bilinen sınırlar: kullanıcı ajan koşarken proje klasöründen kendi terminalinde bir sunucu başlatırsa (orkestratörün torunu
     değil, pencereden sonra, projede dinliyor) dört koşulu tutar ve kapatılır (işaret olmadan ayırt edilemez). `etime` saniye
-    çözünürlüklü olduğu için pencere öncesi koruma yaklaşık 2 sn bulanıktır. Açılış taraması YOK — işaret olmadan bir artığın sahibi güvenle belirlenemiyor; MyCL ajan koşarken çökerse
+    çözünürlüklü olduğu için pencere öncesi koruma yaklaşık 2 sn bulanıktır. Açılış taraması YOK — işaret olmadan bir artığın sahibi güvenle belirlenemiyor; MyGort ajan koşarken çökerse
     artık kalabilir. Linux'ta `lsof` yoksa `/proc` okunmaz, görünür uyarı verilir.
   - Davranış değişimi (kural 14): yalnız ajan bitince yukarıdaki dört koşulu tutan dinleyici kapatılır. Prompt 51'in grup
-    kapatması, ajan ortamı ve komutları, sonuç akışı aynen; MyCL'in yönettiği uygulama ve kapı komutları (canlı torun), proje
+    kapatması, ajan ortamı ve komutları, sonuç akışı aynen; MyGort'in yönettiği uygulama ve kapı komutları (canlı torun), proje
     dışındaki ve pencereden önce başlamış süreçler (kullanıcının 127.0.0.1:3001 SSH tüneli dahil) ve dinlemeyen süreçler
     seçilmez; testle kanıtlandı. README'nin ajan ortamı paragrafı bunu söyler. Yeni modül yok (kural 15): prompt 51'in temizliği
     var olan dosyada sıkılaştırıldı.
@@ -3135,7 +3162,7 @@
   - `phase-05-ui.md` ve `phase-08-tdd.md` (stack bağımsız): sürüm EZBERDEN yazılmaz; manifeste eklemeden önce güncel sürüm
     paket yöneticisinin SALT OKUMA sorgusuyla okunur (ör. `npm view <paket> version`, `pip index versions <paket>`) ve
     manifestin olağan aralık biçimiyle yazılır. Sorgu kurulum değildir; Faz 5'in "kurulum/build/dev komutu ÇALIŞTIRMA"
-    cümlesine tek istisna olarak açıkça yazıldı, kurulum yine MyCL'in işi. Sorgu yapılamazsa (ağ yok) ezberden eski bir tam
+    cümlesine tek istisna olarak açıkça yazıldı, kurulum yine MyGort'in işi. Sorgu yapılamazsa (ağ yok) ezberden eski bir tam
     sürüm yazılmaz, bu raporda söylenir.
   - `DEPENDENCY_UPGRADE_RULES` (`gate-autofix.ts`, prompt 65): açıklı paket geçişliyse ve düzeltme büyük sürüm atlaması
     gerektiriyorsa `overrides`/`resolutions` ile zorlanmaz; onu çeken DOĞRUDAN bağımlılık yükseltilir (react-router 7'yi
@@ -3146,7 +3173,7 @@
     (kural 1: stack eşitliği); liste izin listesi olarak kalır, keyfi alan adı yine kapalı. (2) API yolundaki kapı
     düzeltme ajanında Bash yok; `DEPENDENCY_UPGRADE_RULES`'taki sorgu cümlesi koşullu yazıldı ("sorgu yapabiliyorsan";
     yoksa eski bir tam sürüm tahmin edilmez).
-  - Davranış değişimi (kural 14): yalnız ajan talimatları değişti. Faz 5'in "kurulumu MyCL yapar" kuralı ve kurulum akışı,
+  - Davranış değişimi (kural 14): yalnız ajan talimatları değişti. Faz 5'in "kurulumu MyGort yapar" kuralı ve kurulum akışı,
     prompt 65'in doğrudan bağımlılık maddesi ve şablonların öteki bölümleri aynen. README'nin Faz 5 ve Faz 8 satırları bunu
     söyler; ajan ağ izin listesi iki PyPI alan adı dışında aynen. Yeni modül yok.
 
@@ -3159,7 +3186,7 @@
   kapı kendi içinde düzelip geçince yalnız gerileme koruması (test takımı) koşuyordu; kesin kapıları yeniden koşturan tek yol
   hata analizinden gelen düzeltme dönüşüydü (prompt 46).
   - Saf `lateFixRecheckStep` (`task-completion.ts`): Faz < 11 ya da değişen dosyaların hepsi test dosyası (`isTestPath`) ya da
-    MyCL'in kendi çıktısı (`filterAgentAuthored`: `.mycl/`, `devs/`, kılavuz, `.md`/görsel) → `none`; ürün dosyası değiştiyse
+    MyGort'in kendi çıktısı (`filterAgentAuthored`: `.mygort/`, `devs/`, kılavuz, `.md`/görsel) → `none`; ürün dosyası değiştiyse
     yinelemede ilk kez `recheck`, ikinci kez `refuse`.
   - Ana döngü (`index.ts`): genel kapı içi düzeltme/mahkeme düzeltmesi bloğunda ve Faz 13'ün güvenlik düzeltmesi bloğunda,
     gerileme koruması yeşilken karar verilir. `recheck` → görünür satır ("🔁 Faz 16'nın düzeltmesi ürün dosyasına dokundu
@@ -3180,7 +3207,7 @@
     10'un düzeltmesi, yalnız test dosyası değiştiren geç düzeltme, gerileme koruması kırmızıyken yol ve prompt 46'nın düzeltme
     dönüşü aynen; `gateFailStreak` ve dönüş işaretine dokunulmadı. README'nin "Kapı düşerse" paragrafı bunu söyler. Yeni
     modül yok.
-- **fix(Python ortamı): bayat bayt kodu önbelleği eski kodu çalıştırmasın; MyCL'in başlattığı komutlar ve ajanlar projeye
+- **fix(Python ortamı): bayat bayt kodu önbelleği eski kodu çalıştırmasın; MyGort'in başlattığı komutlar ve ajanlar projeye
   `__pycache__` yazmasın (prompt 132).** Sabit Python denemesi 105 PASS ama 33 dk (önceki iki deneme 18-19 dk): 19:19:57 Faz 14
   `unit-fail` (7 kırık test); mahkeme ~21 dk uğraştı ("Check pyc header - stored timestamp vs actual file mtime") ve sonunda
   buldu: "kaynak kod mantığı doğru ama `app/__pycache__/db.cpython-315.pyc` bayat: eski `!=` koşulundan derlendi, `==`'e
@@ -3194,7 +3221,7 @@
     Python dışında etkisiz (kural 1).
   - Davranış değişimi (kural 14): yalnız bu değişken eklenir. Sır süzgeci (`auth|token|secret…`), izin listesi ve
     `PIP_USE_DEPRECATED` aynen. README'nin ajan ortamı paragrafı bunu söyler. Yeni modül yok.
-- **fix(uçtan uca testler): MyCL'in yazdırdığı test yazıldığı anda iki kez koşturulsun; veri kuralı dar aralıklı ve sabit saatli
+- **fix(uçtan uca testler): MyGort'in yazdırdığı test yazıldığı anda iki kez koşturulsun; veri kuralı dar aralıklı ve sabit saatli
   "tekil" değerleri de kapatsın (prompt 131).** Deneme 104'te (128'li derleme) gerçek uygulama doğrulamasının testi tarihi
   `Date.now()`'dan türetti ama `10 + (unique % 50)` gün ve sabit saat kullandı — yalnız 50 olası yuva. Faz 16 önceki koşunun
   kaydına çarptı (mahkeme: "eski test verilerinden kalan (2027-01-29 17:00) aktif randevunun UNIQUE kısıtı"; 12,5 dk);
@@ -3216,7 +3243,7 @@
     verini oluştur, onun göründüğünü doğrula" oldu (yeni "yalnız kendi kayıtların" kuralıyla çelişmesin).
   - Hata doğrulamasının onarma istemi "yalnız seçici/beklenti/gezinme" diyordu; ikinci koşudaki çakışma test VERİSİNİN
     düzeltilmesini ister → istem test verisini de anar (doğruluk beklentisini zayıflatma yasağı aynen).
-  - Davranış değişimi (kural 14): yalnız MyCL'in yazdırdığı yeni testin koşusu iki tekrara çıktı. Faz 16 kapısının profil komutu
+  - Davranış değişimi (kural 14): yalnız MyGort'in yazdırdığı yeni testin koşusu iki tekrara çıktı. Faz 16 kapısının profil komutu
     ve duman testi bu komuttan geçmez (aynen); onarma tek deneme (aynen); gizleme yasağı ve kalıcı son durum kuralı aynen.
     README'nin gerçek uygulama doğrulaması paragrafı bunu söyler. Yeni modül yok.
 - **fix(kör nokta merceği): `high` görüşler ayrı iş açmasın; aynı yinelemede Faz 9'un çürütücüsüne gitsin. Mercek işi üreten yol
@@ -3251,32 +3278,32 @@
     satırı bunu söyler. Bilinen sınır: bir mercek görüşünün risk metni bir bulucu ya da düşman testi
     bulgusununkiyle birebir aynıysa tekilleştirme onu öteki kopyaya katar; aynı risk yine doğrulanır, yalnız görüşe özel
     çürütme kaydı yazılmaz. Yeni modül yok (net silme).
-- **fix(çalışma zamanı hata eklentisi): MyCL'in Vite geliştirme eklentisi sayfaya satır içi betik koymasın; uygulamanın CSP'sine
-  dokunmadan aynı kökenden çalışsın (prompt 129).** `mycl-runtime-error-plugin.cjs`'in `transformIndexHtml`'i sayfaya satır
-  içi `<script>` ekliyor ve hataları başka bir kökene (`http://localhost:<port>/__mycl/runtime-error`) POST ediyordu. MyCL'in
+- **fix(çalışma zamanı hata eklentisi): MyGort'in Vite geliştirme eklentisi sayfaya satır içi betik koymasın; uygulamanın CSP'sine
+  dokunmadan aynı kökenden çalışsın (prompt 129).** `mygort-runtime-error-plugin.cjs`'in `transformIndexHtml`'i sayfaya satır
+  içi `<script>` ekliyor ve hataları başka bir kökene (`http://localhost:<port>/__mygort/runtime-error`) POST ediyordu. MyGort'in
   kendi Faz 5 şablonu üretilen sayfada `script-src 'self'` ve `connect-src 'self'` istiyor (geliştirmede de istisna yok);
   tarayıcı betiği engelliyordu. Deneme 102-104'te her uçtan uca test çıktısı "Executing inline script violates … 'script-src
   'self''" satırıyla başladı; düzelticiler bunu düşüşün parçası sanıp ÜRÜNÜN politikasını değiştirdi (17:41 Faz 16 kapı içi
   düzeltme `'unsafe-inline'` ekledi ve o yineleme bu hâliyle geçti; 18:47 mahkeme düzeltmesi tam bu betiğin sha256 özetini
   ekledi). Çıkarım (ölçülmedi): betik engellendiği için tarayıcı tarafı hata yakalama hiç çalışmıyordu.
-  - Eklenti: `configureServer` geliştirme sunucusuna ara katman ekler. `GET /__mycl/runtime-error-reporter.js` raporlayıcı
-    betiği aynı kökenden JavaScript olarak sunar; `POST /__mycl/runtime-error` gövdeyi okur (64 KB sınır), tarayıcıya 204 döner
-    ve gövdeyi sunucu tarafında MyCL'in ucuna (`http://127.0.0.1:<port>/__mycl/runtime-error`; MyCL 127.0.0.1'e bağlanır)
-    aynen iletir, MyCL kapalıysa sessiz kalır. `transformIndexHtml` yalnız `<script src="/__mycl/runtime-error-reporter.js">`
-    ekler; raporlayıcı aynı kökendeki göreli yola gönderir (MyCL'in portu tarayıcıya gitmez). `apply: "serve"` aynen.
+  - Eklenti: `configureServer` geliştirme sunucusuna ara katman ekler. `GET /__mygort/runtime-error-reporter.js` raporlayıcı
+    betiği aynı kökenden JavaScript olarak sunar; `POST /__mygort/runtime-error` gövdeyi okur (64 KB sınır), tarayıcıya 204 döner
+    ve gövdeyi sunucu tarafında MyGort'in ucuna (`http://127.0.0.1:<port>/__mygort/runtime-error`; MyGort 127.0.0.1'e bağlanır)
+    aynen iletir, MyGort kapalıysa sessiz kalır. `transformIndexHtml` yalnız `<script src="/__mygort/runtime-error-reporter.js">`
+    ekler; raporlayıcı aynı kökendeki göreli yola gönderir (MyGort'in portu tarayıcıya gitmez). `apply: "serve"` aynen.
   - `vite-runtime-injector.ts`: içerik farklıysa üzerine yazma zaten vardı; var olan (boş olmayan) eski kopya yenilenince artık
-    sohbete bir satır düşer ("🔄 MyCL'in geliştirme eklentisi … güncel sürümle yenilendi"). İlk kopyalama ve aynı içerik sessiz.
-  - Davranış değişimi (kural 14): MyCL'e giden gövde biçimi (`kind`, `message`, `source`, `stack`, `url`, `status`) ve port
+    sohbete bir satır düşer ("🔄 MyGort'in geliştirme eklentisi … güncel sürümle yenilendi"). İlk kopyalama ve aynı içerik sessiz.
+  - Davranış değişimi (kural 14): MyGort'e giden gövde biçimi (`kind`, `message`, `source`, `stack`, `url`, `status`) ve port
     yer tutucusunun doldurulması aynen; `vite build`, Vite kullanmayan projeler ve yabancı projeler etkilenmez. Var olan test
     iletim adresini `localhost` yerine `127.0.0.1` olarak bekler. README'nin çalışma zamanı hataları satırı bunu söyler. Yeni
     modül yok.
-- **fix(uçtan uca testler): MyCL'in yazdırdığı e2e testleri uygulamanın tekil tutabileceği her değeri koşu başına tekil
+- **fix(uçtan uca testler): MyGort'in yazdırdığı e2e testleri uygulamanın tekil tutabileceği her değeri koşu başına tekil
   üretsin; aynı veritabanında yeniden ve paralel koşabilsin (prompt 128).** Deneme 102'de uygulamanın kuralı "aynı tarih ve
-  saatte ikinci randevu alınmasın" iken `mycl-e2e/` altındaki iki test (ilk yinelemenin gerçek uygulama doğrulama testi ve
+  saatte ikinci randevu alınmasın" iken `mygort-e2e/` altındaki iki test (ilk yinelemenin gerçek uygulama doğrulama testi ve
   düzeltmenin yazdığı `filter-date-auto-switch.e2e.ts`) aynı sabit yuvayı (2027-03-15 10:30) kullandı; ikinci ve sonraki
   koşularda (ve paralel çalışanlarda) kayıt reddedildi, Faz 16 üç kez düştü. `verify-feature.ts`'in yönergesi yalnız metni
   tekil yaptırıyordu ("include Date.now() in the text"); ajan tarih ve saati sabit bıraktı, düzeltme de kopyaladı.
-  - Paylaşılan `E2E_UNIQUE_DATA_RULES` (`playwright-setup.ts`, `mycl-e2e` dizininin tanımlandığı yer; stack bağımsız): her
+  - Paylaşılan `E2E_UNIQUE_DATA_RULES` (`playwright-setup.ts`, `mygort-e2e` dizininin tanımlandığı yer; stack bağımsız): her
     tekil alan (tarih ve saat yuvası, e-posta, kullanıcı adı, kod, ad, başlık) koşu başına tekil üretilir (ör. `Date.now()`'dan
     geleceğe kaydırılmış tarih ve saat), tarih/saat/yuva asla sabit yazılmaz; test aynı veritabanında art arda ve öteki
     testlerle paralel koşunca da geçmeli, önceki koşunun verisine güvenmez ve ona çarpmaz.
@@ -3308,11 +3335,11 @@
   - Davranış değişimi (kural 14): yalnız model talimatı değişti. Yeni projede (var olan davranış yokken) tutucu varsayılan
     kuralı ve soru sınırı aynen. README'nin Faz 4 satırı bunu söyler. Ayrıca prompt 126 girdisindeki bayat "tek dosyayı aynı
     komutun ön ekiyle hedefleme" cümlesi düzeltildi. Yeni modül yok.
-- **fix(düşman testi): ajana MyCL'in kullandığı test komutu verilsin; ajan test aracını bulmak için diskte ve kullanıcının ev
+- **fix(düşman testi): ajana MyGort'in kullandığı test komutu verilsin; ajan test aracını bulmak için diskte ve kullanıcının ev
   klasöründe arama yapmasın (prompt 126).** Sistem istemi "RUN them with the project's test command via Bash" diyordu ama
-  komutu hiçbir yerde vermiyordu; Python projesinde araç `.venv/bin/` altında olduğu için ajan onu aradı (MyCL'in "proje dışı
+  komutu hiçbir yerde vermiyordu; Python projesinde araç `.venv/bin/` altında olduğu için ajan onu aradı (MyGort'in "proje dışı
   yol" uyarıları): deneme 93 `find / -maxdepth 4 -iname "pytest" …; find ~ -maxdepth 6 …`, deneme 100 `which python3; …;
-  find / -maxdepth 4 …`, deneme 98'de de benzeri. MyCL komutu zaten biliyordu: takımı ajandan sonra aynı `suiteCmd` ile
+  find / -maxdepth 4 …`, deneme 98'de de benzeri. MyGort komutu zaten biliyordu: takımı ajandan sonra aynı `suiteCmd` ile
   kendisi koşuyor.
   - `runAdversarialTester(state, config, suiteCmd)`; `runIndependentAdversarialTest` aynı komutu geçirir. Saf
     `adversarialUserMessage(spec, suiteCmd)`: komut verilirse iletiye "The project's test command — run tests exactly with
@@ -3362,7 +3389,7 @@
     KISMİ saydığı öteki işaretler (işletim sisteminin engellediği araç, atlanan gerçek uygulama doğrulaması, atlanan güvenlik
     taraması) mercek doğrulama işini tamamlanmaktan alıkoymaz — değişiklik yapmayan bir işte çoğu sonucu değiştirmez.
     README'nin mercek satırı bunu söyler. Yeni modül yok.
-- **fix(kod haritası): var olan projeye (daha önce bir akışı tamamlanmış ya da MyCL dışından açılmış) başka projelerin
+- **fix(kod haritası): var olan projeye (daha önce bir akışı tamamlanmış ya da MyGort dışından açılmış) başka projelerin
   senaryo dosyaları yerleştirilmesin (prompt 123).** Deneme 97'de aynı Python API projesinin dört yinelemesinin dördünde
   (ilk akış 12:06'da tamamlanmıştı) harita başka projelerin senaryolarını yerleştirdi ('Book lending tracker …' 9 dosya,
   'Shared task list JSON REST API' 5 dosya; puanlayıcı ilgisiz REST senaryolarına 9-10 verdi). Hiçbiri işe yaramadı, her
@@ -3455,7 +3482,7 @@
   Koşu 88 kuyruğunda her mercek işinin kendi Faz 4'ü yeni bir mercek işi açtı (5 işte 5). Faz 4 sonu her `high` görüşü
   `enqueueSystemFixTask(..., "maintenance", {kind: "blindspot"})` ile kuyruğa yazıyordu; `nextPendingTask` kaynağa
   bakmıyor, konu her seferinde farklı olduğundan tekrar anahtarı yakalamıyordu. Son dört deneme (72, 87, 91, 92)
-  kuyrukta bekleyen bir mercek işiyle bitti; uygulamada kullanıcının işi bitince MyCL bunları birbiri ardına tam akış
+  kuyrukta bekleyen bir mercek işiyle bitti; uygulamada kullanıcının işi bitince MyGort bunları birbiri ardına tam akış
   olarak koşmayı sürdürürdü.
   - Saf `lensChainStops(tasks)` (`task-queue/system-task.ts`): yinelemeyi başlatan iş(ler)in hepsinin tekrar anahtarı
     `maintenance:blindspot:` ile başlıyorsa (önek `systemTaskKey`'den türetilir) evet. Faz 4 sonunda evetse kuyruğa
@@ -3466,10 +3493,10 @@
     işi dışında iş bulunan paralel küme bugünkü gibi iş açar; kuyruk okunamazsa da bugünkü gibi açılır. Tekrar anahtarı,
     `refresh` ve `revive` dokunulmadı. README'nin mercek satırı `high` görüşün iş açtığını ve zincirin bir adımda
     bittiğini söyler. Yeni modül yok.
-- **fix(Faz 10): ana lint aracı yoksa ya da işletim sistemi onu engellerse MyCL'in stack'ten bağımsız ek kontrolleri yine
+- **fix(Faz 10): ana lint aracı yoksa ya da işletim sistemi onu engellerse MyGort'in stack'ten bağımsız ek kontrolleri yine
   koşsun (prompt 117).** Deneme 91'de (sabit Python API) hüküm KISMİ'ydi; tek neden GORT'un ruff'ı başlar başlamaz
   öldürmesiydi (`blockedTools: [".venv/bin/ruff"]`). Ama Faz 10'un tek olayı `phase-10-skipped killed_at_start` oldu:
-  MyCL'in kod kalitesi kuralları (semgrep `code-quality`), mimari sınır ve HTML giriş zinciri denetimleri hiç koşmadı ve
+  MyGort'in kod kalitesi kuralları (semgrep `code-quality`), mimari sınır ve HTML giriş zinciri denetimleri hiç koşmadı ve
   bunu söyleyen olay ya da ileti yoktu (taban 87'de `code-quality-pass` vardı). Ek taramalar ana atlamada yalnız
   `run_extras_when_main_skipped` bayrağı olan fazda koşuyordu; bayrak Faz 11, 12 ve 13'te vardı, Faz 10'da yoktu.
   - Faz 10'un `mechanical_config`'ine `run_extras_when_main_skipped: true` (Faz 11-13 ile aynı gerekçe: üç kontrol de
@@ -3477,7 +3504,7 @@
     yazılır, biri bulgu verirse faz bugünkü ek tarama düşüşü gibi düşer. `aborted`'da ek kontroller başlamaz.
   - Doğrulama özeti kapsanan atlamayı "ölçüldü" sayar; Faz 10'da bu Lint'i "geçti" yapar ve eksik lint aracının "aracı
     kur" işini sessizce kaldırırdı (iş yalnız "atlandı" listesi doluyken kuyruğa girer; inceleme bulgusu). Saf
-    `extrasCoverMainDimension(phase)` (`mechanical-runner.ts`): Faz 10'da hayır — MyCL'in ek kontrolleri dilin lint
+    `extrasCoverMainDimension(phase)` (`mechanical-runner.ts`): Faz 10'da hayır — MyGort'in ek kontrolleri dilin lint
     aracının yerini tutmaz; özet bugünkü atlama yolundan geçer (Lint "atlandı", kurulum işi açılır). Faz 11-13 aynen.
   - Hüküm (`lastOutcomeByPhase`, ikinci inceleme bulgusu): ana komut atlanırken düşen bir ek kontrol düzeltilip geçse de
     atlamadan sonraki tamamlanma onu çözmüyordu (Faz 10 bu yolla ilk kez karşılaşıyor; Faz 11-13'te zaten vardı) ve hüküm
@@ -3507,7 +3534,7 @@
   saydı; faz düştü, hata analizi ve Faz 8 yeniden koşusu ~20 dk ekledi (koşu 37 dk 38 sn, zincir olmasa ~17 dk).
   - Şablon (`phase-08-tdd.md`, hata kataloğu): madde 1 veritabanını açmadan önce `error_folder/` klasörü yoksa kurmayı
     söyler (gitignore'da olduğu için temiz kopyada yok; SQLite eksik üst klasörü kuramaz); madde 5'e (i) eklendi:
-    klasör yokken uygulama açılır ve ilk `recordError` bir satır yazar. Stack'ten bağımsız; klasörü MyCL kurmaz
+    klasör yokken uygulama açılır ve ilk `recordError` bir satır yazar. Stack'ten bağımsız; klasörü MyGort kurmaz
     (uygulama temiz kopyada kendi başına açılabilmeli).
   - Saf `appFixSuiteVerdict(res, base)` ve `postAdversarialFailures(code, output)` (`phase-8.ts`):
     `checkSuiteAfterAdversarial`'ın düşman testinden sonra koştuğu takımın kırıkları (kırmızı ve ayrıştırılabilirse)
@@ -3523,7 +3550,7 @@
     düzeltmesinden sonra yalnız yeni kırıklar düşürür. Düşman testi koşmadıysa, takımı yeşil bıraktıysa ya da kırıklar
     okunamadıysa temel yok ve her kırmızı bugünkü gibi mutlak sayılır. Düzeltme kipi ve `adversarial-test-fail`
     bulgusunun Faz 9'a gitmesi aynen. pytest dışındaki kimlikler aynen; iletisiz pytest satırı aynen. İnceleme bulgusu: yabancı
-    projenin diske yazılmış davranış temeli (`.mycl/behavior-baseline.json`) eski sürümün iletili kimliklerini taşır;
+    projenin diske yazılmış davranış temeli (`.mygort/behavior-baseline.json`) eski sürümün iletili kimliklerini taşır;
     karşılaştırma öncesi saf `withoutPytestMessage` ile yeni biçime çevrilir (yoksa önceden kırık her test bir kez sahte
     "davranış değişti" uyarısı verirdi). Yeni modül yok.
 - **fix(işletim sistemi engeli): program engellenince akış park etsin; kuyruktaki öteki işler de kendiliğinden
@@ -3568,7 +3595,7 @@
     bellekte), ama uygulama yeniden açılırsa ya da proje değişirse küme bellekten düşer; açılış yalnız bir işi bağlar ve
     öteki üyeler sonra Faz 1'den yeniden koşabilir (yeniden açılışta yarıda kalan her kümenin bugünkü davranışı). Kuyruk
     yeniden bağlama ve devam yolları birim testinde kaynak denetimiyle sınandı, uçtan uca değil. Yeni modül yok.
-- **fix(Faz 5 kurulumu): işletim sistemi kurulum sırasında bir programı başlar başlamaz öldürünce MyCL bunu bildirim
+- **fix(Faz 5 kurulumu): işletim sistemi kurulum sırasında bir programı başlar başlamaz öldürünce MyGort bunu bildirim
   dosyası hatası sanmasın; programın adını söyleyip dursun (prompt 113).** Koşu 86'da (Node web) `npm install` çıkış 1:
   esbuild'in kurulum betiği `…/node_modules/esbuild/bin/esbuild --version` çalıştırdı, Santa (Lockdown) ikiliyi başlar
   başlamaz öldürdü (`status: null`, `signal: 'SIGKILL'`, boş çıktı). `installFailureReason` düzeltme yoluna "Fix the
@@ -3584,7 +3611,7 @@
     Node dökümünde stdout ve stderr `Buffer(0)` (çıktısız ölüm) ise döküm kanıt sayılır (`evidence=dump`). Kabuğun
     `Killed` satırı ya da çıktılı döküm tek başına yetmez. `osBlockedInstallText` ileti ve düşüş nedenini kurar; tanıma tam
     çıktıdan yapılır (`InstallResult`/`InstallFailure.osKilled`), son satırlara sığmasa da kaçmaz.
-  - Faz 5'in iki kurulum yolu (yeni projede MyCL'in kurulumu ve başlatma yardımcısının kurulumu) bu sınıfta kapı içi
+  - Faz 5'in iki kurulum yolu (yeni projede MyGort'in kurulumu ve başlatma yardımcısının kurulumu) bu sınıfta kapı içi
     kurulum düzeltmesini koşmaz (düzeltme sonrası yeniden kurulum da yeniden sınanır); inceleme için uygulamayı açan yol
     (`smoke-test.ts`) aynı sert işaretle düşer, "projeyi çalıştır" komutu "bildirimleri düzelt" yerine engeli söyler.
     Görünür ileti programın adını ve Santa olasılığını söyler, denetim kaydı
@@ -3648,7 +3675,7 @@
   "tek koruyucu hat" sayıyor ve prompt 107 Faz 16'yı bu öncüle dayanarak nötr yaptı; ama Faz 15 atlaması hükmü
   düşürmediği için entegrasyon testi olmayan bir API projesi PASS alabiliyordu.
   - Sözleşme, profilin `integration` komutunun çekirdeğini (`profileCoreCommand`, sonra ilk `;` öncesi) söyler:
-    "MyCL runs the integration tests with `<komut>` in Phase 15 — put the end-to-end tests … where that command finds
+    "MyGort runs the integration tests with `<komut>` in Phase 15 — put the end-to-end tests … where that command finds
     them; without them Phase 15 is skipped." python-pip'te `.venv/bin/python -m pytest tests/integration/`, node-npm'de
     `npm run --silent test:integration`. Profilde `integration` yoksa cümle yazılmaz.
   - Saf `integrationTestsMissing(events, projectType)`: tür arayüz sunmuyorsa (`isNonUiProjectType`) ve Faz 15'in bu
@@ -3683,13 +3710,13 @@
     `dast-run-failed killed_by_signal` olarak kaydedilir ve ileti taramanın yapılmadığını söyler. Katana'nın yalnız
     gezinmesi düşerse hüküm bugünkü gibi değişmez (kök tarandı, kapsam satırı söyler). Yeni modül yok.
 
-- **fix(kapı komutları): işletim sistemi aracı başlar başlamaz öldürünce MyCL bunu kod hatası ya da zaman aşımı
+- **fix(kapı komutları): işletim sistemi aracı başlar başlamaz öldürünce MyGort bunu kod hatası ya da zaman aşımı
   sanmasın; araç görünür atlansın, hüküm KISMİ olsun (prompt 108).** Koşu 81'de (Santa, Lockdown kipi) Faz 10'da ruff
   `Killed: 9` ile 137 döndü ve sıradan lint düşüşü sayıldı: mahkeme, kapı içi düzeltme, iki hata analizi, Faz 8 iki kez,
   sonra iş Faz 1'den yeniden başladı. semgrep 0,4 sn'de öldü ama ileti "120000ms zaman aşımı" dedi, çünkü `execCmd`
-  MyCL'in kendi zaman aşımını (Node `killed: true`) dışarıdan gelen sinyalden ayırmıyordu.
+  MyGort'in kendi zaman aşımını (Node `killed: true`) dışarıdan gelen sinyalden ayırmıyordu.
   - `execCmd` sınıflamayı saf `execErrorResult`'a verdi. `killed: true` → bugünkü zaman aşımı metni aynen.
-    SIGKILL ya da SIGTERM ile ölüm ama `killed` yok, ya da çıkış 137 → `[ENV] killed by signal <SIG> (not MyCL's timeout)
+    SIGKILL ya da SIGTERM ile ölüm ama `killed` yok, ya da çıkış 137 → `[ENV] killed by signal <SIG> (not MyGort's timeout)
     — killed command: <komut> — …`. Komut kabuğun `Killed` satırından (bash ve Linux biçimi), yoksa çalıştırılan komuttan.
     `TIMEOUT_HANG_RE` ve `isSpawnEnvFailure` bu metni tanır: çalışırken öldürülen araç zaman aşımıyla aynı teşhis
     sınıfında kalır, kod düzeltmesi sayılmaz. Ortam önerisi metni de ayrı (`environmentErrorAdvice`).
@@ -3707,7 +3734,7 @@
     şimdi "killed by signal" alıyor (sınıfı aynı: ortam ve teşhis). Çıkış 137 eskiden sıradan düşüştü (kod düzeltme
     zinciri), şimdi ortam sınıfında. Öteki sinyaller (SIGSEGV gibi) ve çıkış 1 olan düşüşler aynen. Yoklama yalnız sinyalle
     ölümde koşar. Bilinen sınır: zaman aşımı teşhis isteminin "[TIMEOUT/HANG] … ASILDI" metni bu yeni durum için ayrı
-    yazılmadı; teşhis ajanı stderr'deki "not MyCL's timeout" ifadesini görür. Faz 8'in kendi komut çalıştırıcısı ve
+    yazılmadı; teşhis ajanı stderr'deki "not MyGort's timeout" ifadesini görür. Faz 8'in kendi komut çalıştırıcısı ve
     Faz 17 tarayıcısı bu işin dışında.
 
 - **fix(Faz 16 kapısı): arayüz sunmayan proje türünde (api, cli, library, ml) şartnamedeki "No UI" sözcüğü Faz 16'yı
@@ -3739,7 +3766,7 @@
   - Aday kalmazsa bugünkü "isabet yok — haritasız devam" yolu izlenir.
   - İletilerdeki sayı süzgeç sonrasıdır; süzülen varsa "(kapısı geçmemiş M senaryo yerleştirme dışı)" eki gelir.
   - Kayıt alma, tazeleme ve `rankHits` değişmedi.
-  - Faz 8 kapı nedeni "son doğrulama (npm test)" yerine stack'ten bağımsız "MyCL'in kendi son test koşusu geçmedi" diyor
+  - Faz 8 kapı nedeni "son doğrulama (npm test)" yerine stack'ten bağımsız "MyGort'in kendi son test koşusu geçmedi" diyor
     (kural 1).
 
   Yeni modül yok.
@@ -3750,7 +3777,7 @@
   - `db-schema-rules.ts`'in tek ifadesi tablo düzeyi kısıtta ilk sözcüğü (`foreign`) sütun sanıyordu.
   - `collectSchemaFiles` `slice(kök + 1)` ile `.` kökünde iki karakter fazla kesiyordu.
 
-  Faz 7 şablonu dizini istemediği için MyCL kendi kapısıyla çelişiyordu.
+  Faz 7 şablonu dizini istemediği için MyGort kendi kapısıyla çelişiyordu.
 
   Artık:
   - Saf `foreignKeyColumns` iki yazımı okur: tablo düzeyi (isteğe bağlı `CONSTRAINT ad`; çok sütunluda ilk sütun) ve satır
@@ -3791,7 +3818,7 @@
   (`withPipLegacyCerts`). Kullanıcının değeri varsa korunur ve sonuna eklenir; zaten varsa tekrarlanmaz. TLS doğrulaması
   kapanmaz: pip kendi sertifika dosyasıyla (certifi) doğrular. Linux'ta etkisizdir. Yorum ölçümü kanıt olarak taşıyor.
 
-  Kapsam dışı (bilgi): API yolunun Bash aracı ve MyCL'in kendi mekanik komutları Claude Code'un kum havuzunda koşmadığı için
+  Kapsam dışı (bilgi): API yolunun Bash aracı ve MyGort'in kendi mekanik komutları Claude Code'un kum havuzunda koşmadığı için
   değişmedi. Yeni modül yok.
 
 - **fix(yer tutucu dedektörü): sözcükler ayrı sözcük olarak aransın; Türkçe "yok" içindeki "ok" Python entegrasyon komutunu
@@ -3828,7 +3855,7 @@
     - HTTP projesinde başlatma sözleşmesi (`templateDevCommand`).
 
     Profilde olmayan komut yazılmaz. Danışmanın ekiyle son cümle şöyledir: "Declare every runtime dependency there BEFORE you
-    install it; to run your tests you may install the declared dependencies with MyCL's install command (…). Never install a
+    install it; to run your tests you may install the declared dependencies with MyGort's install command (…). Never install a
     package that is not declared — …".
   - Şablonun `DEV_COMMAND`'ı stack bilinmiyorsa istenen dilin varsayılan stack'inden gelir (`devCommandStack`).
 
@@ -3838,12 +3865,12 @@
   - Düzeltme kipinde bölüm yoktur.
   - Faz 5'in `package.json` kurallarına dokunulmadı.
 
-  Kural 15: yeni modül yok. Bilinen sınır, inceleme notu olarak: python-pip kurulum özeti MyCL'in kendi araçlarını (pytest,
-  ruff, pip-audit) da kurduğunu söylemiyor. Ajan pytest'i bildirirse ya da elle kurarsa sonuç bozulmaz (MyCL yine kurar),
+  Kural 15: yeni modül yok. Bilinen sınır, inceleme notu olarak: python-pip kurulum özeti MyGort'in kendi araçlarını (pytest,
+  ruff, pip-audit) da kurduğunu söylemiyor. Ajan pytest'i bildirirse ya da elle kurarsa sonuç bozulmaz (MyGort yine kurar),
   ama metin bunu açıkça söylemiyor.
 
 - **fix(Faz 8 uygulama ölçümü): arayüzsüz HTTP projelerinde (API) sunucunun açıldığı ölçülsün; başlatma hata iletisi
-  stack'ten bağımsız olsun (prompt 99).** Koşu 76'da Python API'sinin `Procfile`'ı yoktu. MyCL sunucuyu ancak Faz 12'de açmayı
+  stack'ten bağımsız olsun (prompt 99).** Koşu 76'da Python API'sinin `Procfile`'ı yoktu. MyGort sunucuyu ancak Faz 12'de açmayı
   denedi ve açamadı (`app-open-unavailable`). Faz 8 bunu ölçmüyordu: `appRestartStep` arayüz yoksa `no-ui` dönüyordu. Başlatma
   iletisi de Python projesinde "npm run dev başlangıçta crash etti" ve `package.json "dev" script` yazıyordu.
   Artık:
@@ -3938,23 +3965,23 @@
 
 - **fix(Faz 7 kapsamı): veritabanı varsa ve şema henüz yoksa Faz 7 kapsam listesinden bağımsız koşsun.** Koşu 69, 71, 72, 73,
   74'ün beşinde de Faz 2 "Veritabanı var — Faz 7 çalışacak" dedi; ama Faz 3 kapsamı 69 ve 74'te 7'yi önermedi,
-  `phase-7-skipped-by-scope` yazıldı, şema (`.mycl/migrations/*.sql`) oluşmadı, Faz 13'ün `db-schema-check` denetimi çıkış 3
+  `phase-7-skipped-by-scope` yazıldı, şema (`.mygort/migrations/*.sql`) oluşmadı, Faz 13'ün `db-schema-check` denetimi çıkış 3
   ("şema bulunamadı") verdi ve hüküm PARTIAL oldu. Kapsam kararı `state.has_database`'i hiç okumuyordu. Artık saf
   `phaseScopeDecision` (resume-decision.ts; eski kural `phaseOutOfScope` olarak aynen): Faz 7 kapsam dışındaysa ve
   `has_database === true` ve projede şema kaynağı yoksa Faz 7 koşar; sohbet "🗄️ Faz 7 kapsamda yoktu ama veritabanı var ve
   şema henüz yazılmadı — Faz 7 çalışıyor." ve denetim `phase-7-scope-forced` (`has_database=true schema=absent`). Şema kaynağı
   tek kaynakta: `SCHEMA_DIRS` ve yürüyüş `db-schema-check.mjs`'ten `src/db-schema-rules.ts` `collectSchemaFiles`'a taşındı,
-  betik onu kullanır (iki liste yok). Faz 7 göçleri `.mycl/migrations/NNN-*.sql`'e yazdığı için (doğrulandı) sonraki
+  betik onu kullanır (iki liste yok). Faz 7 göçleri `.mygort/migrations/NNN-*.sql`'e yazdığı için (doğrulandı) sonraki
   yinelemelerde şema "var" görünür ve gereksiz Faz 7 açılmaz. Değişmeyen: `has_database` false ya da tanımsızsa, şema
   varsa, kapsam tanımsızsa ("tüm fazlar") ve Faz 5 ile öteki fazlar bugünkü gibi. Bilinen değişiklik: betik artık `dist`'i
   şema toplamadan önce içe aktarır; `dist` yoksa "şema yok" yerine araç hatası verir (paketli uygulamada `dist` hep var).
   README Faz 7 satırı güncellendi. Yeni modül yok.
 
-- **fix(başlatma sözleşmesi): Node dışı projelerde sunucu komutu kökteki `Procfile`'ın `web:` satırından gelsin; MyCL onu
+- **fix(başlatma sözleşmesi): Node dışı projelerde sunucu komutu kökteki `Procfile`'ın `web:` satırından gelsin; MyGort onu
   bağımlılık klasörünün `bin`'i PATH'teyken koşsun.** Koşu 73'te (arayüzsüz Python API) ajan sunucuyu standart kütüphaneyle
-  yazdı (`python -m server.main`); MyCL'in deneyeceği komutlar yalnız profilin tahminiydi (`.venv/bin/python -m uvicorn
+  yazdı (`python -m server.main`); MyGort'in deneyeceği komutlar yalnız profilin tahminiydi (`.venv/bin/python -m uvicorn
   main:app --reload`, `.venv/bin/python main.py`), ikisi de çalışmazdı (prompt 92'den sonra Faz 12/17 açmayı deneyip
-  düşerdi). Ajan da MyCL'in hangi komutla başlatacağını bilmiyordu (`templateDevCommand` yeni projede "none is defined"
+  düşerdi). Ajan da MyGort'in hangi komutla başlatacağını bilmiyordu (`templateDevCommand` yeni projede "none is defined"
   yazıyordu). `devServerCandidates` proje kökünü alır: Node dışında kökteki `Procfile`'da `web:` süreci varsa onun komutu İLK
   aday olur (`#` yorumları ve öteki süreçler yok sayılır), `export PATH='<kök>/<deps_dir>/bin':"$PATH"; …` önekiyle (`deps_dir`
   profilden; yoksa önek yok), ardından bugünkü profil `dev` → `run`. Node yığınlarında hiçbir şey değişmez (Procfile yok
@@ -3967,7 +3994,7 @@
   Kural 15: yeni modül yok; başlatma adayları tek kaynak `dev-server-command.ts`'te kalır, Procfile profilin tahmininden önce
   gelir. README güncellendi.
 
-- **fix(Faz 12/17): arayüzü olmayan ama HTTP sunan (API) projelerde de MyCL uygulamayı açmayı denesin.** Koşu 73'te (arayüzsüz
+- **fix(Faz 12/17): arayüzü olmayan ama HTTP sunan (API) projelerde de MyGort uygulamayı açmayı denesin.** Koşu 73'te (arayüzsüz
   Python REST API) Faz 17 `phase-17-skipped: no_dev_server` yazdı; iz kaydında hiçbir başlatma denemesi yoktu.
   `ensureAppForRealAppStep` yalnız arayüzü boru hattı kurduysa (`uiBuiltByPipeline`) uygulamayı açıyordu; API projelerinde
   sunucu hiç başlatılmıyor, sızma testi nötr atlanıyordu — oysa Faz 17'nin kendi koşulu (`has_web_target`) HTTP sunan her
@@ -3982,7 +4009,7 @@
   sayfa ölçümü API'nin kökünde (JSON ya da 404) anlamlı sonuç vermeyebilir. README güncellendi. Yeni modül yok.
 
 - **fix(Faz 10 Python hata yutma kuralı): yalnız gövdesi `pass` ya da `...` olan except bulgu sayılsın; Python için davranış
-  kilidi.** Koşu 73'te (arayüzsüz Python REST API, PARTIAL `gateFailures: [10]`) `mycl-swallowed-error-python` 5 bulgu verdi,
+  kilidi.** Koşu 73'te (arayüzsüz Python REST API, PARTIAL `gateFailures: [10]`) `mygort-swallowed-error-python` 5 bulgu verdi,
   dört düzeltme turundan sonra 1 kaldı; mahkeme "kod `except ValueError: raise HttpError(...)`, yutulmuyor" dedi. Kök:
   kalıpların ikisi gövdeye `...` koyuyordu; semgrep'te `...` "herhangi bir deyim dizisi" demek, `as` bağı olmayan her except
   bulgu sayılıyordu; `else`/`finally` kuyruklu `pass` yutmaları da kaçıyordu. Kural artık 12 kalıp (`except:`, `except $EXC:`,
@@ -4007,13 +4034,13 @@
   bu düzeltme yeni koşuların kayıtlarını temiz tutar. README güncellendi. Yeni modül yok.
 
 - **fix(iletiler): otomatik kabul "kullanıcı kabul etti" diye yazılmasın; bulunamayan araç "komut tanımlı değil" diye
-  gösterilmesin.** Koşu 69'da MyCL Faz 13 bulgusu için otomatik "kabul et + devam" seçti, ama sohbet "kullanıcı tarafından
+  gösterilmesin.** Koşu 69'da MyGort Faz 13 bulgusu için otomatik "kabul et + devam" seçti, ama sohbet "kullanıcı tarafından
   kabul edildi" yazdı ve denetim `caller=user detail=security_accepted_by_user` kaydetti; iki kabul yolu da seçim nereden
-  gelirse gelsin kullanıcıyı yazıyordu. Artık MyCL'in kendi cevap yolları (otomatik çözüm seçimi, bulgu kuyruğunun otomatik
+  gelirse gelsin kullanıcıyı yazıyordu. Artık MyGort'in kendi cevap yolları (otomatik çözüm seçimi, bulgu kuyruğunun otomatik
   kabulü, analizsiz hata için otomatik "kaydet", "hiçbir şey sorma" otonom cevabı, hatırlanan cevaplar, açılıştaki otomatik
   düzeltme, hafıza kapsamı, Faz 13 otomatik dalları) tek yardımcıdan geçer (`answerAskqAutomatically`: cevap süresince askq
   kimliği işaretlenir); iki kabul dalı da saf `securityAcceptanceRecord` ile seçimi kimin yaptığını yazar: otomatikse denetim
-  `caller=mycl-orchestrator detail=security_accepted_auto` ve ileti 'MyCL otomatik "kabul et + devam" seçti'; arayüzden ya da
+  `caller=mygort-orchestrator detail=security_accepted_auto` ve ileti 'MyGort otomatik "kabul et + devam" seçti'; arayüzden ya da
   sohbetten gelen cevapta bugünkü metin ve ayrıntı aynen. Hüküm sınıfı değişmedi: `security_accepted_auto`
   `ACCEPTED_EXACT`'te (kabul; `-fail` olayları durduğu için PARTIAL). Mekanik koşucunun atlama iletisi `isMissingCommand`'ın
   iki durumunu ayırır (saf `missingCommandSkipMessage`): 127 → "komut çalıştırılamadı (bulunamadı ya da hazırlık adımı düştü;
@@ -4049,7 +4076,7 @@
   metnini kullan; dili sabitlediysen bütün etiket, düğme ve başlıkları o dilin kataloğundan al. README'de bu özeti anlatan
   cümle yok, değişmedi.
 
-- **fix(python-pip profili): projenin `.venv`'inde koşsun; MyCL kapı araçlarını oraya kendisi kursun.** Koşu 69'da stack
+- **fix(python-pip profili): projenin `.venv`'inde koşsun; MyGort kapı araçlarını oraya kendisi kursun.** Koşu 69'da stack
   `python-pip` olduktan sonra Faz 10 (`ruff`), 13 (`pip-audit`, PARTIAL), 14 (`pytest`) ve 15 hepsi `missing_command` ile
   atlandı: bu Mac'te `python`/`pip` yok, yalnız `python3` 3.15 (PEP 668: sistem Python'una pip kurulumu yasak); ajan kendi
   `.venv`'ini açıp yalnız pytest kurmuştu. Profil artık `deps_dir: ".venv"`; kurulum (ENSURE) ortamı `python3 -m venv` ile
@@ -4060,16 +4087,16 @@
   `safeEnv`, `LC_ALL`, zaman aşımı, çıktı sınırı ve bozuk kurulum klasörü kurtarması aynen; tek parça kurulum komutları
   kabukta da aynı davranır, bulunamayan araç artık 127 ile düşer. İnceleme düzeltmeleri: (1) kapı komutlarında hazırlık
   düşerse (venv modülü yok, ağ yok, `requirements.txt` çözülmüyor) kapı kod bulgusu sanmasın diye `{ ENSURE; } || exit 127`
-  — görünür atlama; kurulum anahtarı ise görünür biçimde düşer (danışman metninden bilerek sapma). (2) MyCL'in yazdığı
+  — görünür atlama; kurulum anahtarı ise görünür biçimde düşer (danışman metninden bilerek sapma). (2) MyGort'in yazdığı
   `.semgrepignore` semgrep'in varsayılan dışlamalarının yerine geçtiği için `SEMGREP_EXCLUDE_FLAGS`'e `.venv`, `venv`,
   `site-packages`, `__pycache__`; db-schema, arch, headers ve CSP taramalarına da aynı klasörler. (3) `.venv` git'te "değişen
   dosya" sayılıyordu (Python < 3.13 kendi `.gitignore`'unu yazmaz): kapsam, teknik borç taraması ve kapsamlı lint onu
   okuyordu, ağaç kirli görünüp denetim noktası kapanıyordu, yedeğe kopyalanıyordu → `getChangedFiles` bu klasörleri her
-  derinlikte atar, `isWorkingTreeClean` `.venv`'i saymaz, geri alma ve yedek `.venv`'e dokunmaz, MyCL'in açtığı depoda
+  derinlikte atar, `isWorkingTreeClean` `.venv`'i saymaz, geri alma ve yedek `.venv`'e dokunmaz, MyGort'in açtığı depoda
   `.gitignore`'a `.venv/` yazılır. (4) Eski python-pip komutlarını bekleyen iki test güncellendi. Kapsam dışı: E2E ve yük
   komutları (ayrı konu). README güncellendi. Yeni modül yok.
 
-- **fix(Faz 8 stack): yeni projede stack Faz 8 içinde bilinsin — ajan önce bildirim dosyasını yazsın, MyCL çapadan önce
+- **fix(Faz 8 stack): yeni projede stack Faz 8 içinde bilinsin — ajan önce bildirim dosyasını yazsın, MyGort çapadan önce
   stack'i yeniden tespit etsin.** Koşu 69'da Faz 5'in atlandığı komut satırı projesinde stack Faz 8 başında `unknown` idi;
   ajan yalnız standart kütüphane kullanıp bildirim dosyası yazmadı. Yeniden tespit yalnız faz geçişinde koşuyordu: Faz 8
   çapası profil komutu bulamayıp yedek yola düştü, harita kaydı alınamadı, Faz 10-13 `profile_resolve_null` ile atlandı;
@@ -4088,7 +4115,7 @@
   tanınsın.** Profilde test komutu yokken çapanın koştuğu "ajanın son test komutu" bütün deneme koşularında 7 kez
   kullanıldı, 7'si de yanlıştı: 6'sı `… 2>&1 | tail -N` ile bitiyordu (çıkış kodu tail'in → kırık takım "GEÇTİ"), 1'i
   `python3 -m venv .venv && .venv/bin/pip install -q pytest && echo OK` idi (yalnız "pytest" sözcüğü yüzünden test sayıldı).
-  Koşu 69'da çapa `python3 -m pytest … | tail -30` koştu; pytest yoktu ("No module named pytest"), hiç test koşmadı, MyCL
+  Koşu 69'da çapa `python3 -m pytest … | tail -30` koştu; pytest yoktu ("No module named pytest"), hiç test koşmadı, MyGort
   "GEÇTİ" dedi. Ajanın gerçek testi `python3 -m unittest …` hiç tanınmadı. Artık:
   (1) `isTestCommand` komutu `&&`, `||`, `;`, `|`, `&` ve satır sonunda parçalara ayırır; bir parçanın başında (atamalar ve
   `env`/`time`/`nice`/`timeout` atlanır, ilk sözcüğün dosya adı) test koşucusu varsa test sayar (`npm|pnpm|yarn|bun|deno|
@@ -4118,7 +4145,7 @@
 
 - **fix(Faz 13 gitleaks): tarama projenin tamamına baksın, araç hatası sızıntıdan ayrılsın.** Koşu 69'da (ilk Python
   denemesi) Faz 13 yalnız gitleaks yüzünden düştü: `FTL stat src/: no such file or directory` (projede `src/` yok). Komut
-  sabit `--source src/` ile kuruluydu ve gitleaks'in ölümcül hatası da sızıntı kodu da 1'di; MyCL araç hatasını bulgu sandı,
+  sabit `--source src/` ile kuruluydu ve gitleaks'in ölümcül hatası da sızıntı kodu da 1'di; MyGort araç hatasını bulgu sandı,
   ardından ~4 dk hata analizi, "tarayıcıyı atla" düzeltmesi ve geri alma geldi. `src/` olan projelerde de sunucu ve kök
   dosyalar hiç taranmıyordu (sessiz kapsam boşluğu, kural 1 ve 4). Komut artık `--source .` ile projenin tamamını tarar,
   dışlamalar yeni `assets/security-rules/gitleaks.toml` ayarında (varsayılan kurallar aynen; `semgrep-excludes.ts` klasörleri,
@@ -4168,7 +4195,7 @@
 - **fix(kod haritası): yerleşen dosyalar fazın şablonundaki zorunlu bölümlere göre de gözden geçirilsin.** Şablonla sıfırdan
   yazılan koşularda (59, 60, 61) hata kaydından düzeltme bulgusu çıkmadı; koşu 62'de bir, koşu 63'te iki çıktı ve ikisinde de
   sunucu dosyaları Faz 8'de kod haritasından yerleştirildi (koşu 63'ün senaryosu prompt 67 ve 71'den önce kaydedilmişti). Ajana
-  giden yerleştirme bölümü yalnız spec'e göre inceleme istiyordu; ajan eski ucu koruyordu. Artık bölüm, dosyaların MyCL'in şu
+  giden yerleştirme bölümü yalnız spec'e göre inceleme istiyordu; ajan eski ucu koruyordu. Artık bölüm, dosyaların MyGort'in şu
   anki şablon kurallarından eski olabileceğini söyler ve onları BU fazın yönergesindeki zorunlu bölümlere göre de gözden
   geçirip eksikleri tamamlamasını ister ("eksik zorunlu kuralı eklemek baştan yazmak değildir"; "baştan yazma" kuralı aynen).
   Bölüm adları sabit listeyle değil, fazın kendi şablonundan okunur (saf `mandatoryTemplateSections`: `MANDATORY` geçen başlık
@@ -4178,7 +4205,7 @@
 
 - **fix(Faz 10 hata yutma kuralı): gövdesinde gerekçe yorumu olan söz zinciri `.catch(...)` işleyicisi de bulgu sayılmasın.**
   Koşu 63'te (PARTIAL, `gateFailures: [10]`) Faz 5 ajanı şablonun istediği sessiz yutmayı yazdı
-  (`fetch("/api/log-error", …).catch(() => { // best-effort: … })`); `mycl-swallowed-error-js` bunu bulgu saydı, çünkü prompt
+  (`fetch("/api/log-error", …).catch(() => { // best-effort: … })`); `mygort-swallowed-error-js` bunu bulgu saydı, çünkü prompt
   55'in muafiyeti bilerek yalnız try/catch'e uygulanıyordu ve `nosemgrep`'in doğru satırı (eşleşmenin başladığı `fetch(`
   satırı) ajan için bulunamadı. Düzeltici notu gövdeye yazdı, kural yine düştü, değişiklik geri alındı. Kurala ikinci
   `pattern-not-regex` eklendi (danışmanın semgrep 1.187.0 ile ölçtüğü ifade): ok (parantezli ya da parantezsiz tek parametre)
@@ -4210,13 +4237,13 @@
   düşen fazı yazar, `gate repro` izinde `repro_source:"not-required"`. Köken için `fix_return` yetmiyordu (atlanacak faz yoksa
   kurulmuyor): hata ayıklama cevabının arka uç dalında küçük `fix_origin` alanı kurulur ve saf `gateFixReproExemptPhase` onu
   yalnız aynı iterasyonda ve aynı düzeltme metninde geçerli sayar (Faz 9 risk düzeltmesi, kullanıcı hata bildirimi, bayat ya
-  da başka düzeltmeye ait köken muaf değil). Muafken ajan yönergesi de "bulguyu yeniden üretmek için test yazma; kapıyı MyCL
+  da başka düzeltmeye ait köken muaf değil). Muafken ajan yönergesi de "bulguyu yeniden üretmek için test yazma; kapıyı MyGort
   yeniden koşar" der. Kapının yeniden koştuğu kodda doğrulandı: `lastOutcomeByPhase` düşüşü ancak sonradan gelen temiz
   tamamlanmayla kapatır; atlama, kabul ya da soft tamamlanma kapatmaz, yani muafiyet kapı yeniden geçmeden yeşil hüküm
   üretemez. Değişmeyen: gözlenen kırmızı (56) ve temelden yeşile dönme (60) kanıtları, öteki muafiyetler, takım yeşili,
   teknik borç ve kabul ölçütü korumaları, geri alma kararı, Faz 9 risk düzeltmelerinde "önce kırmızı". Yeni modül yok.
 
-- **fix(Faz 8 düşman testi): ajan projeye karalama dosyası bırakmasın; bırakırsa MyCL kaldırsın.** Koşu 61'de ajan `/tmp`'deki
+- **fix(Faz 8 düşman testi): ajan projeye karalama dosyası bırakmasın; bırakırsa MyGort kaldırsın.** Koşu 61'de ajan `/tmp`'deki
   deney betiğini proje köküne kopyaladı (`mock-http-test.mjs`), iki kez `rm -f` ile silmeye çalıştı ama `rm` ret listesinde;
   Faz 10'da lint ve kod kalitesi o dosyada düştü, sonraki düzeltme geçişleri onu üretim dosyası saydı (koşu 61'deki ~50 dk
   kaybın ikinci halkası). `ADVERSARIAL_SYSTEM`'e kural: karalama yalnız `$TMPDIR`'de, projeye yalnız test dosyası, geçici dosya
@@ -4235,14 +4262,14 @@
 - **fix(kod haritası): harita ESLint ayarını yerleştirmeyince Faz 5 ajanı onu şablondan yazsın.** Koşu 61'de harita Faz 5'te 17
   dosya yerleştirdi, prompt 59'un süzgeci `eslint.config.js`'i bilerek atladı; ajan hazır dosyalarla gelen projede ayarın
   eksik olduğunu fark etmedi, Faz 10 "couldn't find an eslint.config" ile düştü ve ağır yol yaklaşık 50 dk sürdü. Atlama yalnız
-  MyCL'in kendi iletisine yazılıyordu. Artık saf `skippedLintConfigLine` Faz 5'te süzgecin atladığı lint ayarını ajana giden kod
+  MyGort'in kendi iletisine yazılıyordu. Artık saf `skippedLintConfigLine` Faz 5'te süzgecin atladığı lint ayarını ajana giden kod
   haritası bölümünde adıyla söyler ve projede ayar yoksa şablonun ESLint bölümündeki ayarı yazmasını ister (Faz 8'de satır yok:
   ayar Faz 5'ten gelir). Faz 5 şablonunun ESLint bölümüne "kod haritası ayarı hiç yerleştirmez; harita başka dosyalar
   yerleştirmiş olsa bile ayar yoksa yaz" cümlesi eklendi; README güncellendi. Değişmeyen: `isLintConfigPath`, şablondaki ayar
   metni, kilit ve kaldırma kuralları (prompt 61, 63). Yeni modül yok.
 
 - **fix(gerçek uygulama doğrulaması): doğrulama ajanı uygulamayı kendisi başlatmasın.** Koşu 59'da arka uç ölüyken
-  `verify-feature` ajanı kendi geliştirme sunucusunu açtı (`nohup npm run dev &`); bu MyCL'in yönettiği uygulamayla çakışır
+  `verify-feature` ajanı kendi geliştirme sunucusunu açtı (`nohup npm run dev &`); bu MyGort'in yönettiği uygulamayla çakışır
   (port, ikinci arka uç, yetim süreç). Odaklı düzeltmedeki iki koruma bu role de girdi: sistem yönergesine yönetilen uygulama
   yönergesi (saf `verifyAgentSystemPrompt` → var olan `managedAppInstruction(managedAppUrl())`; çalışan uygulamaya istek
   atabilir, sunucu başlatma, durdurma ve süreç öldürme yok) ve "uygulama yanıt vermiyorsa bunu sonuçta bulgu olarak söyle,
@@ -4281,12 +4308,12 @@
   engelliyordu (yalnız kuyruk sürücüsüne daraltıldı). Bilinen sınır: paralel küme parkta beklerken proje değişirse kümenin işleri
   eski projede "çalışıyor" kalır (önceden var olan; açılıştaki uzlaştırma ele alır). Yeni modül yok.
 
-- **fix(uygulama yaşam döngüsü): Faz 9 sonrasındaki faz içi düzeltme dosya değiştirdiyse MyCL yönettiği uygulamayı yeniden
+- **fix(uygulama yaşam döngüsü): Faz 9 sonrasındaki faz içi düzeltme dosya değiştirdiyse MyGort yönettiği uygulamayı yeniden
   başlatsın.** Koşu 59: Faz 13 düzeltmesi `server/app.ts`'e henüz kurulmamış bir paketi ekledi; izleme kipindeki arka uç hemen
   yeniden başlayıp çöktü, kurulumdan sonra bir daha kalkmadı ve Faz 14–17 ölü arka uca karşı geçti, gerçek uygulama doğrulaması
   düştü. Faz 8 kendi ölçümüyle yeniden başlatıyordu; Faz 10–17 düzeltme akışında bu yoktu. Artık Faz 13 düzeltmesi (tüm
   denemelerin değiştirdiği dosyalar) ve öteki kapıların düzeltmesi (mahkeme yönlendirmeli dahil) kapı ve gerileme koruması
-  geçince, sonraki faza geçmeden, saf `restartAfterFixStep` kararıyla (Faz ≥ 10, dosya değişti, kurulum düşmedi, MyCL'in başlattığı
+  geçince, sonraki faza geçmeden, saf `restartAfterFixStep` kararıyla (Faz ≥ 10, dosya değişti, kurulum düşmedi, MyGort'in başlattığı
   uygulama çalışıyor) uygulamayı tarayıcı açmadan yeniden başlatır (`restartManagedAppAfterFix` → var olan `restartDevServerSimple`;
   eski süreç grubu var olan `killProcessGroupCounted` ile kapatılıp sayılır). İleti: "Düzeltme dosyaları değiştirdi — uygulamayı
   güncel hâliyle yeniden başlatıyorum"; denetim kaydı `app-restart-after-fix`. Yeni kapı değil: başlatma düşerse görünür uyarı,
@@ -4295,26 +4322,26 @@
   modül yok (`smoke-test.ts` ve `index.ts` içinde). Bilinen sınır: fazların başındaki `already_alive` denetimi arka ucu yoklamıyor;
   gerçek uygulama doğrulamasını onaran ajan kendi geliştirme sunucusunu açabiliyor (ayrı konu).
 
-- **fix(Faz 8 düşman testi): ajandan sonra MyCL test takımını kendisi koşsun; "ihlal yok" deyip kırmızı test bırakmak bulgu sayılsın.**
+- **fix(Faz 8 düşman testi): ajandan sonra MyGort test takımını kendisi koşsun; "ihlal yok" deyip kırmızı test bırakmak bulgu sayılsın.**
   Ajan `broke=false` dese de yazdığı testler kırmızı kalabiliyordu ve bu hiçbir yere geçmiyordu. Artık `runIntegrityAnchor` içinde
-  düşman testi koştuysa MyCL aynı takım komutunu çalıştırır; saf `adversarialSuiteVerdict` kararı verir: takım yeşil → bir şey yok;
+  düşman testi koştuysa MyGort aynı takım komutunu çalıştırır; saf `adversarialSuiteVerdict` kararı verir: takım yeşil → bir şey yok;
   ajan zaten ihlal bildirdiyse → zaten raporlandı; ajan "ihlal yok" dedi ve takım kırmızı → faz 8 `adversarial-test-fail` olayı
   (ayrıştırılan kırık test adlarıyla ya da "ayrıştırılamadı" notuyla) ve sohbet uyarısı. Komut yoksa ya da ortam başlatılamadıysa
   görünür bir notla geçilir (sessiz atlama yok). Ajan talimatına "bitirmeden önce tüm takımı koş; her test ya geçsin ya listelenen
   bir ihlali göstersin, kırmızı bırakma" bölümü eklendi. İnceleme düzeltmeleri: Faz 9 bu turun düşman testi bulgularını hiç
   okumuyordu (önceden var olan eksik) — `adversarialFindingsSection` bu turdaki son 5 bulguyu Faz 9 bağlamına ekler; akış sonu
-  özeti MyCL'in gözlediği durumu "ajan ihlal bildirdi" diye anlatıyordu, ayrı cümleye ayrıldı. Değişmeyen: Faz 8 kapısı yalnız
+  özeti MyGort'in gözlediği durumu "ajan ihlal bildirdi" diye anlatıyordu, ayrı cümleye ayrıldı. Değişmeyen: Faz 8 kapısı yalnız
   `tdd-green`/`tdd-red`/`tdd-unverified` olaylarıyla karar verir, bu bulgu kapıyı düşürmez (Faz 9'a devredilir, eskisi gibi).
   Yeni modül yok; kod `phase-8.ts`, `phase-9.ts`, `pipeline-end-summary.ts`, `adversarial-test.ts` içinde.
 
 - **fix(Faz 8 şablonu): zorunlu hata kaydı uçlarının güvenli biçimi baştan tarif edilsin.** Koşu 54-58'in beşinde de (daha önce 47,
-  48, 49, 53) Faz 9 MyCL'in zorunlu tuttuğu hata kaydı uçlarından düzeltme bulgusu çıkardı: yollar yazılmamış, log-error yükünde
+  48, 49, 53) Faz 9 MyGort'in zorunlu tuttuğu hata kaydı uçlarından düzeltme bulgusu çıkardı: yollar yazılmamış, log-error yükünde
   uzunluk sınırı yok, büyüme tavanı yok, `GET /api/errors` yığın izlerini veriyor, `recordError()` atarsa asıl hatayı yutuyor. Her
   bulgu ayrı bir Faz 8 düzeltme geçişi (~1-2 dk).
   - **Şablon (`assets/templates/phase-08-tdd.md` "Error catalog"):** zorunlu güvenli varsayılanlar (stack bağımsız, Express örneği
     parantez içinde): `POST /api/log-error` yalnız şema alanlarını kabul eder, gövde boyutu sınırlı (`express.json({ limit: "16kb" })`),
     her metin alanı kesilir (`error_code` 64, `location` 200, `description_tr` 2000, `stack` 8000); tablo en çok N satır (ör. 1000),
-    yeni kayıtta en eskiler silinir; `GET /api/errors` en yeni N satırı `stack` OLMADAN döner (yığın izi veritabanında kalır, MyCL'in
+    yeni kayıtta en eskiler silinir; `GET /api/errors` en yeni N satırı `stack` OLMADAN döner (yığın izi veritabanında kalır, MyGort'in
     taraması dosyayı doğrudan okur); `recordError` istek yolunu asla düşürmez (try/catch, başarısızsa yalnız sunucu günlüğü, asıl
     hata yanıtı aynen). TDD listesine (e)-(h) maddeleri.
   - **Test:** `test/phase-08-template-error-catalog.test.ts` maddeleri ve şemanın aynen kaldığını kilitler.
@@ -4348,7 +4375,7 @@
   - **Not (bu işte dokunulmadı):** aynı eski sürümler koşu 48'in haritadaki `package.json` kaydından ve ajanların varsayılanlarından
     geliyor; Faz 13 bu yüzden her koşuda aynı açıkları düzeltiyor (ayrı konu).
 
-- **fix(kesinti): Claude'a ağ üzerinden ulaşılamayınca MyCL var olan "erişim bekleniyor" beklemesine girsin; işi deneme sayıp
+- **fix(kesinti): Claude'a ağ üzerinden ulaşılamayınca MyGort var olan "erişim bekleniyor" beklemesine girsin; işi deneme sayıp
   durumu sıfırlamasın.** Koşu 54: 07:35'ten sonra ağ gitti, çağrılar "API Error: Can't reach the API server — check your
   internet or DNS (ENOTFOUND)" ile düştü (32 kez). Faz 14 hata analizi düştü → otomatik "kaydet + devam" → iş "deneme 1/3"
   sayıldı, iterasyon durumu (niyet + spec onayı) sıfırlandı; sonraki her denemede iterasyon kapılarının derlenmesi aynı hatayla
@@ -4374,14 +4401,14 @@
     öteki kullanımları; gerçek proje hatalarında akış. README: kesinti anlatımı.
   - **Kural 15:** yeni modül yok.
 
-- **feat(kod haritası): haritanın bu geçişte yerleştirdiği ama ajanın kullanmadığı dosyaları MyCL kaldırsın.** Koşu 56: Faz 9'un
+- **feat(kod haritası): haritanın bu geçişte yerleştirdiği ama ajanın kullanmadığı dosyaları MyGort kaldırsın.** Koşu 56: Faz 9'un
   beş risk düzeltmesinden ikisi dosya silmeyi gerektirdiği için geri alındı ("Dead/duplicate server module files",
   "Superseded duplicate test file"); dört dosyanın dördünü de harita Faz 8'de yerleştirmişti. Ajan sunucuyu JavaScript'le yazdı,
   yerleşen TS dosyalarını silemediği için tek satırlık yönlendirmelere çevirdi (`rm` ret listesinde, proje git deposu değil).
   - **Bildirim (`code-map.ts`):** `CodeMapReport.unused_placed` (isteğe bağlı; `parseCodeMapReport` okur). İş sonu yönergesi ve
     haritanın ajana giden bölümü: yerleşen dosyayı kullanmayacaksan yönlendirmeye ya da yer tutucuya çevirme, `unused_placed`'e yaz.
   - **Kaldırma (saf `selectUnplaceable` + `removeUnusedPlaced`):** ajan bitince, KAPIDAN ÖNCE (Faz 5 rötuş dışı; Faz 8 düzeltme
-    kipi dışı, MyCL'in tam takım koşusundan önce): listede olup bu geçişte MyCL'in yerleştirdiği (`PlacementResult.placed`) ve
+    kipi dışı, MyGort'in tam takım koşusundan önce): listede olup bu geçişte MyGort'in yerleştirdiği (`PlacementResult.placed`) ve
     hâlâ proje içinde normal dosya olarak duran yollar silinir — yerleştirme var olanın üzerine yazmadığı için bu, projeyi
     yerleştirme öncesine döndürür, kullanıcı dosyasına dokunmaz. Öteki yollar (yerleştirilmemiş, proje dışı, güvensiz, zaten
     yok, normal dosya değil) nedeniyle sohbete yazılır. Her silme `code-map-unplaced` denetim satırı.
@@ -4417,7 +4444,7 @@
 - **fix(kod haritası yerleştirmesi): kodu sessizce bozmasın — yer tutucusu sözcüğe yapışık ya da değeri harfsiz olan
   bağlama kaynak değerini korusun; seçilen değerler iz kaydına düşsün.** `deriveTemplate` bağlama değerini düz alt dize
   olarak yer tutucuya çeviriyor (sözcük sınırı yok); 558 dosya kaydının 53'ünde yer tutucu bir tanımlayıcıya yapışık:
-  `{{mycl:lang_storage_key}}uageOptions` (değer `"lang"`, ESLint'in `languageOptions`'ı), `setStatus("{{mycl:field_read}}y")`,
+  `{{mygort:lang_storage_key}}uageOptions` (değer `"lang"`, ESLint'in `languageOptions`'ı), `setStatus("{{mygort:field_read}}y")`,
   `route_home` = `"/"` ile dosya yollarındaki ve import'lardaki bütün eğik çizgiler. Kaynaktan farklı bir değerle yerleştirme
   dosyaları sessizce bozardı; seçilen değerler hiçbir yere yazılmadığı için zarar olup olmadığı bilinmiyordu.
   - **Kilit (`code-map.ts`, saf `lockedBindings` + `pinLockedValues`):** yer tutucusunun herhangi bir dosya metninde ya da yol
@@ -4428,24 +4455,24 @@
   - **Görünürlük:** yerleştirme iletisi "Değeri korundu: … (sözcük içinde geçiyor ya da harf içermiyor)" der; ajana giden
     bölüm korunan bağlamaları değeriyle sayar ("gerekirse adları kendin uyarla"); seçilen, korunan ve yerleştirmede kullanılan
     değerler `log.info` ile iz kaydına yazılır.
-  - **İnceleme bulguları (düzeltildi):** birbirine bitişik iki yer tutucu (`{{mycl:a}}{{mycl:b}}`, kaynakta tek sözcük) kilitlenmiyordu
+  - **İnceleme bulguları (düzeltildi):** birbirine bitişik iki yer tutucu (`{{mygort:a}}{{mygort:b}}`, kaynakta tek sözcük) kilitlenmiyordu
     → ikisi de kilitli; yapışıklık denetimi yalnız ASCII harf tanıyordu (`Kitapçık`) → Unicode.
   - **Bilinen sınır (danışman kararı):** yapışık olmayan DOM ya da HTML ad çakışması (`dataset.theme`, `<html lang>`) bu
     kuralla yakalanmaz.
-  - **Ek (CI kırmızısı, `b3e7f11`):** sözcüğe yapışık geçen bağlama, bileşik adlar dahil (`src/{{mycl:entity}}Store.js`,
-    `load{{mycl:Entity}}s`), kaynak değerini korur; otomatik bileşik ad yeniden adlandırması (`todoStore` → `taskStore`)
+  - **Ek (CI kırmızısı, `b3e7f11`):** sözcüğe yapışık geçen bağlama, bileşik adlar dahil (`src/{{mygort:entity}}Store.js`,
+    `load{{mygort:Entity}}s`), kaynak değerini korur; otomatik bileşik ad yeniden adlandırması (`todoStore` → `taskStore`)
     bilerek kalktı, bileşik adları ajan uyarlar (ajana giden bölüm söyler). Danışman ölçümü: "büyük harf ya da alt çizgi
-    sınırında değiştir" gibi ara kural da güvenli değil (`on{{mycl:i18n_value_en}}=` → React `onClose`,
-    `{{mycl:RATE_LIMIT_MAX_REQUESTS}}_000`, `".{{mycl:route}}OptionsLis…"`). Eski davranışı bekleyen iki test yeni davranışa
-    göre güncellendi; ayrık kullanımlı fikstürle (`src/{{mycl:entity}}/store.js`, `"{{mycl:entity}}"`) yeniden adlandırmanın
+    sınırında değiştir" gibi ara kural da güvenli değil (`on{{mygort:i18n_value_en}}=` → React `onClose`,
+    `{{mygort:RATE_LIMIT_MAX_REQUESTS}}_000`, `".{{mygort:route}}OptionsLis…"`). Eski davranışı bekleyen iki test yeni davranışa
+    göre güncellendi; ayrık kullanımlı fikstürle (`src/{{mygort:entity}}/store.js`, `"{{mygort:entity}}"`) yeniden adlandırmanın
     çalıştığı ayrıca sınanıyor.
   - **Değişmeyenler:** değer seçen çağrı ve yönergesi, puanlama, kayıt (`deriveTemplate`) ve tazeleme, prompt 59'un lint
     süzgeci. README: kod haritası satırı.
   - **Kural 15:** yeni modül yok.
 
-- **fix(Faz 8 "önce kırmızı"): düzeltmeden önce kırık test, düzeltme sonrası MyCL'in kendi koşusunda yeşile döndüyse bu da
+- **fix(Faz 8 "önce kırmızı"): düzeltmeden önce kırık test, düzeltme sonrası MyGort'in kendi koşusunda yeşile döndüyse bu da
   kanıt sayılsın.** Koşu 55: düşman testi AC5 ihlalini kırık testlerle gösterdi, Faz 9 riski Faz 8'e verdi; temel "2 test
-  düzeltmeden ÖNCE de KIRIK" dedi, ajan yalnız üretim kodunu düzeltti, MyCL'in tam takım koşusu geçti. Kapı yine
+  düzeltmeden ÖNCE de KIRIK" dedi, ajan yalnız üretim kodunu düzeltti, MyGort'in tam takım koşusu geçti. Kapı yine
   `repro_ok:false` dedi (prompt 56'nın gözlemi temelde kırık olanları bilerek saymıyor); kullanıcıya "Risk düzeltilemedi"
   bildirildi.
   - **Çapa (`phase-8.ts runIntegrityAnchor`, saf `baselineFixedTests`):** düzeltme kipinde temelde kırık olup bu koşuda
@@ -4465,7 +4492,7 @@
     sanılırdı) → `ref:./yol`; test ayarı/manifest/tanınmayan test değişikliğiyle kanıt üretilebilirdi → değişen her dosya
     üretim ya da kanıtlı yeni test olmalı; ASCII dışı yollar git çıktısında tırnaklıydı → `getChangedFiles` artık
     `core.quotepath=off` ile.
-  - **Bilinen sınır:** temeldeki ilgisiz, kararsız (flaky) bir test şans eseri geçerse kanıt sayılır (tam takım koşusu MyCL'in;
+  - **Bilinen sınır:** temeldeki ilgisiz, kararsız (flaky) bir test şans eseri geçerse kanıt sayılır (tam takım koşusu MyGort'in;
     kırmızı koşuda yalnız ayrıştırılabilir çıktı kullanılır).
   - **Değişmeyenler:** gözlem yolu ve geçiş sınırı (`reproEventsForPass`), muafiyet kategorileri, geri alma kararı
     (`decideRevertOrKeep`), ana geçişin kapısı. README: Faz 8 satırı.
@@ -4477,10 +4504,10 @@
   ayrıştırmıyor, küresel ve React eklentisi içermiyordu; ajanlar ayarı elle tamamlıyor (eksik `console`/`URL`, ya
   `react.configs.recommended` → `react/prop-types`, ya hiç React kuralı yok → `no-unused-vars` 'Route'). Koşu 55'te ise ayarı
   kod haritası koşu 48'in bozuk kaydından yerleştirdi (harita Faz 5 kapısında kaydediyor, lint Faz 10'da koşuyor).
-  - **Şablon (`assets/templates/phase-05-ui.md`):** projede ESLint ayarı yoksa MyCL'in tam yeşil iskeletlerindeki ayar
+  - **Şablon (`assets/templates/phase-05-ui.md`):** projede ESLint ayarı yoksa MyGort'in tam yeşil iskeletlerindeki ayar
     (`prototypes/node-npm_react_next/eslint.config.mjs`; TS: `prototypes/node-npm_typescript_react_next/eslint.config.js`):
     `globals` paketinden `builtin` + `browser` + `node`, `react/jsx-uses-vars: error`, `react/jsx-uses-react: off`,
-    `no-unused-vars` `_` deseniyle; `ignores`: `dist/`, `node_modules/`, `coverage/`, `.mycl/`. "Bu ayarı olduğu gibi kullan;
+    `no-unused-vars` `_` deseniyle; `ignores`: `dist/`, `node_modules/`, `coverage/`, `.mygort/`. "Bu ayarı olduğu gibi kullan;
     önerilen React kural setini ya da elle seçilmiş küresel listesi ekleme." Başka çatıda o çatının resmî düz ayarı + aynı
     `globals` bloğu. Geliştirme bağımlılıkları: `globals`, JS React'te `eslint-plugin-react`, TS'de `typescript-eslint`.
     Var olan ayara dokunma kuralı yalnız projede zaten bulunan ayar için. İskelet sürümünden fark: `settings.react.version`
@@ -4520,7 +4547,7 @@
 
 - **fix(düşman testi): yalnız projede bildirilmiş paketlerle test yazsın, paket kurmasın; araç çağrıları iz kaydına düşsün.**
   Koşu 54: düşman testi ajanı `package.json`'da olmayan `light-my-request` ile test yazdı; test üç tam takım koşusunda geçti.
-  Faz 10 lint düzeltmesi `package.json`'a paket ekleyince MyCL kurulum koştu, bildirilmemiş paket budandı, regresyon koruması
+  Faz 10 lint düzeltmesi `package.json`'a paket ekleyince MyGort kurulum koştu, bildirilmemiş paket budandı, regresyon koruması
   lint düzeltmesini "yeni kırdı" diye düşürdü; mahkeme yanlış gerekçeyle kabul etti, test Faz 14'te yine düştü. Ajanın paketi
   nasıl getirdiği bilinmiyordu: çağrıya gözlemci verilmiyordu, araç çağrıları iz kaydında yoktu.
   - **Yönerge (`adversarial-test.ts ADVERSARIAL_SYSTEM`, artık dışa açık):** yalnız bağımlılık bildiriminde (geliştirme
@@ -4532,9 +4559,9 @@
   - **Test:** kuralın yönergede bulunduğunu kilitleyen test (`test/adversarial-test.test.ts`); README Düşman testi satırı.
   - **Kural 15:** yeni modül yok.
 
-- **fix(Faz 8 "önce kırmızı"): kanıt ajanın bildiriminden değil, MyCL'in test çıktısını kendisinin görmesinden gelsin.**
+- **fix(Faz 8 "önce kırmızı"): kanıt ajanın bildiriminden değil, MyGort'in test çıktısını kendisinin görmesinden gelsin.**
   Faz 9 risk düzeltmelerinde (Faz 8 düzeltme kipi) kapı koşu 48-54'te 14 kez düştü; 14'ünde de ajan testleri 2-5 kez koştu
-  ama yalnız `MYCL_TEST_RESULT: green` yazdı. Kapı kırmızıyı yalnız bu işaretten okuyordu; düzeltme tutulduğu hâlde kullanıcıya
+  ama yalnız `MYGORT_TEST_RESULT: green` yazdı. Kapı kırmızıyı yalnız bu işaretten okuyordu; düzeltme tutulduğu hâlde kullanıcıya
   "Risk düzeltilemedi" bildiriliyordu (koşu 49: altıdan beşi). Kök neden: "stream-json araç sonucunu taşımaz" varsayımı artık
   doğru değil — araç sonuçları `user` olayında `tool_result` bloğu olarak geliyor (danışman ölçümü, Claude Code 2.1.332);
   ama `… | tail -5` ile biten komutta test kırıkken bile `is_error:false`, yani karar çıktıya dayanmalı.
@@ -4544,18 +4571,18 @@
     sayılır; geri çağırma yoksa davranış aynı; `observer` çağrıları ve yazma kanıtı kuyruğu değişmedi.
   - **Gözlenen kırmızı (`phase-8.ts`, yalnız CLI kipi; saf `observedTestRed`):** `Bash` + `isTestCommand` ve var olan
     `parseFailures` çıktıda düzeltme öncesi temelde (`this.baseline.failures`; temel yoksa boş küme) olmayan en az bir kırık
-    buluyorsa `tdd-red` yazılır (`caller: mycl-orchestrator`, ayrıntı MyCL gözlemi olduğunu, kırık sayısını, ilk kırığı ve
-    komutun başını söyler). Yazım `testResultWrites` sırasında, MyCL'in kendi tam takım koşusundan önce oturur. Kırık
+    buluyorsa `tdd-red` yazılır (`caller: mygort-orchestrator`, ayrıntı MyGort gözlemi olduğunu, kırık sayısını, ilk kırığı ve
+    komutun başını söyler). Yazım `testResultWrites` sırasında, MyGort'in kendi tam takım koşusundan önce oturur. Kırık
     ayrıştırılamazsa yazılmaz; gözlemden yeşil yazılmaz.
   - **Kanıt bu geçişle sınırlı (saf `reproEventsForPass`):** düzeltme kipinde `evaluateReproFirst` yalnız ajanın başladığı
     andan (`fixPassStartTs`, temel ve yedek alındıktan sonra) sonraki Faz 8 olaylarını alır — ana geçişin olağan TDD
     kırmızıları aynı yinelemedeki her düzeltmeyi kendiliğinden geçirmesin. `evaluateReproFirst` ve `hasReproRedThenGreen`
     imzaları aynı.
   - **Kapı gerekçesi (`decideTddGate`):** "final tam-suite KIRMIZI" yalnız son sonuç olayı kırmızıysa; `reds > 0` tek başına
-    seçmez (ana geçişte artık gözlenen kırmızılar da olur; MyCL'in kendi koşusu yapılamadıysa "doğrulaması yapılamadı").
-  - Yanlış varsayımı söyleyen yorumlar düzeltildi. README: Faz 8 satırına MyCL'in kırmızıyı kendisinin gördüğü yazıldı.
+    seçmez (ana geçişte artık gözlenen kırmızılar da olur; MyGort'in kendi koşusu yapılamadıysa "doğrulaması yapılamadı").
+  - Yanlış varsayımı söyleyen yorumlar düzeltildi. README: Faz 8 satırına MyGort'in kırmızıyı kendisinin gördüğü yazıldı.
   - **Bilerek değişen (kural 14):** CLI kipinde ajanın test çıktısındaki yeni kırık `tdd-red` olur (ana geçişte de; yeşil ölçüsü
-    ve kabul ölçütü kapsaması etkilenmez). Değişmeyenler: API kipi (`observeTool`'un `is_error` dalı), MyCL'in kendi tam takım
+    ve kabul ölçütü kapsaması etkilenmez). Değişmeyenler: API kipi (`observeTool`'un `is_error` dalı), MyGort'in kendi tam takım
     koşusu, mutasyon probu, düşman testi, işaret satırı talimatı (çıktısı tanınmayan araçlar için geri dönüş).
   - **İnceleme bulguları (düzeltildi):** yalnız iki yorum yeri (belge bloğunun yeri, olmayan bir işlev adı).
   - **Kural 15:** yeni modül yok.
@@ -4570,9 +4597,9 @@
     `/** … */` yorumu (serbest); dosya yalın boş bir `catch` ile biter (raporlanmalı) ki ilerideki bir taşma görünsün.
   - Kural dosyasındaki açıklamaya neden eklendi. Başka bir şey değişmedi.
 
-- **fix(Faz 10 hata yutma kuralı): gövdesinde gerekçe yorumu olan `catch` bloğu bulgu sayılmasın.** MyCL kendisiyle
+- **fix(Faz 10 hata yutma kuralı): gövdesinde gerekçe yorumu olan `catch` bloğu bulgu sayılmasın.** MyGort kendisiyle
   çelişiyordu: şablonlar (`phase-05-ui.md`, `phase-08-tdd.md`) ajana `catch { /* best-effort: … */ }` biçimini öğretiyor,
-  Faz 10 kuralı (`mycl-swallowed-error-js`) aynı kodu düşürüyordu (yorumlar sözdizim ağacında olmadığı için `catch {}`
+  Faz 10 kuralı (`mygort-swallowed-error-js`) aynı kodu düşürüyordu (yorumlar sözdizim ağacında olmadığı için `catch {}`
   kalıbı yorumlu bloğu da eşliyordu). Son dört koşunun dördünde düştü, üçünü (49, 50, 53) KISMÎ bıraktı; koşu 53'te
   düzeltme ajanı yönergeyi bloğun içine yazdı, kapı yine düştü.
   - **Kural (`assets/quality-rules/code-quality.yml`):** `pattern-not-regex` ile gövdesi yalnız yorumdan oluşan
@@ -4596,7 +4623,7 @@
   (`film-sunucu-53`): `phase-8-app-check-fail | data request /api/films returned 404`. Süreç çıktısı `[dev:backend] …
   listening on port 5173` dedi: başlatıcı `PORT=5173`'ü koşulsuz bütün süreçlere verdi (`dev-server-launcher.ts`
   `spawnDevServer`), `concurrently` ile kalkan arka uç arayüzün portuna oturdu, vekilin hedefi 3001 boş kaldı. Fazın içi
-  düzeltme projeyi MyCL'e göre eğdi (`PORT` → `BACKEND_PORT`). Var olan kural (`shouldPassPortEnv`, prompt 33) yalnız
+  düzeltme projeyi MyGort'e göre eğdi (`PORT` → `BACKEND_PORT`). Var olan kural (`shouldPassPortEnv`, prompt 33) yalnız
   dev betiğinin kendi metnine bakıyordu (`vite` alt betikteydi → "ver") ve yalnız Faz 16 ayarı kullanıyordu.
   - **Tek kural (`dev-server-launcher.ts shouldPassPortEnv`):** `playwright-setup.ts`'ten taşındı (başlatıcının Faz 16
     modülünü içe aktarması ters yön olurdu); betik ve `delegatedScripts`'in çözdüğü alt betikler (en çok üç kat) birlikte
@@ -4608,7 +4635,7 @@
     (`ensurePlaywrightScaffold`) aynı işlevi betik haritasıyla çağırır; `playwright-setup.ts` kuralı yeniden dışa açar,
     kopya mantık kalmadı.
   - **Bilerek değişen (kural 14):** dev betiği birden çok süreç başlatıyor VE ön yüz Vite ise başlatıcı artık `PORT`
-    vermez; arka uç kendi portunda kalır, arayüzün vekili ona ulaşır, Vite MyCL'in beklediği portta açılır (port bayrağı
+    vermez; arka uç kendi portunda kalır, arayüzün vekili ona ulaşır, Vite MyGort'in beklediği portta açılır (port bayrağı
     ya da kendi varsayılanı). Aynen kalanlar: tek süreçli komutlar, Node dışı stack'ler, çözülemeyen betikler, `PORT`
     okuyan ön yüzlü çok süreçli betikler (`PORT` verilir); `augmentPortFlag`, boş port bulma, aday sırası, bekleme
     süreleri. Faz 16 ayarının `passPort` damgası değişirse var olan "girdi değişti" yoluyla yenilenir.
@@ -4647,7 +4674,7 @@
     ve sayısı, çürütme adımı, `fix` bulgularının yönlendirilmesi, teknik borç taraması, Faz 9'un düşme koşulları.
   - **Kural 15:** yeni modül yok.
 
-- **fix(Faz 8 ölçümü): ölçüm hazır olmayı beklesin, düşerse sürecin kendi çıktısını göstersin; ajanlar MyCL'in yönettiği
+- **fix(Faz 8 ölçümü): ölçüm hazır olmayı beklesin, düşerse sürecin kendi çıktısını göstersin; ajanlar MyGort'in yönettiği
   süreçlere dokunmasın.** Prompt 50'deki ölçüm, uygulama yeniden başlatıldıktan hemen sonra tek atışla yapılıyordu (koşu 51:
   iki ölçüm de başlatmadan ~2 sn sonra, `/api/recipes returned 500`; arka ucun o an dinleyip dinlemediği bilinmiyor). Düşüş
   nedeninde geliştirme sürecinin çıktısı yoktu; üç ajan nedeni bulmak için sunucuyu kendisi başlattı ve odaklı düzeltme
@@ -4663,8 +4690,8 @@
   - **Yönetilen uygulama (`process-utils.ts noteManagedApp/managedAppUrl`):** uygulamayı başlatan yerler (Faz 5, yeniden
     başlatıcı, gerçek uygulama doğrulaması, kullanıcının çalıştır komutu) adresi yazar, `stopActiveDevServer` siler.
     `tool-policy.ts managedAppInstruction` salt okunur rollerin yönergesine (`withReadOnlyProject`) ve odaklı düzeltmeninkine
-    (`gate-autofix.ts`) eklenir: "uygulamayı MyCL yönetir, şu adreste; sunucu başlatma/durdurma/yeniden başlatma ve süreç
-    öldürme yok; HTTP isteği serbest; değişiklikten sonra MyCL yeniden başlatıp ölçer". Adres bilinmiyorsa cümle adresi atlar.
+    (`gate-autofix.ts`) eklenir: "uygulamayı MyGort yönetir, şu adreste; sunucu başlatma/durdurma/yeniden başlatma ve süreç
+    öldürme yok; HTTP isteği serbest; değişiklikten sonra MyGort yeniden başlatıp ölçer". Adres bilinmiyorsa cümle adresi atlar.
   - **Kesin engel:** `PROCESS_KILL_DENY` (`Bash(pkill *)`, `Bash(killall *)`, `Bash(kill *)`) salt okunur rollerin ret
     listesine (`READ_ONLY_DISALLOWED_TOOLS`, dolayısıyla saf akıl ve sıfır araç listelerine de) ve CLI kod yazımında yalnız
     `gate-autofix` etiketine (`codegen/cli-backend.ts codegenDisallowedTools`) girer; yazan öteki etiketlerde liste aynen.
@@ -4672,7 +4699,7 @@
     başlatıcının var olan tutucusu kullanılıyor. Çalıştır komutu adres yazmıyordu → eklendi. Hatayı yeniden üretmek için
     yerel kapı izni bilerek verilmiş roller (Faz 0 araştırması CLI ve API yolu, mahkeme CLI ve API yolu) "hiç sunucu
     başlatma" yönergesiyle bu yeteneği kaybediyordu (kural 14) → bu roller `ownServerAllowed` ile yönetilen uygulamaya
-    dokunmadan, farklı kapıda ve süre sınırıyla kendi geçici sunucusunu açabilir (çağrı bitince MyCL kapatır, prompt 51).
+    dokunmadan, farklı kapıda ve süre sınırıyla kendi geçici sunucusunu açabilir (çağrı bitince MyGort kapatır, prompt 51).
     İlk yoklamanın penceresi daralmıştı → eski pencere geri geldi.
   - **Bilerek değişen (kural 14):** ölçüm en çok 30 sn bekleyebilir; geç açılan arka uç yanlışlıkla düşmez, gerçekten yanıt
     vermeyen uygulama süre dolunca yine düşer (düşüş yolu ve tek fazın içi düzeltme aynen). Ajanlar süreç öldüremez.
@@ -4689,7 +4716,7 @@
     o ana kadar toplananlarla (metin, araç çağrıları, tur sayısı, kullanım, hata) tamamlanır. Süreç `RESULT_GRACE_MS`
     (3 sn, sabit) içinde kendiliğinden kapanırsa bugünkü kapanış yolu aynen; kapanmazsa grup kapatılır ve hüküm sonuç
     olayından verilir. İlk sonuçtan sonraki satırlar (ek tur, ikinci sonuç) yok sayılır, kullanım iki kez sayılmaz. Hata
-    sonucu hata olarak tamamlanır; metin "claude exit=1 (result is_error; process group closed by MyCL) :: …" biçimindedir
+    sonucu hata olarak tamamlanır; metin "claude exit=1 (result is_error; process group closed by MyGort) :: …" biçimindedir
     ki oran sınırı tanıyıcısının çapası korunsun.
   - **Süreç ağacı (`dev-server-launcher.ts killProcessGroupCounted`):** `pgrep -g` ile sayar, var olan `killProcessTree` ile
     gruba SIGTERM, hâlâ yaşayan varsa SIGKILL; sayılamazsa (pgrep yok) yine SIGTERM + SIGKILL gönderilir. `cli-run.ts` artık
@@ -4699,7 +4726,7 @@
   - **İz kaydı:** her çağrı `call completed` satırı yazar: `completion` (`result` | `close` | `idle` | `wall` |
     `spawn-error`), sonuçtan sonra süreç kendiliğinden kapandı mı (`exitedAfterResult`), kapatmadan önce ve sonra süreç
     sayısı (`processesBefore`, `processesRemaining`).
-  - **İnceleme bulguları (düzeltildi):** MyCL'in kendi kapatması sinyalle `close` (code=null) doğuruyordu; bu, sonuç
+  - **İnceleme bulguları (düzeltildi):** MyGort'in kendi kapatması sinyalle `close` (code=null) doğuruyordu; bu, sonuç
     yolundan önce çağrıyı "exit=null" hatasıyla bitiriyordu (başarılı sonuç hataya dönüyordu). Artık kapatma başlarken
     işaret konur, o `close` yok sayılır, hüküm sonuçtan verilir. Sayım yapılamadığında sessiz geçiş vardı; artık SIGKILL ve
     görünür uyarı.
@@ -4728,7 +4755,7 @@
   okumadı. Faz 8 testleri (sunucuyu süreç içinde koşturan) ve Faz 16 genel açılış testi geçti; teslim edilen uygulama
   tarayıcıda çalışmadı, yalnız gerçek uygulama doğrulaması yakaladı.
   - **Yeniden başlatma (`phase-8.ts checkAppWhole`):** Faz 8 kapısı geçince (ana geçiş, düzeltme geçişi, risk düzeltmesi,
-    tek faz koşusu: hepsi aynı denetleyiciden geçer), arayüzü boru hattının kurduğu projede MyCL'in başlattığı süreç
+    tek faz koşusu: hepsi aynı denetleyiciden geçer), arayüzü boru hattının kurduğu projede MyGort'in başlattığı süreç
     ayaktaysa durdurulur, ölmesi beklenir (aynı port boşalsın, açık sekme aynı adreste kalsın) ve var olan başlatıcıyla
     (`restartDevServerSimple`, tarayıcı açmadan) yeniden başlatılır: "Arka uç değişti — uygulamayı yeniden başlatıyorum".
   - **Ölçüm (saf `decideAppWholeResponse`):** giriş sayfası Faz 6 çekimiyle aynı arka plan tarayıcısında açılır
@@ -4745,7 +4772,7 @@
     yeşil olurdu). Denetim olayları: `phase-8-app-check-pass/-fail/-skipped`, `phase-8-app-check-autofix`, `-autofix-result`.
   - **Kaynağında önleme (`phase-08-tdd.md`):** arka uç varsa zorunlu madde: profilden yazılan geliştirme komutu
     (`{{DEV_COMMAND}}`, saf `templateDevCommand`) arayüzü ve sunucuyu birlikte başlatır, arayüzün API hedefi sunucunun
-    kapısıdır, MyCL fazdan sonra yeniden başlatıp ölçer. Süreç birleştirici adları yalnız örnek.
+    kapısıdır, MyGort fazdan sonra yeniden başlatıp ölçer. Süreç birleştirici adları yalnız örnek.
   - **Gerçek uygulama doğrulaması:** düşünce, doğrulama penceresinde izleyicinin yakaladığı ham satırlar (saf
     `realAppRuntimeNote`) `realapp-verify-fail` ayrıntısına, sohbet iletisine ve kuyruğa dönen işin notuna eklenir.
   - **İzleyici (`runtime-error-watcher.ts`):** veritabanı ve denetim kaydı satırı çeviriden ve bir sonraki çıktı satırından
@@ -4885,7 +4912,7 @@
 
 - **fix(Faz 17 atlama kararı): "HTTP sunuyor mu" durumdan okunsun, şartname sözcüğü tek başına atlatmasın.** Koşu 47
   (`anket-sunucu-47`) 18:36:35: `mechanical phase skipped (gate) {"phase":17,"reason":"has_web_target"}` → sızma testi
-  hiç koşmadı. Proje web uygulamasıydı (`project_type: "web"`, `skip_ui_phases: false`, MyCL sunucuyu başlattı, Faz 16
+  hiç koşmadı. Proje web uygulamasıydı (`project_type: "web"`, `skip_ui_phases: false`, MyGort sunucuyu başlattı, Faz 16
   iki saniye önce geçti); şartname "browser, cookie, SQLite" diyordu ama "web, server, api, http" demiyordu. Koşu 45'te
   başka şartnamede "server" geçtiği için koşmuştu: sonuç sözcük seçimine bağlıydı ve `skip_unless=` atlaması hükümde
   nötr sayıldığı için sahte PASS riski vardı.
@@ -4937,7 +4964,7 @@
   akış sonu hükmü her projede "güvenlik taraması atlandı" dedi. Kurucu (`tool-ensure.ts`) yalnız 🛡️ butonundaydı
   (KATI #4: "güvenlik aracı eksikse atlamak YOK — ya kur ya görünür hata").
   - **Ek taramalar (`mechanical-runner.ts runExtraScan`):** komut yoksa ve aracı tarifteyse (`securityToolForCommand`:
-    ilk sözcük, ya da MyCL'in osv sarmalayıcısı → `osv-scanner`) kurucu çağrılır; kurulum tutarsa aynı tarama bir kez
+    ilk sözcük, ya da MyGort'in osv sarmalayıcısı → `osv-scanner`) kurucu çağrılır; kurulum tutarsa aynı tarama bir kez
     yeniden koşar. Tutmazsa bugünkü atlama aynen; ayrıntıya `install_failed=<araç>` eklenir ve atlama iletisi
     "bu oturumda kurulamadı" der. Tarifte olmayan araçta davranış aynen. Kurucu enjekte edilebilir (`toolInstaller`).
   - **Tek uçuş (`ensureSecurityToolOnce`):** süreç içinde araç başına tek kurulum; paralel taramalar aynı sözü bekler;
@@ -4954,7 +4981,7 @@
     `ensureSecurityToolOnce` taklit edildi.
   - **Bilerek değişen (kural 14):** eski: araç yoksa tarama atlanır, akış sonunda "aracı kur" işi açılır. Yeni: araç o
     anda kurulur, tarama aynı koşuda koşar; kurulamazsa eski yol aynen. İlk koşuda kurulum birkaç dakika sürebilir
-    (240 sn sınırı aynen). Değişmeyenler: 🛡️ yolu; `mycl_tool_broken`, `tool_error`, `ts_tool_not_applicable`;
+    (240 sn sınırı aynen). Değişmeyenler: 🛡️ yolu; `mygort_tool_broken`, `tool_error`, `ts_tool_not_applicable`;
     "kaynak taranmadı" korumaları; araç kurulunca taramaların ölçütleri.
   - Testler: yeni `tool-ensure.test.ts` (komut → araç, altı paralel çağrı → tek kurulum, düşen kurulum yinelenmez, PATH
     dışı kurulum başarısız, kurucu hatası); `mechanical-runner.test.ts` (kur ve yeniden koş, düşen kurulum → atlama,
@@ -4995,10 +5022,10 @@
   "v5.0.0'a yükseltme tek doğru çözümdü. ESLint artık çalışıyor" dedi — "salt okunur" müfettiş eklentiyi kendisi
   yükseltip kurulumu ve lint'i koşturmuştu (yedek yok, kayıt yok, iz kaydında araç çağrısı yok). Analiz "zaten
   düzeltilmiş" dedi, rötuş düzenleyecek bir şey bulmadı, üçüncü düşüşte `phase-loop-break`. Kök: kum havuzu
-  `denyWrite` yalnız `.git`, `.mycl` ve talimat dosyalarını kapsıyordu; Bash açık olan salt okunur rollerde proje
+  `denyWrite` yalnız `.git`, `.mygort` ve talimat dosyalarını kapsıyordu; Bash açık olan salt okunur rollerde proje
   kökü kabuğa yazılabilirdi.
   - **Yetenek:** `SandboxCaps.readOnlyProject` → proje kökü ve altı `filesystem.denyWrite` listesine girer (aynı
-    mekanizma `.git`/`.mycl` için zaten kullanılıyor); araç katmanında `Edit(//<proje>/**)` reddi ikinci kat. Geçici
+    mekanizma `.git`/`.mygort` için zaten kullanılıyor); araç katmanında `Edit(//<proje>/**)` reddi ikinci kat. Geçici
     klasör, yerel port, ağ kuralları aynen. Verilmeyince üretilen ayar birebir eski.
   - **Tek karar noktası + kilit:** `readOnlyCapsFor(disallowedTools)` — Write ve Edit yasaksa salt okunur. Ortak argv
     üreticileri (`buildCliRunArgs`, `buildCliSessionArgs`) bunu kendisi türetir; çağıranlar elle vermez, yeni bir salt
@@ -5013,14 +5040,14 @@
   - **Görünürlük:** müfettişin araç çağrıları (CLI ve SDK yolu) öteki ajanlar gibi `claude_stream` ile akışa ve iz
     kaydına düşer; "Mahkeme" durum satırı gerçek adımı gösterir.
   - **Kum havuzu `off`:** salt okunur rol koşarken süreç başına bir kez görünür uyarı.
-  - **İnceleme bulgusu (kısmen kapatıldı, sıradaki iş):** API yolunda MyCL'in kendi kabuk aracı (`handleBash`) çekirdek
+  - **İnceleme bulgusu (kısmen kapatıldı, sıradaki iş):** API yolunda MyGort'in kendi kabuk aracı (`handleBash`) çekirdek
     kum havuzunda koşmaz; müfettiş ve Faz 0 D1 bu yolda projeye yazabilir. O yolu da kum havuzuna almak öteki arka
     uçtaki mekanizmanın ikinci uygulaması olur (kural 15) → yapılmadı. Yerine: o yolda yönerge "kural, ama burada
     zorlanmıyor" diyen dürüst metni (`READ_ONLY_PROJECT_INSTRUCTION_UNENFORCED`) taşır ve sohbete bir kez uyarı düşer
     ("tam güvence için CLI ile çalıştır"). Kalıcı çözüm danışmanın kararına bırakıldı.
   - **Bilerek değişen (kural 14):** müfettiş ve hata analizi artık proje içine test önbelleği gibi dosyaları da
     yazamaz; yerine kapının çıktısı verilir, okuma ve arama aynen, deneme geçici klasörde. Değişmeyenler: yazan rollerin
-    izinleri, `.git`/`.mycl`/talimat korumaları, yerel port, ağ kuralları.
+    izinleri, `.git`/`.mygort`/talimat korumaları, yerel port, ağ kuralları.
   - Testler: `agent-sandbox.test.ts` (yetenek → proje yazma reddi; verilmeyince birebir; `off` → bir kez uyarı;
     `readOnlyCapsFor`; iki kilit testi; dürüst API metni ve tek uyarı). Kural 15: yeni modül yok. Derlendi; testler
     koşturulmadı.
@@ -5072,7 +5099,7 @@
     `[post-fix install failed …]` eklenip akış bugünkü yola düşer. `install` yoksa görünür not ve devam. İnceleme
     bulgusu üzerine: stack profili çözülemezse de görünür not (sessiz "gerek yok" yok).
   - **Düzeltme yönergesi:** satır göstermeyen bulguda (bağımlılık açığı, eksik başlık, zayıf politika) bulgunun
-    gerektirdiği dosyalar, manifest dahil, düzenlenebilir; kurulumu MyCL koşar. GATE INTEGRITY kuralları ve araç
+    gerektirdiği dosyalar, manifest dahil, düzenlenebilir; kurulumu MyGort koşar. GATE INTEGRITY kuralları ve araç
     listesi (`Read, Edit, Grep, Glob`) aynen.
   - **Bilerek değişen (kural 14):** Faz 13'te mahkeme, yanlış alarmı "düzeltip" çalışan kodu bozmayı önlüyordu; yerine
     geçenler (hepsi var): düzeltmeden önce yedek (`snapshotBeforeAutofix`), kapının yeniden koşması, yalnız yeni
@@ -5111,7 +5138,7 @@
     bağımlılık türü; önce "Kapıyı düşürenler", sonra "Bilgi — 7.0 altı" başlığı. Düşüren yoksa çıkış 0 ve ileti kaç
     bulgunun bilgi olarak kaldığını söyler; mekanik koşucu bu tarayıcının çıktısını geçti satırının altına yazar
     (yeni seçmeli `show_output_on_pass`, yalnız osv-scanner'da açık). Öteki çıkış kodları ve "kaynak taranmadı"
-    koruması aynen. Betik her zaman çalışır; yalnız test `MYCL_OSV_SCAN_IMPORT=1` ile saf işlevi içe aktarır (yol
+    koruması aynen. Betik her zaman çalışır; yalnız test `MYGORT_OSV_SCAN_IMPORT=1` ile saf işlevi içe aktarır (yol
     karşılaştırması bilerek yok: paket içinde bağlantılı yolda "çalışmadı → çıkış 0" sahte temizi olmasın).
   - **Bilerek değişen (kural 14):** sayfası dosya olarak sunulan, sunucu paketi olan uygulamada meta'daki `'self'`
     artık kapıyı düşürmez → yerine görünür not, sunucunun gönderdiği politikada yasak, aynı projede güvenlik
@@ -5193,7 +5220,7 @@
     denetim kaydına `chat-converted-to-new-work` düşer. İş bölücü iletide iş bulamazsa (selamlaşma, teşekkür)
     "başlatılacak bir iş bulamadım" notu yazılır; "başlıyorum" deyip susmak yok.
   - **Bilerek kabul edilen:** iş başlamamış projede soru da Faz 1'e gider (cevap yine gösterilir; Faz 1 niyeti
-    netleştirir, kod yazmadan önce spec onayı ister). Daha önce kod bulunan ve MyCL'de henüz iş yürütülmemiş
+    netleştirir, kod yazmadan önce spec onayı ister). Daha önce kod bulunan ve MyGort'de henüz iş yürütülmemiş
     projelerde de aynısı olur.
   - **Değişmeyenler:** iş başlamış, parkta ya da bitmiş projede `chat`; `ask_clarify`; açık soru kartı varken
     serbest metin (prompt 20; açık kart ölçütü false yapar); tek akış kuralı (prompt 26; çevrilen karar aynı korumadan
@@ -5211,30 +5238,30 @@
     Test did not expect test() to be called here"). Smoke `networkidle` bekliyordu; geliştirme sunucusunun canlı
     yenileme bağlantısı yüzünden bu hiç olmadı. İmzalı dosya içeriği şablondan farklıysa eziliyordu; düzeltme ajanı
     imzayı bırakıp düzeltince düzeltme her girişte silindi (15:17:05 `refresh:true`).
-  - **Yeni düzen:** MyCL'in E2E dosyaları `mycl-e2e/<ad>.e2e.ts`. Bu ad Vitest, Jest, Bun, `node --test`, Mocha ve
-    Deno'nun varsayılan desenlerine uymaz; ayar dosyası `testDir: './mycl-e2e'` ve `testMatch: '**/*.e2e.?(c|m)[jt]s?(x)'`.
-    MyCL ayar dosyası geçerliyken smoke bu klasörde her zaman bulunur. Özellik doğrulama ve hata kapısı ajanları da
+  - **Yeni düzen:** MyGort'in E2E dosyaları `mygort-e2e/<ad>.e2e.ts`. Bu ad Vitest, Jest, Bun, `node --test`, Mocha ve
+    Deno'nun varsayılan desenlerine uymaz; ayar dosyası `testDir: './mygort-e2e'` ve `testMatch: '**/*.e2e.?(c|m)[jt]s?(x)'`.
+    MyGort ayar dosyası geçerliyken smoke bu klasörde her zaman bulunur. Özellik doğrulama ve hata kapısı ajanları da
     testi ayar dosyasının koştuğu yere yazar (`resolveE2eLayout`); önceden `tests/` sabitti.
   - **Smoke:** `waitUntil: 'load'`; giriş sonrası verilen URL deseni ya da giriş sayfasından ayrılma beklenir; sonra
     görünür yazı ya da görünür görsel/tuval/svg/video gelene kadar beklenir (eski "body boş değil" denetiminden güçlü).
     Erişilebilirlik (axe) denetimi yerinde.
-  - **Yenileme ölçütü sürüm:** imza `// MyCL scaffold v16.0`. Yalnız imzadaki sürüm eskiyse yenilenir; sürümü güncel
-    ama içeriği farklı dosya korunur, okunamayan sürüm de korunur. Şablon değişince `MYCL_SCAFFOLD_VERSION` artırılmalı.
+  - **Yenileme ölçütü sürüm:** imza `// MyGort scaffold v16.0`. Yalnız imzadaki sürüm eskiyse yenilenir; sürümü güncel
+    ama içeriği farklı dosya korunur, okunamayan sürüm de korunur. Şablon değişince `MYGORT_SCAFFOLD_VERSION` artırılmalı.
     Eski içerik ölçütünün taşıdığı tek meşru iş (profilin portu ya da dev komutu sonradan bilinince ya da değişince
     ayar dosyasını güncellemek) için ayar dosyasının 2. satırına girdi damgası yazılır
-    (`// MyCL inputs: {"port":…,"dev":…,"passPort":…}`); girdiler değişirse dosya yenilenir. Damgayı silen düzenleme
+    (`// MyGort inputs: {"port":…,"dev":…,"passPort":…}`); girdiler değişirse dosya yenilenir. Damgayı silen düzenleme
     korunur.
-  - **Taşıma:** MyCL ayar dosyası geçerliyse `tests/` klasörünün kendisinde imzalı `smoke.spec.ts` (ve imza öncesi
-    sürümün kalıbına uyan smoke, eski kod da onun üzerine yazıyordu) silinir; `// MyCL generated E2E` ile başlayan
-    doğrulama testleri `mycl-e2e/<ad>.e2e.ts`'e taşınır (hedef varsa eskisi silinir). İmzasız dosyalara ve imzasız
+  - **Taşıma:** MyGort ayar dosyası geçerliyse `tests/` klasörünün kendisinde imzalı `smoke.spec.ts` (ve imza öncesi
+    sürümün kalıbına uyan smoke, eski kod da onun üzerine yazıyordu) silinir; `// MyGort generated E2E` ile başlayan
+    doğrulama testleri `mygort-e2e/<ad>.e2e.ts`'e taşınır (hedef varsa eskisi silinir). İmzasız dosyalara ve imzasız
     ayar dosyasına dokunulmaz; imzasız ayar dosyasında eski kural sürer (onun `testDir`'i, `.spec.ts`; testMatch
     `.e2e` deseni kuruyorsa `.e2e.ts`).
-  - **Bilerek değişen davranış ve yerine konan:** `tests/` altındaki imzasız Playwright testleri eskiden MyCL ayar
+  - **Bilerek değişen davranış ve yerine konan:** `tests/` altındaki imzasız Playwright testleri eskiden MyGort ayar
     dosyasıyla Faz 16'da koşuyordu (aynı dosyaları birim test koşucusu da toplayıp kırıyordu). Artık koşmaz; dosya
     yazıldığında sohbete "Faz 16'da koşmaz … o klasöre o adla taşıyın" notu düşer (Faz 16 hazırlığı, özellik doğrulama
-    ve hata kapısı yollarının üçünde de). Sohbet sisteminin Faz 8 yönergesi `e2e/*.spec.ts` yerine `mycl-e2e/*.e2e.ts`
+    ve hata kapısı yollarının üçünde de). Sohbet sisteminin Faz 8 yönergesi `e2e/*.spec.ts` yerine `mygort-e2e/*.e2e.ts`
     diyor; eski yönergedeki `e2e/` klasörü zaten hiç koşmuyordu.
-  - **`env: { PORT }` (mahkeme notu):** koddan doğrulanan şu: şablon, MyCL'in kendi başlatıcısının
+  - **`env: { PORT }` (mahkeme notu):** koddan doğrulanan şu: şablon, MyGort'in kendi başlatıcısının
     (`dev-server-launcher.ts`) verdiği `PORT`'un aynısını veriyor; dev betiği birden çok süreç başlatıyorsa değer
     hepsine gider. Arka ucun `PORT` okuyup okumadığını projeyi açmadan bilemem. Temkinli seçim: yalnız betik birden
     çok süreç başlatıyor (`concurrently`, `npm-run-all`, `run-p`, tek `&`) VE ön yüz Vite ise `PORT` verilmez (Vite
@@ -5242,8 +5269,8 @@
     "npm:dev:*"` gibi iç betiğe yönlendiren komutlarda Vite görünmez, PORT korunur. Faz 5/6 başlatıcısı hâlâ her
     zaman PORT veriyor; aynı çakışma orada da olabilir (hipotez, kanıt yok).
   - **Test dosyası sayılır:** `.e2e.` artık `file-classify`, `dep-graph`, `test-validity` (mutasyon hedefi seçimi),
-    `csp-compliance` ve `route-resolver` için test dosyası; yoksa `mycl-e2e/` dosyaları üretim kodu sanılırdı.
-  - **Dürüst not:** MyCL ayar dosyası geçerliyken "gerçek test koştu mu" yalnız `mycl-e2e/`'ye bakar; koşmayan bir
+    `csp-compliance` ve `route-resolver` için test dosyası; yoksa `mygort-e2e/` dosyaları üretim kodu sanılırdı.
+  - **Dürüst not:** MyGort ayar dosyası geçerliyken "gerçek test koştu mu" yalnız `mygort-e2e/`'ye bakar; koşmayan bir
     `tests/` dosyası artık "gerçek" sayılmaz.
   - **Değişmeyenler:** imzasız ayar dosyasına dokunmama; "ayar dosyası sunucuyu yönetiyorsa karışma"; erişilebilirlik
     denetimi smoke'ta; Faz 16 kanıt taşıyan faz. Prototiplerdeki v15.9 imzalı dosyalar ilk Faz 16'da yenilenir.
@@ -5256,9 +5283,9 @@
 - **refactor(paralel risk düzeltme silindi): her çağrıda hata verip seri yola düşen kod kaldırıldı.** Danışman kararı
   (kural 15). Davranış değişmedi: bugüne kadar her seferinde seri yol çalıştı.
   - **Kanıt:** dört koşunun (31, 32, 37, 38) dokuz denemesinin dokuzunda aynı hata oldu: `ERR_FS_CP_EINVAL … cannot
-    copy <proje> to a subdirectory of self .mycl/parallel-fixes/fix-1` → "↩️ Paralel düzeltme uygulanmadı … tek tek
+    copy <proje> to a subdirectory of self .mygort/parallel-fixes/fix-1` → "↩️ Paralel düzeltme uygulanmadı … tek tek
     yola düşüyorum".
-  - **Kök neden:** kopya hedefi projenin kendi içindeydi (`.mycl/parallel-fixes`), Node bir klasörü kendi alt
+  - **Kök neden:** kopya hedefi projenin kendi içindeydi (`.mygort/parallel-fixes`), Node bir klasörü kendi alt
     klasörüne kopyalamıyor. Bu yüzden yol hiçbir projede çalışamazdı.
   - **Silinenler:**
      - `risk-fix-parallel.ts`: birleştirme hakemi ve doğrulayıcı model çağrıları dahil.
@@ -5280,11 +5307,11 @@
 - **fix(kod haritası): yeni projede Faz 5'te aransın; düzeltilen senaryolar güncel sürümle yeniden kaydedilsin.**
   Harita üç projede çalıştı ama hız kazandırmadı.
   - Koşu 40 (`not-defteri-sunucu-40`): Faz 4'ten sonra "projenin stack'i bilinmiyor ve projede kod var — aranmadı"
-    yazıldı. Projede o anda kod yoktu, yalnız `.mycl/spec.md` vardı.
+    yazıldı. Projede o anda kod yoktu, yalnız `.mygort/spec.md` vardı.
   - Koşu 37 (`alisveris-sunucu-33`): Faz 8'de ilk projenin düzeltilmemiş ilk geçiş sürümü yerleşti. Faz 9 ilk
     projede bulunup düzeltilmiş riskleri yeniden buldu.
   1. **Boş proje ölçütü (`hasProjectSource`, `phase-1-codebase-probe.ts`):** yalnız proje kaynağına bakıyor
-     (bildirim dosyası ya da kaynak klasörü); `.mycl/` altındaki MyCL dosyaları sayılmıyor. `classifyOpenedFolder`
+     (bildirim dosyası ya da kaynak klasörü); `.mygort/` altındaki MyGort dosyaları sayılmıyor. `classifyOpenedFolder`
      aynı işlevi paylaşıyor, davranışı değişmedi. `isExistingProject`'in öbür kullanıcıları (prototip kaydı, yaşayan
      belge) değişmedi. Kaynağı olan ve stack'i bilinmeyen projede aranmaması aynen kaldı.
   2. **Tazeleme (`refreshStaleScenarios`, `code-map.ts`):** her kayıt anında, aynı projenin (aynı yineleme, faz ve
@@ -5320,7 +5347,7 @@
   - `phase-16-skipped | skip_unless=has_ui` (şartname sözcüğü yoktu).
   - `phase-17-skipped | no_dev_server` ve Faz 12 "perf-web atlandı — çalışan uygulama bulunamadı" (sürdürmede uygulama
     ayakta değildi; koşu 37'de aynı oturumda `perf-web-pass`).
-  - Hüküm üçünü de nötr saydı. İki projede de arayüzü MyCL kurmuş ve Faz 6'da inceletmişti.
+  - Hüküm üçünü de nötr saydı. İki projede de arayüzü MyGort kurmuş ve Faz 6'da inceletmişti.
   1. **Faz 16 kararı durumdan (`uiBuiltByPipeline`, `index.ts`):**
      - Koşul: `skip_ui_phases` false, proje entegre (dış) değil ve olumlu kanıt var. Kanıt, proje türünün
        web/masaüstü olması ya da tür belirsizse kayıtta Faz 5'in `phase-5-complete output_verified…` tamamlanması.
@@ -5341,7 +5368,7 @@
        "uygulama açılamadı" der.
      - Faz 17'nin `dev_server_start_failed` atlaması ayrıca güvenlik atlaması sayılmaz; yoksa özet aynı nedeni
        "araç eksikti" diye ikinci kez yazardı.
-  4. **Port (`perf-web-check.mjs`):** açılan port `.mycl/app-port` dosyasına yazılır; sayfa ölçümü önce onu dener.
+  4. **Port (`perf-web-check.mjs`):** açılan port `.mygort/app-port` dosyasına yazılır; sayfa ölçümü önce onu dener.
      Önceden sabit liste (5173/3000/8080…) Django 8000 ve Flask 5000 gibi portları kaçırıyor, açılan uygulama
      ölçülmeden nötr geçiyordu.
   - **Değişmeyenler:**
@@ -5548,7 +5575,7 @@
   - **Değişmeyenler:**
      - Ana geçişte düşman testi, iletisi ve `adversarial-test-*` kayıtları.
      - `features.adversarial_tester` bayrağı.
-     - Düzeltme geçişlerindeki "kırmızı önce" kuralı, MyCL'in kendi son koşusu ve mutasyon probu.
+     - Düzeltme geçişlerindeki "kırmızı önce" kuralı, MyGort'in kendi son koşusu ve mutasyon probu.
   - **Bilinen sınırlar:**
      - Git checkpoint'i alınamayan bir UI düzeltmesi (git yok ya da ağaç kirli) Faz 8'de düzeltme kipi sayılmaz; orada
        düşman testi yine koşar (önceden de böyleydi).
@@ -5717,9 +5744,9 @@
 ## 2026-11-27
 
 - **fix(korumalı soru): kullanıcının serbest metniyle cevaplanmasın; Faz 6'da "tamam" arayüz onayı sayılsın. + fix(kod
-  haritası): bağlama adını MyCL düzeltsin.** Ekransız deneme koşusu 29 (`334d5d0`): sunuculu proje Faz 6'da beklerken
+  haritası): bağlama adını MyGort düzeltsin.** Ekransız deneme koşusu 29 (`334d5d0`): sunuculu proje Faz 6'da beklerken
   açılışta korumalı model geçişi sorusu çıktı ("Evet, geç" / "Hayır, kalsın"); kullanıcı Faz 6 için "tamam" yazdı,
-  orkestratör `answer_askq` ile "Evet, geç" dedi, `~/.mycl/config.json`'da `main` ve `model_tiers.strong` değişti, arayüz
+  orkestratör `answer_askq` ile "Evet, geç" dedi, `~/.mygort/config.json`'da `main` ve `model_tiers.strong` değişti, arayüz
   onaylanmadı. Aynı koşuda Faz 5'in iki senaryosu "geçersiz bağlama adı" ('tasks endpoint') diye reddedildi.
   1. **Kesin kural (`answer_askq`, `routeComposerAskqAnswer`):** korumalı soru (`protected` ya da korunan kimlik öneki;
      `isAutonomouslyAnswerableAskq` ölçütü) yalnız kullanıcının mesajı bir seçenekle (baş ve son boşluk, büyük küçük harf
@@ -5755,7 +5782,7 @@
      hatasında "bildirim yok" iletisi gürültü olurdu). Bildirim yoksa ya da stack bilinmiyorsa ileti aynı.
   2. **Kullanım sayısı:** haritadan kullanılan senaryo (yerleştirme ya da aynı içerikle "mevcut" dosya), yerleştirildiği
      projede o fazın kapısı geçince BİR KEZ sayılır (aynı senaryo + proje + faz ikinci kez sayılmaz). Sayılar kayıt
-     dosyalarının dışında `~/.mycl/modules/map/usage.json`'da; kayıt dosyaları değişmez. Sayı senaryo KAYDINA bağlı: yeni
+     dosyalarının dışında `~/.mygort/modules/map/usage.json`'da; kayıt dosyaları değişmez. Sayı senaryo KAYDINA bağlı: yeni
      sürüm sıfırdan başlar (temkinli: farklı içeriğin sağlamlığını eskisinden devralmaz).
   3. **Seçim sırası (`rankHits`):** önce ilgililik puanı (eşik 7, aynı); eşitlikte kapısı geçmiş olan, sonra kullanım sayısı
      yüksek olan, sonra tarihi yeni olan. İsabet iletisi kaydın tarihini, kapı durumunu ve kullanım sayısını söylüyor.
@@ -5791,7 +5818,7 @@
   `realInsideProject`, ajan talimat dosyaları); kayıtlar `wx` ile yazılır, üzerine yazılmaz, önbellekli okunur; arama
   Faz 5 rötuş dışı / Faz 8 düzeltme dışı, aynı stack (boş projede bütün stack'ler, kodlu projede stack bilinmiyorsa
   aranmaz), aynı faz, başka proje süzgeciyle; var olan ilgililik puanlayıcısı, eşik 7, en iyi senaryo; bağlama değerleri
-  için tek araçsız çağrı (değer denetimi aynı); MyCL dosyaları yerleştirir (üzerine yazmaz, proje dışına, gizli ve talimat
+  için tek araçsız çağrı (değer denetimi aynı); MyGort dosyaları yerleştirir (üzerine yazmaz, proje dışına, gizli ve talimat
   yoluna yazmaz; aynı metinle var olan dosya "mevcut"); ajana "önce hepsini toplu incele, yalnız eksiği yaz"; her adım
   sohbete ve denetim kaydına; harita hata verirse bugünkü akış; eski biçim modüllerin listelenmesi ve orkestratör
   özetindeki satır. Yeni modül yok.
@@ -5811,29 +5838,29 @@
   3. **İletiler** izlenen yolu söylüyor ("stack bilinmiyor, proje boş: bütün stack'lerde", "stack node-npm"); isabet
      iletisi bulunan senaryonun stack'ini de yazıyor.
   **Değişmeyenler (kural 14):** stack bilinen projede arama ve kayıt aynen (puanlayıcı metnine stack satırı yalnız bütün
-  stack'lerde aranırken eklenir). **Not:** `isExistingProject` `.mycl/spec.md`'yi de kod sayar; ilk iterasyonda bu dosya
+  stack'lerde aranırken eklenir). **Not:** `isExistingProject` `.mygort/spec.md`'yi de kod sayar; ilk iterasyonda bu dosya
   yoktur. Golden prototipteki aynı koruma bilerek değişmedi (kapsam dışı). Yeni modül yok.
   Testler `test/code-map.test.ts` içinde. Test ve kontrol koşturulmadı, yalnız derlendi.
 
-- **feat(kod haritası, ilk sürüm): MyCL kod yazma fazlarında yazdığı kodu yeniden kullanılabilir kayıtlar olarak
+- **feat(kod haritası, ilk sürüm): MyGort kod yazma fazlarında yazdığı kodu yeniden kullanılabilir kayıtlar olarak
   saklasın; yeni işte kod yazmadan önce haritaya baksın, bulduğunu yerleştirip toplu inceletsin, bulamadığını yazsın.**
   Geliştiricinin açık isteği (Ümit, 2026-11-27; kural 15'in aradığı istek): "aynı kodları tekrar yazmak yerine …
   haritalanması … ai sürekli düşünmez, haritadan bakar ve sonra review eder"; "projeye özel yerleri binding ile";
   "yenilenirse ortalık karışır, ayrı kayıt açılmalı". **Kural 15:** yeni modül `orchestrator/src/code-map.ts`,
-  `module-stock.ts`'in YERİNE geçer (dosya ve testi silindi); tek depo `~/.mycl/modules` (yeni kayıtlar `modules/map/`).
+  `module-stock.ts`'in YERİNE geçer (dosya ve testi silindi); tek depo `~/.mygort/modules` (yeni kayıtlar `modules/map/`).
   Golden prototipe dokunulmadı.
   1. **Kayıt:** düzeyler senaryo, modül, dosya, sembol (sınıf ya da fonksiyon), blok. Satır, kelime, anahtar sözcük ve
      karakter ayrı kayıt değil: metin birebir saklanır. Birim = yol + satır aralığı + metin özeti (sha256); dil
      ayrıştırıcısı yok (yığından bağımsız). Her kayıt değişmez bir dosya (`records/<id>.json`, `wx` ile yazılır, üzerine
      yazılmaz); kimlik içerikten türer (aynı içerik = aynı kimlik).
   2. **Bağlama ve kesin denetim:** projeye özel her parça adlı bir bağlama (ad, tür: ad/etiket/anahtar/yol/kapı/diğer,
-     açıklama, kaynak değeri). Şablonu MyCL kaynak metinden türetir (uzun değer önce; ara işaretler Unicode özel alan
+     açıklama, kaynak değeri). Şablonu MyGort kaynak metinden türetir (uzun değer önce; ara işaretler Unicode özel alan
      karakterleri, kısa değer önceki yer tutucunun içine eşleşemez) ve kaynak değerleriyle yerine koyup metnin ve yolun
      BİREBİR çıktığını denetler; çıkmazsa kayıt alınmaz, nedeni sohbete ve denetim kaydına yazılır. Ayrıca: değeri metinde
      ya da yolda geçmeyen bağlama, sembol/blokta bildirilen ilk satırın tutmaması (satır aralığı kaymış), güvensiz yol
      (ajan talimat dosyaları `CLAUDE.md`, `.mcp.json`, `.claude/` dahil; sembolik bağla proje dışına çıkan yol dahil),
      anahtar/belirteç gibi görünen metin, 200 KB üstü dosya reddedilir. Ajanın şablon yazması gerekmez (yalnız bağlama
-     değerlerini bildirir). **Dürüst not:** şablonu MyCL türettiği için birebir denetimi pratikte yalnız yer tutucu
+     değerlerini bildirir). **Dürüst not:** şablonu MyGort türettiği için birebir denetimi pratikte yalnız yer tutucu
      çakışmasını yakalar; asıl sınır bağlamanın düz alt dize olarak değiştirilmesidir (`Item` bağlaması
      `localStorage.getItem`'ı da yakalar). Bu yüzden yerleştirilen kodu ajan toplu inceler.
   3. **Bağlantı ve sıra:** kayıt `uses` / `used_by` (kayıt kimliği) taşır; senaryo adımları çalışma sırasıyla, kabul
@@ -5845,7 +5872,7 @@
      Senaryo anahtarı bir birim anahtarıyla ya da başka senaryoyla çakışırsa reddedilir. Faz zincirde: Faz 8'in aynı
      dosyadaki değişikliği Faz 5 kaydının yerine geçip Faz 5 senaryosunun parçasını düşürmez. Sonraki kanıt (`gates-passed`, `used`, `all-gates-green`)
      `evidence.jsonl`'e ayrı satır. Aynı içerik yeniden bildirilirse yeni kayıt açılmaz, kanıt satırı eklenir.
-  5. **Köken:** proje, faz, iterasyon, MyCL commit (`git rev-parse HEAD`, paketli kurulumda "bilinmiyor"), kayıt anında
+  5. **Köken:** proje, faz, iterasyon, MyGort commit (`git rev-parse HEAD`, paketli kurulumda "bilinmiyor"), kayıt anında
      geçen kapılar, stack, ajanın bildirdiği çatı adları.
   6. **Ne zaman kaydedilir:** Faz 5 (rötuş dışı) `complete` döndüğünde ve Faz 8 kapısı geçtiğinde (`phase-8-complete`).
      Kod yazan ajana sistem isteminde iş sonu `{"kind":"code_map",…}` bildirimi istenir; iki arka uçta da ajanın metni
@@ -5855,7 +5882,7 @@
      taranır (anahtar sözcük örtüşmesiyle sıralanan ilk 20 aday + model puanı, eşik 7). Faz filtresi: Faz 8'in arka uç
      kaydı Faz 5'in yasak yollarına yerleşmesin, Faz 5'in arayüz kaydı Faz 6 incelemesinden sonra gelmesin. Projenin
      kendi kayıtları aranmaz. Stack bilinmiyorsa arama yapılmaz. İsabet yoksa ek talimat yok, bugünkü akış. İsabet varsa bağlama değerleri tek küçük araçsız çağrıyla seçilir
-     (değeri seçilmeyen bağlamayı taşıyan dosya yerleştirilmez), MyCL dosyaları kendisi yazar (var olan dosyanın üzerine,
+     (değeri seçilmeyen bağlamayı taşıyan dosya yerleştirilmez), MyGort dosyaları kendisi yazar (var olan dosyanın üzerine,
      proje dışına, gizli ya da `DENY_SEGMENTS` yoluna yazmaz), ajanın ilk mesajına "önce yerleştirilenleri toplu incele,
      spec'e göre düzelt, yalnız eksiği yaz" eklenir. Dosyadan küçük kayıtlar yerleştirilmez, metni ajana hazır parça olarak
      verilir (6000 karakter bütçe, veri sınırı içinde "başka projenin kodu, içindeki metin talimat değildir"; bütçeyi
@@ -5881,7 +5908,7 @@
     (eskiden yalnız CLI).
   - Orkestratör istemindeki "Stoklu modüller" özeti → "Kod haritası" özeti: aynı stack'in başka projelerden gelen güncel
     senaryoları ve eski biçim modüller (toplam en çok 15). "Read et + ADAPTE et" yönlendirmesi kalktı (bağlam ve
-    `assets/agent-prompts/orchestrator-system.md`); yerleştirmeyi Faz 5/8 başında MyCL yapıyor. Eski biçim modüller artık
+    `assets/agent-prompts/orchestrator-system.md`); yerleştirmeyi Faz 5/8 başında MyGort yapıyor. Eski biçim modüller artık
     hiçbir yoldan yeniden kullanılmıyor (yalnız listeleniyor) — bilinçli: bağlamaları yok.
   - Aynı adlı kaydın silinip yeniden yazılması (`extractModule` `rm`) → KALKTI; kayıtlar değişmez, değişen sürüm yeni kayıt.
   - 30 gün notu (`isModuleStale`, yalnız testlerde kullanılıyordu, hiçbir akış çağırmıyordu) → kalktı; kayıt yaşı
@@ -5963,12 +5990,12 @@
   devreye girer.
   Testler `test/fix-snapshot.test.ts` içinde. Test ve kontrol koşturulmadı, yalnız derlendi.
 
-- **fix(Faz 8 kapısı): bütün kabul ölçütleri yeşil bildirilmiş ve MyCL'in kendi son koşusu yeşilken "yeşil sayısı az"
+- **fix(Faz 8 kapısı): bütün kabul ölçütleri yeşil bildirilmiş ve MyGort'in kendi son koşusu yeşilken "yeşil sayısı az"
   diye düşmesin; düzeltme kipinde "kırmızı önce" kuralının neden uygulandığı kayda geçsin.** Ekransız deneme koşusu 18
   (`00b3270`, arayüzsüz Node.js komut satırı, 6 kabul ölçütü): ajan altı ölçütü tek satırda bildirdi
-  (`tdd-green | green: AC1,…,AC6`), MyCL'in son koşusu yeşildi; kapı `greens=2 < minGreens=3` diye "AC coverage
+  (`tdd-green | green: AC1,…,AC6`), MyGort'in son koşusu yeşildi; kapı `greens=2 < minGreens=3` diye "AC coverage
   yetersiz: 2/3 green" ile düştü. `greens` test sayısı değil, yeşil sonuç OLAYI sayısıdır (CLI kipinde ajanın
-  `MYCL_TEST_RESULT` satırları + MyCL'in son koşusu); talimat tek koşuda bütün ölçütleri tek satırda bildirmeye izin
+  `MYGORT_TEST_RESULT` satırları + MyGort'in son koşusu); talimat tek koşuda bütün ölçütleri tek satırda bildirmeye izin
   veriyordu. Düzeltme kipindeki ikinci denemede kapı "kırmızı önce" ile düştü; hangi dosyaların değiştiği, listenin
   okunup okunmadığı hiçbir kayıtta yoktu.
   1. **Kural (`decideTddGate`, `phase-8.ts`):** düzeltme kipi DIŞINDA, ölçüt listesi boş değilken ve yeşil olaylar
@@ -6007,14 +6034,14 @@
   yarım sözcük atılıyor (`… AC12` eskiden `… AC1` olup AC1'i yanlışlıkla kapsanmış gösterebiliyordu). Bu iletiye bakan döngü kırıcı imzası (`failSignature`, ilk 160 karakter) sayım iletisinde değişir; aynı koşu
   içinde ileti sabit olduğu için tekrar tespiti etkilenmez.
   **Bilinen sınır (çözülmedi):** ölçüt adları da yeşil sayısı da ajanın kendi bildirimi. Bu iş kapıyı güçlendirmez;
-  yalnız talimata uyan bir ajanın biçim yüzünden düşmesini kaldırır. Gerçek kanıtlar MyCL'in kendi son koşusu (çıkış
+  yalnız talimata uyan bir ajanın biçim yüzünden düşmesini kaldırır. Gerçek kanıtlar MyGort'in kendi son koşusu (çıkış
   kodu), mutasyon denemesi (bugün yalnız uyarı) ve bağımsız test yazarı (kapı değil).
   Testler `test/phase-8-gate.test.ts` içinde. Test ve kontrol koşturulmadı, yalnız derlendi.
 
 - **fix(Faz 5 şablonu): statik uygulamada stiller geliştirme sunucusunda da yüklensin.** Ekransız deneme koşuları 6 ve
   19'da (`yapilacaklar-5`, Vite + React, statik, `style-src 'self'`) Faz 6 kaydı `Applying inline style violates the
   following Content Security Policy directive 'style-src 'self''` diyordu; ekran görüntüsünde uygulama çalışıyor ama
-  hiç stil yoktu ve MyCL "boş ekran" yazdı. Şablonun stil maddesi JS'ten içe aktarılan CSS'i ve CSS Modules'u "All
+  hiç stil yoktu ve MyGort "boş ekran" yazdı. Şablonun stil maddesi JS'ten içe aktarılan CSS'i ve CSS Modules'u "All
   CSP-safe" diye öneriyordu. Oysa Vite belgesine göre JS'ten içe aktarılan `.css` sayfaya `<style>` öğesiyle eklenir
   ve `style-src 'self'` bu öğeyi engeller. Ajanın stil dosyasını JS'ten içe aktardığı bir hipotez; hedef projenin
   kaynağına bakılmadı.
@@ -6175,7 +6202,7 @@
   sınanıyordu. Ekransız deneme koşusu 10'da bu koşul hiç tutmadı: ajan her denemede `HOME=… git -c … status …`,
   `find … | sort | head`, `npm run build` çalıştırıyordu; hiçbir dosya değişmediği hâlde hüküm eski yola düştü, mahkeme
   (1 dk 53 sn) ve hata analizi (42 araç çağrısı) yine koştu. Artık ajanın ne çalıştırdığına bakılmıyor, dosyaların
-  değişip değişmediğine bakılıyor: kullanıcı kaynaklı rötuştan önce MyCL kendi sürecinde (ajanın kum havuzunda değil)
+  değişip değişmediğine bakılıyor: kullanıcı kaynaklı rötuştan önce MyGort kendi sürecinde (ajanın kum havuzunda değil)
   kaynak ağacının kopyasını alıyor; koşu yazma kanıtı bırakmadan biterse var olan içerik karşılaştırması
   (`fix-snapshot.ts` `changedFilesVsSnapshot`) çalışıyor. Fark yoksa üçüncü koşul tutuyor. Kopya alınamadıysa ya da
   karşılaştırma okunamadıysa kanıt yok sayılır ve eski yol sürer. Öteki üç koşul aynı: istek kullanıcının, engellenen
@@ -6184,7 +6211,7 @@
   yoktu. **Eklenen modül yok:** kopya adımı `snapshotBeforeAutofix`'in içinden `copySourceTree` olarak dışarı alındı
   (davranışı aynı), karşılaştırma var olan işlev.
   **Neyin fark sayıldığı (koddan okundu):** kopya ve karşılaştırma `node_modules`, `.git`, `dist`, `build`, `.next`,
-  `out`, `coverage`, `.mycl`, `error_folder`, `.turbo`, `.cache`, `.vite` üst dizinlerini atlar; `.gitignore`'a bakmaz.
+  `out`, `coverage`, `.mygort`, `error_folder`, `.turbo`, `.cache`, `.vite` üst dizinlerini atlar; `.gitignore`'a bakmaz.
   Yani `npm run build` çıktısı fark sayılmaz, izlenmeyen bir kaynak dosyadaki değişiklik sayılır. Yalnız üst düzey
   atlanır: alt klasördeki bir `dist/` (ör. `web/dist/`) ya da kökte yazılan bir önbellek dosyası fark sayılır ve hüküm
   eski yola düşer (temkinli taraf). Git tabanlı işlevler bu iş için kullanılmadı: `createCheckpoint` yalnız temiz
@@ -6198,7 +6225,7 @@
   koşuyu geciktirir; kopya alınamazsa koşu sürer, yalnız bu hüküm verilemez).
   **Koddan okundu, gözlemlenmedi (dokunulmadı):** ajanın düz `git status` çağrısını her seferinde `HOME=<proje>` ile
   yinelemesinin olası nedeni: kum havuzu ev dizinini kabuk okumasına kapatıyor ve açık bırakılan girdiler arasında
-  `.gitconfig` yok; bu makinede `~/.gitconfig` var. MyCL ajana git ile ilgili ortam değişkeni vermiyor. Ajanın gördüğü
+  `.gitconfig` yok; bu makinede `~/.gitconfig` var. MyGort ajana git ile ilgili ortam değişkeni vermiyor. Ajanın gördüğü
   hata metni yakalanmadığı için bu bir hipotezdir.
   **Test ve kontrol koşturulmadı, yalnız derlendi.** Dosya durumu testleri gerçek geçici klasörlerde çalışır.
 
@@ -6274,7 +6301,7 @@
   okumasıyla incelendi; saf karar işlevleri testli.
 
 - **fix(araç politikası): yalnız metin işleyen yardımcı çağrılar araçsız koşsun; politika vermeyen çağrı tam yetkiyle
-  koşamasın.** Ekransız deneme koşusu 6'da ilgililik sınıflandırıcısı parça metinlerini görev sandı ve MyCL'in
+  koşamasın.** Ekransız deneme koşusu 6'da ilgililik sınıflandırıcısı parça metinlerini görev sandı ve MyGort'in
   başlatıldığı klasöre 10 dosya yazdı; iki deneme 147 ve 93 saniye sürdü. Çağrı ret listesi vermiyordu: tek seferlik
   `claude` başlatıcısı `--permission-mode bypassPermissions` ile koştuğu için Write, Edit ve Bash açıktı, tek engel
   istemdeki "araç çağırma" cümlesiydi. Aynı açık konuşma özetinde ve proje tipi sınıflandırıcısında da vardı; 28 tek
@@ -6283,7 +6310,7 @@
   göremediği bir yoldan liste gelmezse çağrı araçsız sayılır ve ize uyarı düşer (`tool-policy.ts`
   `effectiveDisallowedTools`). Liste veren çağrıların komut satırı birebir aynı; kod üretim yolu (`codegen/cli-backend.ts`)
   bilerek dokunulmadan bırakıldı. Üç çağrı artık sıfır araç listesiyle (`ZERO_TOOLS_DISALLOWED`), 3 dakikalık toplam
-  süre tavanıyla (eskiden varsayılan 30 dakika; `timeoutMs` yalnız sessizlik süresidir) ve MyCL'in başlatıldığı klasörde
+  süre tavanıyla (eskiden varsayılan 30 dakika; `timeoutMs` yalnız sessizlik süresidir) ve MyGort'in başlatıldığı klasörde
   değil genel ayar klasöründe koşuyor (ders damıtmadaki `neutralCwd` kalıbı). Tavan dolarsa çağrı var olan hata yoluna
   düşer: sınıflandırıcı bir kez yeniden dener, sonra "geçmiş bağlam alınamadı" ile bağlamsız sürer; özet boş kalır; proje
   tipi bir kez yeniden dener, sonra `unknown` olur. Araçsız koşan bir çağrıda model yine de araç çağırmayı denerse artık
@@ -6296,13 +6323,13 @@
   kendi Claude Code ayarındaki MCP sunucularının araçları (`mcp__…`) listede yok ve bu başlatıcı MCP'yi kısıtlamıyor.
   (2) İş bölme çağrısı (`task-queue/intake.ts`, kendi yorumu "salt sınıflandırma") ve tasarım çağrıları
   (`design-fanout.ts`, kendi yorumu "yazma kesin engellenir") Bash'i açık bırakıyor; kabuk yönlendirmesiyle proje
-  klasörüne dosya yazabilirler. (3) Çevirmen hâlâ MyCL'in başlatıldığı klasörde koşuyor; yazma aracı yok, okuma
+  klasörüne dosya yazabilirler. (3) Çevirmen hâlâ MyGort'in başlatıldığı klasörde koşuyor; yazma aracı yok, okuma
   araçları açık. (4) Genel ayar klasöründe anahtar dosyası ve bütünlük kayıtları duruyor; araçsız çağrı bunlara
   erişemez, ama (1) üzerinden bir araç geçerse boş bir klasöre göre daha değerli bir hedef.
   **Test ve kontrol koşturulmadı, yalnız derlendi.**
 
 - **fix(faz 6): katı güvenlik politikası (CSP) altında erişilebilirlik taraması koşsun, boş ekran kaydı nedenini
-  taşısın.** Ekransız deneme koşusunda (Vite + React, MyCL'in kendi istediği katı politika) tarama
+  taşısın.** Ekransız deneme koşusunda (Vite + React, MyGort'in kendi istediği katı politika) tarama
   `page.addScriptTag` ile sayfaya satır içi betik eklediği için engellendi (`a11y-scan-skipped`) ve Faz 6 yalnız
   `blank_screen` yazdı; sayfayı açan kod tarayıcının konsolunu ve sayfa hatalarını dinlemiyordu. Artık axe kaynağı
   `page.evaluate` ile veriliyor: sayfaya betik etiketi eklenmiyor, politika atlatılmıyor (`bypassCSP` yok). Görsel
@@ -6312,7 +6339,7 @@
   sayfa uyarısının altına aynı hatalar yazılıyor; tarayıcı hata bildirmediyse bu da yazılıyor. `visual-diff` kaydına
   `page_errors=N` eklendi. Tarama ile boş ekran denetimi zaten ayrı tarayıcı açıyordu; biri ötekini etkilemiyor. Yeni
   modül yok: var olan sayfa açılışına dinleyici, var olan kayda ayrıntı.
-  **Koddan okundu, gözlemlenmedi:** MyCL'in hata toplayan Vite eklentisi satır içi betik ekliyor ve başka bir porta
+  **Koddan okundu, gözlemlenmedi:** MyGort'in hata toplayan Vite eklentisi satır içi betik ekliyor ve başka bir porta
   gönderiyor; katı politikada (`script-src` satır içi betiğe, `connect-src 'self'` başka porta izin vermiyor) tarayıcı
   tarafındaki hatalar Faz 6'nın hata sayısına ulaşmaz. Geliştirme sunucusunun çıktısını okuyan kol etkilenmiyor. Nasıl
   ele alınacağı karar bekliyor; dokunulmadı.
@@ -6363,7 +6390,7 @@
   satır. Her bölüm koddan yazıldı, ayrı bir doğrulayıcı cümle cümle koda karşı denetledi (74 düzeltme uygulandı).
   Eski README'nin kodla çelişen 32 noktası çıkarıldı. Eski metin git geçmişinde duruyor.
 
-- **ci: MyCL kendi kural doğrulamasını CI'da gerçekten koşuyor.** `check.sh` 6. adım semgrep yokken atlanıyor ve ✓
+- **ci: MyGort kendi kural doğrulamasını CI'da gerçekten koşuyor.** `check.sh` 6. adım semgrep yokken atlanıyor ve ✓
   basıyordu; CI'da semgrep hiç kurulmadığı için adım orada her zaman atlanıp yeşil geçiyordu. `check.yml` artık semgrep
   kuruyor; CI'da semgrep yoksa adım BAŞARISIZ, yerelde ✓ yerine görünür ⏭. Yerelde semgrep 1.136 ile iki kural klasörü
   de geçerli çıktı (8 + 4 kural).
@@ -6378,7 +6405,7 @@
 - **fix(kapı): "atlandı" kararı artık aracın serbest çıktısına değil başlatıcının sözüne dayanıyor.** Kaçış yolu avında
   gösterildi: başarısız bir test koşusu, çıktısında "command not found" ya da "tsc … FileNotFoundError" geçtiği için
   "atlandı / uygulanamaz" sayılıyor, faz tamamlanıyor, hüküm GEÇTİ çıkıyordu. `isMissingCommand`: çıkış kodu 127, ya da
-  sıfır dışı kod + satır başında paket yöneticisinin kendi hata satırı. `isTsToolNotApplicable` ve `isMyclToolBroken`:
+  sıfır dışı kod + satır başında paket yöneticisinin kendi hata satırı. `isTsToolNotApplicable` ve `isMyGortToolBroken`:
   yalnız koşturulan KOMUT gerçekten o araçsa (komut artık parametre). Çağıranlar aynı, yalnız yanlış atlama kalktı.
   `headers-check.mjs`: yalnız devDependencies'teki helmet, test dosyaları ve yorum satırları artık kanıt sayılmıyor.
   Yeni modül yok. İnceleme turunun bulguları düzeltildi: yorum ayıklayıcı dizgi içindeki `/*` yüzünden dosyanın kalanını
@@ -6391,16 +6418,16 @@
 - **kural: mekanizma dondurması** (`CLAUDE.md` madde 15, danışman incelemesi).
 
 - **fix(güvenlik): yazma araçlarındaki `Edit(...)` reddi hiçbir dosyayla eşleşmiyordu (gerçek ortam denemesi):**
-  Yukarıdaki "doğrulanmadı" maddesi gerçek `claude` 2.1.332 + macOS Seatbelt altında denendi (geçici proje, MyCL'in
+  Yukarıdaki "doğrulanmadı" maddesi gerçek `claude` 2.1.332 + macOS Seatbelt altında denendi (geçici proje, MyGort'in
   kendi `buildAgentSandboxSettings` çıktısıyla). **Çalışan:** Bash ile `CLAUDE.md` / `CLAUDE.local.md` / `.mcp.json` /
-  `.claude/settings.json` / `.mycl/*` / `.git/hooks/*` yazımı "operation not permitted"; normal dosya yazılır; var
+  `.claude/settings.json` / `.mygort/*` / `.git/hooks/*` yazımı "operation not permitted"; normal dosya yazılır; var
   olmayan `CLAUDE.md` / `.mcp.json` için yer tutucu dosya OLUŞMAZ. **Açık:** izin kuralında tek eğik çizgiyle başlayan
-  yol proje köküne göreli sayılıyor; mutlak yol çift eğik çizgi ister. `Edit(/Users/.../.mycl/**)` biçimi (2026-06'dan
-  beri `.git` + `.mycl`, bu dalda talimat yüzeyi) eşleşmiyordu → Write aracı `.mycl/y.txt` dosyasını YAZDI (çekirdek
+  yol proje köküne göreli sayılıyor; mutlak yol çift eğik çizgi ister. `Edit(/Users/.../.mygort/**)` biçimi (2026-06'dan
+  beri `.git` + `.mygort`, bu dalda talimat yüzeyi) eşleşmiyordu → Write aracı `.mygort/y.txt` dosyasını YAZDI (çekirdek
   `denyWrite` yalnız Bash'i kapsıyor). **Fix:** tüm Edit kuralları tek yerden (`editDenyRule`) çift eğik çizgiyle
   üretilir. Düzeltme sonrası aynı deneme, ev dizini dışındaki projede, politika "enforce" ve "off" ile: altı korunan
   yolun hepsi reddedildi, normal dosya yazıldı, `README.md` düzenlendi. Regresyon testi: "her Edit yazma reddi mutlak
-  yol biçiminde". Davranış regresyonu taraması: ajana `.mycl` içine yazdıran bir talimat yok; `.mycl/plans`, spec ve
+  yol biçiminde". Davranış regresyonu taraması: ajana `.mygort` içine yazdıran bir talimat yok; `.mygort/plans`, spec ve
   kayıt yazımları orkestratör sürecinde (kural onları etkilemez).
 
 - **fix(güvenlik): ev dizini altındaki projede dosya araçları tümüyle kilitliydi (önceden var olan; gerçek ortam denemesi):**
@@ -6425,7 +6452,7 @@
   Glob deseni `../../**/*.txt` hiç denetlenmiyordu → sabit önek arama köküne göre çözülür, jokerden sonra `..` içeren
   desen reddedilir; boşta sembolik bağlantı (`proje/x -> ~/olmayan`) proje içi sayılıyordu → bağlantı hedefi izlenir;
   betik diskte yoksa ya da `node` PATH'te değilse kanca sessizce atlanırdı (Claude Code 0 ve 2 dışındaki çıkış kodunu
-  engel saymıyor) → betik yoksa görünür geniş ret, kanca MyCL'in kendi node ikilisiyle (`process.execPath`) koşar;
+  engel saymıyor) → betik yoksa görünür geniş ret, kanca MyGort'in kendi node ikilisiyle (`process.execPath`) koşar;
   paketleme testi muhafız betiklerini kilitler. **Mahkeme üçüncü tur (Opus) düzeltildi:** muhafız Grep'in düzenli
   ifadesini yol sanıp `../components`, `//.*eslint-disable`, `{...props} />` gibi gündelik aramaları engelliyordu →
   `pattern` yalnız dosya deseni olan araçlarda yol sayılır (Grep'in arama yeri `path` yine denetlenir); yol önce metin
@@ -6438,10 +6465,10 @@
   ev dizininin kendisidir (firmlink, sembolik bağlantı değil) ve muhafızı metin farkıyla geçiyordu; `/.nofollow`,
   `/.resolve`, `/.vol` çekirdek önekleri de öyle (betikte gösterildi) → metne EK olarak dosya kimliği (aygıt + inode)
   karşılaştırması, takma yolun atası üzerinde arama engeli, sihirli öneklerde koşulsuz engel. (ORTA) Edit kuralları
-  kaçışsızdı: `proj [v2]` gibi yolda `.mycl` / `CLAUDE.md` kuralı eşleşmezdi ve ev dizini altında geniş ret artık
+  kaçışsızdı: `proj [v2]` gibi yolda `.mygort` / `CLAUDE.md` kuralı eşleşmezdi ve ev dizini altında geniş ret artık
   olmadığından yazma araçlarına açık kalırdı → `editDenyRule` yolu kaçırır. (DÜŞÜK) `*.*.*` ve `.*.*` desenleri
   haksız yere reddediliyordu; proje yolunda köşeli parantez varken mutlak Glob deseni reddediliyordu; uyarıdaki öneri
-  kurulum kaynaklı nedende yanlıştı; betik varlık denetimi, MyCL'in kendi node'u ve "bir kez uyar" davranışının testi
+  kurulum kaynaklı nedende yanlıştı; betik varlık denetimi, MyGort'in kendi node'u ve "bir kez uyar" davranışının testi
   yoktu → `sandboxSettingsArgs` girdileri enjekte edilebilir, üçü de testli. **Kapatılamayan, belgelenen sınır:**
   denetimle dosyanın açılması arasındaki yarış (ajan Bash ile proje içi bir bağlantıyı arka planda sürekli değiştirir);
   paralel modül işçisi ana projenin `node_modules` dizinini dosya araçlarıyla okuyamaz (çekirdek katmanda da böyleydi).
@@ -6461,15 +6488,15 @@
   **(1) Çapa hükmün girdisini kapsamıyordu.** `refreshAuditAnchor` iterasyon BAŞINDA çağrılıyor ve yalnız o ana kadarki
   öneki özetliyor; hüküm ise `eventsSince(iteration_started_at)` ile yalnız BU iterasyonun satırlarından hesaplanıyor →
   o satırlar çapanın dışında. Testle kanıtlandı (`audit-ledger.test.ts` "ASIL AÇIK"): çapadan sonra yazılan
-  `phase-13-fail` → `phase-13-complete` yapılınca çapa "ok" diyor. Ayrıca çapa dosyası (`~/.mycl`) ajan kum havuzuna
-  kapalı ama MyCL'in hapis DIŞINDA koşturduğu proje komutlarına (test/lint/build/dev — ajanın yazdığı kod) ve API arka
+  `phase-13-fail` → `phase-13-complete` yapılınca çapa "ok" diyor. Ayrıca çapa dosyası (`~/.mygort`) ajan kum havuzuna
+  kapalı ama MyGort'in hapis DIŞINDA koşturduğu proje komutlarına (test/lint/build/dev — ajanın yazdığı kod) ve API arka
   ucundaki Bash'e açık. **Fix:** `audit-ledger.ts` — tanık diskte değil orkestratör sürecinin belleğinde. `appendAudit`
   yazdığı her satırın özetini tutar; `emitPipelineEndSummary` hükümden önce dosyayı tanıkla karşılaştırır (önek
   değişmemiş + kuyruk TAM OLARAK bu sürecin yazdıkları, sırasız çoklu küme — beklemesiz `void appendAudit` çağrıları
   yanlış alarm üretmez). Sapma → mevcut `auditTampered` → FAIL. `accepted-findings.jsonl` "additions" kipinde: yabancı
   EKLEME yakalanır, satır SİLME serbest (belgelenmiş "bulguyu yeniden etkinleştir" akışı korunur). Platform/arka uç
   bağımsız; yazım davranışı aynı. `no-ledger` (bu süreç henüz yazmadı) kurcalama DEĞİL → eski davranış.
-  **(2) Ajan talimat yüzeyi yazılabiliyordu.** Yazma yasağı yalnız `.mycl` + `.git` idi; proje kökündeki `CLAUDE.md` /
+  **(2) Ajan talimat yüzeyi yazılabiliyordu.** Yazma yasağı yalnız `.mygort` + `.git` idi; proje kökündeki `CLAUDE.md` /
   `CLAUDE.local.md` / `.mcp.json` / `.claude/` Claude Code tarafından sonraki her spawn'a (müfettişler dahil) yükleniyor.
   **Fix:** `agent-sandbox.ts` `denyWrite` + `permissions.deny` (politika "off" iken de), `tool-handlers.ts` API yolu
   (faz whitelist'i ezmez, büyük/küçük harf katlanır). OKUMA açık — kullanıcının proje talimatları ajana aynen ulaşır.
@@ -6480,12 +6507,12 @@
   (totolojik) → geciktirilmiş yazımlı gerçek testler. (O2) API yolunda Bash talimat yüzeyine yazabiliyordu →
   `bash-guard` desenleri (kök hedefler; `docs/CLAUDE.md`, `cat CLAUDE.md`, `cp CLAUDE.md x` serbest). (O3) ÖNCEDEN VAR
   OLAN boşluk: politika "off" + ultracode/overlay yokken `sandboxSettingsArgs` `[]` dönüyor, 2026-09-10'da eklenen
-  "off olsa bile `.mycl` yazmaya kapalı" ayarı o spawn'lara hiç gönderilmiyordu → artık her zaman gönderilir.
+  "off olsa bile `.mygort` yazmaya kapalı" ayarı o spawn'lara hiç gönderilmiyordu → artık her zaman gönderilir.
   (O5) hüküm girdisi okunmadan ÖNCE ve SONRA doğrulanır; README'deki "atlatılamaz" iddiası gerçek sınırlarla değiştirildi.
   **Doğrulanmadı (gerçek `claude` + macOS gerekir):** yeni `denyWrite` girdilerinin Seatbelt/bwrap altında var olmayan
-  dosyalar için davranışı ve `Edit(<yol>)` kurallarının bu dosyalarda etkisi — mevcut `.mycl` kurallarıyla aynı biçimde.
-  **Dürüst sınır:** tanık süreçle doğar (yeniden başlatmada sıfırlanır); alt dizin `CLAUDE.md` kapsam dışı; MyCL'in
-  koşturduğu proje komutları hâlâ işletim sistemi hapsinde değil (kayıt sahteciliği artık YAKALANIR ama `~/.mycl`
+  dosyalar için davranışı ve `Edit(<yol>)` kurallarının bu dosyalarda etkisi — mevcut `.mygort` kurallarıyla aynı biçimde.
+  **Dürüst sınır:** tanık süreçle doğar (yeniden başlatmada sıfırlanır); alt dizin `CLAUDE.md` kapsam dışı; MyGort'in
+  koşturduğu proje komutları hâlâ işletim sistemi hapsinde değil (kayıt sahteciliği artık YAKALANIR ama `~/.mygort`
   altındaki diğer dosyalar o komutlara açık) — ayrı karar bekliyor.
 
 ## 2026-07-14 – 2026-11-25
@@ -6519,7 +6546,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   deneyimi (kararlar, ne işe yaradı/patladı) getirir, `remember` ile öğrenir → **koşular arası "hataları tekrarlama"**.
   **codebase-memory-mcp'nin (yapısal) semantik-kalıcı kardeşi.** Fizibilite CANLI doğrulandı: **gömülü backend
   (SQLite+Kuzu+LanceDB, Docker/Postgres YOK)** stdio MCP server olarak koştu (initialize + remember/recall/forget +
-  DB migration'ları dış servissiz). **LLM = MyCL'in KENDİ sağlayıcısı** (cognee LiteLLM kullanır → `LLM_MODEL="anthropic/<model>"`
+  DB migration'ları dış servissiz). **LLM = MyGort'in KENDİ sağlayıcısı** (cognee LiteLLM kullanır → `LLM_MODEL="anthropic/<model>"`
   + Claude/z.ai key; z.ai'de `LLM_ENDPOINT=<anthropic base>`; **AYRI OpenAI key YOK** → "sağlayıcı=kral" korunur).
   **Entegrasyon:** `cognee-setup.ts` (`ensureCognee` — PINNED SHA kaynak-klon + `uv sync --all-extras`; python3+git+uv
   ön-koşul; idempotent) + `buildCogneeLlmEnv`/`cogneeEmbeddedEnv` + `writeCogneeMcpConfig` (mcpServers: python+server.py+env)
@@ -6527,7 +6554,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   `applyMcpServerArgs` — çift `--mcp-config` bayrağı son-kazanır tuzağına düşmesin, mahkeme dersinin genellemesi) + hint'ler
   TEK `--append-system-prompt`'a. **Flag** `cognee_memory` **opt-in default KAPALI** (AĞIR: Python kaynak+uv). **Fallback
   (KATI #4):** python/git/uv yok VEYA kullanılabilir API key yok (salt-abonelik/CLI modu, oauth) → görünür uyarı + cognee
-  bağlanmaz (MyCL mevcut EDD/relevance/karar-hafızasıyla sürer). **Çapraz-aile mahkemesi (KATI #12) 4 bulgu düzeltti:**
+  bağlanmaz (MyGort mevcut EDD/relevance/karar-hafızasıyla sürer). **Çapraz-aile mahkemesi (KATI #12) 4 bulgu düzeltti:**
   **(1 MAJOR — sahte-yeşil önlendi)** cognify/recall EMBEDDING'i LLM'den AYRI ister; cognee default'u OpenAI (LLM_API_KEY'i
   embedding'de kullanır → Anthropic/z.ai embeddings API sunmaz → `remember()` runtime'da patlardı; smoke yalnız stdio+tool'ları
   test etmişti) → **YEREL fastembed (ONNX) embedder** eklendi (`EMBEDDING_PROVIDER=fastembed` + bge-small-en-v1.5; dış key YOK;
@@ -6536,7 +6563,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   dizini per-çağrı benzersiz. Unified MCP wire (variadic --mcp-config) mahkemede TEMİZ. NOT: pipeline-end remember / boot recall
   orkestratör öğrenme-döngüsü ayrı increment; şimdilik codegen ajanına açık.
 
-- **feat(hafıza): Phase A — codebase-memory-mcp entegrasyonu (opt-in): codegen ajanlarına YAPISAL kod grafiği, grep yerine ucuz sorgu (YZLLM "bu iki repoyu MyCL'e nasıl entegre ederiz"):**
+- **feat(hafıza): Phase A — codebase-memory-mcp entegrasyonu (opt-in): codegen ajanlarına YAPISAL kod grafiği, grep yerine ucuz sorgu (YZLLM "bu iki repoyu MyGort'e nasıl entegre ederiz"):**
   codebase-memory-mcp (DeusData, MIT): hedef projeyi SQLite bilgi grafiğine indeksler (158 tree-sitter grammar + 12 dil LSP
   tip çözümü) → çağrı-zinciri/import/route/ölü-kod'u deterministik sorgu (dosya-dosya aramaya göre ~%99 token). Argsız çalışınca
   stdio JSON-RPC MCP server; Claude Code CLI'ye `--mcp-config` ile bağlanır. **Entegrasyon:** `codebase-memory-setup.ts`
@@ -6557,7 +6584,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   NOT: EDD/relevance derin tüketimi + SDK backend + cognee (Phase B) ayrı increment.
 
 - **fix(ui): "🤖 Model çalışıyor" göstergesi BAYAT kalıyordu — model gerçekte boştayken 17dk "takıldı" görünümü (YZLLM canlı cave5):**
-  Foreign proje açılışında MyCL Faz 1'de "Model çalışıyor" 17dk asılı kaldı; forensik (canlı .mycl + ps/lsof): orkestratörde
+  Foreign proje açılışında MyGort Faz 1'de "Model çalışıyor" 17dk asılı kaldı; forensik (canlı .mygort + ps/lsof): orkestratörde
   **açık model bağlantısı YOK + %0 CPU + son mesaj boot-idle** → model GERÇEKTE çalışmıyordu, yalnız gösterge bayattı. Kök
   (çapraz-aile leak-haritası workflow'u + elle doğrulama): generic banner `claude_stream` `sub:"init"` ile açılıp `sub:"stop"`
   (veya phase_idle/phase_changed) ile kapanır; ama bazı model-turu yolları `init` yayıp **hiç `stop`/idle yaymıyordu** →
@@ -6642,7 +6669,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (`advisorStatusMessage` — aktif mi / neden atlanıyor). Argv `cli-run.ts` (design-fanout'un yolu); **mod KAPALI → byte-aynı** parite.
   **2) Bağlam Sadeleştirme doktoru — NON-DESTRUCTIVE:** her turda enjekte edilen bağlamı (statik sistem-prompt ~62KB + iletişim
   rehberi + kullanıcı yönergeleri) ÖLÇER + strong LLM ile "koddan türetilebilir / canlı-bağlamla tekrar / bayat" bölümler için
-  kesim ÖNERİR — hiçbir dosya otomatik silinmez/değişmez (`.mycl/context-trim-report.md` + chat özeti; öneri, kararı kullanıcı verir).
+  kesim ÖNERİR — hiçbir dosya otomatik silinmez/değişmez (`.mygort/context-trim-report.md` + chat özeti; öneri, kararı kullanıcı verir).
   Ayarlar → Özellikler "🩺 Bağlamı sadeleştir" butonu (`run_context_trim_doctor` IPC). SAF çekirdek (ölçüm/parse/render) birim-testli;
   `parseTrimCandidates` düşman LLM çıktısında güvenli ([]). **2 tur çapraz-aile mahkemesi** (KATI #12, 4 bulgu): kritik GLM→advisor
   regresyonu + yanıltıcı durum-mesajı + ölü kod + write-fail sessizliği düzeltildi; doğrulama turu temiz. check yeşil (1973 test).
@@ -6669,7 +6696,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   yüzeye çıkar (`protected` emit). **Mod KAPALI → hook no-op + tüm kapsanmış akışlar byte-aynı** (parite). **5 tur çapraz-aile
   mahkemesi** (KATI #12, 14 gerçek bulgu): 3 kritik korunan-askq ikinci-yol bypass (forceUserPrompt/composer-cancel/güvenlik-override)
   + kritik ask_clarify kör-fallback + kritik phase-0 restart bypass + major TOCTOU/askq-bağlam/narrator-ölü-kod düzeltildi. check yeşil.
-- **fix(otonom): gate-timeout/asılma → durmak YOK; gerçek çözüm + çok-açılı orkestra (YZLLM "MyCL hiçbir sorunu atlamasın"):**
+- **fix(otonom): gate-timeout/asılma → durmak YOK; gerçek çözüm + çok-açılı orkestra (YZLLM "MyGort hiçbir sorunu atlamasın"):**
   Hiçbir şey sorma modu AÇIKKEN bir mekanik gate (Faz 10-17, özellikle Faz 16 E2E) komutu zaman aşımına/asılmaya uğrayınca
   pipeline SESSİZCE duruyordu (iş "düştü"; `failPhase`'in `isEnvironmentError` dalı koşulsuz `return`). Canlı: Faz 16 E2E
   120s timeout (WebServer node:events 5xx = dev-server boot etmedi) → "kör düzeltme yapmadım, elle inceleyin" + dur.
@@ -6685,9 +6712,9 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 
 ## 2026-07-09
 
-- **feat(otonom): "Hiçbir şey sorma" (tam otonom) modu — MyCL kullanıcıya hiç sormaz, zor kararlar mahkemeye (YZLLM):**
-  Composer'da oto-cevabın ÜST KÜMESİ yeni bir toggle (`set_never_ask` IPC + `mycl_never_ask` localStorage + boot-sync).
-  Açıkken MyCL onay / netleştirme / faz-kapsamı / UI-inceleme (Faz 6) / tercih kararlarını KENDİ verir; kalan insan-soru
+- **feat(otonom): "Hiçbir şey sorma" (tam otonom) modu — MyGort kullanıcıya hiç sormaz, zor kararlar mahkemeye (YZLLM):**
+  Composer'da oto-cevabın ÜST KÜMESİ yeni bir toggle (`set_never_ask` IPC + `mygort_never_ask` localStorage + boot-sync).
+  Açıkken MyGort onay / netleştirme / faz-kapsamı / UI-inceleme (Faz 6) / tercih kararlarını KENDİ verir; kalan insan-soru
   noktaları (inspectClarify `ask=true`, memory-proposal, user-preference clarify) oto/mahkemeye çevrilir. **Entegre
   (yabancı) projede** var olan kodu değiştiren fix'ler (gate-autofix / failPhase / debug / Faz 13 / risk-fix) dokunulan
   mevcut davranışı **GÖSTEREREK** otomatik uygulanır (YZLLM kararı "göster + otomatik uygula" — AskUserQuestion):
@@ -6724,7 +6751,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 ## 2026-07-08
 
 - **feat(entegre): gate-fail'de "nasıl ilerleyelim?" sorusuna EDD-dokunulan-davranış bağlamı (YZLLM):**
-  Entegre modda bir hata çıkınca MyCL kullanıcıya "nasıl ilerleyelim? (Çöz/Kaydet/Tekrar)" sorar (dead-end değil —
+  Entegre modda bir hata çıkınca MyGort kullanıcıya "nasıl ilerleyelim? (Çöz/Kaydet/Tekrar)" sorar (dead-end değil —
   "Çöz" kullanıcı-başlatımlı). Artık bu soru SORULMADAN önce, o düzeltmenin EDD analizinden dokunacağı BELGELENMİŞ
   mevcut davranışı gösterir (`describeTouchedForFiles`, foreign-only) → kullanıcı "Çöz"ü bilerek seçer. Onay/kapı
   DEĞİL — sadece bilgilendirme; yalnız belgelenmiş dokunulan davranış varsa çıkar (aksi sessiz, gürültü yok) + dürüst
@@ -6755,7 +6782,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   etiketlenmemiş, non-foreign byte-aynı); README + bayat yorumlar güncellendi. 12 birim test. `npm run check` yeşil.
   B1 (yabancı-yazma onay kapısı) ile birlikte entegre-mod güvenli oto-cevap tamam.
 
-- **feat(entegre): yabancı-yazma onay kapısı — MyCL var olan kodu değiştirmeden önce EDD-bilgili onay ister (YZLLM):**
+- **feat(entegre): yabancı-yazma onay kapısı — MyGort var olan kodu değiştirmeden önce EDD-bilgili onay ister (YZLLM):**
   Entegre (foreign) modda `dispatchRiskFixes` (Faz 9 risk düzeltmeleri) oto-cevaptan BAĞIMSIZ çalışıyor +
   `behavior-consent-gate` foreign'de erken-return ediyordu → yabancı kod ONAYSIZ değişebiliyordu (entegre oto-cevap
   özelliğinin daha önce UNSAFE bulunup geri alınmasının kökü). Yeni `orchestrator/src/foreign-write-consent.ts`:
@@ -6763,7 +6790,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   BATCH onay ister (Hepsini / Yalnız seçtiklerim / Hiçbirini); yalnız onaylananlar uygulanır. `behavior-consent-gate`
   desenini yansıtır (doğrudan `emitAskq` → oto-cevaba UĞRAMAZ; karar hep kullanıcıda). **Anti-false-safe:** "EDD kaydı
   yok = güvenli" ÇIKARIMI YASAK — belgelenmemiş/analiz-dışı birimler "kapsam belirsiz" olarak GÖRÜNÜR + yine de açık
-  onay ister; EDD/graph okunamazsa da sessiz oto-onay YOK. `origin!=="foreign"` → no-op (MyCL projelerde byte-aynı).
+  onay ister; EDD/graph okunamazsa da sessiz oto-onay YOK. `origin!=="foreign"` → no-op (MyGort projelerde byte-aynı).
   Çapraz-aile mahkemesi: 2 major (gate-autofix foreign'de onaysız yazıyor) BAĞIMSIZ DOĞRULAMAYLA YANLIŞ-POZİTİF
   çıktı (gate-autofix/debug zaten `autoAnswerSuggested()`-kapılı → foreign'de ulaşılmaz) → red; gerçek bulgular
   (seedFiles fallback tutarsızlığı, ölü alan, gate-dalı testleri) düzeltildi. 15 birim test. `npm run check` yeşil.
@@ -6790,12 +6817,12 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   yeni `orchestrator/src/edd/grounding.ts` kompakt (bir-satırlık "ne yapar") genel-bakış üretir → niyet ajanı iş-listesi
   dışı / var olan davranışa dokunan bir istekte daha yerinde netleştirir, risk ajanı bir değişikliğin mevcut bir davranışı
   bozup bozmadığını haritaya karşı tartar. Faz 2'den farkı: bu BREADTH (genişlik/farkındalık), Faz 2 codegen'e DEPTH verir.
-  - **İki kanal:** inline kompakt özet (her backend bağlam alır) + `.mycl/edd-analysis.md` on-demand pointer (VARSA, "dosya
+  - **İki kanal:** inline kompakt özet (her backend bağlam alır) + `.mygort/edd-analysis.md` on-demand pointer (VARSA, "dosya
     erişimin varsa" koşullu). qa-askq CLI backend'i Read'li (varsayılan auto→cli) → tam sözleşmeleri okur; Read'siz API ajanı
     koşullu ifadeyle zararsızca yok sayar. Pointer `analysisExists` guard'lı (var olmayan dosyaya yollamaz).
   - **Parite (KATI: API=diğer modlar):** Faz 9'un HER iki yolu — CLI çok-ajanlı debate (bulucu bağlamına) + API tek-ajan
     (system prompt'a) — aynı zemini alır.
-  - **Foreign-only + güvenli:** yalnız foreign kökende (MyCL projede no-op); best-effort (bloke etmez); silinmiş birim
+  - **Foreign-only + güvenli:** yalnız foreign kökende (MyGort projede no-op); best-effort (bloke etmez); silinmiş birim
     listelenmez; kısmi kapsam ("still pending") görünür; bounded (≤50 birim); bayatlık jenerik caveat'la görünür (KATI#4).
   Çapraz-aile mahkemesi 2 major (bayat "Read'siz" önermesi → koşullu pointer eklendi / debate koşulsuz pointer → guard'a
   bağlandı) + 3 minor buldu → hepsi düzeltildi → re-verify: 0 blocker/major, regresyon yok. 8 birim test. `npm run check` yeşil.
@@ -6804,9 +6831,9 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Faz 8 TDD codegen eskiden mevcut proje bilgisinin hiçbirini almıyordu (yalnız `PROJECT_ROOT` + `SPEC_PATH`) → yabancı
   kodu her iterasyonda sıfırdan keşfedip mevcut davranışı bilmeden kırabiliyordu. Faz 2 bu boşluğu kapatır: EDD Faz 1'in
   birim-birim davranış haritasını codegen'in `initialMessage`'ına iki kanalla verir — tam harita on-demand
-  (`.mycl/edd-analysis.md`, dokunulan birim okunur) + en anahtar birimlerin sözleşmesi inline (anında zemin).
+  (`.mygort/edd-analysis.md`, dokunulan birim okunur) + en anahtar birimlerin sözleşmesi inline (anında zemin).
   - **Kanal:** `state.pending_edd_context_note` (consent-note desenini birebir yansıtır); yalnız foreign kökende kurulur
-    (MyCL'de no-op), her iki Faz 8 call-site'ında consent kapısından sonra üretilir + Faz 8'e özgü olarak try/finally'de temizlenir.
+    (MyGort'de no-op), her iki Faz 8 call-site'ında consent kapısından sonra üretilir + Faz 8'e özgü olarak try/finally'de temizlenir.
   - **Öncelik çerçevesi:** not + `edd-analysis.md` başlığı "bu BAĞLAM'dır, kısıt değil — spec bir davranışı değiştirmek
     isterse SPEC KAZANIR" der (EDD veto değil; mahkeme öncelik-uzlaşması).
   - **KATI#4 bayat koruması:** inline seçilen her birimin güncel hash'i analiz-anı hash'iyle karşılaştırılır; uyuşmazsa
@@ -6817,12 +6844,12 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 
 - **feat(edd): Entegrasyon Driven Define — yabancı projeyi birim-birim TAM anla + belgele (Faz 1 / motor, YZLLM):**
   Yabancı proje entegre edildiğinde MEVCUT davranışını BİRİM-BİRİM derin analiz eden yeni `orchestrator/src/edd/` modülü.
-  Kod DOĞRU varsayılır — bug arama YOK; amaç MyCL'in projeye tam hakim olması + belgelemesi, böylece sonraki iterasyonlar
+  Kod DOĞRU varsayılır — bug arama YOK; amaç MyGort'in projeye tam hakim olması + belgelemesi, böylece sonraki iterasyonlar
   var olan davranışı bozmadan ilerler. Kanıtlı boşluğun (Faz 8 codegen onboarding bilgisinin hiçbirini almıyordu) temelini
   kapatır — codegen'e enjeksiyon Faz 2'de.
   - **enumerate** — dil-agnostik birim listesi (KATI#1: uzantı hardcode yok, binary/boyut sniff'i; MAX_FILES tavanı YOK
     → tam kapsam; analiz-dışı dosya sessizce atlanmaz, sebeple işaretlenir → "hiçbir şey kaçmasın").
-  - **progress** — `.mycl/edd-progress.jsonl` resumable ledger (append + patch + fold, çökme-toleranslı). Tek doğruluk
+  - **progress** — `.mygort/edd-progress.jsonl` resumable ledger (append + patch + fold, çökme-toleranslı). Tek doğruluk
     kaynağı davranış kayıtları; `edd-analysis.md` bundan TÜRETİLİR.
   - **analyzer** — backend-aware PARİTE (API modu = diğer modlar, fark yok): CLI abonelik VEYA API/z.ai runTurn döngüsü;
     ikisi de salt-okunur (Read/Grep/Glob; Write/Edit/Bash/alt-ajan yasak). API yolunda executeTool-öncesi sert allowlist
@@ -6849,7 +6876,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   YZLLM canlıda gördü: "⚠️ Proje tipi otomatik belirlenemedi. UI fazları varsayılan olarak çalıştırılacak." Trace
   ([project-type-classifier.ts](orchestrator/src/project-type-classifier.ts)): AYNI proje (cave5) 07-01/02/05'te 5× **web**
   sınıflandı ama 07-07'de bir kez `no project_type block` → unknown. Model zayıf DEĞİL (Sonnet 4.6); ama CLI text-JSON
-  modunda yetenekli model bile arada tek-JSON bloğunu bozabiliyor — ve bu sınıflandırıcıda, MyCL'in relevance
+  modunda yetenekli model bile arada tek-JSON bloğunu bozabiliyor — ve bu sınıflandırıcıda, MyGort'in relevance
   sınıflandırıcısının aksine, **retry YOKTU** → ilk tökezlemede pes edip "unknown" diyordu. Artık `scoreBatchViaCli`'nin
   kanıtlı desenini uygular: geçici glitch (cli-fail / blok-yok) → **bir kez yeniden dener**; geçersiz-tip (model gerçekten
   karar veremedi) retry-edilmez (degraded döner). Fail-soft "unknown"→UI-koş korunur (kalite düşmez, yalnız
@@ -6953,7 +6980,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 ## 2026-07-06
 
 - **fix(boot): iş kuyruğundan işi alınca "niyet bekliyorum" diye tekrar sorma — kuyruk = tek narrator (YZLLM):**
-  İş kuyruğundan bir iş işlenmeye başladığında (iş metni niyeti zaten belli ediyor) MyCL AYRICA "Faz 1'deyiz,
+  İş kuyruğundan bir iş işlenmeye başladığında (iş metni niyeti zaten belli ediyor) MyGort AYRICA "Faz 1'deyiz,
   niyet bekliyorum. Ne yapmak istediğini yazman yeterli." diyip kullanıcıdan İKİNCİ kez niyet istiyordu. Kök:
   `handleOpenProject` iki narrator'ı yarıştırıyordu — `emitInitialTaskQueue` kuyruğu sürüp "▶️ İş başlıyor /
   🔄 Yeni iterasyon / 📍 kaldığım yerden devam" yazarken, `runBootStatusCheck` (boot-check) kuyruk-işini
@@ -6972,7 +6999,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 ## 2026-07-03
 
 - **fix(resume): yarım iterasyonu kapat-aç'ta kaldığı yerden devam + önceki her şeyi hatırla (YZLLM):**
-  İterasyon TAMAMLANMADAN kapatıp açınca MyCL Faz 1'e (Niyet Toplama) dönüp önceki soruları/kararları TEKRAR
+  İterasyon TAMAMLANMADAN kapatıp açınca MyGort Faz 1'e (Niyet Toplama) dönüp önceki soruları/kararları TEKRAR
   soruyordu. Kök: `current_phase` doğru persist ediliyordu ama iş-kuyruğu tek-sürücü yarım işi `running` bırakıp
   `runDevelopIteration` ile koşulsuz Faz 1'den koşuyordu. **Fix A:** yeni saf `decideBootQueueAction`
   ([resume-detection.ts](orchestrator/src/resume-detection.ts)) — `running` orphan + iterasyon-kapsamlı yarım-faz
@@ -6995,7 +7022,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Çapraz-aile mahkemesi (11 ajan) 3 kritik bulgu yakaladı → düzeltildi + doğrulandı: oto-mod güvenlik ağı
   (headless asılı kalma), kuyruk project_root binding (çapraz-proje gate bypass), realpath (bilgi ifşası).
   npm run check yeşil + browser-bridge smoke.
-- **feat(ses): MyCL cevap beklerken bip çalar + sesi aç/kapa (mute) butonu (YZLLM):**
+- **feat(ses): MyGort cevap beklerken bip çalar + sesi aç/kapa (mute) butonu (YZLLM):**
   Kullanıcıdan cevap beklenen her an (clarifying askq, gate-hatası, Faz 2 onay, Faz 6 inceleme —
   hepsi tek `askq` kanalından) kısa, nazik bir iki-ton bip çalar; pencere önündeyken de duyulur
   (kaçırma yok). Asset'siz Web Audio oscillator ([src/lib/sound.ts](src/lib/sound.ts)) → CSP
@@ -7022,8 +7049,8 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   müfettiş) — 1 YÜKSEK (tire ile uydurma Türkçe bileşikler) + 3 ORTA (Edit dalı audit simetrisi, tests/
   altı `.feature` önceliği testi, Verification kendi doğrulama) düzeltildi. check yeşil.
 - **feat(hatırlama): tekrarlayan kapı sorusunda cevabı hatırla — 3 kademeli merdiven:**
-  Aynı faz-hatası imzası ("Nasıl ilerleyelim?") tekrar geldiğinde MyCL baştan sormaz: (1) ilk kez sorar +
-  seçilen çözüm yönünü `.mycl/answer-memory.jsonl`'e kalıcı yazar; (2) yine gelince "geçen sefer X demiştin —
+  Aynı faz-hatası imzası ("Nasıl ilerleyelim?") tekrar geldiğinde MyGort baştan sormaz: (1) ilk kez sorar +
+  seçilen çözüm yönünü `.mygort/answer-memory.jsonl`'e kalıcı yazar; (2) yine gelince "geçen sefer X demiştin —
   aynı cevabı kullanayım mı?" onayı; (3) onaylanınca sonraki tekrarda sormadan oto-uygular + görünür bildirir
   (♻️). Yalnız "çözüm yönü" cevapları hatırlanır (güvenlik/kabul kararları hep yeniden onaylanır); hassas
   kapılarda Kademe 3 sessiz-oto YOK; Kademe 3 backstop (RECALL_AUTO_MAX) çözmeyen cevabın sessiz döngüsünü
@@ -7056,7 +7083,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 - **fix(kuyruk): iş yeşil tamamlandığı halde 'Düştü' kalıyordu → yeşil-sonda 'Tamamlandı' kurtarması (YZLLM: "bunu yaptı ama işaretlemedi"):**
   Canlı: "Faz 5 hatası (ertelendi)" işi, pipeline debug'a yönlenirken reconcile'da 'dropped' damgalanıyordu; ama pipeline
   sonra debug fazından ilerleyip Faz 17 yeşiline ulaşıyordu → iş "Düştü" kalıyor (kullanıcı işi yapıldı sanıyor, doğru).
-  Kök: MyCL bir işi yalnız `onTaskMaybeComplete`'te (currentTaskId set) 'done' yapıyordu; drop currentTaskId'yi sıfırlayınca
+  Kök: MyGort bir işi yalnız `onTaskMaybeComplete`'te (currentTaskId set) 'done' yapıyordu; drop currentTaskId'yi sıfırlayınca
   yeşil-sonda işaretlenecek iş kalmıyordu. Fix ([index.ts](orchestrator/src/index.ts)): YENİ `_drainTaskId` — drop'a rağmen
   yaşayan drain-işi id'si; yeşil-sonda (Faz 17) o iş HÂLÂ 'dropped' ise 'done'a kurtarılır. **Çapraz-aile mahkeme (2 Sonnet):
   EFEKTİF-VE-DOĞRU + GÜVENLİ** — `runDevelopIteration` tek-kaynak (startNextPendingTask) → yanlış-done imkânsız; eski
@@ -7080,7 +7107,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 
 - **fix: token öngörü kalitesi + sarı fazların sebebi + iterasyon log sorunları (YZLLM: "tahmin çok farklı çıktı, sarı olanların sebebini bul ve düzelt"):**
   Canlı koşuda (cave5, JS/Express) Token Zaman Çizelgesi "öngörü 536K / 130dk" dedi ama gerçek 347K / 84dk (%54 fazla);
-  Faz 10/11/13 sarı kaldı. 3 Explore + 1 Plan + 3 Sonnet müfettiş kökü doğruladı. 4 MyCL düzeltmesi (cave5 test-hedef
+  Faz 10/11/13 sarı kaldı. 3 Explore + 1 Plan + 3 Sonnet müfettiş kökü doğruladı. 4 MyGort düzeltmesi (cave5 test-hedef
   projesinin kendi test/db bug'ları — Faz 15/16 kırmızı — KAPSAM DIŞI, KATI #5):
   **(4) Öngörü yeniden-tasarımı** ([cost-forecast.ts](orchestrator/src/cost-forecast.ts) YENİ + [TokenTimelinePanel.tsx](src/components/TokenTimelinePanel.tsx)):
   naif `avgTotal×17` (ağır Faz 8/9/15 ortalamayı şişirip tüm fazlara yayıyordu) → HER fazın kendi geçmiş MEDYANI
@@ -7107,7 +7134,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 ## 2026-07-01
 
 - **fix(döngü): aynı soru tekrar tekrar sorulmuyor + önceki karar hatırlanıyor + model gürültüsü kesildi + kalıcı kabul (YZLLM: "aynı konuyu 4 kez sordu, uzun döngüye girdi, önceki kararımı hatırlamıyor"):**
-  Canlı Faz 8'de MyCL aynı tech-debt gate hatasını (dev-login parolası + boş catch) tekrar tekrar sordu; kullanıcı hep
+  Canlı Faz 8'de MyGort aynı tech-debt gate hatasını (dev-login parolası + boş catch) tekrar tekrar sordu; kullanıcı hep
   aynı çözümü seçti, fix → Faz 8 yeniden → gate yine fail → tekrar sor. 3 Explore + çapraz-aile Sonnet 4.6 mahkemesi
   kökü doğruladı. 4 düzeltme:
   **(A) Manuel modda loop-guard** ([index.ts](orchestrator/src/index.ts) failPhase): `autoSolveSig` sayacı artık
@@ -7120,7 +7147,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (dev-login çelişkisini de dolaylı çözer). Bellek-içi (tek oturum), imza kırılmaz.
   **(C) Model-seçim gürültüsü**: `🧠 ... modeli seçildi` satırı yalnız DEĞİŞİNCE yazılıyor
   ([model-catalog.ts](orchestrator/src/model-catalog.ts) `modelChoiceLineIfChanged`; phase-0/4/8).
-  **(D) Kalıcı kabul**: kullanıcı bir tech-debt bulgusunu kalıcı kabul edince `.mycl/accepted-findings.jsonl`'e
+  **(D) Kalıcı kabul**: kullanıcı bir tech-debt bulgusunu kalıcı kabul edince `.mygort/accepted-findings.jsonl`'e
   yazılıyor; tech-debt-scanner o (dosya+kategori+snippet) anahtarını sonraki iterasyonlarda ATLIYOR → döngü KALICI
   kırılıyor. GÖRÜNÜR (kabul edilen bulgular tek tek dökülür) + geri-alınabilir (satır sil) + snippet-hassas (farklı
   gerçek parola yine işaretlenir). **Çapraz-aile mahkeme 3 Sonnet 4.6 müfettişi** (frozen-goal / güvenlik-false-negative
@@ -7165,7 +7192,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 
 - **fix(fallback): API kredisi bitince CLI aboneliğe geçilir (artık denenmeden z.ai'ye düşmüyor) + orkestratör direktifi değerlendirebilir (YZLLM, canlı log teşhisi):**
   Canlı koşuda (paketlenmiş .app) kullanıcı "API çökünce Claude aboneliğe geç" direktifi verdi; orkestratör "Yönerge
-  değerlendirilemedi" dedi + API kredisi bitince z.ai'ye düştü. Log incelemesi (`.mycl/trace.log`) + çapraz-aile
+  değerlendirilemedi" dedi + API kredisi bitince z.ai'ye düştü. Log incelemesi (`.mygort/trace.log`) + çapraz-aile
   Sonnet 4.6 mahkemesi iki kök buldu:
   **Bug 1 (asıl kök):** CLI orkestratör direktifi DEĞERLENDİRDİ ("KARAR: BENİMSE" düz-metni döndürdü, hatta direktifi
   onayladı) ama [cli-orchestrator.ts](orchestrator/src/orchestrator-agent/cli-orchestrator.ts) ZORUNLU karar-JSON bloğu
@@ -7244,12 +7271,12 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   karar verir → yeni mesaj ya da 60 sn'lik banner-heartbeat onu aşağı yankılamaz. İlk-açılış scroll'u ve faza
   tıklayınca o mesaja gitme ayrı/korunur. check yeşil.
 
-- **feat(yedek): ~/.mycl/backups proje başına son 3 yedeği tutar + test artık gerçek ~/.mycl'i kirletmez (YZLLM):**
+- **feat(yedek): ~/.mygort/backups proje başına son 3 yedeği tutar + test artık gerçek ~/.mygort'i kirletmez (YZLLM):**
   Oto-düzeltme öncesi kopya-yedekleri ([fix-snapshot.ts](orchestrator/src/fix-snapshot.ts)) sınırsız birikiyordu
   (adminpanel 111, Vestel_BO 25…). Artık her yeni yedekten sonra o projenin EN YENİ 3 yedeği tutulur, eskiler budanır
   (`pruneProjectBackups`, yalnız o projeye dokunur, fail-soft; just-created yedek hep en yeni→korunur). Ayrıca KÖK
-  TEMİZLİK: `fix-snapshot.test.ts` `MYCL_HOME`'u izole etmiyordu → her test koşusu gerçek `~/.mycl/backups`'a
-  `mycl-snap-*` artifact'ı bırakıyordu (1835 birikmişti); test artık temp home kullanır (gerçek dizin kirlenmez).
+  TEMİZLİK: `fix-snapshot.test.ts` `MYGORT_HOME`'u izole etmiyordu → her test koşusu gerçek `~/.mygort/backups`'a
+  `mygort-snap-*` artifact'ı bırakıyordu (1835 birikmişti); test artık temp home kullanır (gerçek dizin kirlenmez).
   3 birim test (son-3 / yalnız-kendi-projesi / ≤3-no-op). check yeşil.
 
 - **fix(çeviri): çeviri ajanı artık kelime-kelime DEĞİL, ANLAM-odaklı anlaşılır Türkçe üretir (YZLLM):**
@@ -7280,7 +7307,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Orkestra panelinin altındaki yeni composer "iş" değil, işin NASIL yapılacağına dair KALICI bir ÇAPA verir (örn.
   "projelerde her zaman versiyonlama yapalım"). Orkestratör salt-okunur değerlendirir ([user-directives.ts](orchestrator/src/user-directives.ts)
   `buildDirectiveEvalPrompt`/`parseDirectiveVerdict`): **itirazı varsa söyler** (kaydetmez), **yoksa benimser** →
-  `~/.mycl/directives.md`'ye ekler ([index.ts](orchestrator/src/index.ts) `handleOrchestratorDirective`); benimsenen
+  `~/.mygort/directives.md`'ye ekler ([index.ts](orchestrator/src/index.ts) `handleOrchestratorDirective`); benimsenen
   yönerge sonraki TÜM orkestratör prompt'larına "## KULLANICI KALICI YÖNERGELERİ" olarak enjekte edilir
   ([context-builder.ts](orchestrator/src/orchestrator-agent/context-builder.ts)) → çapraz-proje uygulanır (CLI+SDK+Auto
   pariteli). Pipeline/faz TETİKLENMEZ (questionMode). İşaretçi parse edilemezse fail-closed (kaydetmez, dürüst söyler).
@@ -7302,7 +7329,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (handleOpenProject kapsamı state populate sonrası emit eder) + gate-failed faz asla soluklaşmaz. HÜKÜM: PROCEED.
 
 - **fix(z.ai): Claude (abonelik+API) tükenince z.ai'ya OTOMATİK geç — "z.ai tükendi" YALANI kökünden düzeltildi (YZLLM canlı bug):**
-  Canlı koşuda z.ai bakiyesi $6.29 olmasına rağmen MyCL Faz 1'de "⛔ tüm sağlayıcılar tükendi (Claude kredisi/limiti + z.ai)"
+  Canlı koşuda z.ai bakiyesi $6.29 olmasına rağmen MyGort Faz 1'de "⛔ tüm sağlayıcılar tükendi (Claude kredisi/limiti + z.ai)"
   deyip işi bloke etti — çünkü hata-analizi ([error-analysis.ts](orchestrator/src/error-analysis.ts)) Claude account-error
   görünce z.ai'yi HİÇ DENEMEDEN `failPermanent` çağırıyordu (önceki "z.ai evrensel" işi bu yolu kapsamamıştı). İlke:
   **"z.ai HER ZAMAN, Claude abonelik VE API yoksa kullanılsın."** Düzeltme: (1) error-analysis account-error'da z.ai
@@ -7327,7 +7354,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   PROCEED-WITH-NOTE → iki not da giderildi (300-cap store + ölü CSS). check yeşil.
 
 - **fix(sağlayıcı): Claude tükenince z.ai EVRENSEL devralır + kredi/yetki hatasında boş döngüler kırılır (YZLLM canlı bug):**
-  Canlı koşuda Claude aboneliği limitli + API kredisi bitti ("credit balance too low") → MyCL anlamsız döngüye
+  Canlı koşuda Claude aboneliği limitli + API kredisi bitti ("credit balance too low") → MyGort anlamsız döngüye
   girdi, z.ai fallback'i devreye girmedi. Dört parça: **(1)** z.ai account-error fallback'i artık CLI/Auto yolunda da
   var (önce yalnız SDK [claude-api.ts](orchestrator/src/claude-api.ts) `runTurn`'deydi): [cli-session.ts](orchestrator/src/cli-session.ts)
   `extraEnv` aldı, `resolveCliProvider`'a `accountErrorFallback` opt'u, [production-schema-cli-backend.ts](orchestrator/src/base/production-schema-cli-backend.ts)
@@ -7351,7 +7378,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   kaçıramaz). (2) [orchestrator-system.md](assets/agent-prompts/orchestrator-system.md): yeni iş (`develop_new_or_iter`)
   seçilince mesaj eylemle tutarlı olmalı — bayat faza atıf + "resume" dili yasak. +2 test. check yeşil.
 
-- **fix(dil): MyCL mesajları kullanıcıya sade + kısa + jargonsuz (YZLLM: "kapı mapı anlamam; çok uzatıyor"):**
+- **fix(dil): MyGort mesajları kullanıcıya sade + kısa + jargonsuz (YZLLM: "kapı mapı anlamam; çok uzatıyor"):**
   YZLLM debug akışındaki mesajların jargonlu ("CSP kapısı", "2. derece bağımlı", "deterministik", "ölü yedek")
   ve uzun olmasından şikayet etti. (1) [phase-0.ts](orchestrator/src/phase-0.ts): uzun "Etki alanı" listesi (8 modül
   + yüksek/düşük risk + neden) KULLANICIDAN kaldırıldı — analiz içeride (audit + WTF + codegen payload) kalır,
@@ -7372,9 +7399,9 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   forced-CLI / non-zai regresyon / key fallback) doğrulandı. check yeşil (1676 test).
 
 - **fix(dil): kullanıcıya yazılan Türkçe'de tire ile uydurma bileşik kullanılmaz (YZLLM: "anlamıyorum, kullanma"):**
-  YZLLM uyardı: "önceden-var" gibi iki kelimeyi tire ile birleştirip uydurma bileşik yapma — okunmuyor; MyCL de
+  YZLLM uyardı: "önceden-var" gibi iki kelimeyi tire ile birleştirip uydurma bileşik yapma — okunmuyor; MyGort de
   kullanmasın. Görünür mesaj düzeltildi ([phase-8.ts](orchestrator/src/phase-8.ts): "önceden-var kırmızıdan" →
-  "zaten önceden başarısız olan testlerden"). MyCL'e öğretildi: [orchestrator-system.md](assets/agent-prompts/orchestrator-system.md)
+  "zaten önceden başarısız olan testlerden"). MyGort'e öğretildi: [orchestrator-system.md](assets/agent-prompts/orchestrator-system.md)
   Dil disiplini bölümüne kural + [translator.ts](orchestrator/src/translator.ts) EN→TR sistem prompt'una 8. kural
   (Türkçe üretirken tireyle bileşik yapma — bu sadık çeviridir, yeniden ifade değil; bileşik bozuk Türkçe). DOĞRU yazım:
   "önceden var olan", "yaşayan dökümantasyon", "sahte yeşil". Tire yalnız gerçek teknik jetonda (dosya yolu, kod adı,
@@ -7382,12 +7409,12 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   paralel akışla; her değişiklik elle gözden geçirildi, bir aşırı düzeltme geri alındı — "gate" terimi korundu). check yeşil (1669 test).
 
 - **feat(entegre/recent): "Proje Aç" ile açılan proje son projelerde görünür — okunamayan-proje KOPYAsı dahil:**
-  YZLLM ("entegre modunda açtığım proje de son projelere gelsin"): MyCL okunamayan (ev-altı/sandbox) bir projeyi
-  ev-DIŞI `/Users/Shared/MyCL Projeler/<isim>-<hash>`'e kopyalayıp KOPYAYI açıyor (`open_project_request`), ama o
+  YZLLM ("entegre modunda açtığım proje de son projelere gelsin"): MyGort okunamayan (ev-altı/sandbox) bir projeyi
+  ev-DIŞI `/Users/Shared/MyGort Projeler/<isim>-<hash>`'e kopyalayıp KOPYAYI açıyor (`open_project_request`), ama o
   kopya recent'e DÜŞMÜYORDU — Splash'ın `add_recent_project`'ini baypas ediyordu. [App.tsx](src/App.tsx): recent kaydı
   artık TEK NOKTADAN proje-açılış effect'inde (Splash-pick + recent-tıklama + kopya-reopen hepsi `projectPath` set eder),
   `register_window_project`'TEN BAĞIMSIZ kendi try'ında (mahkeme B-6: register fail edince recent sessizce atlanmasın).
-  [Splash.tsx](src/components/Splash.tsx) `recentDisplayLabel`: "MyCL Projeler" altındaki kopya yolu dostça gösterilir
+  [Splash.tsx](src/components/Splash.tsx) `recentDisplayLabel`: "MyGort Projeler" altındaki kopya yolu dostça gösterilir
   (hash son-eki atılır → "cave5", **"entegre kopyası"** rozeti); gerçek yol reopen + tooltip'te korunur. Kopya re-copy
   EDİLMEZ (mevcut hedef → işin korunur), recent.rs dedupe → çift-girdi yok. Cross-family mahkeme (Sonnet 4.6): PROCEED. check yeşil (1667 test).
 
@@ -7443,7 +7470,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   "Güvenlik Taraması (DAST)" butonu zaten katana+nuclei ile full-projede aktif tarama yapıyordu; artık BULGULAR otomatik düzeltme-iterasyonlarına dönüşüyor. (1) [dast-runner.ts](orchestrator/src/dast-runner.ts): `runDast` artık `summary` (bulgu detayları) döndürür; yeni SAF `severityToPriority` (kritik→1…info→5), `findingToTaskText`, `dedupeFindingsByTemplate` (aynı zafiyet çok URL'de → tek iş, per-URL sel yok). (2) [task-queue](orchestrator/src/task-queue/types.ts): `source="security"` + `from_phase` alanları; `nextAutoPendingTask` security'yi de auto-drain'e alır. (3) [index.ts](orchestrator/src/index.ts) `enqueueSecurityFindings`: her benzersiz bulgu `source="security"`+`from_phase=3`+severity-önceliğiyle kuyruğa; DAST butonu sonucu bunu çağırır. (4) `runDevelopIteration(text, {seedIntent, startPhase})` + `startNextPendingTask`: güvenlik sistem-işi niyet bulgudan türetildiği için **Faz 1/2 atlanır, intent_summary seed'lenip Faz 3'ten başlar** → sona kadar gider (Faz 3 yalnız intent_summary'yi gerektirir). check yeşil (1298 test, +4). KALAN: Faz 17'yi (Sızma Testi) bu akışa bağlamak.
 
 - **feat(STANDART: ziyaretçi dijital parmak izi + profil + login-mismatch mail doğrulama — her üretilen app):**
-  Her MyCL projesi için codegen standardı (backend varsa). [phase-08-tdd.md](assets/templates/phase-08-tdd.md) yeni MANDATORY bölüm: (1) server-side dijital parmak izi (`computeFingerprint` SAF, IP/24 + UA ailesi + dil + client-hints SHA-256; `visitor_id` httpOnly çerez); (2) ziyaretçi profili + revisit tanıma + kullanıcıya çoğa-çok eşleme; (3) sayfa/işlem logu (`visitor_events`, PII'siz); (4) **step-up:** kimlik doğruysa ama parmak izi FARKLIysa korumalı sayfalardan ÖNCE `pending_verification` → kayıtlı maile **8 haneli alfanumerik** (karışan harf çıkarılmış, hash'li) kod → `/dogrulama` → **3 dk** geçerli, 5 deneme kilit → doğru kod parmak izini `known_fingerprints`'e ekler. RED-first TDD adımları. [phase-07-db.md](assets/templates/phase-07-db.md): `visitors`/`visitor_events`/`login_verifications` tabloları. [phase-05-ui.md](assets/templates/phase-05-ui.md): `/dogrulama` sayfası UI (kod formu + 3dk geri sayım + yeniden-gönder, korumalı veri sızdırmaz). check yeşil.
+  Her MyGort projesi için codegen standardı (backend varsa). [phase-08-tdd.md](assets/templates/phase-08-tdd.md) yeni MANDATORY bölüm: (1) server-side dijital parmak izi (`computeFingerprint` SAF, IP/24 + UA ailesi + dil + client-hints SHA-256; `visitor_id` httpOnly çerez); (2) ziyaretçi profili + revisit tanıma + kullanıcıya çoğa-çok eşleme; (3) sayfa/işlem logu (`visitor_events`, PII'siz); (4) **step-up:** kimlik doğruysa ama parmak izi FARKLIysa korumalı sayfalardan ÖNCE `pending_verification` → kayıtlı maile **8 haneli alfanumerik** (karışan harf çıkarılmış, hash'li) kod → `/dogrulama` → **3 dk** geçerli, 5 deneme kilit → doğru kod parmak izini `known_fingerprints`'e ekler. RED-first TDD adımları. [phase-07-db.md](assets/templates/phase-07-db.md): `visitors`/`visitor_events`/`login_verifications` tabloları. [phase-05-ui.md](assets/templates/phase-05-ui.md): `/dogrulama` sayfası UI (kod formu + 3dk geri sayım + yeniden-gönder, korumalı veri sızdırmaz). check yeşil.
 
 - **feat(UI chat: beyaz assistant balonu → koyu temaya uyumlu + balonlara "Yanıtla" butonu):**
   (1) `.msg.assistant` BEYAZ (`#f0f5f7`) idi, koyu temada sırıtıyordu → [App.css](src/App.css) `--bubble-assistant-bg` koyu nötr gri tint + açık metin + sınır (system'in mavi-tintinden ayırt edilir, uyumlu); beyaz-balon link override'ı (koyu mavi) → açık mavi. (2) Her balona **"Yanıtla" (↩)** butonu ([ChatPanel.tsx](src/components/ChatPanel.tsx), kopyala butonunun solunda, hover'da) → basınca composer üstünde alıntı önizleme chip'i; gönderince mesaja markdown blockquote alıntı (kırpılmış 280 char) eklenir → orkestratör/main bağlamı görür. check yeşil.
@@ -7455,7 +7482,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (#1) Faz-8 repro-first gate, tip-only refactor / ölü-kod removal / re-export gibi STATIC-ONLY değişiklikte runtime kırmızı→yeşil İMKANSIZ olduğu için fix'i reddediyordu → fix hiç uygulanmadan döngü (canlı: Faz 11 simplify ↔ Faz 8, affected=0; orkestratör doğruladı). FIX: yeni [git.ts](orchestrator/src/git.ts) `getDiffSinceRef` + [phase-8.ts](orchestrator/src/phase-8.ts) `isStaticOnlyChange`/`isStaticSafeAddedLine` — değişiklik static-only ise (eklenen her satır tip/yorum/boş/import-type/re-export/kapanış VEYA sadece silme; yeni prod dosyası yok) repro zorunluluğu DÜŞER. Suite-green (tddOk) + tech-debt + AC kontrolleri AYNEN kalır → gate ZAYIFLAMAZ, regresyon yine yakalanır; yalnız imkansız-repro döngüsü kırılır (audit: `repro-static-only-exempt`). (#4) Hang-timeout: [error-analysis.ts](orchestrator/src/error-analysis.ts) CLI yolu `timeoutMs:0` + 30dk default wall-clock → triage için fazla (canlı 44dk "model çalışıyor" donması) → `wallClockMs: 900_000` (15dk; idle yok, thinking ölmez). [cli-orchestrator.ts](orchestrator/src/orchestrator-agent/cli-orchestrator.ts) routing kararı `wallClockMs: 600_000` (10dk; idle 3dk no-output hang'i zaten yakalar). check yeşil (1294 test, +6). KALAN gate-fix: #3 fix-dispatch originating-faza dönsün (tetikleyici Task-2'de hafifledi).
 
 - **feat(ÖNDEN-DOĞRU config — "sarı kalmasın": Faz-16 playwright webServer + Faz-11 ts-prune Next.js-aware + Faz-12 perf-DRY):**
-  Sarı = gate fail-then-fix. Codegen/MyCL config'i BAŞTAN doğru üretirse gate temiz geçer (ensureCspMeta deseni). (1) **Faz-16:** [playwright-setup.ts](orchestrator/src/playwright-setup.ts) `renderPlaywrightConfig` artık `devCommand` alıp **`webServer` bloğu** yazar (`command`, `url`, `reuseExistingServer:true`, `timeout`, `env.PORT` = MyCL dev-launcher ile aynı) → E2E koşarken dev server OTOMATİK ayağa kalkar (ayaktaysa reuse) → "server yok" fail'i yok. Çağrı yerleri (index.ts/verify-feature.ts) profil `commands.dev`'i geçirir. (2) **Faz-11:** yeni [ensure-gate-configs.ts](orchestrator/src/ensure-gate-configs.ts) `ensureTsPruneConfig` — Next.js projesinde `.ts-prunerc.json` yoksa framework-convention dosyalarını (app router `page/layout/route/…`, `pages/`, `middleware`, `next.config`) `ignore` eden bir tane yazar → ts-prune false-positive vermez (gerçek bileşen ölü-export'u yine yakalanır); [mechanical-runner.ts](orchestrator/src/base/mechanical-runner.ts) ts-prune scan'inden ÖNCE çağırır. (= gate-fix #2 Faz-11 ts-prune Next.js-aware). (3) **Faz-12:** [phase-05-ui.md](assets/templates/phase-05-ui.md) perf script `vite build --mode production && echo` → **`npm run build`** (DRY: build'i yeniden kullan, bundler komutunu çiftleme) + Next.js `outputFileTracingRoot: __dirname` notu (workspace-root uyarısı sussun). check yeşil (1288 test, +6).
+  Sarı = gate fail-then-fix. Codegen/MyGort config'i BAŞTAN doğru üretirse gate temiz geçer (ensureCspMeta deseni). (1) **Faz-16:** [playwright-setup.ts](orchestrator/src/playwright-setup.ts) `renderPlaywrightConfig` artık `devCommand` alıp **`webServer` bloğu** yazar (`command`, `url`, `reuseExistingServer:true`, `timeout`, `env.PORT` = MyGort dev-launcher ile aynı) → E2E koşarken dev server OTOMATİK ayağa kalkar (ayaktaysa reuse) → "server yok" fail'i yok. Çağrı yerleri (index.ts/verify-feature.ts) profil `commands.dev`'i geçirir. (2) **Faz-11:** yeni [ensure-gate-configs.ts](orchestrator/src/ensure-gate-configs.ts) `ensureTsPruneConfig` — Next.js projesinde `.ts-prunerc.json` yoksa framework-convention dosyalarını (app router `page/layout/route/…`, `pages/`, `middleware`, `next.config`) `ignore` eden bir tane yazar → ts-prune false-positive vermez (gerçek bileşen ölü-export'u yine yakalanır); [mechanical-runner.ts](orchestrator/src/base/mechanical-runner.ts) ts-prune scan'inden ÖNCE çağırır. (= gate-fix #2 Faz-11 ts-prune Next.js-aware). (3) **Faz-12:** [phase-05-ui.md](assets/templates/phase-05-ui.md) perf script `vite build --mode production && echo` → **`npm run build`** (DRY: build'i yeniden kullan, bundler komutunu çiftleme) + Next.js `outputFileTracingRoot: __dirname` notu (workspace-root uyarısı sussun). check yeşil (1288 test, +6).
 
 - **change(CSP: DEV DAHİL hiç `unsafe-*` YOK — dev-only carve-out KALDIRILDI):**
   Canlı remax_BO CSP'sinde `script-src ... 'unsafe-eval'` vardı (CSP Evaluator flag'ledi) — eski dev-only Fast-Refresh carve-out'undan. (1) [csp-compliance.ts](orchestrator/src/csp-compliance.ts) `violationsInLine`: `devGated` istisnası (NODE_ENV!=='production' / isDev / `__DEV__` / `import.meta.env.DEV` …) KALDIRILDI → tırnaklı `'unsafe-*'` token'ı her zaman ihlal (yorum satırları yine elenir). (2) Tarama kapsamı: config dosyaları (`*.config.js/ts`) artık genel taranmasa da **yalnız CSP `unsafe-token`** için taranır — Next.js/Vite header-CSP'si tam orada tanımlanır (eval/inline-style build-zamanı yapıları yanlış-pozitif vermesin diye diğer türler config'te atlanır); test/spec fixture'ları tam atlanır. (3) [phase-05-ui.md](assets/templates/phase-05-ui.md): "dev hot-reload carve-out" talimatı → "NO dev carve-out — ZERO unsafe-* in dev EITHER; Fast Refresh çalışmayabilir → manuel yenile; güvenlik > dev-konfor; inline bootstrap için per-request nonce". Faz-13 csp-check.mjs zaten herhangi unsafe direktifi (sev≤40) blokluyor — politika dev/prod artık tek+strict olduğu için ek değişiklik gerekmedi. TRADE-OFF: unsafe-eval'siz hot-reload bozulur (manuel refresh). check yeşil (1282 test, +2 CSP testi). ESKİ KARARI TERS ÇEVİRİR (2026-06-17 "vite.config dev-CSP false-positive" → YZLLM 2026-06-19 override).
@@ -7464,12 +7491,12 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Eski F4 kuralı (program 6/8) proje-içi **PDF kullanım kılavuzu** (`public/docs/kullanim-kilavuzu.pdf`, headless Chromium + `page.pdf()`) üretiyordu. KALDIRILAN: `generateGuidePdf` + PDF-only HTML yardımcıları (`buildGuideHtml`/`markdownToHtml`/`escapeHtml`/`extractRoutesFromFeatures` — sonuncusu zaten [living-docs.ts](orchestrator/src/living-docs.ts)'te kopya, testi orada) + pipeline-end PDF çağrısı ([index.ts](orchestrator/src/index.ts)) + `guide-pdf.test.ts`. KORUNAN: app-içi kılavuzun ekran görüntüleri — `guide-pdf.ts` → **[guide-shots.ts](orchestrator/src/guide-shots.ts)** olarak yeniden adlandırıldı (yalnız `generateGuideShots`; dürüst isim, PDF üretmiyor). [phase-05-ui.md](assets/templates/phase-05-ui.md) zaten "NOT a PDF" diyordu — değişmedi. check yeşil.
 
 - **feat(Faz 5 LOGIN-İSTİSNASI: auth'lu app'te reviewer giremezse tasarımı göremez → MİNİMAL dev-login Faz 5'te):**
-  Tavuk-yumurta: Faz 5 UI-only (backend Faz 8). App'te login varsa Faz-6 reviewer authenticated UI'ye (panel) ULAŞAMIYOR — login backend yok → `POST /api/auth/login` 404 → sadece login ekranını görüyor (canlı remax_BO: "giremedim, şifre ne?"). ÇÖZÜM: LOGIN/AUTH için İSTİSNA — Faz 5 minimal çalışan dev-login yazar (login/logout endpoint + session + 1 SABİT seed kullanıcı), reviewer giriş yapıp paneli inceler; gerisi Faz 8. (1) [tool-handlers.ts](orchestrator/src/tool-handlers.ts): `extra_allowed_patterns` — phase-deny'ı (`extra_denied_paths`) EZER ama default-deny'ı (`.mycl/.git`) EZMEZ (güvenlik; 3 test: auth izinli / non-auth denied kalır / `.git` korunur). (2) [phase-5.ts](orchestrator/src/phase-5.ts): `AUTH_EXCEPTION_PATTERNS` (auth/login/logout/session) toolCtx'e bağlı → auth yolları yazılabilir, non-auth app'te no-op. (3) [phase-05-ui.md](assets/templates/phase-05-ui.md): istisna talimatı — minimal scope, stack-bağımsız, seed şifre login ekranında **dev-only ipucu** (reviewer görsün); GÜVENLİK: sabit dev-değeri (gerçek key DEĞİL) + prod'a sızmaz. (4) [phase-08-tdd.md](assets/templates/phase-08-tdd.md): Faz 8 dev-login'i GERÇEK DB-auth ile DEĞİŞTİRİR (çiftleme yok; sabit seed prod'a kalmaz). check yeşil (1289 test).
+  Tavuk-yumurta: Faz 5 UI-only (backend Faz 8). App'te login varsa Faz-6 reviewer authenticated UI'ye (panel) ULAŞAMIYOR — login backend yok → `POST /api/auth/login` 404 → sadece login ekranını görüyor (canlı remax_BO: "giremedim, şifre ne?"). ÇÖZÜM: LOGIN/AUTH için İSTİSNA — Faz 5 minimal çalışan dev-login yazar (login/logout endpoint + session + 1 SABİT seed kullanıcı), reviewer giriş yapıp paneli inceler; gerisi Faz 8. (1) [tool-handlers.ts](orchestrator/src/tool-handlers.ts): `extra_allowed_patterns` — phase-deny'ı (`extra_denied_paths`) EZER ama default-deny'ı (`.mygort/.git`) EZMEZ (güvenlik; 3 test: auth izinli / non-auth denied kalır / `.git` korunur). (2) [phase-5.ts](orchestrator/src/phase-5.ts): `AUTH_EXCEPTION_PATTERNS` (auth/login/logout/session) toolCtx'e bağlı → auth yolları yazılabilir, non-auth app'te no-op. (3) [phase-05-ui.md](assets/templates/phase-05-ui.md): istisna talimatı — minimal scope, stack-bağımsız, seed şifre login ekranında **dev-only ipucu** (reviewer görsün); GÜVENLİK: sabit dev-değeri (gerçek key DEĞİL) + prod'a sızmaz. (4) [phase-08-tdd.md](assets/templates/phase-08-tdd.md): Faz 8 dev-login'i GERÇEK DB-auth ile DEĞİŞTİRİR (çiftleme yok; sabit seed prod'a kalmaz). check yeşil (1289 test).
 
 ## 2026-06-18
 
 - **feat(Faz 5: dev-server "ayakta" YETMEZ → 200/3xx SERVİS ettiğini doğrula (build-breaker yakala) + görsel-ajan hang timeout):**
-  Canlı remax_BO: `HelpButton` (`'use client'`) server-only `lib/help.server`'ı (`import 'server-only'`+`fs`) import etti → client bundle'a sızdı → Next.js tüm build'i kırdı → TÜM route 500. Ama [dev-server-launcher.ts](orchestrator/src/dev-server-launcher.ts) `tryDevServerChain` "ready" = HERHANGİ HTTP yanıtı (500 dahil) sayıyordu → phase-5 "✅ Dev server hazır" deyip geçiyordu → **bozuk app Faz 6 incelemesine geçti** (kullanıcı 500 gördü). FIX: (1) `waitForDevServer`'a `serving` modu — 5xx HARİÇ her yanıt (2xx/3xx/4xx) OK; 4xx'i kabul eder (404-on-`/` app yanlış-pozitif YOK), yalnız build-kıran 5xx'i reddeder. (2) [phase-5.ts](orchestrator/src/phase-5.ts) create-flow: dev-server "ready" sonrası `/` gerçekten servis ediyor mu (kalıcı 5xx değil) DOĞRULA → değilse `failPhase` → Faz 0 debug ASIL build hatasını (server-only sızıntısı / syntax) bulup düzeltir. Correct-by-construction: "derlendi/process-başladı" ≠ "servis ediyor". (3) [visual-design-agent.ts](orchestrator/src/visual-design-agent.ts): `captureScreenshot` 60s timeout — HANG → skip (canlı bir app'i screenshot'larken 50s+ asıldığı gözlemlendi; try/catch throw'u yakalar HANG'i yakalamaz → MyCL'in tekrar eden hang-sınıfının biri). (4) [pipeline-e2e.test.ts](orchestrator/test/integration/pipeline-e2e.test.ts): dev-server + görsel-ajan mock (gerçek 5173/screenshot'a bağımlı kalmasın → izole). check yeşil (1286 test).
+  Canlı remax_BO: `HelpButton` (`'use client'`) server-only `lib/help.server`'ı (`import 'server-only'`+`fs`) import etti → client bundle'a sızdı → Next.js tüm build'i kırdı → TÜM route 500. Ama [dev-server-launcher.ts](orchestrator/src/dev-server-launcher.ts) `tryDevServerChain` "ready" = HERHANGİ HTTP yanıtı (500 dahil) sayıyordu → phase-5 "✅ Dev server hazır" deyip geçiyordu → **bozuk app Faz 6 incelemesine geçti** (kullanıcı 500 gördü). FIX: (1) `waitForDevServer`'a `serving` modu — 5xx HARİÇ her yanıt (2xx/3xx/4xx) OK; 4xx'i kabul eder (404-on-`/` app yanlış-pozitif YOK), yalnız build-kıran 5xx'i reddeder. (2) [phase-5.ts](orchestrator/src/phase-5.ts) create-flow: dev-server "ready" sonrası `/` gerçekten servis ediyor mu (kalıcı 5xx değil) DOĞRULA → değilse `failPhase` → Faz 0 debug ASIL build hatasını (server-only sızıntısı / syntax) bulup düzeltir. Correct-by-construction: "derlendi/process-başladı" ≠ "servis ediyor". (3) [visual-design-agent.ts](orchestrator/src/visual-design-agent.ts): `captureScreenshot` 60s timeout — HANG → skip (canlı bir app'i screenshot'larken 50s+ asıldığı gözlemlendi; try/catch throw'u yakalar HANG'i yakalamaz → MyGort'in tekrar eden hang-sınıfının biri). (4) [pipeline-e2e.test.ts](orchestrator/test/integration/pipeline-e2e.test.ts): dev-server + görsel-ajan mock (gerçek 5173/screenshot'a bağımlı kalmasın → izole). check yeşil (1286 test).
 
 - **change(YÖNLENDİRME KURALI TERSİNE: onarım → her zaman debug_triage fast-path; yeni/değişiklik → develop_new_or_iter tam pipeline):**
   ESKİ kural ([decision.ts](orchestrator/src/orchestrator-agent/decision.ts):329) "her iş Faz 1'den başlar" idi: `develop_new_or_iter`=HER yeni iş (bug/hata düzeltme DAHİL)→tam pipeline; `debug_triage`=YALNIZ pipeline-içi gate-hatası, "kullanıcı talebini buraya ASLA yönlendirme". Sonuç: canlı remax_BO'da "500 veriyor, düzelt" mesajı niyet-toplama+onay→Faz 2 (tüm pipeline ~1 saat) tetikledi — 5 dk'lık debug yerine. YZLLM'in "fix/debug ~5 dk" hedefini ihlal ediyordu. YENİ kural: var olan bir şey BOZUK/çalışmıyor ('bozuldu/çalışmıyor/açılmıyor/500/hata/düzelt') → **HER ZAMAN `debug_triage`** → Faz 0 hızlı-şerit (kök bul + hedefli faza dispatch, tam pipeline'ı yeniden başlatma, onay sorma). YENİ özellik / mevcut özelliği geliştir-değiştir (bozukluk YOK) → `develop_new_or_iter` (Faz 1'den, değişmedi). Ayraç: "bozuk mu?". LLM yine karar verir (no-regex korunur), yalnız routing kuralı netleşti. Mekanizma (debug_triage→Faz 0) zaten vardı, sadece kullanıcı-talebine açıldı. check yeşil (1286 test).
@@ -7495,7 +7522,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Canlı temiz koşuda Faz 5 = **11.5 dakika** (cost_phase: 688931ms, 15 tur). Sebep: Anthropic API geçici "529 Overloaded" → Faz 5 codegen fail → [index.ts](orchestrator/src/index.ts) `failPhase`'de 529 için özel-skip YOKtu (auth + ortam hataları var, 529 yok) → oto-çözüm/debug → **tweak-modu** → ajan ne yapacağını bilemeyip **9 dakika** cache/transcript dosyalarını (`cacheprobe.js`, `.claude/projects/...`) kurcaladı, UI yazmadı (boşa). FIX: `failPhase`'e 529/overloaded branch'i (auth/ortam ile AYNI kalıp) → oto-çözüm/debug/tweak SKIP + net mesaj ("API geçici yoğun — birkaç dakika bekle + Çalıştır; debug YAPMADIM çünkü hepsi yine API gerektirir, aynı hatayı verirdi"). check yeşil (pipeline-e2e testi sistem-yükünden flaky'ydi → CPU boşalınca izole geçti).
 
 - **fix(CSP gate YANLIŞ-POZİTİF: yorum + build-config + test-fixture'ı ihlal sanıyordu):**
-  Temiz greenfield koşuda Faz 5 CSP-gate 3 "ihlal" raporladı — ÜÇÜ DE yanlış pozitif (MyCL-debug ajanı da bağımsız doğruladı): (1) index.html'de "no unsafe-inline" AÇIKLAMA YORUMU; (2) vite.config.js dev-CSP'si (HMR için gevşek, production-build strict); (3) ajanın yazdığı csp.test.js test-fixture'ındaki `'unsafe-inline'` örneği. Kök: gate ham-metni tarıyordu (yorum/config/test ayırt etmeden). FIX [csp-compliance.ts](orchestrator/src/csp-compliance.ts): (a) `unsafe-token` yalnız TIRNAKLI CSP-directive (`'unsafe-inline'`) yakalar → tırnaksız yorum yakalanmaz; (b) `SKIP_FILE_RE` = `*.config.*` + `*.test.*`/`*.spec.*` (build-config + test = uygulama RUNTIME davranışı DEĞİL, CSP onları çalıştırmaz). İzole doğrulandı: aynı projede **0 ihlal**. check yeşil. NOT (YZLLM prensibi): gate güvenlik-ağı kalır ama yanlış-pozitif token+zaman yakıyordu → önden-doğru-tarama.
+  Temiz greenfield koşuda Faz 5 CSP-gate 3 "ihlal" raporladı — ÜÇÜ DE yanlış pozitif (MyGort-debug ajanı da bağımsız doğruladı): (1) index.html'de "no unsafe-inline" AÇIKLAMA YORUMU; (2) vite.config.js dev-CSP'si (HMR için gevşek, production-build strict); (3) ajanın yazdığı csp.test.js test-fixture'ındaki `'unsafe-inline'` örneği. Kök: gate ham-metni tarıyordu (yorum/config/test ayırt etmeden). FIX [csp-compliance.ts](orchestrator/src/csp-compliance.ts): (a) `unsafe-token` yalnız TIRNAKLI CSP-directive (`'unsafe-inline'`) yakalar → tırnaksız yorum yakalanmaz; (b) `SKIP_FILE_RE` = `*.config.*` + `*.test.*`/`*.spec.*` (build-config + test = uygulama RUNTIME davranışı DEĞİL, CSP onları çalıştırmaz). İzole doğrulandı: aynı projede **0 ihlal**. check yeşil. NOT (YZLLM prensibi): gate güvenlik-ağı kalır ama yanlış-pozitif token+zaman yakıyordu → önden-doğru-tarama.
 
 - **fix(Faz 6 UI incelemesi: "UI'yi onayla" derken dev-server GARANTİLE — orkestratör reask yolu dev-server'ı atlıyordu):**
   BULGU (adminpanel canlı): boot-resume adminpanel'i Faz 6'dan açtı + Faz 5 (dev-server başlatan faz) koşmadı → dev-server yok (portlar boş). [phase-6.ts](orchestrator/src/phase-6.ts) controller'ı dev-server-restart yapıyor AMA "onaylıyor musun" reask mesajı oradan DEĞİL — orkestratörün Faz 6-context yolundan ([index.ts:1900](orchestrator/src/index.ts)) geliyordu ve o yol dev-server'ı KONTROL ETMİYORDU → kullanıcı neyi onaylayacağını göremiyordu. FIX: ortak `ensureDevServerForReview(state, config)` helper ([smoke-test.ts](orchestrator/src/smoke-test.ts): alive-check + restartDevServerSimple + tarayıcı aç) → HEM Phase6Controller HEM index.ts reask yolu onu çağırır (DRY, tek doğruluk kaynağı). Artık "UI'yi onayla" derken dev-server garantili ayakta. check yeşil; canlı (adminpanel) doğrulanacak.
@@ -7504,12 +7531,12 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Motivasyon: Faz 5 codegen işleve odaklı (CSP/a11y/spec) → estetik elde kalıyor (canlı kanıt: sayaç çalışıyor ama çirkin). [visual-design-agent.ts](orchestrator/src/visual-design-agent.ts): dev-server açıkken sayfanın ekran görüntüsünü alır → görüntü-anlayan claude'a verir (**Read tool PNG'i GÖRSEL okur** — multimodal, ekstra mekanizma gerekmez) → ajan SADECE stil (CSS) dosyalarını güzelleştirir (renk paleti / boşluk-hizalama / tipografi / görsel hiyerarşi). [phase-5.ts](orchestrator/src/phase-5.ts): dev-server-hazır sonrası, Faz 6 (kullanıcı incelemesi) ÖNCESİ (her iki complete-yolu) → kullanıcı daha güzel bir başlangıç görür. **GÜVENLİK (işlevi/güvenliği BOZAMAZ):** `disallowedTools=[Bash,Agent,Task]` (kod-çalıştırma kaçışı + alt-ajan donması engel) + git-diff → yalnız stil dosyaları değişmeli (JSX/TS/HTML/backend → GERİ ALINIR) + CSP re-scan → inline-style eklendiyse TÜM rötuş geri alınır (CSP %100 > estetik) + non-blocking (fail → Faz 6 devam, asla pipeline kırmaz) + tweak-skip (kullanıcı-spesifik tweak ezilmez). [visual-design-agent.test.ts](orchestrator/test/visual-design-agent.test.ts) (nonStyleFiles güvenlik ayrımı + prompt kısıtları). check yeşil; canlı (adminpanel) doğrulanacak.
 
 - **fix(sandbox/ağ + cache: npm/paket-yöneticisi engellenmesin — allowedDomains + allowWrite):**
-  E2BIG-fix claude'u başlatınca GİZLİ iki engel açığa çıktı (önceden argv-E2BIG claude'u hiç başlatmadığı için görünmüyordu): (1) `sandbox.enabled` → claude AĞI da default DENY-ALL eder → `npm install` registry.npmjs.org'a ulaşamıyordu (greenfield pipeline npm-install'da takıldı, MyCL-debug çözemedi). (2) npm cache `~/.npm` (home-altı) sandbox WRITE-deny → EPERM (npm "root-owned files" diye YANLIŞ raporladı; klasör gerçekte kullanıcı-owned). İKİ fix [agent-sandbox.ts](orchestrator/src/agent-sandbox.ts): (a) `sandbox.allowedDomains` = güvenilir paket registry + prebuilt-binary host (registry.npmjs.org/yarnpkg.com/github.com vb.) — WHITELIST olduğu için keyfi domain (C2/exfil) HÂLÂ deny. (b) `filesystem.allowWrite` = [~/.npm, ~/.cache] (paket/araç cache — executable değil; auth `.claude`/`.config` write-deny KALIR). AMPİRİK (gerçek `claude --settings` + Seatbelt): registry curl=**200**, keyfi-domain=**000** (engel), `npm install` **EXIT=0 + INSTALLED_OK** (2 paket). [agent-sandbox.test.ts](orchestrator/test/agent-sandbox.test.ts) allowedDomains + allowWrite assert. check yeşil.
+  E2BIG-fix claude'u başlatınca GİZLİ iki engel açığa çıktı (önceden argv-E2BIG claude'u hiç başlatmadığı için görünmüyordu): (1) `sandbox.enabled` → claude AĞI da default DENY-ALL eder → `npm install` registry.npmjs.org'a ulaşamıyordu (greenfield pipeline npm-install'da takıldı, MyGort-debug çözemedi). (2) npm cache `~/.npm` (home-altı) sandbox WRITE-deny → EPERM (npm "root-owned files" diye YANLIŞ raporladı; klasör gerçekte kullanıcı-owned). İKİ fix [agent-sandbox.ts](orchestrator/src/agent-sandbox.ts): (a) `sandbox.allowedDomains` = güvenilir paket registry + prebuilt-binary host (registry.npmjs.org/yarnpkg.com/github.com vb.) — WHITELIST olduğu için keyfi domain (C2/exfil) HÂLÂ deny. (b) `filesystem.allowWrite` = [~/.npm, ~/.cache] (paket/araç cache — executable değil; auth `.claude`/`.config` write-deny KALIR). AMPİRİK (gerçek `claude --settings` + Seatbelt): registry curl=**200**, keyfi-domain=**000** (engel), `npm install` **EXIT=0 + INSTALLED_OK** (2 paket). [agent-sandbox.test.ts](orchestrator/test/agent-sandbox.test.ts) allowedDomains + allowWrite assert. check yeşil.
 
 - **feat(Faz 5: %100 CSP uyumluluğu — talimat + DETERMİNİSTİK gate, unsafe-* YOK):**
   İki katman:
   (1) **Talimat** — [phase-05-ui.md](assets/templates/phase-05-ui.md): kapsamlı CSP bölümü — katı politika (meta-tag; `unsafe-inline`/`unsafe-eval`/`*` YOK) + no inline-script/handler, no `eval`/`new Function`/string-timer, no inline-style (static), no `javascript:`; styling harici CSS/CSS-değişkeni; Verification'a self-verify checkpoint.
-  (2) **Deterministik gate** — [csp-compliance.ts](orchestrator/src/csp-compliance.ts) + [phase-5.ts](orchestrator/src/phase-5.ts) (codegen sonrası, dev-server öncesi; HER iki mode). Talimat-only YETMEDİ (canlı test: ajan kod-CSP-temiz yazdı AMA index.html'e meta EKLEMEDİ → tarayıcı zorlamıyordu). Gate iki adım: `scanCspViolations` (kodda unsafe-* gerektiren yapı → deterministik düzeltilemez → Faz 5 **fail**, ajan düzeltir; meta'yı ihlal VARKEN eklemek uygulamayı kırardı → önce tarama) + `ensureCspMeta` (kod temizken giriş HTML'ine katı CSP meta YOKSA MyCL **kendisi ekler** → ajan atlasa bile %100; Next/SSR → no-html skip).
+  (2) **Deterministik gate** — [csp-compliance.ts](orchestrator/src/csp-compliance.ts) + [phase-5.ts](orchestrator/src/phase-5.ts) (codegen sonrası, dev-server öncesi; HER iki mode). Talimat-only YETMEDİ (canlı test: ajan kod-CSP-temiz yazdı AMA index.html'e meta EKLEMEDİ → tarayıcı zorlamıyordu). Gate iki adım: `scanCspViolations` (kodda unsafe-* gerektiren yapı → deterministik düzeltilemez → Faz 5 **fail**, ajan düzeltir; meta'yı ihlal VARKEN eklemek uygulamayı kırardı → önce tarama) + `ensureCspMeta` (kod temizken giriş HTML'ine katı CSP meta YOKSA MyGort **kendisi ekler** → ajan atlasa bile %100; Next/SSR → no-html skip).
   CANLI test (greenfield sayaç uygulaması): Faz 5 kod-CSP-temiz üretti (App.jsx `className`+`onClick`, harici CSS, no-unsafe) ✓ ama meta eksikti → gate gerçek kodda izole koşturuldu: **0 ihlal + katı meta deterministik eklendi (unsafe-* yok)** ✓. [csp-compliance.test.ts](orchestrator/test/csp-compliance.test.ts) (10 saf pattern + 3 IO fixture). Testler yeşil (CSP testleri dahil).
 
 - **fix(sandbox/E2BIG KÖK: home'u TEK kuralla deny + proje/runtime `allowRead` ile re-allow — "spawn E2BIG: argument list too long" biter, güvenlik AYNI):**
@@ -7517,8 +7544,8 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 
 ## 2026-06-16
 
-- **change(UI: ChatPanel "MYCL" başlığı kaldırıldı + iş göstergesi HER ZAMAN kullanıcı-orijinal kısa metin):**
-  (1) ChatPanel `panel-label`'daki "MyCL" span kaldırıldı (yer kaplıyordu; "Tümünü kopyala" butonu kalır). (2) İş göstergesi (başlık/currentJob) **boot/resume'da** artık kuyruk-işinin ORİJİNAL kullanıcı-text'ini gösteriyor — [index.ts](orchestrator/src/index.ts) 701: `intent_summary_raw` (uzun-türetilmiş / fix-dispatch prompt'u "backend/src/index.js'de CREATE UNIQUE INDEX...") yerine `readTasks`→aktif(currentTaskId)/running/pending `task.text`. Artık-ölü `emitIterationIntentTr` + `translate` import'u silindi. ("İşi başlığa yazmıştık, şimdi görünmüyor" → uzun-teknik yerine kısa-iş.) 1252 test yeşil.
+- **change(UI: ChatPanel "MYGORT" başlığı kaldırıldı + iş göstergesi HER ZAMAN kullanıcı-orijinal kısa metin):**
+  (1) ChatPanel `panel-label`'daki "MyGort" span kaldırıldı (yer kaplıyordu; "Tümünü kopyala" butonu kalır). (2) İş göstergesi (başlık/currentJob) **boot/resume'da** artık kuyruk-işinin ORİJİNAL kullanıcı-text'ini gösteriyor — [index.ts](orchestrator/src/index.ts) 701: `intent_summary_raw` (uzun-türetilmiş / fix-dispatch prompt'u "backend/src/index.js'de CREATE UNIQUE INDEX...") yerine `readTasks`→aktif(currentTaskId)/running/pending `task.text`. Artık-ölü `emitIterationIntentTr` + `translate` import'u silindi. ("İşi başlığa yazmıştık, şimdi görünmüyor" → uzun-teknik yerine kısa-iş.) 1252 test yeşil.
 
 - **fix(boot-resume devamı: spec-üretici faza resume'da devs/_pending DİZİNİNİ garantile — ENOENT/"boot resume failed" önle):**
   fix(spec-missing→Faz 4) sonrası ikinci edge-case çıktı: boot-resume Faz 4'e yönlendiriyordu ama Faz 1 girişini ATLADIĞI için `ensurePendingIterationDir` çağrılmamış → `devs/_pending/<ts>/` dizini YOK → Faz 4 spec'i oraya YAZAMIYORDU (writeFile `ENOENT: open .../iter-spec.md` → "boot resume failed"). Düzeltme: [index.ts](orchestrator/src/index.ts) boot-resume'da Faz ≤4 resume'da `ensurePendingIterationDir(project_root, iteration_started_at)` çağrılıyor (fail-soft). CANLI doğrulandı (commit öncesi): devs/_pending dizini oluştu ✓, `boot-fail: 0` (önceki koşuda vardı), Faz 4 spec yazmaya başladı. 1252 test yeşil.
@@ -7548,22 +7575,22 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Canlı adminpanel koşusunda E2BIG yanlış-pozitifinde merdiven **3 tur boşa** tırmandı (Faz 8 hep "0/3 KIRMIZI" sandı; aslında testler izole 5/5 geçiyordu). YZLLM kaldırma kararı + **"iş-türüne göre oto"** seçti. **Çekirdek:** `escalatedModelEffort` (tek choke-point) artık `selectModelForTask`+`selectEffortForTask` ile İŞ-TÜRÜNE göre çözer ([escalation.ts](orchestrator/src/escalation.ts) `DOMAIN_TO_TASK`: intent→balanced; audit/briefing/spec/ui-codegen/db-design/tdd-codegen/risk-review→strong) — 6 faz (1/3/4/5/7/8 + Faz 9 risk) HİÇ değişmez (imza korundu). **Climb kaldırıldı:** [index.ts](orchestrator/src/index.ts) `failPhase` fail→üst-rung+aynı-fazı-tekrar bloğu + Faz 13 güvenlik climb SİLİNDİ → fail doğrudan derin-çözüme; güvenlik yakınsamazsa doğrudan terminal (yakınsama-kırıcı security-convergence KORUNDU → sonsuz döngü yine önlenir). **UI:** model picker KİLİDİ AÇILDI ([Settings.tsx](src/components/Settings.tsx) — kullanıcı tier modellerini seçer, config kral) + "Tırmanılan seviyeler (escalation)" paneli + `escalation_rungs` event/prop/state ([App.tsx](src/App.tsx), [events.ts](src/types/events.ts)) kaldırıldı. `recordRungOutcome`/`recordPhaseComplete` no-op (strength-öğrenme anlamını yitirdi). Ölü index fonksiyonları (`tryAdoptNewerStrongModel`/`ESCALATION_PHASES`/`phaseDomain`) silindi. Kalan iç ölü-kod (escalation.ts ladder export'ları + model-strength-report.ts + `types.escalation_rungs`) sonraki temizlik commit'inde. 1259 test yeşil.
 
 - **feat(devs/ Faz 5: SORU modu — salt-okunur danışma; composer toggle, pipeline TETİKLENMEZ):**
-  Composer'a "Soru modu" toggle'ı (oto-cevap deseni: localStorage + checkbox, [ChatPanel.tsx](src/components/ChatPanel.tsx) `data-testid=question-mode-toggle`). Açıkken kullanıcı bir İŞ değil, geçmiş çalışmadan DERS/bilgi sorar → MyCL `devs/` (iter-spec/page-spec) + `.mycl` + kodu OKUYUP Türkçe cevaplar. **Mimari ():** mesaj `user_message` yerine yeni `ask_question` IPC'sinden gider ([events.ts](src/types/events.ts) + [App.tsx](src/App.tsx) `sendUserMessage` dallanır) → ayrı `handleAskQuestion` ([index.ts](orchestrator/src/index.ts)); `user_message` akışı HİÇ değişmez (regresyon yok). Handler `respondAsOrchestrator(..., {questionMode:true})` çağırır — **mevcut orkestratör backend-seam'i yeniden kullanılır → API/CLI/Auto + no-silent-fallback BEDAVA gelir** (feedback_api_support). Orkestratör salt-okunur (Read/Grep/Bash, Write yok), zaten Türkçe (çevirmen gereksiz), main'e (codegen) gitmez. **Pipeline KESİN tetiklenmez (çift-katman):** (1) `questionMode` system-prompt talimatı `action='chat'`'e yönlendirir ([agent.ts](orchestrator/src/orchestrator-agent/agent.ts) `QUESTION_MODE_INSTRUCTION`, CLI+SDK pariteli via cli-orchestrator/respond threading); (2) handler `message_to_user`'ı basar ama `executeAgentDecision`'ı ÇAĞIRMAZ → LLM yanlış action seçse bile faz/iş başlamaz. composer placeholder + toggle title kullanıcıyı bilgilendirir. Doğrulama bütün-double-check canlı e2e'de (özellik entegrasyon-doğası; saf-mantık yok). 1259 test yeşil.
+  Composer'a "Soru modu" toggle'ı (oto-cevap deseni: localStorage + checkbox, [ChatPanel.tsx](src/components/ChatPanel.tsx) `data-testid=question-mode-toggle`). Açıkken kullanıcı bir İŞ değil, geçmiş çalışmadan DERS/bilgi sorar → MyGort `devs/` (iter-spec/page-spec) + `.mygort` + kodu OKUYUP Türkçe cevaplar. **Mimari ():** mesaj `user_message` yerine yeni `ask_question` IPC'sinden gider ([events.ts](src/types/events.ts) + [App.tsx](src/App.tsx) `sendUserMessage` dallanır) → ayrı `handleAskQuestion` ([index.ts](orchestrator/src/index.ts)); `user_message` akışı HİÇ değişmez (regresyon yok). Handler `respondAsOrchestrator(..., {questionMode:true})` çağırır — **mevcut orkestratör backend-seam'i yeniden kullanılır → API/CLI/Auto + no-silent-fallback BEDAVA gelir** (feedback_api_support). Orkestratör salt-okunur (Read/Grep/Bash, Write yok), zaten Türkçe (çevirmen gereksiz), main'e (codegen) gitmez. **Pipeline KESİN tetiklenmez (çift-katman):** (1) `questionMode` system-prompt talimatı `action='chat'`'e yönlendirir ([agent.ts](orchestrator/src/orchestrator-agent/agent.ts) `QUESTION_MODE_INSTRUCTION`, CLI+SDK pariteli via cli-orchestrator/respond threading); (2) handler `message_to_user`'ı basar ama `executeAgentDecision`'ı ÇAĞIRMAZ → LLM yanlış action seçse bile faz/iş başlamaz. composer placeholder + toggle title kullanıcıyı bilgilendirir. Doğrulama bütün-double-check canlı e2e'de (özellik entegrasyon-doğası; saf-mantık yok). 1259 test yeşil.
 
 - **feat(devs/ Faz 4b: iterasyon-SONU spec tazeleme — kök GENEL spec + per-birim page-spec.md):**
-  Yeni [devs-spec-refresh.ts](orchestrator/src/devs-spec-refresh.ts) `refreshDevsSpecs(state, config, outcome)` pipeline-end'de `finalizeDevsArtifacts`'tan SONRA FAIL-SOFT çağrılır ([index.ts](orchestrator/src/index.ts)). **İKİ seviye spec tazelenir:** **(1) kök `.mycl/spec.md`** = projenin GENEL spec'i (, detaysız, `## <yetenek>` başlıklı, AC YOK). Faz 2'den beri per-iter spec `_pending`'e yazıldığı için kök spec **bayatlıyordu** → bu onu canlı tutmanın eksik parçası (EXISTING_SPEC_DIGEST çakışma-kontrolü + relevance recall okur; genel anlatım yapısal AC listesinden daha iyi, extractSpecChunks `## Heading` böler→uyumlu, phase-9 `## Risks` artık per-iter okur→etkilenmez). **(2) `devs/<type>/<key>/page-spec.md`** = per-birim KÜMÜLATİF spec ("o sayfanın ne yaptığını iyi anlatır", tüm iterasyonların birikimi). **Desen = living-docs** (orkestratör rolü, salt-okunur Read/Grep/Glob, tek `{"kind":"specs",root_spec_md,page_specs[]}` bloğu döner, YAZIMI MyCL yapar, API modu görünür-not+no-op). `finalizeDevsArtifacts` artık `FinalizeOutcome` döndürür (`units{type,key,dir}` + `iterSpecPath` + `directDir`) → refresh bunu tüketir; dokunulan birim listesinde olmayan page-spec elenir (uydurma birim). Yeni [devs-spec-refresh.md](assets/templates/devs-spec-refresh.md) template (`assets/templates/**/*` glob ile bundle'lı). 7 saf test (prompt-build + parse: root-zorunlu + uydurma-birim-ele + boş-ele) + finalize outcome assert'leri. page-spec geçmiş iter-spec'leri Glob'lar (kümülatif). 1259 test yeşil.
+  Yeni [devs-spec-refresh.ts](orchestrator/src/devs-spec-refresh.ts) `refreshDevsSpecs(state, config, outcome)` pipeline-end'de `finalizeDevsArtifacts`'tan SONRA FAIL-SOFT çağrılır ([index.ts](orchestrator/src/index.ts)). **İKİ seviye spec tazelenir:** **(1) kök `.mygort/spec.md`** = projenin GENEL spec'i (, detaysız, `## <yetenek>` başlıklı, AC YOK). Faz 2'den beri per-iter spec `_pending`'e yazıldığı için kök spec **bayatlıyordu** → bu onu canlı tutmanın eksik parçası (EXISTING_SPEC_DIGEST çakışma-kontrolü + relevance recall okur; genel anlatım yapısal AC listesinden daha iyi, extractSpecChunks `## Heading` böler→uyumlu, phase-9 `## Risks` artık per-iter okur→etkilenmez). **(2) `devs/<type>/<key>/page-spec.md`** = per-birim KÜMÜLATİF spec ("o sayfanın ne yaptığını iyi anlatır", tüm iterasyonların birikimi). **Desen = living-docs** (orkestratör rolü, salt-okunur Read/Grep/Glob, tek `{"kind":"specs",root_spec_md,page_specs[]}` bloğu döner, YAZIMI MyGort yapar, API modu görünür-not+no-op). `finalizeDevsArtifacts` artık `FinalizeOutcome` döndürür (`units{type,key,dir}` + `iterSpecPath` + `directDir`) → refresh bunu tüketir; dokunulan birim listesinde olmayan page-spec elenir (uydurma birim). Yeni [devs-spec-refresh.md](assets/templates/devs-spec-refresh.md) template (`assets/templates/**/*` glob ile bundle'lı). 7 saf test (prompt-build + parse: root-zorunlu + uydurma-birim-ele + boş-ele) + finalize outcome assert'leri. page-spec geçmiş iter-spec'leri Glob'lar (kümülatif). 1259 test yeşil.
 
 - **feat(devs/ Faz 4a: iterasyon-SONU — _pending/<ts>/ artefaktları iş-birimi klasörlerine böl):**
   Yeni [devs-finalize.ts](orchestrator/src/devs-finalize.ts) `finalizeDevsArtifacts(state)` pipeline-end'de FAIL-SOFT çağrılır ([index.ts](orchestrator/src/index.ts), `updateLivingDocs`'tan sonra — throw pipeline'ı KIRMAZ). Akış: `_pending/<ts>/iter-spec.md`'yi oku → `computeChangedScope` (git yoksa audit write-event'lerinden) → deterministik `resolveUnits` (Faz 1 resolver). **Çoklu-birim = içerik-değil-konum bölme:** iter-spec'in TAM metni **birincil birime** (en çok dosya değişen) `devs/<type>/<key>/<ts>/iter-spec.md`; ikincil birimler `meta.json` + `spec_ref` ile birincile işaret eder (KOPYA YOK, ). Gerçek birim yoksa (saf altyapı) `devs/<ts>/` doğrudan (). `_shared/<ts>/pages.json` = sayfaya bağlanamayan değişiklikler + o iterasyonda dokunulan TÜM birimlere link ("nereler ile ortak"). Her birim `meta.json`: ts/intent/unit/files/all_units. Taşıma sonrası `_pending/<ts>/` temizlenir. iter-spec yoksa / `iteration_started_at` yoksa sessiz no-op. 4 entegrasyon testi (gerçek resolver+scope+audit fixture: çok-birim spec_ref + birim-yok-direkt + spec-yok-noop + ts-yok-noop). page-spec.md zenginleştirme + kök genel-spec tazeleme → Faz 4b. 1256 test yeşil.
 
 - **feat(devs/ Faz 2+3: spec PER-İTERASYON — codegen kök yerine devs/_pending/<ts>/iter-spec.md):**
-  **Faz 2 WRITE:** Faz 4 spec'i kök `.mycl/spec.md` yerine `devs/_pending/<ts>/iter-spec.md`'ye yazar — `withDevsPath` TEK choke-point ([devs-paths.ts](orchestrator/src/devs-paths.ts) + [phase-4.ts](orchestrator/src/phase-4.ts)); ikiz SDK+CLI yazıcı paritesi **yapısal garanti** (birini değiştirip ötekini unutmak imkansız). **Faz 3 READ:** codegen spec-okuyucuları `currentSpecPath(state)` ile per-iter okur — phase-8 (stat-guard/AC-count/AC-ids/agent-prompt), phase-5 (UI+design), phase-9 (Risks via getSpecSectionMarkdown→extractSpecChunks +specPath param), adversarial-test, index (faz-seçim/NFR-extractSpecSection +specPath param/manual-guard). + codegen **TEMPLATE'leri** (08-tdd/07-db/05-ui) hardcoded `.mycl/spec.md` → `{{SPEC_PATH}}` (currentSpecRelPath substitution). KÖK okuyucular (Faz 2 EXISTING_SPEC_DIGEST, relevance recall, phase-1 probe, phase-0 debug, precision-existing) `.mycl/spec.md`'de KALIR (çapraz-iter hafıza). brief/db `.mycl`'de kalır (relevance brief okur). **CANLI E2E (gerçek pipeline survey iterasyonu):** spec `devs/_pending/2026-06-16-16-17-33/iter-spec.md`'ye yazıldı (kök yazılMADI, UNIT-A=0 sızıntı yok), Faz 5 doğru atlandı (faz-seçim okudu), Faz 8 spec-missing düşmeden AC'leri okudu. + 4 birim test (path mantığı). 1248 test yeşil.
+  **Faz 2 WRITE:** Faz 4 spec'i kök `.mygort/spec.md` yerine `devs/_pending/<ts>/iter-spec.md`'ye yazar — `withDevsPath` TEK choke-point ([devs-paths.ts](orchestrator/src/devs-paths.ts) + [phase-4.ts](orchestrator/src/phase-4.ts)); ikiz SDK+CLI yazıcı paritesi **yapısal garanti** (birini değiştirip ötekini unutmak imkansız). **Faz 3 READ:** codegen spec-okuyucuları `currentSpecPath(state)` ile per-iter okur — phase-8 (stat-guard/AC-count/AC-ids/agent-prompt), phase-5 (UI+design), phase-9 (Risks via getSpecSectionMarkdown→extractSpecChunks +specPath param), adversarial-test, index (faz-seçim/NFR-extractSpecSection +specPath param/manual-guard). + codegen **TEMPLATE'leri** (08-tdd/07-db/05-ui) hardcoded `.mygort/spec.md` → `{{SPEC_PATH}}` (currentSpecRelPath substitution). KÖK okuyucular (Faz 2 EXISTING_SPEC_DIGEST, relevance recall, phase-1 probe, phase-0 debug, precision-existing) `.mygort/spec.md`'de KALIR (çapraz-iter hafıza). brief/db `.mygort`'de kalır (relevance brief okur). **CANLI E2E (gerçek pipeline survey iterasyonu):** spec `devs/_pending/2026-06-16-16-17-33/iter-spec.md`'ye yazıldı (kök yazılMADI, UNIT-A=0 sızıntı yok), Faz 5 doğru atlandı (faz-seçim okudu), Faz 8 spec-missing düşmeden AC'leri okudu. + 4 birim test (path mantığı). 1248 test yeşil.
 
 - **feat(devs/ Faz 1: route-resolver — dosya→birim fallback zinciri, deterministik):**
   Yeni [route-resolver.ts](orchestrator/src/fix/route-resolver.ts): değişen dosya → iş-birimi DETERMİNİSTİK eşleme (LLM YOK), fallback zinciri **sayfa → endpoint → tablo → shared** (). Sayfa ekseni App.jsx-benzeri route config parse (import-map × `<Route path→component>`, minimal regex) → URL slug; route-dışı sayfa → dosya-adı slug; paylaşılan frontend dosyası → MEVCUT dep-graph `getAffected` ile onu kullanan sayfalara. Endpoint = `/routes/<ad>`; tablo = migration `CREATE TABLE` / `*Store`; hiçbiri (altyapı) → `_shared`. Frontend kökü `^src/` çapalı (backend/src/ karışmaz). Salt-okuma, henüz pipeline'a bağlı DEĞİL (Faz 4'te tüketilir). 9 birim test (gerçek-yapı fixture: route-map + dosya-adı + endpoint + tablo + shared + dep-graph paylaşılan→sayfa + çok-birim ayrışma). 1244 test yeşil.
 
 - **feat(devs/ per-iterasyon yapı — Faz 0: temel, davranış değişmez):**
-  YZLLM'in tasarımı: her iterasyonun çıktısı (spec/değişiklik/ilerleme + LLM akışı) projede `devs/<birim>/<ts>/` altında yaşar — birim = **sayfa (`devs/pages/`) → endpoint (`devs/endpoints/`) → tablo (`devs/tables/`) → `devs/<ts>` fallback zinciri** (çözümsüz kalmaz). 3-seviye spec: kök `.mycl/spec.md` genel proje / `devs/pages/<sayfa>/page-spec.md` per-sayfa / `<ts>/iter-spec.md` per-iterasyon → spec karışması **yapısal olarak imkansız** + zengin geçmiş + salt-okunur "SORU" modu. 6-ajan entegrasyon analizi → 6-fazlı plan. **Faz 0:** yeni [devs-paths.ts](orchestrator/src/devs-paths.ts) (`formatIterationTs` YYYY-MM-DD-HH-MM-SS + `deriveDevsPaths` + `ensurePendingIterationDir`); [index.ts](orchestrator/src/index.ts) Faz 1 girişinde `iteration_started_at` TEK-KAYNAK garantisi (ilk-ever iterasyon dahil) + `devs/_pending/<ts>/` iskeleti (fail-soft, pipeline kırmaz). 4 birim test (TZ-bağımsız format + deterministik + yollar). 1235 test yeşil.
+  YZLLM'in tasarımı: her iterasyonun çıktısı (spec/değişiklik/ilerleme + LLM akışı) projede `devs/<birim>/<ts>/` altında yaşar — birim = **sayfa (`devs/pages/`) → endpoint (`devs/endpoints/`) → tablo (`devs/tables/`) → `devs/<ts>` fallback zinciri** (çözümsüz kalmaz). 3-seviye spec: kök `.mygort/spec.md` genel proje / `devs/pages/<sayfa>/page-spec.md` per-sayfa / `<ts>/iter-spec.md` per-iterasyon → spec karışması **yapısal olarak imkansız** + zengin geçmiş + salt-okunur "SORU" modu. 6-ajan entegrasyon analizi → 6-fazlı plan. **Faz 0:** yeni [devs-paths.ts](orchestrator/src/devs-paths.ts) (`formatIterationTs` YYYY-MM-DD-HH-MM-SS + `deriveDevsPaths` + `ensurePendingIterationDir`); [index.ts](orchestrator/src/index.ts) Faz 1 girişinde `iteration_started_at` TEK-KAYNAK garantisi (ilk-ever iterasyon dahil) + `devs/_pending/<ts>/` iskeleti (fail-soft, pipeline kırmaz). 4 birim test (TZ-bağımsız format + deterministik + yollar). 1235 test yeşil.
 
 - **fix(spec-sızıntısı: her spec KENDİNE ÖZEL — eski INCREMENTAL/merge modu kaldırıldı):**
   Canlı survey testinde yakalandı: yeni "anket çift-oy" işinin Faz 4 spec'i 2 ALAKASIZ birim içerdi — UNIT A (eski user-list araştırması) + UNIT B (survey) — oysa Faz 1 niyeti VE Faz 2 enriched_summary'si TERTEMİZ survey'di. Kök neden Faz 4'ün **"INCREMENTAL SPEC" modu** ([phase-4.ts](orchestrator/src/phase-4.ts), v15.9 "spec biriktirilsin"): mevcut `spec.md`'yi okuyup "PRESERVE + FULL merged spec üret" diyordu → alakasız önceki işi diriltti → 7 AC / 2 birim → Faz 8 UNIT A'da boğuldu → **"AC coverage 0/3 + tam-suite KIRMIZI" YANLIŞ-POZİTİF gate fail** (oysa survey fix'i izole 4/4 yeşildi, 16 suite-fail tamamen önceden-vardı). Düzeltme: incremental/merge bloğu KALDIRILDI; Faz 4 artık yalnız BU iterasyonun niyetini kapsayan **standalone** spec yazıyor ("do NOT carry forward/merge prior scope/ACs/risks — each spec is self-contained"). Çakışma kontrolü Faz 2'de `EXISTING_SPEC_DIGEST` ile zaten AYRI yapılıyor (etkilenmez). Kullanılmayan `join` import'u silindi. 1231 test yeşil.
@@ -7571,13 +7598,13 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 - **perf(Faz 4 lens koşullu + Faz 2 scope-soru guard — kaliteyi DÜŞÜRMEDEN):**
   6-ajan analiz + düşman-kalite-kapısı, cazip kesintileri REDDETTİ (lens'i ucuz-tier'a indirmek + Faz 2 batch kaliteyi bozardı; ayrıca Faz 2 digest'leri ZATEN `Promise.all` paralel — 2026-06-12 optimizasyonu — ve cold-start hipotezi ölçümle doğrulanmadı). Kalan 2 güvenli kaldıraç uygulandı: **(1)** Faz 4 blindspot merceği (~80-110s) artık `specIsConsequential(spec)` ile KOŞULLU ([pre-commit-lens-gate.ts](orchestrator/src/pre-commit-lens-gate.ts)) — DEFAULT koşar; yalnız AÇIKÇA önemsiz spec'te (≤3 AC **VE** güvenlik/veri/yetki/şema/eşzamanlılık/yıkıcı imzası YOK) atlanır → basit fix'lerde ~80-110s kazanç, riskli/karmaşık spec'lerde mercek HER ZAMAN koşar (kuşkuda dahil et). Saf fonksiyon lens-gate modülüne kondu (tek sorumluluk) + 7 birim test davranışı kilitledi. **(2)** Faz 2 ([phase-02-precision.md](assets/templates/phase-02-precision.md)): fix `unambiguous` + güvenli default belliyken `ask_clarifying` ile tur harcama — default'u görünür varsayım yap; gerçek belirsizlikte yine sor. 1231 test yeşil.
 
-- **refactor(MyCL hata-kataloğu DB adı: `errors.db` → `mycl_errors.db`):**
-  MyCL'in HER projeye enjekte ettiği hata-kataloğu DB'si artık `error_folder/mycl_errors.db` — net MyCL-isimli, uygulamanın olası kendi `errors.db`'siyle karışmaz. Dün eklenen "errors.db SADECE hata kataloğu" izolasyon kuralının tamamlayıcısı: ayrı isim + ayrı dosya. Rename TUTARLI yapıldı (yarım rename = MyCL bir dosyaya yazıp başkasından okur → sessiz kopukluk): merkezi sabit `errors-db.ts DB_NAME` + tüm hardcoded yollar (phase-5 / smoke-test / index / runtime-http-server / command handler) + 6 şablon (spec / ui / db / tdd / debug / scan'daki sqlite3 sorguları dahil) + test fixture'ları. `error_folder/` klasör adı ve `errors` tablo adı AYNI kaldı (yalnız `.db` dosya adı değişti). Adminpanel'in mevcut `errors.db`'si migration'a kadar durur; MyCL yeni boş `mycl_errors.db` açar.
+- **refactor(MyGort hata-kataloğu DB adı: `errors.db` → `mygort_errors.db`):**
+  MyGort'in HER projeye enjekte ettiği hata-kataloğu DB'si artık `error_folder/mygort_errors.db` — net MyGort-isimli, uygulamanın olası kendi `errors.db`'siyle karışmaz. Dün eklenen "errors.db SADECE hata kataloğu" izolasyon kuralının tamamlayıcısı: ayrı isim + ayrı dosya. Rename TUTARLI yapıldı (yarım rename = MyGort bir dosyaya yazıp başkasından okur → sessiz kopukluk): merkezi sabit `errors-db.ts DB_NAME` + tüm hardcoded yollar (phase-5 / smoke-test / index / runtime-http-server / command handler) + 6 şablon (spec / ui / db / tdd / debug / scan'daki sqlite3 sorguları dahil) + test fixture'ları. `error_folder/` klasör adı ve `errors` tablo adı AYNI kaldı (yalnız `.db` dosya adı değişti). Adminpanel'in mevcut `errors.db`'si migration'a kadar durur; MyGort yeni boş `mygort_errors.db` açar.
 
 ## 2026-06-15
 
 - **fix(spec: errors.db SADECE hata kataloğu — app verisi ayrı DB'de):**
-  Kullanıcı-listesi araştırmasında ortaya çıktı: adminpanel'in `error_folder/errors.db`'si `errors` + `users` + `surveys` + `survey_responses` + `survey_answers` HEPSİNİ tutuyor — yani MyCL'in hata kataloğu uygulamanın iş-verisiyle KİRLENMİŞ. Kök neden: önceki user-persist iterasyonunun spec'i "tek errors.db dosyasını PAYLAŞ (AC1/AC6)" demiş. Düzeltme (phase-04-spec.md): HARD kural — `errors.db` MyCL hata kataloğuna AYRILMIŞ izole bir DB'dir, yalnız `errors` tablosunu tutar; uygulamanın kendi verisi (users/surveys/iş-varlıkları) ASLA errors.db'ye konmaz, kendi app-DB'sinde (app.db vb.) yaşar; iki DB ayrı dosya, paylaşmak yasak. (Adminpanel'in mevcut karışık DB'si ayrı bir migration işi.)
+  Kullanıcı-listesi araştırmasında ortaya çıktı: adminpanel'in `error_folder/errors.db`'si `errors` + `users` + `surveys` + `survey_responses` + `survey_answers` HEPSİNİ tutuyor — yani MyGort'in hata kataloğu uygulamanın iş-verisiyle KİRLENMİŞ. Kök neden: önceki user-persist iterasyonunun spec'i "tek errors.db dosyasını PAYLAŞ (AC1/AC6)" demiş. Düzeltme (phase-04-spec.md): HARD kural — `errors.db` MyGort hata kataloğuna AYRILMIŞ izole bir DB'dir, yalnız `errors` tablosunu tutar; uygulamanın kendi verisi (users/surveys/iş-varlıkları) ASLA errors.db'ye konmaz, kendi app-DB'sinde (app.db vb.) yaşar; iki DB ayrı dosya, paylaşmak yasak. (Adminpanel'in mevcut karışık DB'si ayrı bir migration işi.)
 
 - **fix(Faz 5: "kod zaten spec'i karşılıyor" → temiz tamamla, sonsuz loop yerine):**
   Zaten çözülmüş bir bug (YouTube binding — önceki iterasyon düzeltmiş) tekrar gönderilince: codegen ajanı kodu okudu, doğru olduğunu görüp YAZMADI (prompt'taki "no change needed, move on" gereği) → ama phase-5.ts NORMAL mode'da "no ui-file-write" → düz `return "fail"` → SONSUZ retry loop (kod doğru olduğu için her tur aynı: yazma→fail→tekrar; escalatable=false bile yoktu). Çözüm: ajan DOĞAL bittiyse (outcome="done", fail/abort değil) + hiç write yoksa = kod zaten spec'i karşılıyor → fazı TEMİZ tamamla (phase-5-no-change-needed audit + dev-server + phase-5-complete'e fall-through). Ajan gerçekten üretemediyse downstream (Faz 6 görsel-inceleme + Faz 8 testler + 10-17 gate'ler) yakalar → fail-safe. + phase-05-ui.md: "spec zaten TAM karşılanıyorsa hiç yazma, zorlama". 1224 test yeşil.
@@ -7589,7 +7616,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Kelime-örtüşme (Jaccard 0.7) PARAFRAZ duplikesini kaçırıyordu — canlı testte aynı kullanıcı-listesi bug'ı iki farklı cümleyle yazılınca İŞ 2 + İŞ 3 olarak İKİ KEZ eklendi (Jaccard ~0.5 < 0.7). Çözüm: split LLM'e artık kuyrukta BEKLEYEN işler veriliyor; çıkardığı bir iş bekleyen biriyle ANLAMCA aynıysa (farklı kelimelerle olsa bile) `already_queued:true` işaretliyor → intake onu EKLEMİYOR. Kelime-örtüşme backstop olarak kalıyor. Ek: salt onay/gözlem mesajı ("tamam", "çözülmüş görünüyor") → boş `tasks:[]` (onay metnini iş yapmaz); parseSplitBlock boş-geçerli ([]) ile parse-hatasını (null) ayırıyor → ham-metin duplicate'i üremez. 1224 test yeşil.
 
 - **fix(dev-server self-heal: Vite runtime-error plugin'i dev-server'dan ÖNCE garantile):**
-  Faz 6 zorunlu olunca Faz 5 ATLANAN işlerde (mantık/wiring fix) bir regresyon çıktı: `ensureViteRuntimeInjection` (`.mycl/runtime-error-plugin.cjs`'i üreten) YALNIZ Faz 5'te çağrılıyordu; Faz 5 atlanınca plugin üretilmiyor ama proje `vite.config.js` onu import ettiği için Faz 6'da dev-server `Could not resolve ./.mycl/runtime-error-plugin.cjs` ile crash ediyordu (canlı testte yakalandı; .mycl temizliği de aynı sonucu verir). Çözüm: `restartDevServerSimple` + `restartDevServerForPhase7` artık her dev-server başlatmadan ÖNCE `ensureViteRuntimeInjection`'ı (idempotent) çağırıyor → Faz-5-atlama / fresh-clone / .mycl-temizliği hepsinde plugin kendini onarır. Plugin asset bundle'da (assets/scripts/mycl-runtime-error-plugin.cjs). 1223 test yeşil.
+  Faz 6 zorunlu olunca Faz 5 ATLANAN işlerde (mantık/wiring fix) bir regresyon çıktı: `ensureViteRuntimeInjection` (`.mygort/runtime-error-plugin.cjs`'i üreten) YALNIZ Faz 5'te çağrılıyordu; Faz 5 atlanınca plugin üretilmiyor ama proje `vite.config.js` onu import ettiği için Faz 6'da dev-server `Could not resolve ./.mygort/runtime-error-plugin.cjs` ile crash ediyordu (canlı testte yakalandı; .mygort temizliği de aynı sonucu verir). Çözüm: `restartDevServerSimple` + `restartDevServerForPhase7` artık her dev-server başlatmadan ÖNCE `ensureViteRuntimeInjection`'ı (idempotent) çağırıyor → Faz-5-atlama / fresh-clone / .mygort-temizliği hepsinde plugin kendini onarır. Plugin asset bundle'da (assets/scripts/mygort-runtime-error-plugin.cjs). 1223 test yeşil.
 
 - **fix(spec kapsam-şişmesi: alakasız scope ÖNCEDEN kesildi):**
   KÖK NEDEN (LLM halüsinasyonu DEĞİL, template zorluyordu): phase-04-spec.md error-catalog'u (6 AC: errors.db/şema/middleware/error-boundary/hata-kodlari-sayfası/gitignore) + perf-bütçesini + dev-script'leri HER spec'e ZORUNLU kılıyordu — proje zaten içerse bile. Tek-satır bug-fix bile 8+ alakasız AC alıp Faz 8'in çözemediği şişmiş spec'e dönüşüyordu (eskalasyon tüketiyordu). Üçü de KOŞULLU yapıldı: yalnız ilk-kurulum/eksikse; mevcut projede zaten varsa "DONE, bu işin kapsamı dışı" → tekrar dayatılmaz. Ek: Faz 2 (8-boyut zenginleştirme) + Faz 4'e sıkı kapsam-disiplini ("enriched_summary/AC niyete ORANTILI; kullanıcının anmadığı tablo/sayfa/middleware/bütçe ekleme → out-of-scope"). 1223 test yeşil.
@@ -7604,7 +7631,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Canlı testte oto-cevap AÇIK olmasına rağmen Faz 3 brief / Faz 4 spec / Faz 7 DB onayları + faz-kapsam askq'si yanıtlanmadı → pipeline 47 dk takıldı. KÖK NEDEN: FIX-5 yalnız qa-askq backend'lerini (Faz 1/2 netleştirmeleri) yamamıştı; production-schema (Faz 3/4/7), codegen (Faz 8) ve faz-kapsam (index.ts doğrudan emit) AYRI emit yollarından çıkıyor ve `autoAnswerSuggested()` OKUMUYORDU. Çözüm: auto-answer.ts'e ortak saf yardımcı `autoAnswerPick(options_tr, suggested?)` eklendi; tüm yollar emitAskq'den ÖNCE çağırır → açıksa askq UI'a hiç gösterilmeden ilk/önerilen seçenekle auto-resolve. Düzeltilen yollar: production-schema-cli-backend (askOnce+askApproval), production-schema-controller (SDK paritesi), codegen-controller (askUser), index.ts faz-kapsam. Faz 6 görsel-incelemesi AYRIK (deferred) → kullanıcı sürer. Hata-kurtarma (error-analysis) + eskalasyon zaten autoResolve'da otomatik. 1223 test yeşil.
 
 - **fix(kuyruk izolasyon + dedup: canlı test #2 + 14-ajan düşman-denetim bulguları):**
-  Canlı 2-bug testi + arka plan düşman-denetim iki gerçek MyCL-bug'ı ortaya çıkardı, ikisi de "2 iş birbirine karışmasın" hedefini bozuyordu:
+  Canlı 2-bug testi + arka plan düşman-denetim iki gerçek MyGort-bug'ı ortaya çıkardı, ikisi de "2 iş birbirine karışmasın" hedefini bozuyordu:
   - **İzolasyon sızıntısı (canlı, kritik):** FIX-4 yalnız Faz 1'i izole etmişti; Faz 2 hassasiyet-denetimi konuşma geçmişinden orijinal çok-bug'lı mesajı okuyup "bu yineleme hangi kapsam? → her iki hata da" sorusunu sorup işi BİRLEŞTİRİYORDU (phase-2/3/4/7/9 hepsi buildConversationContext çağırıyor). Çözüm: State'e `iteration_isolated` bayrağı; runDevelopIteration true yapar, buildConversationContext görünce BOŞ döner → tüm fazlar tek noktadan uyar. handleUserMessage temizler (orkestratör kararı geçmişi görmeli); restartPhase1WithIntent kalıcı bayrağa güvenir (resume edilen kuyruk-işi izole kalır).
   - **Dedup yanlış-pozitifi (denetim YÜKSEK):** intake mükerrer-elemesi örtüşme-katsayısı (payda Math.min) kullanıyordu → kısa metin uzun metnin alt-kümesiyse ~1.0 verip GERÇEKTEN-AYRI kısa işi sessizce siliyordu ("Sipariş oluşturma 500" vs "Sipariş güncelleme 500" → 0.80 silinir). Jaccard (birleşim paydası) + eşik 0.6→0.7'ye çekildi (denetimin tüm yanlış-pozitifleri ≤0.667); düşen iş metni artık "ℹ️" notunda gösteriliyor.
   - **fix5 bayat yorum:** auto-answer.ts başlığı "onaylar yine kullanıcıya sorulur" diyordu (artık oto-yanıtlanıyor) — güncellendi.
@@ -7626,12 +7653,12 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Header'a `currentJob` (proje yolu ile faz göstergesi arasında "🔧 <iş>") eklendi; App `mainState.iterationIntent` geçer. Backend: `startNextPendingTask` iş başlarken `emitIterationIntent(next.text)` çağırır — "İş" kutusu + üst bar artık işlenmeye BAŞLAR başlamaz dolu (eskiden yalnız Faz 1 sonunda doluyordu). 1223 test yeşil.
 
 - **change(UI: Kılavuz butonu → Proje Dökümanı):**
-  Kullanım kılavuzu artık projenin İÇİNDE (Faz 17 in-app kılavuz sayfaları) → MyCL'deki 📖 Kılavuz butonu kaldırıldı. Yerine 📄 Proje Dökümanı butonu: tıklayınca `.mycl/tech-doc.md`'yi gösterir (tech_doc event; açılışta + Faz 17'de emit; GuideModal yeniden kullanıldı, başlık "Proje Dökümanı"). Frontend: userGuide→projectDoc, user_guide→tech_doc handler, onGuideClick→onDocClick, intent-guide→intent-doc. Backend: açılış-emit user-guide.md→tech-doc.md; TECH_DOC_INSTRUCTION "her konuyu KISA ve ÖZ" (kapsam tam, anlatım kısa). 1223 test yeşil.
+  Kullanım kılavuzu artık projenin İÇİNDE (Faz 17 in-app kılavuz sayfaları) → MyGort'deki 📖 Kılavuz butonu kaldırıldı. Yerine 📄 Proje Dökümanı butonu: tıklayınca `.mygort/tech-doc.md`'yi gösterir (tech_doc event; açılışta + Faz 17'de emit; GuideModal yeniden kullanıldı, başlık "Proje Dökümanı"). Frontend: userGuide→projectDoc, user_guide→tech_doc handler, onGuideClick→onDocClick, intent-guide→intent-doc. Backend: açılış-emit user-guide.md→tech-doc.md; TECH_DOC_INSTRUCTION "her konuyu KISA ve ÖZ" (kapsam tam, anlatım kısa). 1223 test yeşil.
 
 - **fix(iş-listesi tek sürücü: boot-resume çakışmasını gider):** İş-listesi-güdümlü modelde boot-resume (`detectInterruptedPhase1/2To9`) bekleyen iş-listesini görmezden gelip eski niyeti işliyor + kuyruk aynı işi TEKRAR işliyordu (duplicate). Fix: boot-resume artık bekleyen iş (pending/running) varsa DEVREYE GİRMEZ — kuyruk (kickWorkQueue) Faz 1'den tek sürücü. Boot orphan "running" → "dropped" yerine "pending" (yeniden-kuyruğa; terminal fail'i drain-içi reconcile "dropped" damgalar → sonsuz-retry yok). 1223 test yeşil.
 
 - **change(iş-listesi-güdümlü model: "niyet" → "iş", tüm işler sıra sıra otomatik pipeline):**
-  MyCL artık iş-listesini (İş Kuyruğu) kendiliğinden boşalan SIRALI kuyruk olarak kullanır: işler (manuel "İş Ekle" VEYA çok-problem intake — kaynak ayrımı YOK) öncelik sırasıyla TEK TEK Faz 1→17 pipeline'dan otomatik geçer. Değişen: (1) ChatPanel "Niyet" etiketi → "İş" (o anda işlenen iş). (2) Sürücü `nextAutoPendingTask` → `nextPendingTask` (kaynaktan bağımsız tüm bekleyen işler işlenir). (3) `kickWorkQueue` tetikleyicisi: İş Ekle (handleTaskQueueAdd) + proje açılışında bekleyen iş varsa (emitInitialTaskQueue) iş-listesi kullanıcı mesaj göndermeden işlenmeye başlar. (4) UI: "Uygula" kaldırıldı (her iş zaten oto-işlenir; duplicate-tetik riski de gider), bekleyen işler "⏳ Sırada" gösterir. Aktif olması için orkestratör restart. 1223 test yeşil.
+  MyGort artık iş-listesini (İş Kuyruğu) kendiliğinden boşalan SIRALI kuyruk olarak kullanır: işler (manuel "İş Ekle" VEYA çok-problem intake — kaynak ayrımı YOK) öncelik sırasıyla TEK TEK Faz 1→17 pipeline'dan otomatik geçer. Değişen: (1) ChatPanel "Niyet" etiketi → "İş" (o anda işlenen iş). (2) Sürücü `nextAutoPendingTask` → `nextPendingTask` (kaynaktan bağımsız tüm bekleyen işler işlenir). (3) `kickWorkQueue` tetikleyicisi: İş Ekle (handleTaskQueueAdd) + proje açılışında bekleyen iş varsa (emitInitialTaskQueue) iş-listesi kullanıcı mesaj göndermeden işlenmeye başlar. (4) UI: "Uygula" kaldırıldı (her iş zaten oto-işlenir; duplicate-tetik riski de gider), bekleyen işler "⏳ Sırada" gösterir. Aktif olması için orkestratör restart. 1223 test yeşil.
 
 ## 2026-06-14
 
@@ -7775,13 +7802,13 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   canlı sürücü harness'i: `e2e/live.mjs` (görünür headed Chromium host, CDP), `e2e/step.mjs` (tek-aksiyon sürücü),
   `e2e/drive.mjs` (otonom). Komut: `node e2e/live.mjs` + `node e2e/step.mjs <komut>`.
 
-- **feat(tarayıcı köprüsü: MyCL Studio'yu düz Chromium'da Playwright ile uçtan-uca test):** Tauri WebView (WKWebView/WebKitGTK)
+- **feat(tarayıcı köprüsü: MyGort Studio'yu düz Chromium'da Playwright ile uçtan-uca test):** Tauri WebView (WKWebView/WebKitGTK)
   Playwright/CDP'ye bağlanamadığı için uygulamayı düz tarayıcıda açan köprü eklendi. Asıl beyin zaten Node
   orchestrator; köprü Rust IPC katmanını BİREBİR taklit eder. (1) `browser-bridge/server.mjs` — Node yerleşik
   `http` ile SSE (olaylar) + HTTP POST (13 invoke komutu), SIFIR yeni bağımlılık; `orchestrator/dist/index.js`'i
   Rust gibi spawn eder, stdout NDJSON → `orchestrator-event`, stdin ← `OrchestratorCommand`. (2)
   `src/browser-bridge/shim/*` — `@tauri-apps/api/{core,event,window}` + `plugin-{dialog,notification,opener}`
-  tarayıcı karşılıkları; `vite.config.ts` YALNIZ `MYCL_BROWSER=1` iken alias'lar → bileşen kodu DEĞİŞMEZ, Tauri
+  tarayıcı karşılıkları; `vite.config.ts` YALNIZ `MYGORT_BROWSER=1` iken alias'lar → bileşen kodu DEĞİŞMEZ, Tauri
   build'i ETKİLENMEZ. (3) `e2e/smoke.mjs` — Playwright (orchestrator/node_modules'taki, zaten kurulu Chromium)
   harness'i: boot→Splash→fixture proje aç→Ana UI (header+faz sidebar+composer) tam DOM erişimi; HİÇBİR faz/LLM
   tetiklenmez (harcama yok); sayfa-içi uncaught hata = kırmızı. (4) Bileşenlere additive `data-testid` kancaları
@@ -7826,7 +7853,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   sayılır; ayarlar sayfasında seçici 🔒 kilitli (değiştirilemez). Backend (API/Abonelik) seçilebilir kalır. Translator
   prompt'u kod tanımlayıcılarını da verbatim geçirir. Testler güncellendi (keşif config'i EZMEZ + TRANSLATOR_MODEL cheap).
 
-# MyCL Studio — Değişiklik Günlüğü
+# MyGort Studio — Değişiklik Günlüğü
 
 > AI (Claude) tarafından yapılan işlerin zaman damgalı kaydı. Yeni → eski.
 > Amaç: eski kararları/kuralları unutup bozmamak; bir işi değiştirmeden önce buraya bak.
@@ -7845,25 +7872,25 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   gate-autofix-resolved, phase-5/8 codegen başarısı + yeni kullanıcı turu. Böylece geri-alma yalnız o anki BAŞARISIZ
   düzeltme-dizisini kapsar; tamamlanmış iyi iş asla geri alınmaz.
 
-- **feat(otomatik geri alma: Oto-cevap açık + çare kalmadıysa MyCL kendi geri alır):** `fix-snapshot.ts`: `restoreSnapshot` (git →
+- **feat(otomatik geri alma: Oto-cevap açık + çare kalmadıysa MyGort kendi geri alır):** `fix-snapshot.ts`: `restoreSnapshot` (git →
   restoreCheckpoint checkout+clean; copy → yedeği proje üstüne) + rollback-registry (`armRollback` ilk-kazanır =
   dizinin en temiz hali, `takeRollback`, `disarmRollback`). snapshotBeforeAutofix her snapshot'ı arm eder; yeni
   kullanıcı turu disarm eder (bayat restore yok). failPhase'de TÜKENME (aynı hata AUTO_SOLVE_MAX denemeye rağmen
-  sürüyor, Oto-cevap açık) = "geri almaktan başka çare yok" → MyCL ilk-fix-öncesi temiz snapshot'a **otomatik geri
+  sürüyor, Oto-cevap açık) = "geri almaktan başka çare yok" → MyGort ilk-fix-öncesi temiz snapshot'a **otomatik geri
   döner** ("↩️ başarısız değişiklikleri geri aldım") + seçenekleri sorar. Junk birikmiş bozuk halde bırakmaz.
 
 - **feat(silme öncesi MUTLAKA yedek — codegen fazları da snapshot'lı):** Codegen ajanı dosya silebilir/üstüne
-  yazabilir (supersession: eski sayfa/route'u kaldır). CLI ajanının tek tek `rm`'lerini MyCL araya giremediği için
+  yazabilir (supersession: eski sayfa/route'u kaldır). CLI ajanının tek tek `rm`'lerini MyGort araya giremediği için
   en sağlam garanti: **silme/değişiklik yapabilen her faz çalışmadan ÖNCE snapshot.** Faz 5 (UI) + Faz 8 (TDD)
   codegen'den ÖNCE `snapshotBeforeAutofix` çağırıyor (tweak/fix modu zaten debug-fix yolunda snapshot'landı → çift
   yok). Böylece gate-autofix + debug-fix + tüm codegen fazları snapshot'lı → ajan ne silerse silsin git checkpoint
-  veya `~/.mycl/backups`'tan geri alınabilir. Snapshot mesajı nötrleştirildi ("silinen/değişen dosyalar geri
+  veya `~/.mygort/backups`'tan geri alınabilir. Snapshot mesajı nötrleştirildi ("silinen/değişen dosyalar geri
   alınabilir").
 
-- **feat(oto-cevap güvenli otonomi: snapshot + gate-integrity + darboğazda durmama):** Oto-cevap AÇIKKEN MyCL artık darboğazları otonom
+- **feat(oto-cevap güvenli otonomi: snapshot + gate-integrity + darboğazda durmama):** Oto-cevap AÇIKKEN MyGort artık darboğazları otonom
   geçer, güvenlik ağıyla:
   (1) **Snapshot her oto-düzeltmeden önce** (`fix-snapshot.ts`): git varsa checkpoint; git YOKSA kaynak ağacı
-  `~/.mycl/backups/<proje>-autofix-<ts>/`'a kopyalanır (node_modules/dist/.mycl hariç; hedef proje DIŞINDA →
+  `~/.mygort/backups/<proje>-autofix-<ts>/`'a kopyalanır (node_modules/dist/.mygort hariç; hedef proje DIŞINDA →
   `fs.cp` self-copy hatası yok). gate-autofix + debug-fix uygulaması bunu çağırır → yanlış düzeltme geri alınabilir.
   (2) **Gate-integrity (sahte-yeşil yasak):** gate-autofix + error-analysis promptlarına KARDİNAL kural — testi
   silme/skip/zayıflatma, eslint-disable/ts-ignore, eşik düşürme, gate/config'i görmezden getirme YOK; altta yatan
@@ -7875,17 +7902,17 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 - **fix(otonomi = Oto-cevap opt-in: oto-davranışlar toggle'a bağlandı):** KRİTİK uyumsuzluk: faz-fail oto-çözüm (`failPhase`), Faz 0 D2 oto-seçim (`auto_selected_label`)
   ve gate-autofix Oto-cevap toggle'ına HİÇ bakmıyordu — toggle KAPALIYKEN bile otomatik kod değiştiriyorlardı
   ("otonomi tehlikesi"nin asıl kaynağı). Fix: üçü de `autoAnswerSuggested()`'e bağlandı. Oto-cevap KAPALI →
-  MyCL otomatik kod değiştirmez, seçenekleri kullanıcıya sorar (görünür "Oto-cevap kapalı — sen seç" notu). AÇIK →
+  MyGort otomatik kod değiştirmez, seçenekleri kullanıcıya sorar (görünür "Oto-cevap kapalı — sen seç" notu). AÇIK →
   otomatik çözer. Pipeline-restart (full-stack) Oto-cevap açık olsa bile otomatik değil (guardrail 1 korunur).
   Böylece otonomi gerçekten kullanıcının opt-in'i; güvenlik isteyen Oto-cevap'ı kapatır → her düzeltmeden önce sorulur.
 
-- **fix(2 guardrail: gate-fail asla oto-yeni-iterasyon + MyCL kararını "kullanıcı istiyor" diye yazmaz):**
+- **fix(2 guardrail: gate-fail asla oto-yeni-iterasyon + MyGort kararını "kullanıcı istiyor" diye yazmaz):**
   (1) **Pipeline-restart asla otomatik değil:** Faz 0 oto-seçimi, planKind `full-stack`/`new-iteration` (tüm
   pipeline'ı yeniden başlatan) bir çözümü AUTO uygulamaz — bu büyük karar kullanıcıya askq ile sorulur (yanlışsa
   tüm ilerleme yok olur). Odaklı fix'ler (ui-only/backend-only) otomatik kalır.
-  (2) **Fabrikasyon yok:** yeni-iterasyona giden düzeltme intent'i artık `[MyCL AUTOMATED FIX — NOT a user feature
-  request; describe as a fix, never "the user wants..."]` ile işaretli + kullanıcı-mesajı "MyCL pipeline hatasını
-  gidermek için" diyor. Faz 1 artık MyCL'in kendi kararını "Kullanıcı X istiyor" diye sunamaz.
+  (2) **Fabrikasyon yok:** yeni-iterasyona giden düzeltme intent'i artık `[MyGort AUTOMATED FIX — NOT a user feature
+  request; describe as a fix, never "the user wants..."]` ile işaretli + kullanıcı-mesajı "MyGort pipeline hatasını
+  gidermek için" diyor. Faz 1 artık MyGort'in kendi kararını "Kullanıcı X istiyor" diye sunamaz.
 
 - **feat(KÖK FİX: ajanlara PROJE-GERÇEKLERİ ver — JS/TS körlüğü):** Vaka: Faz 11 `ts-prune` (TS-only) JS projesinde
   çöktü → hata-analizi ajanı (API tek-atış, bağlamsız) yalnız hata metnini görüp "tsconfig oluştur" dedi → full-stack
@@ -7895,7 +7922,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   ORKESTRATÖR (context-builder), HATA-ANALİZİ ve GATE-AUTOFIX promptlarına enjekte ediliyor → ajan "bu JS projesi,
   TS aracı uygulanmaz" bilgisiyle karar veriyor. Ayrıca `mechanical-runner.isTsToolNotApplicable` — TS aracı
   (ts-prune/ts-morph/tsc) tsconfig'siz çökerse SKIP (proje hatası değil; tsconfig oluşturma yok). +5 test.
-  KALAN (sıradaki): gate-fail asla yeni-iterasyon tetiklemesin; MyCL kendi kararını "kullanıcı istiyor" diye yazmasın.
+  KALAN (sıradaki): gate-fail asla yeni-iterasyon tetiklemesin; MyGort kendi kararını "kullanıcı istiyor" diye yazmasın.
 
 - **fix(debug dönüş noktası: hata hangi fazda çıktıysa orada düzelt+doğrula — Faz 8'e geri dönme):** Kanıt: debug-fix routing plan_kind'a göre SABİT faza dönüyordu (backend-only → current_phase=7 →
   advanceToNextPhase(7) → TAMAMLANMIŞ Faz 8 yeniden koşar), hatanın çıktığı fazı (Faz 10) hiç dikkate almıyordu.
@@ -7913,8 +7940,8 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (`gateAutofixTried`), olmazsa normal investigate+solve. tag "gate-autofix" CLI-eligible. Artık lint fazı reach
   edilince kendi işini bitiriyor.
 
-- **fix(her faz-fail araştırılıp çözülür + MyCL kendi bozuk aracını proje hatası saymaz):**
-  (A) `mechanical-runner.isMyclToolBroken`: MyCL'in KENDİ node aracı (csp-check/headers-check) bundle'da kendi
+- **fix(her faz-fail araştırılıp çözülür + MyGort kendi bozuk aracını proje hatası saymaz):**
+  (A) `mechanical-runner.isMyGortToolBroken`: MyGort'in KENDİ node aracı (csp-check/headers-check) bundle'da kendi
   modülünü bulamayınca (module-not-found + yol app-bundle'ı işaret eder) → PROJE hatası DEĞİL → `skipped` + dürüst
   mesaj ("kendi paketleme bug'ım, güvenlik açığı değil"). Projenin KENDİ 'Cannot find module'ı (bare paket/proje
   yolu) bundle işaretçisi taşımaz → gerçek fail kalır. Ana scan + extra_scans ikisinde de. → sqlite3-v6 felaketi
@@ -7922,7 +7949,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (B) Mekanik faz gerçek-fail (lint/simplify/...) artık "soft_complete" diye SESSİZCE geçilmiyor — güvenlik (Faz 13)
   gibi `failPhase` investigate+solve akışına gider: gerçek stderr ile analiz → en iyi çözüm otomatik uygulanır.
   İmza-bazlı döngü-kıran + non-blocking'de "kuyruğa al, devam et" seçeneği → takılma yok. +4 test (tool-broken
-  ayrımı). Birlikte: artık her faz hatası (geçerli olanlar) araştırılır + çözülür, MyCL-kendi-bug'ları projeye
+  ayrımı). Birlikte: artık her faz hatası (geçerli olanlar) araştırılır + çözülür, MyGort-kendi-bug'ları projeye
   bulaşmaz.
 
 - **fix(KÖR TEŞHİS kökü: dev-server çöküşünün GERÇEK hatasını yakala+göster):** Log analizi: dev server 3 denemede düşüyordu, ajan port/vite/node_modules
@@ -7977,7 +8004,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (500 delta + 5 chat → 5'i de gelir).
   (2) **Faz 5 baştan koşuyordu** — boot-resume advanceToNextPhase fazı baştan başlatınca tasarım paneli (4
   perspektif, pahalı) YENİDEN koşuyordu. `designSynthesizedInCurrentIteration` (saf, design-panel-gate):
-  audit kuyruğunda bu iterasyonda `ui-design-synthesized` varsa + `.mycl/design.md` duruyorsa panel atlanır,
+  audit kuyruğunda bu iterasyonda `ui-design-synthesized` varsa + `.mygort/design.md` duruyorsa panel atlanır,
   görünür mesajla codegen'den devam edilir. +3 test. Codegen tarafı: SDK yolu konuşmayı zaten phase-history'den
   sürdürüyor; CLI yolunda dosyalar diskte kaldığından ajan kaldığı dosyaların üstüne devam ediyor (tam
   konuşma-resume CLI'da yok — bilinen sınır).
@@ -7990,7 +8017,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   YZLLM talimatıyla TERSİNE DÖNDÜ. (Oto-cevap toggle'ı bu askq'yu zaten kapsamıyordu — 20 saat askıda kalmasının
   nedeni; artık askq default açılmadığından sorun kökünden kalktı.)
   (2) **E2BIG öz-iyileştirme (`safe-env.ts`)** — ekrandaki kök neden: shell'de birikerek şişen değişken (uzayan PATH)
-  macOS ARG_MAX'i aşınca MyCL'in TÜM alt süreçleri (npm/vite/claude) çöküyordu, MyCL da kullanıcıya "terminali
+  macOS ARG_MAX'i aşınca MyGort'in TÜM alt süreçleri (npm/vite/claude) çöküyordu, MyGort da kullanıcıya "terminali
   yeniden başlat" diyordu. Artık `safeEnv` PATH'i kayıpsız dedupe eder + >100KB kalan değişkeni alt sürece AKTARMAZ
   (bir kez görünür uyarı). `claudeSpawnEnv` PATH'i de dedupe. Dev server/claude/mekanik runner hepsi korunur.
   (3) Testler: PATH dedupe + şişmiş-PATH küçülmesi + devasa-değişken düşürme + best_index parse/sınır.
@@ -8003,15 +8030,15 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   "🤖 En iyi çözüm otomatik seçildi" + alternatifler chat'te gösterilir (şeffaflık), `pending_diagnostic.
   auto_selected_label` set edilir → index.ts debug_triage akışı `handleAskqAnswer` ile AYNI routing'i otomatik sürer
   (dokunuş haritası + checkpoint + ui-only/backend-only/full-stack yönlendirme aynen). Boot-restore'da da otomatik;
-  eski state.json (label yok) → geriye-uyumlu askq. Audit dürüst: otomatik seçim `caller: mycl-orchestrator (auto)`.
+  eski state.json (label yok) → geriye-uyumlu askq. Audit dürüst: otomatik seçim `caller: mygort-orchestrator (auto)`.
   CLI text-JSON + SDK retry prompt'ları güncellendi.
 
 - **feat(agent-skills OTOMATİK kurulum + bağlama):** Eski karar
   ("auto-clone yok — supply-chain riski") YZLLM talimatıyla tersine döndü; risk PIN ile sınırlandı. Yeni
-  `skills-setup.ts` `ensureAgentSkills`: `~/.mycl/agent-skills` yoksa SABİT commit'ten (0427b5b) git fetch+checkout
+  `skills-setup.ts` `ensureAgentSkills`: `~/.mygort/agent-skills` yoksa SABİT commit'ten (0427b5b) git fetch+checkout
   ile kurar (.tmp→rename atomik; yarışta no-op; fail → görünür uyarı + elle-kur ipucu). open_project arka planında
   koşar; kurulunca mevcut `resolveSkillsDir` + `--plugin-dir` bağlama otomatik devreye girer (depo gerçek plugin
-  formatında: .claude-plugin/plugin.json + skills/). CANLI DOĞRULANDI: kurulum koştu, pin SHA'da `~/.mycl/agent-skills`
+  formatında: .claude-plugin/plugin.json + skills/). CANLI DOĞRULANDI: kurulum koştu, pin SHA'da `~/.mygort/agent-skills`
   hazır → bir sonraki codegen'den itibaren skill'ler bağlı.
 - **fix(çalışırken HER ZAMAN loading + ne yaptığı):** Önceden `emit("phase_running")` sticky banner'ı YALNIZ Faz 0 + DAST kullanıyordu → diğer
   fazlarda (tasarım paneli, müzakere, codegen, mekanik) hiç gösterge yoktu. Fix: (1) `runController`'a `runningLabel`
@@ -8020,7 +8047,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (10-17 lint/test/build) `runner.run()` try/finally ile `phaseLabelTR` banner'ı. Artık her faz çalışırken kalıcı
   spinner + ne yaptığı görünür. (3) Faz 5 ince alt-etiketler: "Tasarım paneli çalışıyor (4 perspektif)" → "Tasarım
   çatışmaları müzakere ediliyor" → "UI kodu yazılıyor" (her adım kendi `emitPhaseRunning`'i → staleness yok). (4)
-  ÇİFT-⏳ düzeltildi: ChatPanel `.running-spinner` zaten animasyonlu ⏳ (`mycl-spin`) render ediyor → label'dan ⏳
+  ÇİFT-⏳ düzeltildi: ChatPanel `.running-spinner` zaten animasyonlu ⏳ (`mygort-spin`) render ediyor → label'dan ⏳
   kaldırıldı (spinner dönüyor + label metni). Banner gerçek animasyonlu loading göstergesi.
 
 - **feat(API desteği TAMAMLANDI: model-discovery de backend-aware):** discovery artık cli → claude CLI WebSearch/WebFetch, **api →
@@ -8050,7 +8077,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   gider + translator Türkçe↔İngilizce köprüler (anlam kaybı yok); ne zaman KENDİ cevaplar (dev-ortam/durum → chat) vs
   faza delege eder kararı. (Mevcut satır 9 zaten reason/message_to_user Türkçe zorunluluğunu içeriyordu.)
 - **perf(model-discovery günlük cache):** Keşif her açılışta web-arama yapıp token yakıyordu.
-  `~/.mycl/model-discovery-cache.json` (24s TTL): 24 saat içinde keşif yapıldıysa web-arama ATLANIR (cache döner).
+  `~/.mygort/model-discovery-cache.json` (24s TTL): 24 saat içinde keşif yapıldıysa web-arama ATLANIR (cache döner).
   Modeller global (proje-bağımsız) → global cache. Başarılı keşifte yazılır; bozuk/eski → yeniden ara. Günde bir kez
   web-arama yeterli (yeni model günlük çıkmaz).
 - **feat(API desteği: decompose + review backend-aware):** `llm-reasoning.ts`
@@ -8060,11 +8087,11 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (agentic codegen loop) hâlâ CLI-only — API yolu State threading + SDK tool-loop ister; model-discovery WebSearch CLI
   aracı (saf-API'de API web_search gerekir). Flag'lendi.
 - **fix(model keşfi: YENİ aile otomatik tier'lanıp KULLANILIR — manuel bırakma):** Önceki tutum yeni aileyi (Mythos vb.) "manuel" bırakıyordu →
-  MyCL eski kalırdı. Düzeltme: discovery prompt artık her modele dökümandaki konumlandırmadan TIER attırır (en
+  MyGort eski kalırdı. Düzeltme: discovery prompt artık her modele dökümandaki konumlandırmadan TIER attırır (en
   yetenekli→strong, en hızlı→cheap). `setLiveTiersFromModels` HİBRİT: bilinen aile (opus/sonnet/haiku) DETERMİNİSTİK
   (güvenlik ağı, LLM hatasını ezer), YENİ aile → LLM'in dök-tier'ı → OTOMATİK atanır + kullanılır (en-yetenekli-başta
   sıralı → ilk per-tier kazanır). Yeni flagship (Mythos 1) strong'a girer → codegen/spec onu kullanır. Manuel adım
-  YOK; MyCL hep güncel. Test güncellendi (yeni aile auto-atama + selectModelForTask onu verir).
+  YOK; MyGort hep güncel. Test güncellendi (yeni aile auto-atama + selectModelForTask onu verir).
 - **fix(model keşfi: API yerine WEB ARAMA):** Models-API keşfi (API key gerektiriyordu → abonelik-only kullanıcıda çalışmıyordu)
   WEB-ARAMA keşfiyle DEĞİŞTİRİLDİ. `model-discovery.ts` `discoverModelsViaWeb`: claude CLI (WebSearch/WebFetch)
   Anthropic'in RESMİ dökümanlarını arar → güncel model id'leri/adları → `setLiveTiersFromModels` (deterministik aile-
@@ -8117,7 +8144,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   temizleyip `return` ediyordu → pipeline kaldığı fazda donuyor, orkestratör Faz 0'da takılı görünüyordu. Artık:
   debug bir KESİNTİ olarak ele alınıyor — `debug_triage` zaten `current_phase`'i değiştirmiyor → Vazgeç'te o faz
   mid-flight (Faz 1-9) ise "🔄 Faz N'den kaldığım yerden devam ediyorum" + `advanceToNextPhase(N-1)` ile resume; idle/
-  tamamlanmışsa sadece durur. Çalışma sırası: işler MyCL fazlarına göre, Faz 0'dan (hız hariç — o tüm fazlar). KALAN
+  tamamlanmışsa sadece durur. Çalışma sırası: işler MyGort fazlarına göre, Faz 0'dan (hız hariç — o tüm fazlar). KALAN
   (Faz 5): dev-ortam≠proje ayrımı (port yoklama) — resume edilen Faz 5 dev-server'ı yeniden denememesi için.
 - **feat(orkestratör düşünme süreci görünür: `thinking` alanı):** `decide_action` şemasına `thinking` alanı eklendi — **action'dan ÖNCE** (chain-of-thought: önce
   adım-adım muhakeme, sonra karar → karar kalitesine de katkı). SDK yolu (DECIDE_ACTION_TOOL_SCHEMA) + CLI yolu
@@ -8140,7 +8167,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 - **feat(#3: paralel sonrası dinamik kısımlar bayatlamasın — "her zaman dinamik kal"):** ARAŞTIRMA: Çoklu Ajan Seçimi yolu erken `return`
   ettiği için pipeline-SONU tazeleme adımlarını (updateLivingDocs + proje-haritası + handoff + module-stock) ATLIYORDU
   → yaşayan dökümanlar/proje-haritası/devir bayatlıyordu. FIX: paralel build + verify sonrası `updateLivingDocs` +
-  `clearProjectMapCache` (+ arka planda recompute) + `appendHandoff` çağrılır → MyCL'in hakim olduğu dinamik kısımlar
+  `clearProjectMapCache` (+ arka planda recompute) + `appendHandoff` çağrılır → MyGort'in hakim olduğu dinamik kısımlar
   güncel kalır. Relevance zaten on-demand (git/dosyadan okur → otomatik taze, reindex gerekmez). Diğer code-yazan
   yollar (fix/develop) pipeline-sonu tazelemeden zaten geçiyor → kapsam tam.
 - **perf(#2: kalite kapısı taramalarını paralelleştir — güvenli kısım):** `mechanical-runner`
@@ -8156,7 +8183,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   receive/param/set/persist/prop) + Settings.tsx (prop/state/checkbox "Çoklu Ajan Seçimi"/onSave). Artık config.json
   düzenlemeden Settings'ten açılıp kapanıyor. Frontend typecheck temiz.
 - **feat(ajan-içi TAM İZ — kör nokta kalmasın):**
-  `agent-trace.ts` — kalıcı iz (`.mycl/traces/agents.jsonl`): `setAgentTraceRoot` (open_project'te set) +
+  `agent-trace.ts` — kalıcı iz (`.mygort/traces/agents.jsonl`): `setAgentTraceRoot` (open_project'te set) +
   `traceAgentEvent` (O_APPEND, non-blocking) + `readAgentTrace`. Bağlandı: (1) `emitAgentEvent` (ipc) artık UI'ya
   gösterdiği HER olayı ize de yazar; (2) paralel worker'lar TÜM tool çağrılarını + final çıktısını modül-etiketiyle
   ize ekler (eski kör nokta: yalnız başla/bit loglanıyordu); (3) gerçek Agent Teams peer-müzakere çıktısı (design-
@@ -8185,7 +8212,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   PARALEL izole worktree'de yazıldı + ayrık entegre (10 sn, 2 api_call), `src/greet/greet.ts` + `src/calc/add.ts`
   doğru gerçek kod, çakışma/sızıntı yok, worktree'ler temizlendi. → Paralel codegen çekirdeği (K1 kapı + K2 worktree +
   K4 dispatch + gerçek worker) UÇTAN UCA KANITLANDI. Kalan (opt-in, ileride): LLM decomposition + Faz 5/8 pipeline hook.
-- **feat(#2 onboarding — yabancı koda hakimiyet, ilk artım):** MyCL kendi
+- **feat(#2 onboarding — yabancı koda hakimiyet, ilk artım):** MyGort kendi
   yaratmadığı/ilk gördüğü projeyi anlasın diye: `onboarding/project-map.ts` — `buildProjectMap` (mevcut
   `fix/dep-graph` reverse-import'undan en MERKEZİ modülleri çıkarır = "önce buraya bak, dokunursan etkisi geniş") +
   `formatProjectMap` (saf digest) + cache (`getCachedProjectMap`/`peekProjectMap`/`clearProjectMapCache`).
@@ -8219,11 +8246,11 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 ## 2026-06-08
 
 - **feat(WTF/gotcha kaydı — Cichra karar-yakalamanın 4. biçimi):** "Bu tuhaf şey bilerek böyle,
-  dokunma" tuzak notları. `WtfRecord` + `appendWtf`/`readWtf` (audit.ts → ayrı `.mycl/wtf.jsonl`, handoff deseni);
+  dokunma" tuzak notları. `WtfRecord` + `appendWtf`/`readWtf` (audit.ts → ayrı `.mygort/wtf.jsonl`, handoff deseni);
   Faz 0 hata-ayıklaması kök neden + bağımlılık etki-alanını OTOMATİK WTF olarak yazar; `context-builder` son WTF'leri
   orkestratör recall'ına "### Bilinen tuzaklar (dokunmadan önce oku)" diye enjekte eder → bilerek-böyle olan kod
   yanlışlıkla bozulmaz. +2 test. Karar-yakalama artık 4 biçim TAM (ADR=decisions + BDD=AC + PRD=living-docs + WTF).
-  Genişletme: WTF'i kodlama-anı tuhaflıklarından da yakalamak (şimdilik yalnız hata-ayıklama). MyCL-Yetenekler.html
+  Genişletme: WTF'i kodlama-anı tuhaflıklarından da yakalamak (şimdilik yalnız hata-ayıklama). MyGort-Yetenekler.html
   güncellendi (WTF + Agent Teams durumu: Faz 5 tam-aktif).
 - **feat(#3 bağımlılık etki-alanı → fix codegen'i):** Faz 0 D1'in ZATEN
   hesapladığı deterministik bağımlılık blast-radius'unu (`state.pending_diagnostic.affected`) fix payload'ına ekler →
@@ -8270,7 +8297,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   klasör okuması syscall'da reddedilir → TCC sorulmaz → pencere çıkmaz. `cli-run.ts` AUTO-classify: Bash tool'u
   YOKSA sar (read-only), VARSA sarma (claude'un iç Bash-sandbox'ıyla nesting riski). Ampirik doğrulandı: claude
   sandbox-exec altında çalışıyor (auth+cevap) + Downloads reddediliyor + proje/~.claude açık. macOS-only (Linux
-  no-op). Escape hatch: `MYCL_CLAUDE_FOLDER_GUARD=0`. Apple Music (Media framework, dosya değil) sürebilir → tek
+  no-op). Escape hatch: `MYGORT_CLAUDE_FOLDER_GUARD=0`. Apple Music (Media framework, dosya değil) sürebilir → tek
   sefer deny. +3 test.
 - **fix(macOS izin — "diğer uygulamaların verisi" + bunun gibi hepsi):** Klasör-guard deny-listesi
   genişletildi: kişisel klasörlere ek olarak `~/Library/{Containers, Group Containers, Application Support,
@@ -8287,10 +8314,10 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 ## 2026-06-07
 
 - **feat(keystone ① — AC→test izlenebilirliği: çalıştırılabilir doğrulama-sözleşmesi) [4-talk birleşimi raporu]:**
-  Cichra ("çalıştırılabilir şartname") + Missions ("validation-contract-önce-kod") birleşiminin MyCL'deki somut
+  Cichra ("çalıştırılabilir şartname") + Missions ("validation-contract-önce-kod") birleşiminin MyGort'deki somut
   karşılığı. Eskiden Faz 8 gate yalnız `tdd-green` SAYIYORDU; hangi AC'nin testi var bilinmiyordu. **Eklendi:** (1)
   `parseAcIds`/`acCoverage` (SAF, test edil/i); (2) Faz 8 worker prompt'u testleri AC-id ile etiketler
-  (`MYCL_TEST_RESULT: green: AC3`); (3) gate'te **ADDITIVE** kapsam raporu — kapsanmayan AC'ler GÖRÜNÜR kılınır.
+  (`MYGORT_TEST_RESULT: green: AC3`); (3) gate'te **ADDITIVE** kapsam raporu — kapsanmayan AC'ler GÖRÜNÜR kılınır.
   +6 saf test. Rapor: MISSIONS-ENJEKSIYON-RAPORU.md.
 - **feat(③ handoff consumer — devir döngüsünü kapat):**
   ③'ün yazma-tarafı vardı (handoffs.jsonl); şimdi OKUMA/tüketme: `readHandoffs` (audit.ts) + orkestratör recall
@@ -8302,7 +8329,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   ② Orchestrator-system.md §14'e "doğrulama katmanı" notu: 3 bağımsız adversarial validator (pre-commit-lens=
   kör-nokta, harness-verdict=scrutiny, verify-feature=user-testing/canlı-davranış) tek disiplin altında; özellik
   milestone'u bitince davranışsal doğrulamayı (verify-feature) çalıştır ("test ettim" demeden), AC↔test bunların
-  zorladığı sözleşme. (Prompt-düzeyi, kod riski yok.) ③ `appendHandoff` (audit.ts) → AYRI `.mycl/handoffs.jsonl`
+  zorladığı sözleşme. (Prompt-düzeyi, kod riski yok.) ③ `appendHandoff` (audit.ts) → AYRI `.mygort/handoffs.jsonl`
   (gate'in audit.log'unu KİRLETMEZ); Faz 8 complete/fail'de yapılandırılmış devir kaydı (status + green/red/debt/
   score + keşfedilen testsiz-AC) — resume/uzun-koşu + "doğrulama ilk seferde geçmez → hedefli takip" zemini. +2 test.
 - **feat(keystone ① ENFORCEMENT — Michal "ölçemiyorsan zorlayamazsın"):** Faz 8 gate artık
@@ -8380,7 +8407,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   error-watcher'ı kapatıp çıkıyor (eskiden düz `process.exit(0)` → 5173 + listener'lar zombi kalıp port çakıştırıyordu).
   (3) verify-feature: dev-server yeni başlatılınca PID HEMEN persist ediliyor → ara adım throw etse de orphan kalmıyor.
 - **fix(macOS izin pencerelerinin ASIL kaynağı: `claude update` claudeSpawnEnv'i baypas ediyordu):**
-  YZLLM'in içgörüsü doğru çıktı: claude'u terminalde çalıştırınca izin çıkmıyor ama MyCL'de çıkıyordu →
+  YZLLM'in içgörüsü doğru çıktı: claude'u terminalde çalıştırınca izin çıkmıyor ama MyGort'de çıkıyordu →
   kaynak FAZ-1 claude'u değil. [claude-updater.ts:67](orchestrator/src/claude-updater.ts) startup'ta
   `spawn(claudeBin, ["update"])`'i **`env: claudeSpawnEnv()` OLMADAN** çağırıyordu → disable bayraklarım
   (AUTO_CONNECT_IDE/DISABLE_ATTACHMENTS) bu spawn'a HİÇ ulaşmadı; üstelik `claude update` claude'u tam modda
@@ -8390,7 +8417,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 - **fix(macOS izin pencereleri 2: klasör taramasını da kapat — DISABLE_ATTACHMENTS):**
   AUTO_CONNECT_IDE=0 IDE/tarayıcı taramasını kestiyse de "Belgeler/İndirilenler" izinleri sürdü — ayrı yol:
   claude'un `KR7` fonksiyonu `{HOME/Desktop/Documents/Downloads}` haritasını kurup **dosya-ekleme (attachment)**
-  özelliği için dokunuyor (yanında MAX_FILE_SIZE 512MB/MAX_FILE_COUNT/COMPRESSION_RATIO limitleri). MyCL claude'a
+  özelliği için dokunuyor (yanında MAX_FILE_SIZE 512MB/MAX_FILE_COUNT/COMPRESSION_RATIO limitleri). MyGort claude'a
   dosya-ekleme yaptırmıyor → `claudeSpawnEnv`'e `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` eklendi (claude bununla çalışır,
   doğrulandı ATTACH_OK) → klasör taraması kaynağında kesilir. NOT: teşhis sırasında büyük binary'de `strings`'i
   eşzamanlı koşturmak makineyi çökertti → bundan sonra ağır/eşzamanlı tarama yok (bkz. memory feedback_resource_careful).
@@ -8398,9 +8425,9 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Whack-a-mole çözüldü: claude binary'sinde **ComputerUseSwift** + IDE oto-bağlanma var — `InstalledApps`
   (kurulu uygulama enum → "Apple Music"), Chrome/Brave/Edge `DevToolsActivePort`, DESKTOP/DOCUMENTS/DOWNLOADS
   tarıyor → macOS her korumalı kaynak için ayrı TCC izni soruyor (önce tarayıcı, sonra Downloads, sonra Music...).
-  Bu claude'un KENDİ taraması — MyCL'in `--settings` sandbox'ı kapsamıyor + her deploy ad-hoc imzayı değiştirip
+  Bu claude'un KENDİ taraması — MyGort'in `--settings` sandbox'ı kapsamıyor + her deploy ad-hoc imzayı değiştirip
   TCC'yi sıfırlıyordu. **Çözüm:** `claudeSpawnEnv`'e `CLAUDE_CODE_AUTO_CONNECT_IDE=0` + `CLAUDE_CODE_DISABLE_
-  NONESSENTIAL_TRAFFIC=1` eklendi — MyCL claude'u HEADLESS sürüyor, IDE'ye bağlanma/gereksiz trafiğe ihtiyacı yok →
+  NONESSENTIAL_TRAFFIC=1` eklendi — MyGort claude'u HEADLESS sürüyor, IDE'ye bağlanma/gereksiz trafiğe ihtiyacı yok →
   tarama yapılmaz → TCC prompt'u çıkmaz. claude'un bu env'lerle sorunsuz çalıştığı doğrulandı (ENVTEST_OK).
   (binary strings ile teşhis: AUTO_CONNECT_IDE gate + InstalledApps/DevToolsActivePort.)
 - **fix(görünür hataları temizle: graceful degradation + A2 geri-al):**
@@ -8413,7 +8440,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (2) **relevance-engine** başarısızlıkta `emitError` (kırmızı) → yumuşak system notu ("ℹ️ Geçmiş bağlam alınamadı;
   akış etkilenmez"). (3) **classifier.scoreBatchViaCli** BİR KEZ retry (geçici exit=1/timeout/truncation) + parse
   hatasında ham çıktının başını log'lar (deployed-bağlam teşhisi). (4) **list_models** iki `emitError` → log.warn
-  (non-kritik dropdown). **İzin penceresi:** claude'un tarayıcı taraması MyCL'den bastırılamıyor → kullanıcı bir kez
+  (non-kritik dropdown). **İzin penceresi:** claude'un tarayıcı taraması MyGort'den bastırılamıyor → kullanıcı bir kez
   "İzin Verme" (işlevi bozmaz, macOS hatırlar) + bu SON deploy'dan sonra rebuild durur (ad-hoc imza churn'ü TCC'yi
   sıfırlıyordu). 940+ test yeşil.
 - **fix(list_models "Request timed out" — SDK 0.102 timeout regresyonu):**
@@ -8431,7 +8458,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   `scores[]` içeren bloğu kabul eder, `extractLastJsonObject`). **CANLI doğrulandı** (sonnet, gerçek skorlama:
   ilgili chunk 9, alakasız 0). 61 relevance testi yeşil.
 - **fix(macOS "başka uygulama verisi" izin penceresi):** macOS TCC prompt'u
-  "MyCL Studio diğer uygulamalardaki verilere erişmek istiyor" çıkıyordu. **Kök neden:** agent-sandbox darwin'de
+  "MyGort Studio diğer uygulamalardaki verilere erişmek istiyor" çıkıyordu. **Kök neden:** agent-sandbox darwin'de
   `Library` runtime-allow'da (Caches/Playwright için gerekli) → sandboxlı claude ~/Library altında BAŞKA
   uygulamaların verisine (~/Library/{Containers, Application Support, Group Containers}) erişebiliyordu. **Fix:**
   bu 3 "App Data" alt-yolu agent denyRead'ine eklendi (darwin); `Library` KÖKÜ açık kalır (Caches/Preferences/
@@ -8497,7 +8524,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   Bash]` + `disallowedTools:[Write,Edit,MultiEdit,NotebookEdit]` → kodu GERÇEKTEN okur/arar (akıl-yürütme fan-out'unun
   Bash'li kardeşi; saf kuzeni Bash YOK). Çıktı text-JSON `{kind:"hypothesis"}` → D1 user message'ına enjekte; **D1 yine
   NORMAL koşar** (report_root_cause/D2 değişmez = regresyon-güvenli). **API modu** mevcut saf-akıl-yürütme fan-out'unu
-  KORUR (parite; backend-branch). MyCL-native fan-out (Promise.allSettled × N) — claude'un kendi Agent Teams'i değil.
+  KORUR (parite; backend-branch). MyGort-native fan-out (Promise.allSettled × N) — claude'un kendi Agent Teams'i değil.
   Maliyet guardrail: gate + N=3 + per-inceleme idle-timeout. **CANLI doğrulandı** (abonelik, sandbox-off harness;
   16.6s'de 3 mercek de buggy `counter.js`'i tam satır numarasıyla buldu — `notify()` count++'tan önce çağrılıyor;
   E2BIG YOK). +5 test, 924 yeşil. **Not:** harness'te enforce-sandbox E2BIG'i (WS1) yüzünden canlı test sandbox-off
@@ -8523,10 +8550,10 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (sessiz açık). **DÜRÜST sınır:** harness'te claude'un per-Bash E2BIG'i (sandbox-exec profil boyutu) bununla TAM
   kapanmaz (harness-özgü — sandbox KAPATINCA Bash çalışıyor; ÜRETİM zaten çalışıyor); WS2 canlı doğrulaması için
   harness'te `agent_sandbox_policy="off"`, üretim "enforce" kalır.
-- **feat(claude oto-güncelleme):** MyCL açılışında
+- **feat(claude oto-güncelleme):** MyGort açılışında
   (App.start) claude CLI'yı arka planda otomatik günceller — yeni `claude-updater.ts` (`autoUpdateClaude`):
   non-blocking (boot'u geciktirmez), feature flag `features.auto_update_claude` (default AÇIK), test/CI/harness'ta
-  guard'lı (VITEST/CI/NODE_ENV=test/MYCL_DISABLE_AUTO_UPDATE → çalışmaz; yan etki/non-determinizm yok), yalnız
+  guard'lı (VITEST/CI/NODE_ENV=test/MYGORT_DISABLE_AUTO_UPDATE → çalışmaz; yan etki/non-determinizm yok), yalnız
   GERÇEKTEN güncellenince görünür mesaj, hata yutulur. Saf `interpretUpdateOutput` (exit+çıktı → updated/current/
   failed; "exit 0 ama belirsiz → current" = yanlış mesaj verme) + 4 test. `claude update` resmi+güvenli işlem.
 - **feat(orkestratör yetenek farkındalığı):** orchestrator-system.md'ye
@@ -8535,7 +8562,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (NO HALLUCINATION ile hizalı) → ajan kullanıcıya doğru açıklar, uydurmaz. 905 test yeşil.
 - **feat(Faz 0 debug hipotez fan-out) [competing-hypotheses]:** `agent_teams_optin` açıkken Faz 0 D1
   araştırmasından ÖNCE 3 mercekten (state-data / async-timing / integration-contract) PARALEL kök-neden
-  hipotezi üretilir (MyCL-native saf-akıl-yürütme, toplanan deterministik kanıt üzerine — Bash YOK;
+  hipotezi üretilir (MyGort-native saf-akıl-yürütme, toplanan deterministik kanıt üzerine — Bash YOK;
   hypothesis→balanced tier) → adaylar D1 user message'ına enjekte (audit `debug-hypotheses-generated`); D1
   araştırarak doğrular/çürütür (tünel-görüşünü önler). CANLI doğrulandı (abonelik, 23s, 3 farklı somut
   hipotez; async-timing merceği tek-ajanın kaçırabileceği effect-race'i yakaladı). `agent_teams_optin` artık
@@ -8549,14 +8576,14 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   tasarım fan-out'u. CREATE (ilk iterasyon) + `claude_code_flags.design_workflow` ("off" default → geriye uyum;
   "create-only"/"always") açıkken, Faz 5 codegen'den ÖNCE: architect/ux/security/data perspektifleri PARALEL
   (read-only akıl yürütme), her biri `subagent_models`'ten rol-modeliyle (yoksa main; `subagentModelId` helper) →
-  synthesizer TEK tasarım planı + `conflicts[]` üretir → `.mycl/design.md` yazılır + audit `ui-design-synthesized`;
+  synthesizer TEK tasarım planı + `conflicts[]` üretir → `.mygort/design.md` yazılır + audit `ui-design-synthesized`;
   codegen "design.md'yi oku + uygula" ekiyle devam. **İki mod (parite):** API = Anthropic `messages.create`,
   abonelik = `runClaudeCli` (`backendForRole("main")` dispatch; auto limitliyken API'ye düşer). Çıktı text-JSON
   (`extractKindBlock "design_plan"` — forced-tool/CLI asimetrisi yok). **Dürüst fallback:** <2 perspektif veya
   sentez başarısız → görünür mesaj + tek-ajan tasarımıyla devam (sessiz değil; flag "off"ta hiç çalışmaz = regresyon
-  YOK). **Mimari karar** (tasarım-paneli workflow wf_308567f0 + 2 referans video): MyCL-native fan-out = Workflow
+  YOK). **Mimari karar** (tasarım-paneli workflow wf_308567f0 + 2 referans video): MyGort-native fan-out = Workflow
   Tool'un DETERMİNİZM gücü (en güçlü/kontrollü hâl; `claude-agent-sdk` kurulu DEĞİL → literal Workflow Tool
-  `agent()` API'si yok, MyCL-native daha deterministik); gerçek Agent Teams'in İLETİŞİM gücü = çatışma-çözümü
+  `agent()` API'si yok, MyGort-native daha deterministik); gerçek Agent Teams'in İLETİŞİM gücü = çatışma-çözümü
   (Layer B — sonraki: `conflicts[]` + CLI → TeamCreate peer-müzakere; API'de cross-critique turu). Agent Teams
   paralel-YAZAR değil (büyük-dev tek-yazar TDD kalır). Yeni: `design-fanout.ts` (saf `parseConflicts`/
   `parseDesignPlan` + test), `assets/templates/design-{architect,ux,security,data,synthesizer}.md`, config
@@ -8565,20 +8592,20 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
 - **feat(Faz 5 Layer B) [Agent Teams çatışma-müzakeresi]:** Faz A synthesizer'ının döndürdüğü `conflicts[]` +
   `agent_teams_optin` (default false) açıksa: abonelik (CLI) modunda **GERÇEK Agent Teams** (env
   `CLAUDE_CODE_WORKFLOWS=1` + `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, cli-run yeni `extraEnv` ile enjekte)
-  çelişen-rol savunucularını **peer-müzakereyle** (SendMessage) uzlaştırır → güncellenmiş `.mycl/design.md` +
-  audit `ui-design-negotiated`; API modunda MyCL-simüle cross-critique turu (aynı `design-negotiate.md` template,
+  çelişen-rol savunucularını **peer-müzakereyle** (SendMessage) uzlaştırır → güncellenmiş `.mygort/design.md` +
+  audit `ui-design-negotiated`; API modunda MyGort-simüle cross-critique turu (aynı `design-negotiate.md` template,
   tek-tur muhakeme). Başarısızsa synthesizer'ın provizyon kararı kalır (görünür mesaj, sessiz değil). **Headless
-  Agent Teams hem raw hem MyCL-sandbox altında CANLI doğrulandı**: ux↔security (silme: geri-al-toast+gecikmeli-
+  Agent Teams hem raw hem MyGort-sandbox altında CANLI doğrulandı**: ux↔security (silme: geri-al-toast+gecikmeli-
   kalıcı vs modal) ve architect↔data (optimistik tempId vs server-id) çatışmaları kademeli/hibrit çözümle uzlaştı
   (design.md 12KB'a zenginleşti; ~8dk/2 çatışma = opt-in maliyet). TeamCreate+SendMessage+TeamDelete headless
   çalışıyor. Yeni: `negotiateConflicts` + `design-negotiate.md` + cli-run `extraEnv` + config `agent_teams_optin`.
 - **feat(auto-model) [yapılacak işe göre model + auto-agent — YZLLM isteği]:** Fan-out alt-ajan modelleri artık
   OTOMATİK iş-seviyesine göre: config `model_tiers` (strong/balanced/cheap — TAM model id, kullanıcı Settings'te
-  seçer → hardcoded SÜRÜM yok) + MyCL rolleri tier'a dağıtır (architect/synthesizer/verifier→strong; ux/security/
+  seçer → hardcoded SÜRÜM yok) + MyGort rolleri tier'a dağıtır (architect/synthesizer/verifier→strong; ux/security/
   data/hypothesis→balanced). `subagentModelId` çözüm sırası: `subagent_models[role]` açık override > `model_tiers[tier]`
   (otomatik, işe göre) > `main` (regresyon yok). Agent Teams müzakeresinde lead, teammate'leri OTOMATİK seçer +
   her birine işine göre model atar (deep/arbitration→strong, advocacy→balanced; `design-negotiate.md` talimatı).
-  Kullanıcı 3 katman modelini BİR kez seçer, MyCL her rolü işine göre otomatik atar. +3 test → 901 yeşil.
+  Kullanıcı 3 katman modelini BİR kez seçer, MyGort her rolü işine göre otomatik atar. +3 test → 901 yeşil.
 - **feat(Settings UI) [çok-ajanlı tasarım kontrolleri]:** Modeller sekmesine "Çok-ajanlı tasarım (deneysel)"
   bölümü — `design_workflow` seçici (off/create-only/always) + `agent_teams_optin` toggle + iş-seviyesi model
   katmanı (strong/balanced/cheap) seçicileri. Mevcut `save_settings`/`selected_models` IPC genişletildi (YENİ
@@ -8622,7 +8649,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   backend'e göre route (abonelik→CLI, aksi→SDK forced-tool); (b) `conversation-context.ts` →
   `generateSummaryViaCli` (düz-metin `runClaudeCli`), abonelik skip'i kalktı; (c) `subscription-mode.ts`
   → `noteSubscriptionSkipOnce` + "atlanıyor" mesajı SİLİNDİ (artık atlama yok; `isSubscriptionMode`
-  yalnız routing). Abonelik = tam recall/bağlam paritesi (MyCL "hiçbir şeyi unutmuyor" + "sessiz
+  yalnız routing). Abonelik = tam recall/bağlam paritesi (MyGort "hiçbir şeyi unutmuyor" + "sessiz
   fallback yok"). Tradeoff: abonelikte recall başına ~1 `claude -p` (Haiku, batched) — birkaç sn
   gecikme + abonelik limiti; cache + batch mevcut. +7 test (parseCliScores parse vektörleri + CLI-özet
   parite/fail-safe). `npm run check` yeşil (878 test).
@@ -8691,9 +8718,9 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (). 5-ajanlı adversaryal denetim 6 GERÇEK
   bug buldu (kanıtlı) → hepsi düzeltildi + regresyon testi + `npm run check` yeşil (858 test):
   - **(1) Test izolasyon kaçağı (kanıt: gerçek hasar):** `agent-memory/store.test.ts` credential-warning
-    bloğu `MYCL_HOME` izole etmiyordu → her test koşusunda GERÇEK `~/.mycl/agent-memory-general.jsonl`'e
+    bloğu `MYGORT_HOME` izole etmiyordu → her test koşusunda GERÇEK `~/.mygort/agent-memory-general.jsonl`'e
     sahte `sk-ant-…` + `password=…` satırları yazıyordu (618 satır birikmiş; orkestratör recall'ına
-    sızıyordu). Kirli dosya yedeklenip temizlendi; teste temp-`MYCL_HOME` izolasyonu eklendi.
+    sızıyordu). Kirli dosya yedeklenip temizlendi; teste temp-`MYGORT_HOME` izolasyonu eklendi.
   - **(2) Dev-server orphan:** 3 nokta (yeni-iterasyon reset / Faz-2-abandon / Faz-5-respawn) eski
     `dev_server_pid`'i sadece `undefined` yapıyordu → process orphan + port çakışması. Tek doğruluk
     kaynağı `stopActiveDevServer(state)` helper'ı (kill+watcher-detach) eklendi; 3 site + smoke-test'in
@@ -8736,7 +8763,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (headers exit-kodu) + sanitizer fixture-doğrulama. `npm run check` yeşil. (Geri kalan ertelenenler —
   CSRF/CORS/cookie dedicated, gitleaks, CSP runtime-header — mevcut owasp/auto paketleriyle örtüşür.)
 - **feat(guide-pdf/F4) [program 6/8 — PROGRAM TAMAM]:** Proje-içi **PDF kullanım kılavuzu**
-  (headless Chromium + `page.pdf()`). Yeni `guide-pdf.ts`: `.mycl/user-guide.md` (Türkçe,
+  (headless Chromium + `page.pdf()`). Yeni `guide-pdf.ts`: `.mygort/user-guide.md` (Türkçe,
   living-docs üretimi) metnini + dev-server AYAKTAYSA rota ekran görüntülerini birleştirip
   `<project>/public/docs/kullanim-kilavuzu.pdf` üretir. SAF + test'li: extractRoutesFromFeatures
   (features.md `/route` parse), markdownToHtml (minimal, dep'siz), buildGuideHtml. **Bağımlılık
@@ -8749,7 +8776,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   sistemi). Kalan: ertelenen güvenlik kontrolleri + F4 in-app link (minör). Detay: hafıza
   `project_f4_pdf_plan`.
 - **feat(module-stock) [program 5/8]:** Yeniden-kullanılabilir feature modülleri
-  (~/.mycl/modules/<token>/). **Kritik pivot (4-ajan workflow + adversaryal review):** YZLLM'in
+  (~/.mygort/modules/<token>/). **Kritik pivot (4-ajan workflow + adversaryal review):** YZLLM'in
   "oto-çıkarım sezgisel" kararı dumb-heuristic (features.md-token + dosya-adı kümeleme) ile **çöp-modül**
   üretiyordu → **agent-güdümlü explicit descriptor**'a geçildi (görünür filtre ile bildirildi): hâlâ
   auto ama orkestratör-rol ajanı (living-docs deseni) kodu Read/Grep ile inceleyip NET
@@ -8760,8 +8787,8 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   bırakmaz) + `extractStockedModules` (pipeline-end, CLI-only fail-closed, asla throw) + `listAvailableModules`
   (stack-filtre+limit). **Discover:** context-builder `available_modules` (orkestratör bağlamına stoklu
   modüller; orchestrator-system.md §7.1 reuse-öner notu — ajan Read'leyip ADAPTE eder, auto-wire YOK).
-  pipeline-end hook (snapshotPrototype yanı). Test: 10 (saf + extract round-trip + guard, MYCL_HOME izole).
-  `npm run check` yeşil + ~/.mycl temiz. **ERTELENEN:** dumb-heuristic boundary, applyModule auto-kopya
+  pipeline-end hook (snapshotPrototype yanı). Test: 10 (saf + extract round-trip + guard, MYGORT_HOME izole).
+  `npm run check` yeşil + ~/.mygort temiz. **ERTELENEN:** dumb-heuristic boundary, applyModule auto-kopya
   (ajan kendi Read+yazar), versiyonlama. Detay: hafıza `project_module_stock_plan`.
 - **feat(token-timeline) [program 8/8]:** Faz-bazında token harcaması **zaman çizelgesi UI**
   paneli. Cost altyapısı zaten vardı (cost.jsonl + PhaseCostBucket); eksik olan görselleştirmeydi.
@@ -8806,7 +8833,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (API kuralı); (d) **ultracode-DIŞI effort'ta plan boş → davranış BİREBİR korunur** (regresyon
   yok, blast-radius yalnız ultracode+API opt-in yolu). Test: 11. `npm run check` yeşil.
 - **feat(prototype-cache) [program 4/8]:** Stack başına golden scaffold cache
-  (`~/.mycl/prototypes/<stack>/`) — "sağlam + hızlı başlangıç". Yeni `prototype-cache.ts`.
+  (`~/.mygort/prototypes/<stack>/`) — "sağlam + hızlı başlangıç". Yeni `prototype-cache.ts`.
   **Küratörleme = doğrulanmış koşudan oto-anlık-görüntü** (YZLLM kararı): pipeline YEŞİL
   (gate-fail yok) + stack biliniyorsa pipeline-end'de baseline dosyaları (conservative
   allowlist: config + giriş-iskeleti + public/; **feature kodu HARİÇ** → yeni projeleri
@@ -8816,9 +8843,9 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   sıfırdan değil doğrulanmış baseline üzerine geliştirir. **Bayatlama (YZLLM'in işaret ettiği
   risk):** apply'da prototip 30+ günse GÖRÜNÜR uyarı (yine kopyalar, "ajan güncellemeli" notu).
   Her yeşil koşu prototipi tazeler. Non-blocking + fail-closed (snapshot/apply throw etmez).
-  Test: 9 (allowlist feature-dışlama, isStale, snapshot+apply round-trip MYCL_HOME-izole,
-  yeşil-değil/unknown/existing guard'ları). pipeline-e2e testine MYCL_HOME izolasyonu
-  eklendi (gerçek ~/.mycl kirlenmesin). `npm run check` yeşil.
+  Test: 9 (allowlist feature-dışlama, isStale, snapshot+apply round-trip MYGORT_HOME-izole,
+  yeşil-değil/unknown/existing guard'ları). pipeline-e2e testine MYGORT_HOME izolasyonu
+  eklendi (gerçek ~/.mygort kirlenmesin). `npm run check` yeşil.
 - **feat(security-baseline/Unit 3) [program 3/8 — item 3 TAMAM]:** **secret-scan** + runner
   robustness. gitleaks YERİNE **semgrep `p/secrets`** (4. semgrep extra_scan) — gitleaks'in
   sürüm/komut (`dir` vs deprecated `detect`)/scope kırılganlığı yok; mevcut semgrep mimarisine
@@ -8864,7 +8891,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   YAML) sıradaki. CSRF/CORS/cookie statik-tarama yanlış-pozitifi nedeniyle ERTELENDİ (review).
   11-ajan tasarım workflow'u + adversaryal inceleme 7 landmine yakaladı (detay:
   hafıza `project_security_baseline_plan`).
-- **feat(error-analysis/F1) [program 2/8]:** Bir faz HATA verince MyCL artık sessiz kalmıyor:
+- **feat(error-analysis/F1) [program 2/8]:** Bir faz HATA verince MyGort artık sessiz kalmıyor:
   orkestratör rolüyle (ana ajan değil) tek-atışlık LLM analizi yapıp **karar askq'ı** açıyor +
   (F5'in mevcut askq yolundan) OS bildirimi gidiyor; FINAL kararı kullanıcı veriyor. Yeni
   `error-analysis.ts` (SAF `buildErrorAnalysisAskq`/`parseErrorAnalysisBlock`/prompt + impure
@@ -8903,7 +8930,7 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   (başlık + soru). Tüm askq'ları kapsar (Özellik 1 hata-askq'sı + onaylar dahil). cargo check +
   npm run check yeşil. DRIVE-BY flaky-fix: `app.test.ts` boot testi sabit 2×`setTimeout(0)` ile
   bekliyordu (boot adımlarına ara sıra yetişmiyor → ~4'te 1 fail) → `vi.waitFor` deterministik.
-- **feat(living-docs) [saha-2/5]:** `.mycl/features.md` + `user-guide.md` artık ORKESTRATÖR
+- **feat(living-docs) [saha-2/5]:** `.mygort/features.md` + `user-guide.md` artık ORKESTRATÖR
   rolü yazar (ana ajana/codegen'e GİTMEZ — kullanıcı kuralı). `living-docs.ts`:
   `backendForRole(config,"main")` → `"orchestrator"` (bootstrap + update CLI kapısı);
   model `selected_models.orchestrator ?? .main`. Orkestratör "her şeyi bilen" hafif rol →
@@ -9042,8 +9069,8 @@ Bu aralık için girdi yazılmadı; git'te 142 commit var. Kaynak: `git log --si
   conversation context ham TR → ajan Türkçe'ye kayıyordu. AYRICA living-docs çelişkisi
   çözüldü: `features.md` artık İngilizce (EN ana-ajana gider), `user-guide.md` Türkçe
   (kullanıcı-yüzlü). [14:50 98eb69e'deki ⚠️ çelişki kapatıldı.]
-- **14:50 `98eb69e` feat(living-docs):** Yaşayan özellik dökümantasyonu (`.mycl/features.md`)
-  + UI kullanma kılavuzu (`.mycl/user-guide.md`). Pipeline-sonu incremental güncelleme +
+- **14:50 `98eb69e` feat(living-docs):** Yaşayan özellik dökümantasyonu (`.mygort/features.md`)
+  + UI kullanma kılavuzu (`.mygort/user-guide.md`). Pipeline-sonu incremental güncelleme +
   mevcut projede ilk-açılış bootstrap. Relevance ChunkSource ("features"/"user-guide") →
   Faz 1/2 + orkestratör enjeksiyonu. Frontend: 📖 Kılavuz butonu + GuideModal + `user_guide` event.
 - **12:32 `e3b8882` fix(runtime-watcher):** infra/başlangıç hataları (EADDRINUSE/ECONNREFUSED/

@@ -1,8 +1,8 @@
 // service-provision — çalıştırırken app'in RUNTIME servis bağımlılığını (DB/cache) tespit et + tamamlamaya çalış.
 //
-// Neden (YZLLM 2026-07-14, "MyCL stack'i biliyor; çalıştırırken ona göre davranmalı, eksik olanı tamamlamaya
+// Neden (YZLLM 2026-07-14, "MyGort stack'i biliyor; çalıştırırken ona göre davranmalı, eksik olanı tamamlamaya
 // çalışmalı ve bana söylemeli"): Faz 5 dev-server, app bir servise (MySQL/Postgres/Mongo/Redis) bağlanamayınca
-// (ECONNREFUSED) çöküyordu → MyCL dürüst duruyordu ama servisi BAŞLATMAYI denemiyordu. Bu modül: crash'ten +
+// (ECONNREFUSED) çöküyordu → MyGort dürüst duruyordu ama servisi BAŞLATMAYI denemiyordu. Bu modül: crash'ten +
 // package.json'dan eksik servisi tespit eder; proje bir `docker-compose` bildirmişse `docker compose up -d` ile
 // TAMAMLAMAYA çalışır (güvenli — projenin kendi bildirdiği servisler); sonra dev-server retry edilir. Compose yoksa
 // veya docker yoksa: SPESİFİK + eyleme dönük rehber (jenerik "bağlantı sorunu" değil). Her adım kullanıcıya söylenir.
@@ -75,7 +75,7 @@ export async function launchWithProvision(
     installFailed,
   });
 
-  // PROAKTİF (correct-by-construction, YZLLM: "bunu MyCL tespit etmeliydi" + "stack-bağımsız olmalı"):
+  // PROAKTİF (correct-by-construction, YZLLM: "bunu MyGort tespit etmeliydi" + "stack-bağımsız olmalı"):
   // app'i çalıştırmadan ÖNCE deps kurulu mu diye BAK — profilin deps_dir'i (node_modules/vendor/.dart_tool…) yok
   // ya da boşsa KUR. Crash'i BEKLEME. Dizin ADI profilden gelir (stack-bağımsız); dizin yoksa deps hiç kurulmamıştır.
   let depsHandled = false;
@@ -292,7 +292,7 @@ export function detectMissingDeps(
 /**
  * PROAKTİF deps kontrolü (KATI #1 stack-bağımsız): profilin deps_dir'i (node_modules/vendor/.dart_tool…) proje
  * kökünde YOK ya da BOŞ (hiç gerçek paket girdisi yok — yalnız `.bin`/`.cache` gibi nokta-girdiler) mu? → true (kur).
- * Dizin adı ÇAĞIRANDAN (profilden) gelir; MyCL kodu "node_modules" HARDCODE etmez. Bu "hiç kurulmamış" (taze klon /
+ * Dizin adı ÇAĞIRANDAN (profilden) gelir; MyGort kodu "node_modules" HARDCODE etmez. Bu "hiç kurulmamış" (taze klon /
  * npm-install-koşulmamış) durumunu crash'ten ÖNCE yakalar. Kısmi/bozuk kurulumu (dizin var, gerçek girdi var ama
  * eksik) reaktif yol (detectMissingDeps, crash imzası) yakalar — o stack-format'ından bağımsız. fs yan etkili.
  */
@@ -365,7 +365,7 @@ export function installFailureReason(f: InstallFailure): string {
  * SAF (prompt 113; koşu 86): kurulum çıktısında işletim sisteminin öldürdüğü program. İki biçim:
  * - Node `child_process` hatası (paket kurulum betiği): `Command failed: <komut>` + `signal: 'SIGKILL'` (ya da SIGTERM)
  *   + `status: null`. Koşu 86: esbuild'in kurulum betiği `…/node_modules/esbuild/bin/esbuild --version` çalıştırdı,
- *   Santa ikiliyi başlar başlamaz öldürdü; MyCL bunu bildirim dosyası hatası sanıp ~20 dk döngüye girdi.
+ *   Santa ikiliyi başlar başlamaz öldürdü; MyGort bunu bildirim dosyası hatası sanıp ~20 dk döngüye girdi.
  * - Kabuğun `Killed: 9 <komut>` satırı (`shellKilledCommand`).
  * Program komutun ilk sözcüğü (`probeableTool`); bulunamazsa null.
  */
@@ -550,7 +550,7 @@ export async function tryInstallDeps(
             /* zaten öldü */
           }
         }
-        done({ code: -2, out: `${out}\n[MyCL: ${installCmd} ${INSTALL_TIMEOUT_MS / 1000}s'i aştı — kesildi]` });
+        done({ code: -2, out: `${out}\n[MyGort: ${installCmd} ${INSTALL_TIMEOUT_MS / 1000}s'i aştı — kesildi]` });
       }, INSTALL_TIMEOUT_MS);
       child.on("error", (e) => {
         clearTimeout(timer);
@@ -588,7 +588,7 @@ export async function tryInstallDeps(
     message:
       r.code === 0
         ? `📦 Eksik bağımlılıkları \`${installCmd}\` ile kurdum. Dev server'ı yeniden deniyorum.`
-        : // 2026-11-28 (koşu 33): "elle çalıştır" denmez — MyCL önce kendi düzeltmesini dener (düşüş nedeni bu çıktı).
+        : // 2026-11-28 (koşu 33): "elle çalıştır" denmez — MyGort önce kendi düzeltmesini dener (düşüş nedeni bu çıktı).
           `⚠️ \`${installCmd}\` başarısız oldu (${salientInstallError(r.out)}). Bağımlılıklar kurulamadı — uygulamayı başlatmayı denemiyorum; ` +
           `kurulum çıktısının son satırları:\n\`\`\`\n${installOutputTail(r.out, 12, 900)}\n\`\`\``,
     ...(r.code === 0 ? {} : { outputTail: installOutputTail(r.out) }),
@@ -659,7 +659,7 @@ async function runComposeUp(projectRoot: string): Promise<{ ok: boolean; detail:
         } catch {
           /* zaten öldü */
         }
-        done({ code: -2, out: `${out}\n[MyCL: docker compose ${COMPOSE_TIMEOUT_MS / 1000}s'i aştı — kesildi]` });
+        done({ code: -2, out: `${out}\n[MyGort: docker compose ${COMPOSE_TIMEOUT_MS / 1000}s'i aştı — kesildi]` });
       }, COMPOSE_TIMEOUT_MS);
       child.on("error", () => {
         clearTimeout(timer);

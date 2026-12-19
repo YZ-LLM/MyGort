@@ -11,7 +11,7 @@ import {
   testExclusionMarkerCount,
 } from "../src/gate-autofix.js";
 
-const PW_BEFORE = `import { defineConfig } from "@playwright/test";\nexport default defineConfig({\n  testDir: "mycl-e2e",\n  retries: 0,\n  use: { baseURL: "http://localhost:5173" },\n});\n`;
+const PW_BEFORE = `import { defineConfig } from "@playwright/test";\nexport default defineConfig({\n  testDir: "mygort-e2e",\n  retries: 0,\n  use: { baseURL: "http://localhost:5173" },\n});\n`;
 
 describe("detectTestHarnessLoosening — reddedilen düzeltmeler", () => {
   it("koşu 138: playwright.config.ts retries 0 → 1 reddedilir", () => {
@@ -30,7 +30,7 @@ describe("detectTestHarnessLoosening — reddedilen düzeltmeler", () => {
     // İnceleme bulgusu: test dosyası içindeki çerçeve biçimleri ve Vitest `retry`, JSON `"retries"` da yakalanır
     expect(detectTestHarnessLoosening([{ rel: "tests/setup.test.ts", before: "", after: "jest.retryTimes(3);" }])).toHaveLength(1);
     expect(
-      detectTestHarnessLoosening([{ rel: "mycl-e2e/pets.e2e.ts", before: "", after: "test.describe.configure({ mode: 'serial', retries: 2 });" }]),
+      detectTestHarnessLoosening([{ rel: "mygort-e2e/pets.e2e.ts", before: "", after: "test.describe.configure({ mode: 'serial', retries: 2 });" }]),
     ).toHaveLength(1);
     expect(detectTestHarnessLoosening([{ rel: "test/a.spec.js", before: "", after: "this.retries(4);" }])).toHaveLength(1);
     expect(
@@ -49,7 +49,7 @@ describe("detectTestHarnessLoosening — reddedilen düzeltmeler", () => {
       t.replace("test(", "test.fixme("),
       t.replace("test(", "xit("),
     ]) {
-      expect(detectTestHarnessLoosening([{ rel: "mycl-e2e/pets.e2e.ts", before: t, after }]), after).toHaveLength(1);
+      expect(detectTestHarnessLoosening([{ rel: "mygort-e2e/pets.e2e.ts", before: t, after }]), after).toHaveLength(1);
     }
     expect(
       detectTestHarnessLoosening([{ rel: "tests/test_api.py", before: "def test_a():\n    assert 1\n", after: "@pytest.mark.xfail\ndef test_a():\n    assert 1\n" }]),
@@ -70,7 +70,7 @@ describe("detectTestHarnessLoosening — bugünkü gibi geçen düzeltmeler", ()
     const withSkip = `test.skip("eski", () => {});\ntest("yeni", () => { expect(2).toBe(2); });\n`;
     expect(detectTestHarnessLoosening([{ rel: "src/a.test.ts", before: withSkip, after: withSkip.replace("toBe(2)", "toBe(2) ") }])).toEqual([]);
     // düzeltmenin yarattığı yeni test dosyası (before null), işaretsiz → geçer
-    expect(detectTestHarnessLoosening([{ rel: "mycl-e2e/new.e2e.ts", before: null, after: `test("x", () => {});` }])).toEqual([]);
+    expect(detectTestHarnessLoosening([{ rel: "mygort-e2e/new.e2e.ts", before: null, after: `test("x", () => {});` }])).toEqual([]);
   });
   it("yardımcılar", () => {
     expect(isTestRunnerConfigPath("playwright.config.ts")).toBe(true);

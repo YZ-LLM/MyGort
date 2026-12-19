@@ -1,12 +1,12 @@
 // audit — append-only NDJSON audit log.
 //
-// Yer: <project_root>/.mycl/audit.log
+// Yer: <project_root>/.mygort/audit.log
 // Format: her satır bir JSON AuditEvent. POSIX append (O_APPEND) atomic'tir
 // satır boyutlarında — concurrent writer'lar bile iç içe geçmez (POSIX
 // PIPE_BUF garantisi içinde).
 //
 // Kurallar (ADR-010):
-// - Yalnızca MyCL orchestrator + bridge yazar; Claude doğrudan yazmaz.
+// - Yalnızca MyGort orchestrator + bridge yazar; Claude doğrudan yazmaz.
 // - Event isimleri ASCII safe (TR karakter yok).
 // - caller alanı zorunlu — kim yazdığını belgelemek için.
 
@@ -20,7 +20,7 @@ import type { AuditEvent, CostRecord, DecisionRecord } from "./types.js";
 const AUDIT_FILE = "audit.log";
 const DECISIONS_FILE = "decisions.jsonl";
 const COST_FILE = "cost.jsonl";
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 
 const ASCII_RE = /^[\x20-\x7E]+$/;
 
@@ -45,7 +45,7 @@ export class SpecSectionMissingError extends Error {
 }
 
 function auditPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, AUDIT_FILE);
+  return join(projectRoot, MYGORT_DIR, AUDIT_FILE);
 }
 
 /**
@@ -87,7 +87,7 @@ export function auditLogPath(projectRoot: string): string {
 }
 
 /**
- * ADR karar kaydı append eder (`.mycl/decisions.jsonl`). appendAudit ile aynı
+ * ADR karar kaydı append eder (`.mygort/decisions.jsonl`). appendAudit ile aynı
  * atomic O_APPEND deseni; enrichRecord YOK (ADR kendi sabit şemasını taşır).
  * Karar veren fazlar (Brief/Spec/DB) onay anında çağırır.
  */
@@ -96,7 +96,7 @@ export async function appendDecision(
   rec: DecisionRecord,
 ): Promise<void> {
   const line = JSON.stringify(rec) + "\n";
-  const p = join(projectRoot, MYCL_DIR, DECISIONS_FILE);
+  const p = join(projectRoot, MYGORT_DIR, DECISIONS_FILE);
   await fs.mkdir(dirname(p), { recursive: true });
   const fh = await openSync(p, "a");
   try {
@@ -113,7 +113,7 @@ const WTF_FILE = "wtf.jsonl";
 /**
  * WTF / "gotcha" kaydı (Cichra karar-yakalama, 4. biçim): "bu tuhaf/sezgi-dışı şey BİLEREK böyle, sebebi şu —
  * dokunurken dikkat (tuzak / taşıyıcı kod)". Gelecekteki insan/yapay-zekânın load-bearing bir şeyi yanlışlıkla
- * bozmasını önler. AYRI dosya (`.mycl/wtf.jsonl`); recall'a enjekte edilir (dokunmadan ÖNCE okunur). appendDecision deseni.
+ * bozmasını önler. AYRI dosya (`.mygort/wtf.jsonl`); recall'a enjekte edilir (dokunmadan ÖNCE okunur). appendDecision deseni.
  */
 export interface WtfRecord {
   ts: number;
@@ -125,7 +125,7 @@ export interface WtfRecord {
 
 export async function appendWtf(projectRoot: string, rec: WtfRecord): Promise<void> {
   const line = JSON.stringify(rec) + "\n";
-  const p = join(projectRoot, MYCL_DIR, WTF_FILE);
+  const p = join(projectRoot, MYGORT_DIR, WTF_FILE);
   await fs.mkdir(dirname(p), { recursive: true });
   const fh = await openSync(p, "a");
   try {
@@ -138,7 +138,7 @@ export async function appendWtf(projectRoot: string, rec: WtfRecord): Promise<vo
 
 /** wtf.jsonl'i okur (bozuk satır atlanır). Dosya yoksa []. */
 export async function readWtf(projectRoot: string): Promise<WtfRecord[]> {
-  const p = join(projectRoot, MYCL_DIR, WTF_FILE);
+  const p = join(projectRoot, MYGORT_DIR, WTF_FILE);
   let raw: string;
   try {
     raw = await fs.readFile(p, "utf-8");
@@ -161,7 +161,7 @@ export async function readWtf(projectRoot: string): Promise<WtfRecord[]> {
  * KALICI KABUL KAYDI (FIX D, YZLLM 2026-07-01: "kabul edilen bulgu bir daha sorulmasın").
  * Kullanıcı bir gate bulgusunu (tech-debt) KALICI kabul edince buraya yazılır → tech-debt-scanner
  * o (dosya+kategori+snippet) anahtarını sonraki iterasyonlarda ATLAR → aynı-soru döngüsü kalıcı kırılır.
- * GÖRÜNÜR + geri-alınabilir: `.mycl/accepted-findings.jsonl` satırını silmek bulguyu yeniden aktive eder.
+ * GÖRÜNÜR + geri-alınabilir: `.mygort/accepted-findings.jsonl` satırını silmek bulguyu yeniden aktive eder.
  * snippet NORMALİZE saklanır (scanner ile aynı) — FARKLI snippet (yeni gerçek parola) → farklı anahtar → yine işaretlenir.
  */
 export interface AcceptedFinding {
@@ -184,7 +184,7 @@ export async function appendAcceptedFinding(projectRoot: string, rec: AcceptedFi
   const line = JSON.stringify(rec) + "\n";
   const p = acceptedFindingsPath(projectRoot);
   await fs.mkdir(dirname(p), { recursive: true });
-  // "additions" tanığı: MyCL'in yazmadığı EKLENMİŞ satır yakalanır (bir bulguyu kalıcı susturur);
+  // "additions" tanığı: MyGort'in yazmadığı EKLENMİŞ satır yakalanır (bir bulguyu kalıcı susturur);
   // satır SİLMEK serbest kalır — yukarıda belgelenen "satırı sil → bulgu yeniden aktif" akışı korunur.
   await ledgerAppend(p, line, "additions", async () => {
     const fh = await openSync(p, "a");
@@ -199,12 +199,12 @@ export async function appendAcceptedFinding(projectRoot: string, rec: AcceptedFi
 
 /** Kalıcı kabul kaydının mutlak yolu (bütünlük doğrulaması için). */
 export function acceptedFindingsPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, ACCEPTED_FINDINGS_FILE);
+  return join(projectRoot, MYGORT_DIR, ACCEPTED_FINDINGS_FILE);
 }
 
 /** accepted-findings.jsonl'i okur (bozuk satır atlanır). Dosya yoksa []. */
 export async function readAcceptedFindings(projectRoot: string): Promise<AcceptedFinding[]> {
-  const p = join(projectRoot, MYCL_DIR, ACCEPTED_FINDINGS_FILE);
+  const p = join(projectRoot, MYGORT_DIR, ACCEPTED_FINDINGS_FILE);
   let raw: string;
   try {
     raw = await fs.readFile(p, "utf-8");
@@ -225,7 +225,7 @@ export async function readAcceptedFindings(projectRoot: string): Promise<Accepte
 
 /**
  * Yapılandırılmış faz DEVİR (handoff) kaydı (Missions disiplini): bir faz tamamlanınca / başarısız
- * olunca durum + yapılan-iş özeti + keşfedilen sorunlar. AYRI dosya (`.mycl/handoffs.jsonl`) — audit.log'u
+ * olunca durum + yapılan-iş özeti + keşfedilen sorunlar. AYRI dosya (`.mygort/handoffs.jsonl`) — audit.log'u
  * KİRLETMEZ (gate'lerin `lastEvent`/event-sayım mantığını bozmaz). Zemin: resume + uzun-koşu recall +
  * "doğrulama ilk denemede nadiren geçer → hedefli takip-özelliği" (yeniden-yazım değil). appendDecision deseni.
  */
@@ -245,7 +245,7 @@ export async function appendHandoff(
   rec: HandoffRecord,
 ): Promise<void> {
   const line = JSON.stringify(rec) + "\n";
-  const p = join(projectRoot, MYCL_DIR, HANDOFFS_FILE);
+  const p = join(projectRoot, MYGORT_DIR, HANDOFFS_FILE);
   await fs.mkdir(dirname(p), { recursive: true });
   const fh = await openSync(p, "a");
   try {
@@ -260,7 +260,7 @@ export async function appendHandoff(
 export async function readHandoffs(
   projectRoot: string,
 ): Promise<HandoffRecord[]> {
-  const p = join(projectRoot, MYCL_DIR, HANDOFFS_FILE);
+  const p = join(projectRoot, MYGORT_DIR, HANDOFFS_FILE);
   let raw: string;
   try {
     raw = await fs.readFile(p, "utf-8");
@@ -283,7 +283,7 @@ export async function readHandoffs(
 export async function readDecisions(
   projectRoot: string,
 ): Promise<DecisionRecord[]> {
-  const p = join(projectRoot, MYCL_DIR, DECISIONS_FILE);
+  const p = join(projectRoot, MYGORT_DIR, DECISIONS_FILE);
   let raw: string;
   try {
     raw = await fs.readFile(p, "utf-8");
@@ -303,7 +303,7 @@ export async function readDecisions(
 }
 
 /**
- * Per-faz token kaydı append eder (`.mycl/cost.jsonl`). appendDecision deseni.
+ * Per-faz token kaydı append eder (`.mygort/cost.jsonl`). appendDecision deseni.
  * index.ts her faz tamamlanınca (kova boş değilse) çağırır.
  */
 export async function appendCost(
@@ -311,7 +311,7 @@ export async function appendCost(
   rec: CostRecord,
 ): Promise<void> {
   const line = JSON.stringify(rec) + "\n";
-  const p = join(projectRoot, MYCL_DIR, COST_FILE);
+  const p = join(projectRoot, MYGORT_DIR, COST_FILE);
   await fs.mkdir(dirname(p), { recursive: true });
   const fh = await openSync(p, "a");
   try {
@@ -338,7 +338,7 @@ export function formatDecisions(decisions: DecisionRecord[]): string {
 
 /** cost.jsonl'i okur (bozuk satır atlanır). Dosya yoksa []. */
 export async function readCosts(projectRoot: string): Promise<CostRecord[]> {
-  const p = join(projectRoot, MYCL_DIR, COST_FILE);
+  const p = join(projectRoot, MYGORT_DIR, COST_FILE);
   let raw: string;
   try {
     raw = await fs.readFile(p, "utf-8");
@@ -392,7 +392,7 @@ export async function extractSpecSection(
   projectRoot: string,
   heading: string,
   // Faz 3 (devs/, YZLLM 2026-06-16): per-iter caller currentSpecPath(state) geçer; default kök (geri-uyum).
-  specPath: string = join(projectRoot, MYCL_DIR, "spec.md"),
+  specPath: string = join(projectRoot, MYGORT_DIR, "spec.md"),
 ): Promise<string> {
   let raw: string;
   try {
@@ -481,7 +481,7 @@ export async function readAuditLogTail(
 }
 
 /**
- * Prompt 152: denetim kaydının İLK geçerli olayının zaman damgası (projenin MyCL'deki ilk kaydı; kayıt yalnız eklenir, hiç
+ * Prompt 152: denetim kaydının İLK geçerli olayının zaman damgası (projenin MyGort'deki ilk kaydı; kayıt yalnız eklenir, hiç
  * kırpılmaz). Yalnız dosyanın başı okunur. Dosya yoksa `undefined`; başka okuma hatası fırlatır (çağıran görünür yazar).
  */
 export async function readFirstAuditTimestamp(projectRoot: string): Promise<number | undefined> {

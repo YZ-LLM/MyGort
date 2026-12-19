@@ -14,7 +14,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "../claude-api.js";
 import { runClaudeCli } from "../cli-run.js";
-import { effortBaseForModel, resolveProvider, type MyclConfig } from "../config.js";
+import { effortBaseForModel, resolveProvider, type MyGortConfig } from "../config.js";
 import { emitClaudeStream, withClaudeStreamBanner } from "../ipc.js";
 import { log } from "../logger.js";
 import { selectEffortForTask, selectModelForTask } from "../model-catalog.js";
@@ -30,7 +30,7 @@ const OVERLAY_TIMEOUT_MS = 120_000;
  * Hata YUTULMAZ: `ok:false` + neden döner, çağıran görünür hataya çevirir (KATI #4).
  */
 export async function runOverlaySelection(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   pool: GatePool,
   taskText: string,

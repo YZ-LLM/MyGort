@@ -92,7 +92,7 @@ describe("tanı: delegasyon ve en temel sebep", () => {
   });
 
   it("delege edilmiş vite GÖRÜLÜR: 'dev:frontend ekleyin' önerisi ARTIK çıkmaz", async () => {
-    const dir = await fs.mkdtemp(join(tmpdir(), "mycl-devfail-"));
+    const dir = await fs.mkdtemp(join(tmpdir(), "mygort-devfail-"));
     await fs.writeFile(
       join(dir, "package.json"),
       JSON.stringify({
@@ -110,7 +110,7 @@ describe("tanı: delegasyon ve en temel sebep", () => {
   });
 
   it("bağımlılıklar kurulu değilse EN ÖNCE o söylenir (script tahminleri yanıltmasın)", async () => {
-    const dir = await fs.mkdtemp(join(tmpdir(), "mycl-devfail-"));
+    const dir = await fs.mkdtemp(join(tmpdir(), "mygort-devfail-"));
     await fs.writeFile(join(dir, "package.json"), JSON.stringify({ scripts: { dev: "some-runner" } }));
     const msg = await buildDevServerFailMessage(dir, -1, 5173, 15000, { depsMissing: true });
     expect(msg).toContain("Bağımlılıklar kurulu değil");
@@ -119,7 +119,7 @@ describe("tanı: delegasyon ve en temel sebep", () => {
   });
 
   it("faz etiketi çağırandan gelir; verilmezse eski metin (Faz 5) korunur", async () => {
-    const dir = await fs.mkdtemp(join(tmpdir(), "mycl-devfail-"));
+    const dir = await fs.mkdtemp(join(tmpdir(), "mygort-devfail-"));
     await fs.writeFile(join(dir, "package.json"), JSON.stringify({ scripts: { dev: "vite" } }));
     expect(await buildDevServerFailMessage(dir, -1, 5173, 15000)).toContain("Faz 5:");
     expect(

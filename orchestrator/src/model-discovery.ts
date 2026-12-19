@@ -14,11 +14,11 @@ import { runClaudeCli } from "./cli-run.js";
 import { PURE_REASONING_DISALLOWED_TOOLS } from "./tool-policy.js";
 import { makeAnthropicClient } from "./claude-api.js";
 import { extractKindBlock } from "./cli-json.js";
-import { backendForRole, type MyclConfig } from "./config.js";
+import { backendForRole, type MyGortConfig } from "./config.js";
 import { log } from "./logger.js";
 
-// GÜNLÜK CACHE (YZLLM: "her açılışta web-arama token yakmasın"). Modeller global (proje-bağımsız) → ~/.mycl'de.
-const CACHE_PATH = join(homedir(), ".mycl", "model-discovery-cache.json");
+// GÜNLÜK CACHE (YZLLM: "her açılışta web-arama token yakmasın"). Modeller global (proje-bağımsız) → ~/.mygort'de.
+const CACHE_PATH = join(homedir(), ".mygort", "model-discovery-cache.json");
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 saat: günde bir kez ara
 
 async function readDiscoveryCache(): Promise<DiscoveredModel[] | null> {
@@ -93,7 +93,7 @@ export function lastDiscoveredModels(): readonly DiscoveredModel[] {
  * (caller statik kataloğa düşer). API key GEREKMEZ. Tek-atış, non-blocking caller.
  */
 export async function discoverModelsViaWeb(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
 ): Promise<DiscoveredModel[]> {
   // Günlük cache: 24 saat içinde keşif yapıldıysa web-aramayı ATLA (token tasarrufu).
@@ -129,7 +129,7 @@ export async function discoverModelsViaWeb(
  * Backend-aware (cli → claude CLI; api → SDK). API key gerektiren yol API; cli yolu abonelik.
  */
 export async function verifyModelCallable(
-  config: MyclConfig,
+  config: MyGortConfig,
   model: string,
   projectRoot: string,
 ): Promise<boolean> {
@@ -181,7 +181,7 @@ async function discoverViaCli(modelId: string, projectRoot: string): Promise<str
 }
 
 /** API yolu: Anthropic SDK + server-side web_search tool (web_search_20250305; beta header gerekmez). */
-async function discoverViaApi(config: MyclConfig, modelId: string): Promise<string> {
+async function discoverViaApi(config: MyGortConfig, modelId: string): Promise<string> {
   const client = makeAnthropicClient(config.api_keys.main, { timeoutMs: 90_000 });
   const response = await client.messages.create({
     model: modelId,

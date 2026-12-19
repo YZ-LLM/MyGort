@@ -62,7 +62,7 @@ describe("onay anının ağacı (geçici git deposu)", () => {
   let dir: string;
   const git = (...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-uirev-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-uirev-"));
     git("init", "-q");
     await mkdir(join(dir, "src", "pages"), { recursive: true });
     await mkdir(join(dir, "server"), { recursive: true });

@@ -16,15 +16,15 @@ import { log } from "../logger.js";
 
 // dep-graph SKIP_DIRS + build/çıktı dizinleri (dil-agnostik gürültü). Nokta-dizinler ayrıca elenir.
 const SKIP_DIRS = new Set([
-  "node_modules", "dist", "build", "out", "target", ".git", ".mycl",
+  "node_modules", "dist", "build", "out", "target", ".git", ".mygort",
   "error_folder", "__pycache__", "venv", ".venv", "vendor", "coverage",
   ".next", ".nuxt", ".svelte-kit", ".turbo", "bin", "obj", "Pods", "DerivedData",
 ]);
 
 // SIR-DOSYALARI — EDD analiz ETMEZ (YZLLM 2026-07-13, çapraz-aile mahkemesi + skeptik hakem). Neden: EDD yabancı
-// projeyi birim-birim okuyup davranışını .mycl/edd-analysis.md + edd-progress.jsonl'e YAZAR. Bir `.env`/anahtar
-// dosyasını okuyup içeriğini nota alıntılarsa: (a) sır committable `.mycl`'e sızar (git projesinde `.env` gitignore'lu
-// → kaynak taramasında da görünmez), (b) `.mycl` semgrep'ten elendiği için (semgrep-excludes.ts) bu sızıntı MyCL
+// projeyi birim-birim okuyup davranışını .mygort/edd-analysis.md + edd-progress.jsonl'e YAZAR. Bir `.env`/anahtar
+// dosyasını okuyup içeriğini nota alıntılarsa: (a) sır committable `.mygort`'e sızar (git projesinde `.env` gitignore'lu
+// → kaynak taramasında da görünmez), (b) `.mygort` semgrep'ten elendiği için (semgrep-excludes.ts) bu sızıntı MyGort
 // taramasınca da görülmez = KATI#4 sessiz-fallback. Correct-by-construction: sır dosyasını hiç INGEST etme —
 // kaynağında çöz, sonradan redakte etmeye çalışma (LLM-redaksiyon yumuşak + entropi-scrub saf-hex secret'ta çözümsüz:
 // hex entropi tavanı 4.0, git-SHA'dan ayrılamaz). Sır dosyaları zaten "davranış" değil (config/kimlik-bilgisi).
@@ -115,7 +115,7 @@ export async function enumerateSourceUnits(projectRoot: string): Promise<SourceU
       }
       const unit = relative(projectRoot, full).split(sep).join("/");
       if (isSecretFile(e.name)) {
-        // Sır dosyası → EDD ingest ETMEZ (içeriğini nota alıntılayıp committable .mycl'e sızdırmasın). Görünür sebep.
+        // Sır dosyası → EDD ingest ETMEZ (içeriğini nota alıntılayıp committable .mygort'e sızdırmasın). Görünür sebep.
         files.push({ unit, abs: full, bytes: st.size, analyzable: false, reason: "secret-file (sır sızıntısı önleme — EDD analiz etmez)" });
         continue;
       }
@@ -133,7 +133,7 @@ export async function enumerateSourceUnits(projectRoot: string): Promise<SourceU
   await walk(projectRoot);
 
   // Gitignore-farkındalık: EDD kapsamı ≈ güvenlik tarama kapsamı. GERÇEKTEN dışlanan (untracked+ignored) dosya
-  // (committable değil + davranış değil) EDD ingest ETMEZ → standart-olmayan adlı gitignore'lu sır dosyasının .mycl'e
+  // (committable değil + davranış değil) EDD ingest ETMEZ → standart-olmayan adlı gitignore'lu sır dosyasının .mygort'e
   // sızması kapanır. Fail-soft: git yok / non-git → null → filtre atlanır (SECRET_FILE_RE denylist + kaynak-tarama yine
   // geçerli). YAKLAŞIK (dürüst kalan-risk): alt-modül içi gitignore'lu dosya git standart ls-files'ında görünmez → EDD
   // analiz edebilir; ayrıca `.semgrepignore` bundle/vendor globları EDD SKIP_DIRS'inde yok → EDD semgrep'ten hafif GENİŞ

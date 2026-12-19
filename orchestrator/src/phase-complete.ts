@@ -81,7 +81,7 @@ export async function stampPhaseCompletion(
         ts: Date.now(),
         phase,
         event: `phase-${phase}-output-missing`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: yol,
       }).catch(() => {});
       etkinVia = { kind: "soft_fail" };
@@ -94,7 +94,7 @@ export async function stampPhaseCompletion(
       ts: Date.now(),
       phase,
       event: `phase-${phase}-skipped`,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: etkinVia.reason,
     });
   }
@@ -103,7 +103,7 @@ export async function stampPhaseCompletion(
     ts: Date.now(),
     phase,
     event: `phase-${phase}-complete`,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: completionDetail(etkinVia, extraDetail),
   });
 }

@@ -52,11 +52,11 @@ describe("Faz 6 entegre-mod skip (YZLLM cave5: foreign-origin → UI incelemesi 
   // index.ts iki noktada aynı kuralı uygular: advanceToNextPhaseInner (next===6) ve boot-guard (prompt 256'dan beri
   // boot-guard Faz 6'yı sıra kapısından başlatır, atlama kaydını döngü yazar; tek seferlik koşucu silindi). Karar: skip = state.origin === "foreign". KATI #9 ("Faz 6 ASLA atlanmaz") foreign-origin
   // ENTEGRE projeye uygulanmaz — kullanıcının açık istisnası (gap-işleri UI-yapımı değil; mevcut projede
-  // dev-server çoğu zaman yok). MyCL'in KENDİ yarattığı (origin="mycl"/undefined) projede Faz 6 normal.
-  it("foreign-origin → Faz 6 atlanır; mycl/undefined-origin → koşar", () => {
+  // dev-server çoğu zaman yok). MyGort'in KENDİ yarattığı (origin="mygort"/undefined) projede Faz 6 normal.
+  it("foreign-origin → Faz 6 atlanır; mygort/undefined-origin → koşar", () => {
     const cases = [
       { origin: "foreign", expectSkip: true },
-      { origin: "mycl", expectSkip: false },
+      { origin: "mygort", expectSkip: false },
       { origin: undefined, expectSkip: false },
     ];
     for (const c of cases) {
@@ -72,7 +72,7 @@ describe("Faz 6 entegre-mod skip (YZLLM cave5: foreign-origin → UI incelemesi 
     const unpark = (origin: string | undefined, pending: boolean, phase: number) =>
       origin === "foreign" && pending && phase === 6;
     expect(unpark("foreign", true, 6)).toBe(true); // bayat park → geç
-    expect(unpark("mycl", true, 6)).toBe(false); // mycl projesi → normal Faz 6 parkı, dokunma
+    expect(unpark("mygort", true, 6)).toBe(false); // mygort projesi → normal Faz 6 parkı, dokunma
     expect(unpark("foreign", false, 6)).toBe(false); // park yok → tetiklenmez
     expect(unpark("foreign", true, 5)).toBe(false); // Faz 6 değil → dokunma
   });

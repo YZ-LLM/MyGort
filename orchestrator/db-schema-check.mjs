@@ -2,7 +2,7 @@
 // db-schema-check — veritabanı şemasının güvenlik/performans kapısı (Faz 13 ve Faz 12 alt taraması).
 //
 // NEDEN (2026-08-03): kullanıcının ürün amacı "veritabanı performanslı ve güvenli tasarlanmış" diyor;
-// ama üretilen şemayı doğrulayan tek bir mekanik kontrol yoktu. Bu script `.mycl/migrations/*.sql`,
+// ama üretilen şemayı doğrulayan tek bir mekanik kontrol yoktu. Bu script `.mygort/migrations/*.sql`,
 // proje içi `*.sql` migration'ları ve Prisma şemasını okuyup tartışmasız kuralları uygular.
 //
 // Kullanım: node db-schema-check.mjs <projectRoot> <security|performance>

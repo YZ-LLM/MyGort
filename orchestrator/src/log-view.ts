@@ -1,7 +1,7 @@
 // log-view — 📜 Kayıtlar görünümünün okuyucusu (prompt 196, ikinci kısım). Ümit: "ayrıca tüm logları bi yerde göstersin. ben
 // adım adım okuyabiliyim. arama yapabiliyim."
 //
-// `.mycl/` altındaki kayıt dosyalarını satır satır akışla okur (boy sınırı yok; bellekte yalnız döndürülecek satırlar tutulur),
+// `.mygort/` altındaki kayıt dosyalarını satır satır akışla okur (boy sınırı yok; bellekte yalnız döndürülecek satırlar tutulur),
 // aranan metni büyük küçük harf ayırmadan içeren satırları alır, zamana göre sıralar ve en yeni `limit` satırı döndürür. Sınır
 // ve kısaltma görünürdür: yanıt aramaya uyan toplam satır sayısını taşır, uzun satırın sonuna kalan karakter sayısı ve tam
 // satırın yeri yazılır. Satır kimliği `<dosya>:<satır numarası>` biçimindedir; fikir iletisi bu kimlikle kayda bağlanır.
@@ -19,7 +19,7 @@ import { stat } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 
-/** Görünümün okuduğu `.mycl/` dosyaları. */
+/** Görünümün okuduğu `.mygort/` dosyaları. */
 export const LOG_VIEW_FILES = [
   "trace.log",
   "audit.log",
@@ -101,7 +101,7 @@ export async function readLogView(
   const errors: string[] = [];
   let matched = 0;
   for (const file of LOG_VIEW_FILES) {
-    const path = join(projectRoot, ".mycl", file);
+    const path = join(projectRoot, ".mygort", file);
     const keep: LogViewRow[] = [];
     let lastTs = 0;
     try {
@@ -121,14 +121,14 @@ export async function readLogView(
         matched++;
         const text =
           raw.length > textMax
-            ? `${raw.slice(0, textMax)} … [+${raw.length - textMax} karakter; tamamı .mycl/${file} satır ${lineNo}]`
+            ? `${raw.slice(0, textMax)} … [+${raw.length - textMax} karakter; tamamı .mygort/${file} satır ${lineNo}]`
             : raw;
         keep.push({ id: `${file}:${lineNo}`, file, line: lineNo, ts, text });
         if (keep.length >= limit * 2) keep.splice(0, keep.length - limit);
       });
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        errors.push(`.mycl/${file} okunamadı: ${(err as Error).message}`);
+        errors.push(`.mygort/${file} okunamadı: ${(err as Error).message}`);
       }
     }
     all.push(...keep.slice(-limit));

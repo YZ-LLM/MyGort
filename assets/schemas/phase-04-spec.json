@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "MyCL Phase 4 — Engineering Spec",
+  "title": "MyGort Phase 4 — Engineering Spec",
   "type": "object",
   "required": ["title", "scope", "acceptance_criteria", "out_of_scope", "risks"],
   "additionalProperties": false,

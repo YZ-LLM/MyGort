@@ -21,7 +21,7 @@ describe("agent-memory/store · project memory", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-mem-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-mem-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
@@ -98,7 +98,7 @@ describe("agent-memory/store · decision log", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-dec-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-dec-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
@@ -142,24 +142,24 @@ describe("agent-memory/store · decision log", () => {
 // Credential pattern yakalandığında log.warn'a düşmeli ama write block olmamalı.
 //
 // İZOLASYON (2026-06-04): appendGeneralMemory global yola yazar
-// (globalConfigFile → MYCL_HOME). MYCL_HOME'u temp dir'e sabitlemezsek bu test
-// GERÇEK ~/.mycl/agent-memory-general.jsonl'i kirletir (sahte sk-ant key +
-// password=... satırları → orkestratör recall'ına sızar). MYCL_HOME ile izole et.
+// (globalConfigFile → MYGORT_HOME). MYGORT_HOME'u temp dir'e sabitlemezsek bu test
+// GERÇEK ~/.mygort/agent-memory-general.jsonl'i kirletir (sahte sk-ant key +
+// password=... satırları → orkestratör recall'ına sızar). MYGORT_HOME ile izole et.
 describe("agent-memory/store · general memory credential warning (v15.6)", () => {
   let warnSpy: ReturnType<typeof vi.spyOn>;
   let homeDir: string;
   let prevHome: string | undefined;
 
   beforeEach(async () => {
-    prevHome = process.env.MYCL_HOME;
-    homeDir = await mkdtemp(join(tmpdir(), "mycl-genmem-"));
-    process.env.MYCL_HOME = homeDir;
+    prevHome = process.env.MYGORT_HOME;
+    homeDir = await mkdtemp(join(tmpdir(), "mygort-genmem-"));
+    process.env.MYGORT_HOME = homeDir;
     warnSpy = vi.spyOn(log, "warn").mockImplementation(() => {});
   });
   afterEach(async () => {
     warnSpy.mockRestore();
-    if (prevHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = prevHome;
     await rm(homeDir, { recursive: true, force: true });
   });
 

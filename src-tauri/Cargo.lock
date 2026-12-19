@@ -2041,7 +2041,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "mycl-v14"
+name = "mygort-v14"
 version = "0.1.0"
 dependencies = [
  "parking_lot",

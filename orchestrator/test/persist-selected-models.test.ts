@@ -5,7 +5,7 @@
 // opsiyonel bir alan bir kez set edildikten sonra arayüzden GERİ ALINAMIYORDU. "Plan modeli boş
 // bırakılırsa bugünkü davranış sürer" sözü, boş bırakabilmeyi gerektiriyor.
 //
-// Testler GERÇEK diske değil, MYCL_HOME ile geçici dizine yazar — kullanıcının ~/.mycl dosyasına dokunmaz.
+// Testler GERÇEK diske değil, MYGORT_HOME ile geçici dizine yazar — kullanıcının ~/.mygort dosyasına dokunmaz.
 
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
@@ -18,14 +18,14 @@ let dir = "";
 let prevHome: string | undefined;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "mycl-cfg-"));
-  prevHome = process.env.MYCL_HOME;
-  process.env.MYCL_HOME = dir;
+  dir = await mkdtemp(join(tmpdir(), "mygort-cfg-"));
+  prevHome = process.env.MYGORT_HOME;
+  process.env.MYGORT_HOME = dir;
 });
 
 afterEach(async () => {
-  if (prevHome === undefined) delete process.env.MYCL_HOME;
-  else process.env.MYCL_HOME = prevHome;
+  if (prevHome === undefined) delete process.env.MYGORT_HOME;
+  else process.env.MYGORT_HOME = prevHome;
   await rm(dir, { recursive: true, force: true });
 });
 

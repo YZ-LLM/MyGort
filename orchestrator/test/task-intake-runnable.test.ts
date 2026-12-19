@@ -41,7 +41,7 @@ const cappedAttempts = async (root: string): Promise<number | undefined> =>
 describe("iş alma: bölücü yalnız koşabilir bekleyen işleri görür (prompt 188)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-intake-runnable-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-intake-runnable-"));
     runCliMock.mockReset();
   });
   afterEach(async () => {

@@ -2,7 +2,7 @@
 //
 // runHypothesisFanout (design-fanout.ts) ile KARDEŞ ama farkı: o saf-akıl-yürütme (Bash YOK,
 // yalnız toplanan kanıt üzerine reason); BU ise her merceği GERÇEKTEN araştırır — Read/Grep/
-// Glob/Bash ile kodu okur/arar/çalıştırır → kanıta-dayalı hipotez. MyCL-native fan-out
+// Glob/Bash ile kodu okur/arar/çalıştırır → kanıta-dayalı hipotez. MyGort-native fan-out
 // (Promise.allSettled × N runClaudeCli) — claude'un kendi Agent Teams'i DEĞİL; bağımsız,
 // doğrulanabilir, abonelik/CLI yolu. Çıktılar D1 user message'ına enjekte edilir; D1 yine
 // NORMAL koşar (regresyon-güvenli; report_root_cause/D2 akışı değişmez).
@@ -14,7 +14,7 @@
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
 import { READ_ONLY_DISALLOWED_TOOLS, withReadOnlyProject } from "./tool-policy.js";
-import { effortBaseForModel, subagentModelId, type MyclConfig } from "./config.js";
+import { effortBaseForModel, subagentModelId, type MyGortConfig } from "./config.js";
 import { HYPOTHESIS_ANGLES } from "./design-fanout.js";
 import { log } from "./logger.js";
 import { emitAgentEvent } from "./ipc.js";
@@ -49,7 +49,7 @@ function investigationSystemPrompt(angle: string): string {
  * yalnız backend "cli" iken çağırmalı.
  */
 export async function runHypothesisInvestigations(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   bugReport: string,
   evidence: string,

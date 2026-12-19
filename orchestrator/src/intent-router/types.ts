@@ -1,9 +1,9 @@
 // intent-router/types — kullanıcı mesajı sınıflandırma + dispatch tipleri.
 //
-// Vibe coding evrimi (2026-05-19): MyCL artık her user_message'i Phase 1'e
+// Vibe coding evrimi (2026-05-19): MyGort artık her user_message'i Phase 1'e
 // zorla göndermez. LLM-based intent classifier mesajın **türünü** belirler;
 // router uygun handler'a dispatch eder. Kullanıcı kuralı [[feedback-
-// multi-modal-dispatch]]: "kullanıcı manuel komut çalıştırmamalı; MyCL kendi
+// multi-modal-dispatch]]: "kullanıcı manuel komut çalıştırmamalı; MyGort kendi
 // tetikler; destructive eylemler onaylı."
 
 export type IntentKind =
@@ -17,7 +17,7 @@ export type IntentKind =
   | "file_edit"
   /** Dosya sil — destructive: onay askq gerekir. (Tur C placeholder) */
   | "file_delete"
-  /** Proje / kod / MyCL hakkında soru. (Tur D placeholder) */
+  /** Proje / kod / MyGort hakkında soru. (Tur D placeholder) */
   | "question"
   /** Tartışma, "şunu denesek mi?". (Tur D placeholder) */
   | "suggestion"

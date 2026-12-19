@@ -11,7 +11,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { runTurn, type ApiMessage, type ToolDef } from "../claude-api.js";
-import { isTurkishMode, type MyclConfig } from "../config.js";
+import { isTurkishMode, type MyGortConfig } from "../config.js";
 import {
   clearHistory,
   loadHistory,
@@ -114,7 +114,7 @@ export interface CodegenRunOpts {
   tag: string;
   phaseId: PhaseId;
   state: State;
-  config: MyclConfig;
+  config: MyGortConfig;
   systemPrompt: string;
   modelId: string;
   /** Escalation efor override (YZLLM 2026-06-11): set ise config.claude_code_flags.effort YERİNE bu kullanılır. */
@@ -127,7 +127,7 @@ export interface CodegenRunOpts {
   /** Her tool execution sonrası audit yazmak için hook. */
   observer?: CodegenObserver;
   /**
-   * v15.8: CLI backend'e özel — ajanın metin akışındaki `MYCL_TEST_RESULT: green|red`
+   * v15.8: CLI backend'e özel — ajanın metin akışındaki `MYGORT_TEST_RESULT: green|red`
    * marker'ı parse edilince çağrılır (CLI stream-json tool_result.is_error taşımadığı
    * için Faz 8 TDD red/green ayrımı bununla yapılır). SDK backend KULLANMAZ. Faz 8 bağlar.
    */
@@ -316,13 +316,13 @@ export class CodegenBaseController {
         // (Faz 8 runIntegrityAnchor / Faz 5 dev-server+CSP). CLI backend (cli-backend.ts) ile simetrik.
         emitChatMessage(
           "system",
-          `⏱️ Faz ${opts.phaseId} kod üretimi ${opts.maxTurns} tur bütçe tavanına ulaştı — mevcut haliyle sonuçlandırılıyor; MyCL final doğrulaması gerçek durumu belirleyecek.`,
+          `⏱️ Faz ${opts.phaseId} kod üretimi ${opts.maxTurns} tur bütçe tavanına ulaştı — mevcut haliyle sonuçlandırılıyor; MyGort final doğrulaması gerçek durumu belirleyecek.`,
         );
         void appendAudit(opts.state.project_root, {
           ts: Date.now(),
           phase: opts.phaseId,
           event: "codegen-budget-cap",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `${opts.tag} max-turns-cap ${opts.maxTurns} tur`,
         }).catch((e) => log.warn(opts.tag, "budget-cap audit yazılamadı", e));
         await clearHistory(opts.state.project_root, opts.phaseId);
@@ -461,7 +461,7 @@ export class CodegenBaseController {
    * production-schema askApproval ile aynı askq tesisatı; abort → ABORT_SENTINEL.
    */
   private async askUser(input: Record<string, unknown>): Promise<string> {
-    // Prompt 157: Türkçe kipte çevirmen yok → ajan soruyu/seçenekleri boş bıraktığında MyCL'in kendi yedek metni de Türkçe
+    // Prompt 157: Türkçe kipte çevirmen yok → ajan soruyu/seçenekleri boş bıraktığında MyGort'in kendi yedek metni de Türkçe
     // gösterilir (ajana dönen cevap bugünkü gibi İngilizce yedek seçenek: "Proceed"/"Stop").
     const turkish = isTurkishMode(this.opts.config);
     const question_en = String(input.question ?? (turkish ? "Devam etmek için bir karar gerekiyor." : "A decision is needed to proceed."));

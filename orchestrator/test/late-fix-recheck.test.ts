@@ -23,8 +23,8 @@ describe("lateFixRecheckStep — geç düzeltme ürün dosyasına dokununca önc
     expect(lateFixRecheckStep({ phase: 16, projectRoot: ROOT, editedFiles: ["/p/index.html"], alreadyRechecked: false }).kind).toBe("recheck");
   });
 
-  it("(b) yalnız test dosyası (mycl-e2e/x.e2e.ts) ya da MyCL'in kendi çıktısı değişti → dönüş yok (bugünkü gibi)", () => {
-    for (const files of [["/p/mycl-e2e/x.e2e.ts"], ["/p/tests/test_api.py", "/p/src/a.test.ts"], ["/p/.mycl/state.json", "/p/devs/x/iter-spec.md"]]) {
+  it("(b) yalnız test dosyası (mygort-e2e/x.e2e.ts) ya da MyGort'in kendi çıktısı değişti → dönüş yok (bugünkü gibi)", () => {
+    for (const files of [["/p/mygort-e2e/x.e2e.ts"], ["/p/tests/test_api.py", "/p/src/a.test.ts"], ["/p/.mygort/state.json", "/p/devs/x/iter-spec.md"]]) {
       expect(lateFixRecheckStep({ phase: 16, projectRoot: ROOT, editedFiles: files, alreadyRechecked: false })).toEqual({ kind: "none" });
     }
   });

@@ -1,6 +1,6 @@
 // relevance/chunk-store — kaynak başına chunk extractor'ları.
 //
-// Her kaynak (.mycl/{audit.log, spec.md, abandoned-intents.jsonl,
+// Her kaynak (.mygort/{audit.log, spec.md, abandoned-intents.jsonl,
 // phase-history-N.jsonl, patterns.md}) için chunk listesi üretir. Mevcut
 // helper'lar üzerine kurulu (readAuditLog, extractSpecSection,
 // readAbandonedIntents, loadHistory) — fail-fast pattern korunur:
@@ -23,11 +23,11 @@ import { loadHistory } from "../history.js";
 import { log } from "../logger.js";
 import type { Chunk } from "./types.js";
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 
 /**
  * audit.log → her event 1 chunk. Tipik chunk text:
- *   "Phase 8: tdd-green (mycl-orchestrator) added auth middleware tests"
+ *   "Phase 8: tdd-green (mygort-orchestrator) added auth middleware tests"
  */
 export async function extractAuditChunks(
   projectRoot: string,
@@ -100,7 +100,7 @@ function splitMarkdownByHeading(
 export async function extractSpecChunks(
   projectRoot: string,
   // Faz 3 (devs/, YZLLM 2026-06-16): per-iter caller specPath geçer; default kök (Faz 2/recall geri-uyum).
-  specPath: string = join(projectRoot, MYCL_DIR, "spec.md"),
+  specPath: string = join(projectRoot, MYGORT_DIR, "spec.md"),
   opts: { maxBody?: number } = {},
 ): Promise<Chunk[]> {
   let raw: string;
@@ -174,7 +174,7 @@ export async function extractHistoryChunks(
 export async function extractBriefChunks(
   projectRoot: string,
 ): Promise<Chunk[]> {
-  const briefPath = join(projectRoot, MYCL_DIR, "brief.md");
+  const briefPath = join(projectRoot, MYGORT_DIR, "brief.md");
   let raw: string;
   try {
     raw = await fs.readFile(briefPath, "utf-8");
@@ -187,12 +187,12 @@ export async function extractBriefChunks(
 
 /**
  * v15.11: features.md → ## heading split (her özellik 1 chunk). Yaşayan özellik
- * dökümantasyonu — MyCL projeye dokundukça günceller. Dosya yoksa boş array.
+ * dökümantasyonu — MyGort projeye dokundukça günceller. Dosya yoksa boş array.
  */
 export async function extractFeatureChunks(
   projectRoot: string,
 ): Promise<Chunk[]> {
-  const p = join(projectRoot, MYCL_DIR, "features.md");
+  const p = join(projectRoot, MYGORT_DIR, "features.md");
   let raw: string;
   try {
     raw = await fs.readFile(p, "utf-8");
@@ -204,14 +204,14 @@ export async function extractFeatureChunks(
 }
 
 /**
- * ADR → her `.mycl/decisions/ADR-*.md` dosyası 1 chunk. Mimari kararlar recall'a
+ * ADR → her `.mygort/decisions/ADR-*.md` dosyası 1 chunk. Mimari kararlar recall'a
  * girer → Faz 2 grounding'de ajan önceki kararla çelişmez / gereksiz yeniden-karar
  * vermez. text: başlık + karar + sonuç (ilk 500 char). Dizin yoksa boş array.
  */
 export async function extractDecisionChunks(
   projectRoot: string,
 ): Promise<Chunk[]> {
-  const dir = join(projectRoot, MYCL_DIR, "decisions");
+  const dir = join(projectRoot, MYGORT_DIR, "decisions");
   let names: string[];
   try {
     names = await fs.readdir(dir);
@@ -299,7 +299,7 @@ export async function extractGitChunks(
 export async function extractPatternsChunks(
   projectRoot: string,
 ): Promise<Chunk[]> {
-  const patternsPath = join(projectRoot, MYCL_DIR, "patterns.md");
+  const patternsPath = join(projectRoot, MYGORT_DIR, "patterns.md");
   let raw: string;
   try {
     raw = await fs.readFile(patternsPath, "utf-8");

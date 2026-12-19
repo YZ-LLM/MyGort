@@ -43,7 +43,7 @@ describe("devServerCandidates — profil `dev` öncelikli (dev-server profil byp
 describe("Procfile `web:` — Node dışı projede ilk başlatma adayı", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-procfile-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-procfile-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

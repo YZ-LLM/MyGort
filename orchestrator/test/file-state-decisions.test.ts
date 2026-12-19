@@ -33,7 +33,7 @@ vi.mock("../src/ipc.js", async (orig) => ({
 }));
 
 import { readAuditLog } from "../src/audit.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import { copySourceTree, disarmRollback } from "../src/fix-snapshot.js";
 import { requestChangedFiles } from "../src/fix/scope.js";
 import { fixChangedFiles, fixFileStateExtras, GATE_AUTOFIX_FILE_STATE_EVENT, runGateAutofix } from "../src/gate-autofix.js";
@@ -60,11 +60,11 @@ describe("geçici git deposu: istek tabanı", () => {
   let home = "";
   let state: State;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-p221-"));
-    home = await mkdtemp(join(tmpdir(), "mycl-p221-home-"));
-    process.env.MYCL_HOME = home; // ağaç kirliyse kapı düzeltmesinin kopya yedeği gerçek ana dizine gitmesin
+    dir = await mkdtemp(join(tmpdir(), "mygort-p221-"));
+    home = await mkdtemp(join(tmpdir(), "mygort-p221-home-"));
+    process.env.MYGORT_HOME = home; // ağaç kirliyse kapı düzeltmesinin kopya yedeği gerçek ana dizine gitmesin
     git(dir, "init", "-q");
-    await writeFile(join(dir, ".gitignore"), ".mycl/\n");
+    await writeFile(join(dir, ".gitignore"), ".mygort/\n");
     await mkdir(join(dir, "src"), { recursive: true });
     await writeFile(join(dir, "src", "old.ts"), "export const old = 1;\n");
     git(dir, "add", "-A");
@@ -77,7 +77,7 @@ describe("geçici git deposu: istek tabanı", () => {
   });
   afterEach(async () => {
     disarmRollback();
-    delete process.env.MYCL_HOME;
+    delete process.env.MYGORT_HOME;
     await rm(dir, { recursive: true, force: true });
     await rm(home, { recursive: true, force: true });
   });
@@ -85,7 +85,7 @@ describe("geçici git deposu: istek tabanı", () => {
   it("madde 1: kabukla yazılan borçlu üretim dosyası (yazma olayı yok) taramaya girer ve Faz 8 kapısını düşürür; kayıtta görünür", async () => {
     await mkdir(join(dir, "app"), { recursive: true });
     await writeFile(join(dir, "app", "service.py"), "def total(x):\n    # TODO: indirim kuralı eklenecek\n    return x\n");
-    const ctrl = new Phase8Controller({ state, config: {} as MyclConfig, spec: {} as never }) as unknown as {
+    const ctrl = new Phase8Controller({ state, config: {} as MyGortConfig, spec: {} as never }) as unknown as {
       debtScopeFromFileState(touched: readonly string[]): Promise<string[]>;
     };
     const extra = await ctrl.debtScopeFromFileState([]);
@@ -114,7 +114,7 @@ describe("geçici git deposu: istek tabanı", () => {
 
   it("madde 1, kural 14: olay listesindeki dosya ikinci kez eklenmez ve kayıt yazılmaz (yazma olayları tam olan iş)", async () => {
     await writeFile(join(dir, "src", "fee.ts"), "export const fee = 2;\n");
-    const ctrl = new Phase8Controller({ state, config: {} as MyclConfig, spec: {} as never }) as unknown as {
+    const ctrl = new Phase8Controller({ state, config: {} as MyGortConfig, spec: {} as never }) as unknown as {
       debtScopeFromFileState(touched: readonly string[]): Promise<string[]>;
     };
     expect(await ctrl.debtScopeFromFileState([join(dir, "src", "fee.ts")])).toEqual([]);
@@ -125,7 +125,7 @@ describe("geçici git deposu: istek tabanı", () => {
     const noBase = { ...state, iteration_base_ref: undefined } as unknown as State;
     expect(await requestChangedFiles(noBase)).toBeNull();
     expect(h.chat.some((t) => t.includes("istek tabanı kaydedilmemiş"))).toBe(true);
-    const ctrl = new Phase8Controller({ state: noBase, config: {} as MyclConfig, spec: {} as never }) as unknown as {
+    const ctrl = new Phase8Controller({ state: noBase, config: {} as MyGortConfig, spec: {} as never }) as unknown as {
       debtScopeFromFileState(touched: readonly string[]): Promise<string[]>;
     };
     expect(await ctrl.debtScopeFromFileState([])).toEqual([]);
@@ -140,7 +140,7 @@ describe("geçici git deposu: istek tabanı", () => {
         await writeFile(join(root, ".pytest_cache", "v", "lastfailed"), "{}");
       },
     ];
-    const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyclConfig;
+    const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyGortConfig;
     const r = await runGateAutofix(state, config, 10, "Faz 10", "x");
     expect(r.ran).toBe(true);
     expect(r.editedFiles).toEqual([]);
@@ -153,7 +153,7 @@ describe("geçici git deposu: istek tabanı", () => {
 
   it("madde 3, kural 14: düzeltici hiçbir kaynak dosyası değiştirmediyse sonuç ve kararlar bugünküyle aynı", async () => {
     h.attempts = [async (root) => writeFile(join(root, "app.db"), "sqlite")];
-    const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyclConfig;
+    const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyGortConfig;
     const r = await runGateAutofix(state, config, 10, "Faz 10", "x");
     expect(r.fileStateFiles).toBeUndefined();
     expect(fixChangedFiles(r)).toBe(r.editedFiles);
@@ -165,8 +165,8 @@ describe("madde 2: Faz 5 'değişiklik gerekmedi' kararı faz başı yedeğine g
   let dir = "";
   let backup = "";
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-p221-p5-"));
-    backup = await mkdtemp(join(tmpdir(), "mycl-p221-p5-yedek-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-p221-p5-"));
+    backup = await mkdtemp(join(tmpdir(), "mygort-p221-p5-yedek-"));
     await mkdir(join(dir, "src"), { recursive: true });
     await writeFile(join(dir, "package.json"), "{}\n");
     await writeFile(join(dir, "src", "App.tsx"), "export const App = () => null;\n");
@@ -179,12 +179,12 @@ describe("madde 2: Faz 5 'değişiklik gerekmedi' kararı faz başı yedeğine g
     await rm(backup, { recursive: true, force: true });
   });
   const ctrlOf = (snap: unknown) => {
-    const c = new Phase5Controller({ state: { project_root: dir } as unknown as State, config: {} as MyclConfig, spec: {} as never });
+    const c = new Phase5Controller({ state: { project_root: dir } as unknown as State, config: {} as MyGortConfig, spec: {} as never });
     (c as unknown as { phaseStartSnap: unknown }).phaseStartSnap = snap;
     return c as unknown as { filesChangedSincePhaseStart(): Promise<string[] | null> };
   };
 
-  it("kabukla yazılan arayüz dosyası (yazma olayı yok) görülür; MyCL çıktıları ve test çıktısı klasörü sayılmaz", async () => {
+  it("kabukla yazılan arayüz dosyası (yazma olayı yok) görülür; MyGort çıktıları ve test çıktısı klasörü sayılmaz", async () => {
     await writeFile(join(dir, "src", "Card.tsx"), "export const Card = () => null;\n");
     await mkdir(join(dir, "devs"), { recursive: true });
     await writeFile(join(dir, "devs", "notes.md"), "# not\n");
@@ -199,9 +199,9 @@ describe("madde 2: Faz 5 'değişiklik gerekmedi' kararı faz başı yedeğine g
     expect(h.chat.some((t) => t.includes("bu fazda değişen dosyalar ölçülemedi"))).toBe(true);
   }, 20_000);
 
-  it("saf süzgeç: MyCL'in kendi çıktıları ve bağımlılık klasörleri elenir", () => {
+  it("saf süzgeç: MyGort'in kendi çıktıları ve bağımlılık klasörleri elenir", () => {
     expect(
-      phase5FileStateChanges(["src/A.tsx", ".mycl/audit.log", "devs/x.md", "docs/guide-shots/a.png", "node_modules/a/b.js", "playwright-report/i.html", "index.html"]),
+      phase5FileStateChanges(["src/A.tsx", ".mygort/audit.log", "devs/x.md", "docs/guide-shots/a.png", "node_modules/a/b.js", "playwright-report/i.html", "index.html"]),
     ).toEqual(["src/A.tsx", "index.html"]);
   });
 
@@ -225,7 +225,7 @@ describe("saf: süzgeçler", () => {
         "src/a.test.ts",
         "vite.config.ts",
         "playwright.config.ts",
-        "mycl-e2e/smoke.e2e.ts",
+        "mygort-e2e/smoke.e2e.ts",
         "playwright-report/trace/app.js",
         "src/styles.css",
         "app/service.py",
@@ -280,11 +280,11 @@ describe("kablolama", () => {
     expect(ga).toContain("const fileStateFiles = await fixFileStateFiles(state, phaseId, [...editedFiles], snapshot);");
   });
 
-  it("madde 4: dosya durumundan bulunan testler `.mycl` ayıklamasına ve kırmızı test kaydına aynı sonuçla gider", () => {
+  it("madde 4: dosya durumundan bulunan testler `.mygort` ayıklamasına ve kırmızı test kaydına aynı sonuçla gider", () => {
     const p8 = src("phase-8.ts");
     expect(p8).toContain(".then((r) => this.withFileStateTests(r, filesBefore));");
     expect(p8.indexOf(".then((r) => this.withFileStateTests(r, filesBefore));")).toBeLessThan(
-      p8.indexOf("await adversarialMyclReaders(this.state.project_root, adv.writtenFiles ?? []),"),
+      p8.indexOf("await adversarialMyGortReaders(this.state.project_root, adv.writtenFiles ?? []),"),
     );
     expect(p8).toContain("return { ...adv, writtenFiles: [...(adv.writtenFiles ?? []), ...extra] };");
   });

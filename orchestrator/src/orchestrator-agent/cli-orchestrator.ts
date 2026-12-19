@@ -20,7 +20,7 @@
 import { runClaudeCli } from "../cli-run.js";
 import { extractLastJsonObject } from "../cli-json.js";
 import { isCliSafeguardRefusal } from "../cli-rate-limit.js";
-import { effortBaseForModel, orchestratorModelId, tierUltracodeForModel, type MyclConfig } from "../config.js";
+import { effortBaseForModel, orchestratorModelId, tierUltracodeForModel, type MyGortConfig } from "../config.js";
 import { modelForTier, selectEffortForTask } from "../model-catalog.js";
 import { emitAgentEvent, emitChatMessage } from "../ipc.js";
 import { log } from "../logger.js";
@@ -111,7 +111,7 @@ export function extractDecisionJson(text: string): unknown | null {
 
 export class CliOrchestratorBackend {
   constructor(
-    private readonly config: MyclConfig,
+    private readonly config: MyGortConfig,
     private readonly state: State,
     /** YZLLM 2026-06-16: SORU modu — salt-okunur danışma talimatı (faz tetiklenmez). */
     private readonly questionMode: boolean = false,

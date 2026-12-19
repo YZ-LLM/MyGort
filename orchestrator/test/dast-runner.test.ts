@@ -384,7 +384,7 @@ describe("dast-runner · sinyalle ölen nuclei ve katana (prompt 109)", () => {
   it("(c) çıktı varken sinyal → killed_by_signal; Faz 17 ayrıntısı bugünkü scan_failed biçimi, hüküm PARTIAL", () => {
     const r = nucleiSignalKillResult({ ...base, stderr: "[INF] Templates loaded\n", exitCode: null, exitSignal: "SIGKILL" }, 4, T);
     expect(r?.error).toBe("killed_by_signal");
-    expect(r?.summary_tr).toContain("MyCL zaman aşımı değil");
+    expect(r?.summary_tr).toContain("MyGort zaman aşımı değil");
     expect(r?.summary_tr).toContain("sonuç temiz DEĞİL");
     const detail = pentestFailureDetail(r!);
     expect(detail).toBe("scan_failed killed_by_signal");

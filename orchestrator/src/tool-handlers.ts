@@ -1,13 +1,13 @@
 // tool-handlers — Custom tool implementations (Read/Write/Edit/Bash/Glob/Grep).
 //
 // MIMARI KURAL: Claude Code subprocess YASAK. Bu dosya Claude'un tool_use
-// çağrılarını MyCL Studio tarafında (Node fs + child_process) gerçekleştirir.
+// çağrılarını MyGort Studio tarafında (Node fs + child_process) gerçekleştirir.
 // Claude yalnız "ne yapmalı" karar verir (Anthropic SDK tool_use yayar); BIZ
 // exec ederiz; sonucu tool_result olarak SDK'ya geri yazarız.
 //
 // Güvenlik:
 //   - Path normalize edilir; project_root dışına çıkmak yasak (`..` filtre).
-//   - denied_paths: .mycl/, node_modules/, dist/, build/, .git/ default deny.
+//   - denied_paths: .mygort/, node_modules/, dist/, build/, .git/ default deny.
 //   - Bash command: 60s timeout, LC_ALL=C, cwd=project_root.
 
 import { spawn } from "node:child_process";
@@ -29,7 +29,7 @@ export interface ToolContext {
   /** Phase spec'inde tanımlı extra deny path'leri. */
   extra_denied_paths?: string[];
   /**
-   * Default-denied prefix'leri (örn. `.mycl/`) içinde KALAN ama bu faz için
+   * Default-denied prefix'leri (örn. `.mygort/`) içinde KALAN ama bu faz için
    * yazımına izin verilen spesifik dosyalar. Match varsa denied check
    * atlanır. Proje köküne göreli ya da mutlak yol.
    * NOT: şu an yalnız test/ileriye dönük — üretimde hiçbir faz bu alanı set etmiyor.
@@ -45,7 +45,7 @@ export interface ToolContext {
   extra_denied_patterns?: string[];
   /**
    * Faz-özel İSTİSNA glob pattern'leri: bu fazda phase-deny'a (extra_denied_paths/patterns)
-   * karşı AÇIKÇA izinli yollar — deny'ı EZER. Ama default-deny (.mycl/, .git/, node_modules/…)
+   * karşı AÇIKÇA izinli yollar — deny'ı EZER. Ama default-deny (.mygort/, .git/, node_modules/…)
    * yine de geçerli; istisna ONLARI ezmez. Faz 5 login-istisnası (YZLLM 2026-06-18): backend
    * genelde denied, ama auth/login yolları (review için MİNİMAL dev-login) bununla yazılabilir.
    * Örn: ["**\/auth/**", "**\/login/**", "**\/session*"]
@@ -115,7 +115,7 @@ export interface ToolResult {
 }
 
 const DEFAULT_DENIED_PREFIXES = [
-  ".mycl/",
+  ".mygort/",
   "node_modules/",
   "dist/",
   "build/",
@@ -153,14 +153,14 @@ function normalizeAndCheck(
   if (forWrite && isAgentInstructionPath(rel)) {
     return { error: `path is agent instruction surface (CLAUDE.md / .claude / .mcp.json) — write denied: ${rel}` };
   }
-  // Prompt 176 A: sürmekte olan yinelemenin klasörü (onaylı spec dahil) yalnız MyCL'indir; hiçbir ajan aracı yazamaz (faz istisnası
+  // Prompt 176 A: sürmekte olan yinelemenin klasörü (onaylı spec dahil) yalnız MyGort'indir; hiçbir ajan aracı yazamaz (faz istisnası
   // da ezmez). Spec yalnız Faz 4'ün yeniden onayıyla değişir.
   if (forWrite && isPendingDevsRel(rel)) {
-    return { error: `path is MyCL's iteration folder (approved spec; changes only through Phase 4 re-approval) — write denied: ${rel}` };
+    return { error: `path is MyGort's iteration folder (approved spec; changes only through Phase 4 re-approval) — write denied: ${rel}` };
   }
   if (forWrite) {
     // Faz-özel İSTİSNA (YZLLM 2026-06-18 login-istisnası): match → PHASE-deny'ı (extra_denied_paths/
-    // patterns) EZER. Default-deny (.mycl/.git…) yine de aşağıda uygulanır — istisna ONLARI ezmez.
+    // patterns) EZER. Default-deny (.mygort/.git…) yine de aşağıda uygulanır — istisna ONLARI ezmez.
     const exceptionMatch = (ctx.extra_allowed_patterns ?? []).some((p) => globToRegex(p).test(rel));
     // Faza özgü whitelist — match varsa default denied prefix atlanır.
     // (extra_denied_paths yine de uygulanır; whitelist deny'a karşı değil,
@@ -672,7 +672,7 @@ async function overlayWriteGate(
     ts: Date.now(),
     phase: (getRecordPhase() ?? 0) as PhaseId,
     event: "overlay_gate_triggered",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `${name} ${target.slice(-80)} (${decision.gate_id})`,
   }).catch((e) => log.warn("tool-handlers", "overlay engel kaydi yazilamadi", e));
   return { content: decision.message, is_error: true };

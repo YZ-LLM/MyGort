@@ -1,5 +1,5 @@
-// claude-updater — MyCL açılışında claude CLI'yı OTOMATİK günceller (YZLLM isteği:
-// "mycl studio her açıldığında güncellesin otomatik"). Non-blocking (boot'u geciktirmez),
+// claude-updater — MyGort açılışında claude CLI'yı OTOMATİK günceller (YZLLM isteği:
+// "mygort studio her açıldığında güncellesin otomatik"). Non-blocking (boot'u geciktirmez),
 // feature-flag'li (default açık), görünür (yalnız gerçekten güncellenince mesaj), hata yutulur.
 // `claude update` resmi + güvenli bir işlemdir (agent-skills auto-clone gibi supply-chain riski yok).
 
@@ -33,12 +33,12 @@ const UPDATE_TIMEOUT_MS = 60_000;
  */
 export async function autoUpdateClaude(): Promise<void> {
   // Test / CI / harness ortamında ASLA çalıştırma — yan etki (gerçek `claude update` spawn'ı)
-  // + non-determinizm. VITEST/CI bayrakları + açık MYCL_DISABLE_AUTO_UPDATE override.
+  // + non-determinizm. VITEST/CI bayrakları + açık MYGORT_DISABLE_AUTO_UPDATE override.
   if (
     process.env.VITEST ||
     process.env.CI ||
     process.env.NODE_ENV === "test" ||
-    process.env.MYCL_DISABLE_AUTO_UPDATE
+    process.env.MYGORT_DISABLE_AUTO_UPDATE
   ) {
     return;
   }
@@ -92,7 +92,7 @@ export async function autoUpdateClaude(): Promise<void> {
     child.on("exit", (code) => {
       const outcome = interpretUpdateOutput(code, out);
       if (outcome === "updated") {
-        emitChatMessage("system", "🔄 Claude Code CLI otomatik güncellendi (MyCL açılışı).");
+        emitChatMessage("system", "🔄 Claude Code CLI otomatik güncellendi (MyGort açılışı).");
         log.info("claude-updater", "güncellendi", { out: out.slice(0, 200) });
       } else if (outcome === "current") {
         log.info("claude-updater", "zaten güncel");

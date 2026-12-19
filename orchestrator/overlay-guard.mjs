@@ -8,10 +8,10 @@
 //
 // GÜVENLİK TASARIMI (bilinçli, değiştirme):
 // - Kurallar DOSYADAN OKUNMAZ; komut satırında base64 gömülü gelir. Proje içindeki her dosyaya
-//   (.mycl dahil) kod yazan ajan dokunabilir — kural dosyası olsaydı ajan kendi kilidini silebilirdi.
+//   (.mygort dahil) kod yazan ajan dokunabilir — kural dosyası olsaydı ajan kendi kilidini silebilirdi.
 //   Çalışan sürecin argv'sini ise değiştiremez → kurallar iterasyon boyunca DONUK kalır (AD-3).
 // - Bu betik alan bilgisi taşımaz: hangi dosyalar korunuyor, bağımlılık dosyası adları — hepsi
-//   MyCL'in derleme anında hesapladığı VERİ olarak gelir. Tek doğruluk kaynağı orkestratördür.
+//   MyGort'in derleme anında hesapladığı VERİ olarak gelir. Tek doğruluk kaynağı orkestratördür.
 // - HATA = ENGEL (fail-closed): kurallar çözülemiyorsa ya da araç yükü beklenmedikse exit 2.
 //   Ayar bloğu Claude tarafından sessizce yutulursa zaten hiç çağrılmayız (o delik için ayrı
 //   kanarya var: --ack). Çağrıldıysak ve emin değilsek, "yazmaya izin" en yanlış cevap olur.
@@ -22,7 +22,7 @@
 //   node overlay-guard.mjs --ack <işaretDosyası>       (SessionStart kanaryası: işaret yaz, exit 0)
 //   node overlay-guard.mjs --rules <base64JSON>        (PreToolUse: stdin'den araç yükünü oku, karar ver)
 //
-// Kural şeması (MyCL üretir): { project_root: string, immutable: string[],
+// Kural şeması (MyGort üretir): { project_root: string, immutable: string[],
 //   no_new_files: string[], dependency_file_names: string[] }  — yollar proje köküne göre, "/" ayraçlı.
 
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
@@ -46,7 +46,7 @@ function block(message) {
 const argv = process.argv.slice(2);
 
 // ── Kanarya: SessionStart'ta işaret dosyası yaz. Claude ayar bloğunu ŞEMA hatasında sessizce
-// yok sayıyor (ampirik, 2.1.227) — işaret yoksa MyCL "kancalar hiç yüklenmedi" diye anlar ve
+// yok sayıyor (ampirik, 2.1.227) — işaret yoksa MyGort "kancalar hiç yüklenmedi" diye anlar ve
 // iterasyonu gürültülü durdurur (KATI #4: kapısız iterasyon sessizce koşamaz).
 const ackIdx = argv.indexOf("--ack");
 if (ackIdx !== -1) {
@@ -57,7 +57,7 @@ if (ackIdx !== -1) {
       writeFileSync(marker, JSON.stringify({ at: Date.now(), pid: process.pid }) + "\n", "utf-8");
     }
   } catch (e) {
-    // Kanarya yazılamadı → MyCL işareti bulamayınca zaten görünür şekilde duracak; burada
+    // Kanarya yazılamadı → MyGort işareti bulamayınca zaten görünür şekilde duracak; burada
     // ayrıca engel üretmek SessionStart'ta anlamsız (bloklayacak araç çağrısı yok).
     process.stderr.write(`overlay-guard ack yazilamadi: ${String(e)}\n`);
   }

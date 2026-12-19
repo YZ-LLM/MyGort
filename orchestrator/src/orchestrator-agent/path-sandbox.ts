@@ -53,7 +53,7 @@ export interface InvalidPath {
  * döner. Caller bu resolved path'i fs.readFile vs. ile kullanır.
  *
  * Tilde (`~`) expansion YAPMAZ — agent home dizinine erişmemeli (zaten
- * ~/.mycl/secrets.json gibi user-global dosyalar var).
+ * ~/.mygort/secrets.json gibi user-global dosyalar var).
  */
 export function validatePathForAgent(
   projectRoot: string,

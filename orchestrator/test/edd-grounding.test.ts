@@ -28,8 +28,8 @@ async function addDone(unit: string, what: string, opts: { deleteAfter?: boolean
 
 /** edd-analysis.md'yi (render çıktısı) simüle et — koşullu on-demand pointer'ı test etmek için. */
 async function writeAnalysisMd() {
-  await mkdir(join(root, ".mycl"), { recursive: true });
-  await writeFile(join(root, ".mycl", "edd-analysis.md"), "# EDD Analiz\n", "utf-8");
+  await mkdir(join(root, ".mygort"), { recursive: true });
+  await writeFile(join(root, ".mygort", "edd-analysis.md"), "# EDD Analiz\n", "utf-8");
 }
 
 describe("edd/grounding · Faz 1/9 kompakt zemin", () => {
@@ -54,14 +54,14 @@ describe("edd/grounding · Faz 1/9 kompakt zemin", () => {
   it("edd-analysis.md YOKKEN koşullu pointer YOK (var olmayan dosyaya yollamaz — KATI#4)", async () => {
     await addDone("src/a.ts", "does a");
     const ov = await buildEddGroundingOverview(root); // analysis.md yazılmadı
-    expect(ov!).not.toContain(".mycl/edd-analysis.md");
+    expect(ov!).not.toContain(".mygort/edd-analysis.md");
   });
 
   it("edd-analysis.md VARKEN koşullu pointer VAR (Read'li CLI ajanı derin sözleşmeyi okur — 'dosya erişimin varsa')", async () => {
     await addDone("src/a.ts", "does a");
     await writeAnalysisMd();
     const ov = await buildEddGroundingOverview(root);
-    expect(ov!).toContain(".mycl/edd-analysis.md");
+    expect(ov!).toContain(".mygort/edd-analysis.md");
     expect(ov!).toContain("if you have file access"); // koşullu → Read'siz ajan zararsızca yok sayar
   });
 
@@ -92,10 +92,10 @@ describe("edd/grounding · Faz 1/9 kompakt zemin", () => {
     expect(ov!).toContain("still pending");
   });
 
-  it("eddGroundingForState: MyCL kökeninde undefined (no-op); foreign'de zemin döner", async () => {
+  it("eddGroundingForState: MyGort kökeninde undefined (no-op); foreign'de zemin döner", async () => {
     await addDone("src/a.ts", "does a");
-    const mycl = { project_root: root, origin: "mycl" } as unknown as State;
-    expect(await eddGroundingForState(mycl)).toBeUndefined();
+    const mygort = { project_root: root, origin: "mygort" } as unknown as State;
+    expect(await eddGroundingForState(mygort)).toBeUndefined();
     const foreign = { project_root: root, origin: "foreign" } as unknown as State;
     const g = await eddGroundingForState(foreign);
     expect(g).toBeDefined();

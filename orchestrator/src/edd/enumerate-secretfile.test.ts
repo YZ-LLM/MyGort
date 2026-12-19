@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { isSecretFile } from "./enumerate.js";
 
-// EDD sır-dosyalarını analiz etmemeli (içeriğini .mycl notuna alıntılayıp committable dosyaya sızdırmasın).
+// EDD sır-dosyalarını analiz etmemeli (içeriğini .mygort notuna alıntılayıp committable dosyaya sızdırmasın).
 describe("isSecretFile — sır dosyalarını YAKALAR (EDD ingest etmez)", () => {
   const secrets = [
     ".env",

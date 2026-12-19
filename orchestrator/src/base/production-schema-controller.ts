@@ -14,7 +14,7 @@ import { join, relative } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { appendAudit } from "../audit.js";
 import { runTurn, type ApiMessage, type ToolDef } from "../claude-api.js";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import { localizeOptionLabels, t } from "../i18n.js";
 import { emitAskq, emitChatMessage, emitClaudeStream, emitError, type ApprovalDocument } from "../ipc.js";
 import { autoAnswerPick, autoAnswerSuggested, type AutoAnswerCategory } from "../auto-answer.js";
@@ -41,7 +41,7 @@ export interface ProductionRunOpts {
   /** Faz numarası — audit kayıtları için. */
   phaseId: PhaseId;
   state: State;
-  config: MyclConfig;
+  config: MyGortConfig;
   systemPrompt: string;
   modelId: string;
   /** Escalation efor override (YZLLM 2026-06-11): set ise config eforu YERİNE bu. */
@@ -75,7 +75,7 @@ export type ProductionOutcome =
       artifact_path: string;
       artifact_hash: string;
       writeInput: Record<string, unknown>;
-      /** Prompt 270: onay sorulmadan geçildi (`auto_conclude`); karar MyCL'indir (faz denetim kaydının `caller` alanı). */
+      /** Prompt 270: onay sorulmadan geçildi (`auto_conclude`); karar MyGort'indir (faz denetim kaydının `caller` alanı). */
       autoConcluded?: true;
     }
   | { kind: "cancelled" }
@@ -292,7 +292,7 @@ export abstract class ProductionSchemaSharedCore {
         ts: Date.now(),
         phase: opts.phaseId,
         event: opts.production.artifact_audit_event,
-        caller: "mycl-bridge",
+        caller: "mygort-bridge",
         detail,
       });
     }

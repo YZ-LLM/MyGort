@@ -1,7 +1,7 @@
 // phase-8 — TDD Implementation (codegen).
 //
 // Faz-spesifik: spec.md zorunlu, audit observer test/prod path + bash test cmd
-// pattern'lerini izler. Gate (decideTddGate): son sonuç "tdd-green" + MyCL'in son tam koşusu yeşil + sıfır teknik
+// pattern'lerini izler. Gate (decideTddGate): son sonuç "tdd-green" + MyGort'in son tam koşusu yeşil + sıfır teknik
 // borç + (düzeltme kipinde) kırmızı önce; yeşil ölçüsü düzeltme kipi dışında ölçüt adı taşıyan akışta ölçüt
 // kapsaması, öteki durumlarda yeşil sonuç olayı sayısı (`greens >= minGreens`).
 // tdd_compliance_score state'e patch olarak verilir.
@@ -14,6 +14,7 @@ import { agentFileListSection, frozenFilesOfIteration, phase8Slices, planHasJobF
 import { applyPlannedDeletions, fixDeleteNote, parseDeleteMarkers, type PlannedDeletion } from "./planned-deletion.js";
 import { PROJECT_RULES_REL, readProjectRules } from "./project-rules.js";
 import { localModelUnavailableReason } from "./ollama.js";
+import { magnitudeWriterUnavailableReason, phase8WriterModelName } from "./phase-8-magnitude-writer.js";
 import {
   LOCAL_FALLBACK_EVENT,
   LOCAL_WRITER_RULE,
@@ -56,7 +57,7 @@ import { adversarialTimingDetail, attemptedRemovals, runAdversarialTester, type 
 import { gateFixReproExemptPhase, trialSkipsPhase9 } from "./resume-decision.js";
 import { createCodegenBackend, type CodegenBackend } from "./codegen/backend.js";
 import { isClaudeAvailable } from "./codegen/cli-backend.js";
-import { backendForRole, type MyclConfig, cliMissingRemedy, isLocalWriterSelected, phase8WriterOf, type Phase8WriterConfig } from "./config.js";
+import { backendForRole, type MyGortConfig, cliMissingRemedy, isLocalWriterSelected, phase8WriterOf, type Phase8WriterConfig } from "./config.js";
 import {
   isTestPath,
   isProdPath,
@@ -205,7 +206,7 @@ export function acCoverage(
 
 // ───────── Kabul ölçütü kapsamasının kesin kanıtı (prompt 177) ─────────
 // Koşu kayıtları (veteriner-uzun-140): her istekte `tdd-green | green: AC1,…,AC5` + `phase-8-complete … ölçü=ac-kapsama 5/5`.
-// Ölçüt adları ajanın kendi `MYCL_TEST_RESULT` satırıydı; MyCL her ölçütün bir testi olup olmadığına bakmıyordu. Kanıt artık
+// Ölçüt adları ajanın kendi `MYGORT_TEST_RESULT` satırıydı; MyGort her ölçütün bir testi olup olmadığına bakmıyordu. Kanıt artık
 // test dosyalarıdır: ölçüt adı bu istekte eklenen ya da değişen bir test dosyasında, bir dizede (test ya da grup adı) ya da test
 // işlevinin adında yeni geçmeli. Yorumdaki ad sayılmaz (`testTokenLines` yorumu atar, dizeyi tek sözcük tutar).
 
@@ -359,7 +360,7 @@ async function noteAcEvidenceOnce(root: string, iterTs: number | undefined, even
   if (acNotesWritten.has(key)) return;
   acNotesWritten.add(key);
   emitChatMessage("system", chat);
-  await appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mycl-orchestrator", detail: detail.slice(0, 300) });
+  await appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mygort-orchestrator", detail: detail.slice(0, 300) });
 }
 
 /**
@@ -392,7 +393,7 @@ export interface TddGateInput {
   acCov: { tagged: boolean; covered: string[]; uncovered: string[] };
   /**
    * Prompt 177: kapsamanın kaynağı. "test-dosyası": bu istekte eklenen ya da değişen test dosyalarındaki ölçüt adları (kesin kanıt;
-   * `acTestEvidence`). "beyan" (varsayılan): ajanın `MYCL_TEST_RESULT` satırındaki adlar (SDK kipi ya da istek tabanı yokken).
+   * `acTestEvidence`). "beyan" (varsayılan): ajanın `MYGORT_TEST_RESULT` satırındaki adlar (SDK kipi ya da istek tabanı yokken).
    */
   acSource?: "test-dosyası" | "beyan";
   /** "test-dosyası" kaynağında bakılan test dosyaları (düşüş iletisinde gösterilir). */
@@ -408,7 +409,7 @@ export interface TddGateInput {
   techDebtFindings: GateDebtFinding[];
   reproOk: boolean;
   /**
-   * Prompt 231: MyCL'in kendi tam koşusu düz kırmızı bittiğinde (regresyon dalı yok) var olan ayrıştırıcının (`parseFailures`)
+   * Prompt 231: MyGort'in kendi tam koşusu düz kırmızı bittiğinde (regresyon dalı yok) var olan ayrıştırıcının (`parseFailures`)
    * bulduğu düşen test kimlikleri. Doluysa "KIRMIZI" nedeni bunları kendi satırında taşır; boş ya da yoksa metin aynen.
    */
   finalSuiteFailures?: readonly string[];
@@ -436,9 +437,9 @@ export interface TddGateDecision {
 /**
  * SAF (2026-11-27, ekransız deneme koşusu 18): Faz 8 kapısının son kararı.
  *
- * KANIT: altı kabul ölçütünün altısı tek bir `MYCL_TEST_RESULT: green: AC1,…,AC6` satırıyla bildirildi, MyCL'in
+ * KANIT: altı kabul ölçütünün altısı tek bir `MYGORT_TEST_RESULT: green: AC1,…,AC6` satırıyla bildirildi, MyGort'in
  * kendi son koşusu yeşildi; kapı `greens=2 < minGreens=3` diye "AC coverage yetersiz: 2/3 green" ile düştü.
- * `greens` test sayısı değil, yeşil SONUÇ OLAYI sayısıdır (CLI kipinde: ajanın sonuç satırları + MyCL'in son koşusu);
+ * `greens` test sayısı değil, yeşil SONUÇ OLAYI sayısıdır (CLI kipinde: ajanın sonuç satırları + MyGort'in son koşusu);
  * talimat tek koşuda bütün ölçütleri tek satırda bildirmeye izin veriyordu.
  *
  * KURAL: düzeltme kipi DIŞINDA, ölçüt listesi boş değilken ve yeşil olaylar ölçüt adı taşıyorken (`acCov.tagged`),
@@ -447,13 +448,13 @@ export interface TddGateDecision {
  * kipindeyse sayım eşiği AYNEN (`greens >= minGreens`).
  * Prompt 177: CLI kipinde (düzeltme kipi dışında, ölçüt listesi boş değilken) kapsamanın kaynağı test dosyalarıdır
  * (`acSource: "test-dosyası"`, `acTestEvidence`): ölçüt adı bu istekte yazılan bir testin adında geçmeli; ajanın satırındaki
- * adlar kanıt değildir. Kapsama + MyCL'in kendi son koşusunun yeşil olması (`finalSuiteRun`, son olay yeşil) birlikte kapıyı
+ * adlar kanıt değildir. Kapsama + MyGort'in kendi son koşusunun yeşil olması (`finalSuiteRun`, son olay yeşil) birlikte kapıyı
  * geçirir. SDK kipinde ve istek tabanı yokken ölçüt adları ajanın bildirimidir (`acSource: "beyan"`, görünür not).
  */
 // ───────── Uygulama bütün hâlinde yanıt veriyor mu (2026-11-29, prompt 50) ─────────
 // Koşu 50: uygulama Faz 5'te (sunucu dosyası henüz yokken) bir kez başlatıldı, Faz 8 arka ucu yazıp testlerini geçti,
 // ama süreç hiç yeniden başlatılmadı ve hiçbir kapı arayüzün API çağrılarını ölçmedi → teslim edilen uygulama tarayıcıda
-// çalışmadı (vekil hatası 11 kez kaydedildi, kimse okumadı). Faz 8 geçince MyCL'in başlattığı süreç yeniden başlatılır ve
+// çalışmadı (vekil hatası 11 kez kaydedildi, kimse okumadı). Faz 8 geçince MyGort'in başlattığı süreç yeniden başlatılır ve
 // giriş sayfasının veri istekleri ölçülür.
 
 /** Ölçümün hazır olmayı bekleme sınırı ve yoklama aralığı (prompt 52; sabit, iletilerde görünür). */
@@ -536,8 +537,8 @@ export const NO_WALL_CLOCK_TEST_RULE =
 
 /**
  * SAF (prompt 50 + 93): şablonun `{{DEV_COMMAND}}` değeri. Node: profilin (betiğin) geliştirme komutu. Node dışı bilinen
- * stack: kökteki `Procfile`'ın `web:` satırı (MyCL onu bağımlılık klasörünün `bin`'i PATH'teyken ve portu `PORT`'ta vererek
- * koşar; yedek profil komutu). Stack bilinmiyor (yeni proje): iki sözleşme birlikte. Koşu 73'te ajan MyCL'in hangi komutla
+ * stack: kökteki `Procfile`'ın `web:` satırı (MyGort onu bağımlılık klasörünün `bin`'i PATH'teyken ve portu `PORT`'ta vererek
+ * koşar; yedek profil komutu). Stack bilinmiyor (yeni proje): iki sözleşme birlikte. Koşu 73'te ajan MyGort'in hangi komutla
  * başlatacağını bilmiyordu; profilin `uvicorn main:app` tahmini standart kütüphaneyle yazılmış sunucuda çalışmazdı.
  */
 export function templateDevCommand(stackId: string | null | undefined, profileCommand: string | null | undefined): string {
@@ -552,7 +553,7 @@ export function templateDevCommand(stackId: string | null | undefined, profileCo
     return profileCommand ? `\`${profileCommand}\`` : "the stack's dev command (none is defined in the stack profile)";
   }
   return (
-    "the `web:` line of a `Procfile` at the project root — MyCL runs it from the project root with the dependency folder's " +
+    "the `web:` line of a `Procfile` at the project root — MyGort runs it from the project root with the dependency folder's " +
     "`bin` on PATH and the port in the `PORT` environment variable, so the server MUST listen on `$PORT` " +
     (profileCommand ? `(fallback when there is no Procfile: \`${profileCommand}\`)` : "(no fallback: the stack profile defines no dev command)")
   );
@@ -687,9 +688,9 @@ export function apiStartFailureText(p: { lines: readonly string[]; startContract
   return [
     "the server of this HTTP project (no UI) does not start after the backend was written",
     ...p.lines.map((l) => `- ${l}`),
-    `MyCL could not start the server. Make it start with: ${p.startContract}, listening on \`$PORT\`.`,
+    `MyGort could not start the server. Make it start with: ${p.startContract}, listening on \`$PORT\`.`,
     p.installCommand
-      ? `MyCL installs dependencies with \`${p.installCommand}\` — declare every runtime dependency where that command reads it.`
+      ? `MyGort installs dependencies with \`${p.installCommand}\` — declare every runtime dependency where that command reads it.`
       : "The stack profile defines no install command — declare every runtime dependency in the project's standard manifest.",
   ].join("\n");
 }
@@ -699,7 +700,7 @@ export function appWholeFailureText(p: { lines: readonly string[]; devCommand: s
   return [
     "the app does not respond as a whole after the backend was written: the UI's data requests to its own server fail",
     ...p.lines.map((l) => `- ${l}`),
-    `dev command MyCL runs to open the app: ${p.devCommand ?? "(not derivable)"}`,
+    `dev command MyGort runs to open the app: ${p.devCommand ?? "(not derivable)"}`,
     `UI's API target (proxy / base address): ${p.apiTargets.length > 0 ? p.apiTargets.join("; ") : "(not found in root config files)"}`,
     "Make the dev command start BOTH the UI and the server, and point the UI's API target at the port the server listens on.",
   ].join("\n");
@@ -760,9 +761,9 @@ export function decideTddGate(i: TddGateInput): TddGateDecision {
     if (i.lastEvent !== "tdd-green" || !i.finalSuiteRun) {
       reasons.push(
         // Prompt 56: yalnız SON sonuç kırmızıysa "KIRMIZI" — ana geçişte artık gözlenen kırmızılar da olur (`reds > 0`
-        // tek başına seçmez); MyCL'in kendi koşusu yapılamadıysa doğru metin "doğrulaması yapılamadı".
+        // tek başına seçmez); MyGort'in kendi koşusu yapılamadıysa doğru metin "doğrulaması yapılamadı".
         i.lastEvent === "tdd-red"
-          ? "final tam-suite KIRMIZI — MyCL'in kendi son test koşusu geçmedi" +
+          ? "final tam-suite KIRMIZI — MyGort'in kendi son test koşusu geçmedi" +
               // Prompt 231: düşen testler kendi satırında; satır `testNamesLine` önekiyle başlar ki ortam/hesap taraması onu atlasın.
               (i.finalSuiteFailures && i.finalSuiteFailures.length > 0 ? `\n${testNamesLine(i.finalSuiteFailures)}` : "")
           : "final tam-suite doğrulaması yapılamadı (yeşil sonuç yok)",
@@ -792,7 +793,7 @@ export function decideTddGate(i: TddGateInput): TddGateDecision {
         );
       } else
         reasons.push(
-          `testsiz kabul kriterleri (AC→test): ${i.acCov.uncovered.join(", ")} — ilgili testi yaz veya bütünsel testi AC ile etiketle (MYCL_TEST_RESULT: green: ACx)`,
+          `testsiz kabul kriterleri (AC→test): ${i.acCov.uncovered.join(", ")} — ilgili testi yaz veya bütünsel testi AC ile etiketle (MYGORT_TEST_RESULT: green: ACx)`,
         );
     }
   }
@@ -805,7 +806,7 @@ export function decideTddGate(i: TddGateInput): TddGateDecision {
 }
 
 /**
- * SAF (2026-11-27): ajanın `MYCL_TEST_RESULT` satırının denetime yazılacak ayrıntısı. Eskiden `detail.slice(0, 100)`
+ * SAF (2026-11-27): ajanın `MYGORT_TEST_RESULT` satırının denetime yazılacak ayrıntısı. Eskiden `detail.slice(0, 100)`
  * idi: yirmiden fazla ölçüt tek satırda bildirilince sondaki adlar kesiliyor ve kapsanmamış sayılıyordu. Artık ölçüt
  * adları (`ACn`) KESİLMEDEN başta tutulur; serbest metin 100 karakterde kesilir, kesme sözcük ortasına düşerse
  * yarım sözcük atılır.
@@ -831,7 +832,7 @@ export interface ReproFirstInput {
   fixSnapshot: FixSnapshot | null;
   events: Array<{ event: string }>;
   /**
-   * Prompt 60: düzeltme öncesi temelde kırık olup MyCL'in düzeltme sonrası kendi tam takım koşusunda artık kırık olmayan
+   * Prompt 60: düzeltme öncesi temelde kırık olup MyGort'in düzeltme sonrası kendi tam takım koşusunda artık kırık olmayan
    * testler (`baselineFixedTests`; çağıran çapadan verir). Boş/verilmezse bu kanıt yok.
    */
   baselineFixed?: readonly string[];
@@ -916,7 +917,7 @@ export function baselineRedSet(base: { failures: ReadonlySet<string>; brokenInRe
 }
 
 /**
- * SAF (2026-11-29, prompt 60): düzeltme sonrası MyCL'in kendi tam takım koşusunda yeşile dönen, temelde kırık testler.
+ * SAF (2026-11-29, prompt 60): düzeltme sonrası MyGort'in kendi tam takım koşusunda yeşile dönen, temelde kırık testler.
  * Koşu geçtiyse temeldekilerin hepsi; kırmızı ve ayrıştırılabilir çıktıda `temel ∖ şimdi`; ayrıştırılamayan kırmızıda boş.
  */
 export function baselineFixedTests(baselineFailures: ReadonlySet<string> | null, code: number, output: string): string[] {
@@ -929,7 +930,7 @@ export function baselineFixedTests(baselineFailures: ReadonlySet<string> | null,
 
 /**
  * SAF (prompt 60): "temelde kırık test yeşile döndü" kanıtı geçerli mi. Koşu 55: düşman testi AC5 ihlalini kırık testlerle
- * gösterdi, düzeltme yalnız üretim kodunu değiştirdi, MyCL'in koşusu geçti — kırmızıyı da yeşili de MyCL ölçtü ama kapı
+ * gösterdi, düzeltme yalnız üretim kodunu değiştirdi, MyGort'in koşusu geçti — kırmızıyı da yeşili de MyGort ölçtü ama kapı
  * reddetti. Koşullar: düzeltme kipi; değişen dosya listesi güvenilir; listede bu geçişten önce VAR OLAN bir test dosyası
  * yok (değişen ya da silinen; yeni eklenen test dosyası engel değil — `newTestFiles` yalnız yeni olduğu KANITLANANları
  * taşır, belirsiz olan değişmiş sayılır); yeşile dönen en az bir test.
@@ -964,7 +965,7 @@ export const ADVERSARIAL_SCRATCH_MAX = 20;
 
 /**
  * SAF (prompt 74; koşu 61): düşman testi ajanından önce ve sonra alınan proje dosya listeleri ve ajanın silmeye çalıştığı
- * yollar (`attemptedRemovals`) → MyCL'in kaldıracağı karalama dosyaları. Koşu 61'de ajan `/tmp`'deki deney betiğini proje
+ * yollar (`attemptedRemovals`) → MyGort'in kaldıracağı karalama dosyaları. Koşu 61'de ajan `/tmp`'deki deney betiğini proje
  * köküne kopyaladı (`mock-http-test.mjs`), `rm` yasak olduğu için silemedi; Faz 10 lint ve kod kalitesi o dosyada düştü.
  * Kaldırılan: ajandan önce OLMAYAN ve ajanın KENDİSİNİN silmeye çalıştığı dosya. Ad deseniyle "test değil" tahmini
  * yapılmaz: test klasörü düzeni stack'e göre değişir (`Tests/`, `X.Tests/`, `_test.ts`, `conftest.py`) ve desen ajanın
@@ -981,24 +982,24 @@ export function selectAdversarialScratch(
 }
 
 /**
- * Prompt 218 C: MyCL'in kayıt klasörü (`.mycl/`) bir yol dizesinin parçası olarak — satır başında, tırnaktan ya da yol ayracından
- * hemen sonra; ardından yol ayracı ya da tırnak. Boşluktan sonra gelen `.mycl` (açıklama metni, test adı) sayılmaz. Tırnaklar
+ * Prompt 218 C: MyGort'in kayıt klasörü (`.mygort/`) bir yol dizesinin parçası olarak — satır başında, tırnaktan ya da yol ayracından
+ * hemen sonra; ardından yol ayracı ya da tırnak. Boşluktan sonra gelen `.mygort` (açıklama metni, test adı) sayılmaz. Tırnaklar
  * karakter koduyla yazıldı (\x22 \x27 \x60): kaynak metni yardımcısı (`codeText`) düzenli ifade içindeki tırnağı dize başlangıcı
  * sanıp dosyanın gerisini yanlış okuyordu.
  */
-const MYCL_RECORD_REF_RE = /(?:^|[\x22\x27\x60/\\])\.mycl(?=[\\/\x22\x27\x60])/g;
+const MYGORT_RECORD_REF_RE = /(?:^|[\x22\x27\x60/\\])\.mygort(?=[\\/\x22\x27\x60])/g;
 
 /**
- * SAF (prompt 218 C; deneme 218): metin MyCL'in kendi kayıtlarına (`.mycl/` altı: karar notları, spec, denetim kaydı) giden bir
- * yol içeriyor mu. Ajanlar oraya yazamaz ve MyCL o dosyaları kendisi yeniden yazar; onları okuyan test hiç düzeltilemez (deneme
+ * SAF (prompt 218 C; deneme 218): metin MyGort'in kendi kayıtlarına (`.mygort/` altı: karar notları, spec, denetim kaydı) giden bir
+ * yol içeriyor mu. Ajanlar oraya yazamaz ve MyGort o dosyaları kendisi yeniden yazar; onları okuyan test hiç düzeltilemez (deneme
  * 218'de düşman testi karar notunu okudu, akış Faz 14'te kilitlendi). Projenin öteki yolları (`docs/`, `devs/`) sayılmaz.
  */
-export function readsMyclRecords(text: string): boolean {
+export function readsMyGortRecords(text: string): boolean {
   for (const line of text.split("\n")) {
     if (/^\s*[*;%]/.test(line)) continue; // satır başı yorum (blok yorum gövdesi; `;` ve `%` yorumlu diller)
-    // Yorumda geçen yol okuma değildir (ajan "AC6 `.mycl/` kaydıyla ilgili, test edilmedi" diye not düşebilir); yorum kuralı
+    // Yorumda geçen yol okuma değildir (ajan "AC6 `.mygort/` kaydıyla ilgili, test edilmedi" diye not düşebilir); yorum kuralı
     // teknik borç taramasıyla aynı (`commentStartsBefore`).
-    for (const m of line.matchAll(MYCL_RECORD_REF_RE)) {
+    for (const m of line.matchAll(MYGORT_RECORD_REF_RE)) {
       if (!commentStartsBefore(line.slice(0, m.index))) return true;
     }
   }
@@ -1006,15 +1007,15 @@ export function readsMyclRecords(text: string): boolean {
 }
 
 /**
- * Prompt 218 C: düşman testi ajanının yazdığı (`Write`/`Edit`), diskte duran ve MyCL'in kayıtlarını okuyan proje dosyaları (köke
- * göreli). Dışlama kümesindeki yollar (`.mycl` dahil) hiç sayılmaz: reddedilen bir `.mycl` yazma denemesi aday olmaz.
+ * Prompt 218 C: düşman testi ajanının yazdığı (`Write`/`Edit`), diskte duran ve MyGort'in kayıtlarını okuyan proje dosyaları (köke
+ * göreli). Dışlama kümesindeki yollar (`.mygort` dahil) hiç sayılmaz: reddedilen bir `.mygort` yazma denemesi aday olmaz.
  */
-export async function adversarialMyclReaders(projectRoot: string, written: readonly string[]): Promise<string[]> {
+export async function adversarialMyGortReaders(projectRoot: string, written: readonly string[]): Promise<string[]> {
   const out: string[] = [];
   for (const rel of adversarialProjectFiles(written, projectRoot)) {
     if (rel.split("/").some((s) => DENY_SEGMENTS.has(s))) continue;
     const text = await readFile(join(projectRoot, rel), "utf-8").catch(() => null);
-    if (text !== null && readsMyclRecords(text)) out.push(rel);
+    if (text !== null && readsMyGortRecords(text)) out.push(rel);
   }
   return out;
 }
@@ -1047,7 +1048,7 @@ export function adversarialScratchStep(
 export const PROJECT_MANIFEST_SECTION =
   "\n\n## PROJECT MANIFEST — FIRST STEP: This project has no dependency manifest yet. BEFORE any source file, create your " +
   "language's standard manifest at the project root (the file your ecosystem uses to declare the project and its " +
-  "dependencies), even if there are no third-party dependencies. MyCL detects the stack from it; without it MyCL cannot " +
+  "dependencies), even if there are no third-party dependencies. MyGort detects the stack from it; without it MyGort cannot " +
   "run the lint, test and security gates.";
 
 /**
@@ -1077,7 +1078,7 @@ export function integrationTestsLine(profile: Pick<StackProfile, "commands"> | n
   const raw = profile ? resolveCommand(profile as StackProfile, "integration") : null;
   const integ = raw ? profileCoreCommand(raw).split(";")[0].trim() : "";
   return integ
-    ? `\n\nMyCL runs the integration tests with \`${integ}\` in Phase 15 — put the end-to-end tests (for an HTTP project: ` +
+    ? `\n\nMyGort runs the integration tests with \`${integ}\` in Phase 15 — put the end-to-end tests (for an HTTP project: ` +
         "request → response → database state) where that command finds them; without them Phase 15 is skipped."
     : "";
 }
@@ -1097,8 +1098,8 @@ export function phase8ProjectSections(p: {
 
 /**
  * SAF (prompt 100; koşu 76): bildirim dosyası yokken (stack bilinmiyor) ama istenen dil biliniyorsa genel bölümün YERİNE
- * o dilin varsayılan profilinden kurulan sözleşme — bağımlılıkların yazılacağı dosya, MyCL'in kurulum, test, lint ve (HTTP
- * projesiyse) başlatma komutları. Koşu 76'da ajan bağımlılığı bildirmedi, elle kurdu; MyCL'in neyi nereden okuyacağını
+ * o dilin varsayılan profilinden kurulan sözleşme — bağımlılıkların yazılacağı dosya, MyGort'in kurulum, test, lint ve (HTTP
+ * projesiyse) başlatma komutları. Koşu 76'da ajan bağımlılığı bildirmedi, elle kurdu; MyGort'in neyi nereden okuyacağını
  * bilmiyordu. Komutlar profilden (kural 1); profilde olmayan komut yazılmaz. Hazırlık ön eki (`profileCoreCommand`) ve
  * bileşik kurulum komutu ajana gösterilmez, profilin `deps_dir` + bildirim dosyasıyla özetlenir. Profil yoksa ya da
  * bildirim dosyası tanımsızsa "" (çağıran genel bölümle sürer).
@@ -1136,16 +1137,16 @@ export function projectContractSection(p: {
   const commands =
     clauses.length === 0
       ? ""
-      : ` MyCL ${clauses.length === 1 ? clauses[0] : `${clauses.slice(0, -1).join(", ")}, and ${clauses[clauses.length - 1]}`}.`;
+      : ` MyGort ${clauses.length === 1 ? clauses[0] : `${clauses.slice(0, -1).join(", ")}, and ${clauses[clauses.length - 1]}`}.`;
   return (
-    `\n\n## PROJECT CONTRACT — FIRST STEP (this project is ${p.language}; MyCL uses the ${p.stackId} profile): create ` +
+    `\n\n## PROJECT CONTRACT — FIRST STEP (this project is ${p.language}; MyGort uses the ${p.stackId} profile): create ` +
     `${manifestRef} at the project root BEFORE any source file and declare EVERY runtime dependency there.${commands} ` +
     "Declare every runtime dependency there BEFORE you install it" +
     (installSummary
-      ? `; to run your tests you may install the declared dependencies with MyCL's install command (${installSummary}). `
+      ? `; to run your tests you may install the declared dependencies with MyGort's install command (${installSummary}). `
       : ". ") +
-    "Never install a package that is not declared — MyCL rebuilds the environment from that file only, so an undeclared " +
-    "package does not exist for MyCL."
+    "Never install a package that is not declared — MyGort rebuilds the environment from that file only, so an undeclared " +
+    "package does not exist for MyGort."
   );
 }
 
@@ -1183,7 +1184,7 @@ export function strengthenProdGuard(
 
 // ───────── Kapı içi test turu: ortak gövde (prompt 208) ─────────
 // Test geçerliliği güçlendirme turu (prompt 161/183) ile kabul ölçütü turu (prompt 208) aynı gövdeyi kullanır: var olan kapı içi
-// düzeltme yolu (`runGateAutofix`) → tutmadıysa yedekten geri al → üretim kodu değiştiyse reddet ve geri al → MyCL test takımını
+// düzeltme yolu (`runGateAutofix`) → tutmadıysa yedekten geri al → üretim kodu değiştiyse reddet ve geri al → MyGort test takımını
 // kendisi koşar → kırmızıysa geri al, yeşilse `tdd-green`. Tura özgü olan yalnız istek, iz satırı ve iletilerdir.
 
 /** Turun kendine özgü kısmı. */
@@ -1226,14 +1227,14 @@ export interface TestOnlyTurnDeps {
 export type TestOnlyTurnOutcome = { held: true; snapshot?: FixSnapshot } | { held: false };
 
 /**
- * Prompt 161 + 183 + 208: kapı içi tek test turu. Dönen `held: true` ise tur tuttu, üretim koduna dokunmadı ve MyCL'in takım koşusu
+ * Prompt 161 + 183 + 208: kapı içi tek test turu. Dönen `held: true` ise tur tuttu, üretim koduna dokunmadı ve MyGort'in takım koşusu
  * yeşil (`tdd-green` yazıldı); `snapshot` turun yedeğidir (çağıran sonraki ölçü düşerse onunla geri alır).
  */
 export async function runTestOnlyTurn(t: TestOnlyTurnSpec, d: TestOnlyTurnDeps): Promise<TestOnlyTurnOutcome> {
   const fix = await d.autofix(t.gateLabel, t.request);
   const inst = fix.ran ? await d.install(fixChangedFiles(fix)) : null; // prompt 221: Edit kaydı ∪ dosya durumu
   if (!fixHeld(fix, inst) || d.aborted()) {
-    // İnceleme bulgusu: tutmayan turun (yarıda kalan, kurulumu düşen ya da durdurulan) düzenlemeleri MyCL'in koşmadığı kodla
+    // İnceleme bulgusu: tutmayan turun (yarıda kalan, kurulumu düşen ya da durdurulan) düzenlemeleri MyGort'in koşmadığı kodla
     // kapıya ulaşmasın → yedekten geri alınır (takım tur öncesi yeşil hâline döner). Gevşetme reddi zaten kendini geri aldı.
     // İnceleme bulgusu: `editedFiles` yalnız Edit/MultiEdit'i sayar (Write ya da Bash ile yazılan test görünmez) → yedek varsa
     // her zaman geri al. Gevşetme reddinde geri almayı düzeltme yolu yaptı; onun sonucu kullanılır.
@@ -1287,7 +1288,7 @@ export async function runTestOnlyTurn(t: TestOnlyTurnSpec, d: TestOnlyTurnDeps):
     }
     return { held: false };
   }
-  await d.audit("tdd-green", `final suite (MyCL anchor) after ${t.auditName}: green`);
+  await d.audit("tdd-green", `final suite (MyGort anchor) after ${t.auditName}: green`);
   return { held: true, ...(fix.snapshot ? { snapshot: fix.snapshot } : {}) };
 }
 
@@ -1496,7 +1497,7 @@ export async function evaluateReproFirst(i: ReproFirstInput): Promise<ReproFirst
   if (reproRequired && i.isFixMode && typeof i.gateFixFailedPhase === "number") {
     // Prompt 75: kapı düzeltmesi — değişen dosya listesinden bağımsız (kanıt kapının yeniden koşusudur, test değil).
     exemptCategory = "kapı-düzeltmesi";
-    exemptNote = ` düşen_faz=${i.gateFixFailedPhase} — kanıt: düzeltmeden sonra Faz ${i.gateFixFailedPhase} kapısının MyCL tarafından yeniden koşup geçmesi`;
+    exemptNote = ` düşen_faz=${i.gateFixFailedPhase} — kanıt: düzeltmeden sonra Faz ${i.gateFixFailedPhase} kapısının MyGort tarafından yeniden koşup geçmesi`;
   } else if (reproRequired && changedForRepro && changedForRepro.length > 0) {
     if (nonRuntimeProdExempt(changedForRepro)) {
       exemptCategory = "runtime-prod-değişikliği-yok";
@@ -1525,7 +1526,7 @@ export async function evaluateReproFirst(i: ReproFirstInput): Promise<ReproFirst
       ts: Date.now(),
       phase: 8,
       event: "repro-exempt",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: exemptNote
         ? `kategori=${exemptCategory}${exemptNote}; suite-green+AC-coverage+tech-debt guard'ları AYNEN kalır`
         : `kategori=${exemptCategory} dosya=${changedForRepro?.length ?? 0} — runtime kırmızı→yeşil imkansız/anlamsız; suite-green+AC-coverage+tech-debt guard'ları AYNEN kalır`,
@@ -1592,7 +1593,7 @@ async function provenNewTestFiles(i: ReproFirstInput, changedTests: readonly str
 }
 
 /**
- * SAF (2026-11-29, prompt 68): düşman testi ajanının beyanı ile MyCL'in ondan sonraki tam takım koşusu. Koşu 58: ajan
+ * SAF (2026-11-29, prompt 68): düşman testi ajanının beyanı ile MyGort'in ondan sonraki tam takım koşusu. Koşu 58: ajan
  * "AC ihlali bulunamadı" dedi (`broke:false`) ama yazdığı testlerin dördü kırmızıydı; Faz 9 onları "önceden kırık" saydı,
  * ikisi Faz 14'te düştü ve gerçek bir AC ihlali çıktı. Takım yeşilse bugünkü gibi; ajan ihlali zaten bildirdiyse (kendi
  * `adversarial-test-fail` olayı yazıldı) tekrar yok; beyan "ihlal yok" ve takım kırmızıysa çelişki (bulgu).
@@ -1611,8 +1612,8 @@ export function adversarialSuiteVerdict(p: {
     kind: "contradiction",
     parsed,
     detail: parsed
-      ? `MyCL observed after adversarial tester: suite red, ${p.failures.length} failing (${shown.join(" | ")}${more}); agent claimed broke=false`
-      : `MyCL observed after adversarial tester: suite red (exit ${p.suiteCode}), failing tests could not be parsed; agent claimed broke=false`,
+      ? `MyGort observed after adversarial tester: suite red, ${p.failures.length} failing (${shown.join(" | ")}${more}); agent claimed broke=false`
+      : `MyGort observed after adversarial tester: suite red (exit ${p.suiteCode}), failing tests could not be parsed; agent claimed broke=false`,
     message: parsed
       ? `⚠️ Düşman testi "ihlal yok" dedi ama yazdığı testlerden ${p.failures.length} tanesi kırmızı: ${shown.join("; ")}${more}. Faz 9 ele alacak.`
       : `⚠️ Düşman testi "ihlal yok" dedi ama test takımı kırmızı (çıkış ${p.suiteCode}; kırık testler ayrıştırılamadı). Faz 9 ele alacak.`,
@@ -1812,7 +1813,7 @@ export type EvidenceClosure = { close: true } | { close: false; reason: string }
 
 /**
  * SAF (prompt 189 A2, deneme 162): kaynağı düşman testi olan bulgunun geçişi ajan koşmadan kapanır mı. Dört koşulun dördü de
- * MyCL'in kendi ölçümü (ajan beyanı sayılmaz):
+ * MyGort'in kendi ölçümü (ajan beyanı sayılmaz):
  * 1. Düşman testinden hemen sonraki takım koşusunda kırık kalan testlerin kümesi biliniyor ve boş değil.
  * 2. Geçiş öncesi alınan test temelinde (aynı komutla) bu testlerin hiçbiri kırık değil.
  * 3. Bu dağıtımın daha önceki bir geçişi kapılarını geçerek tamamlandı ve temelde kırık olup yeşile dönen test sayısı sıfırdan büyük.
@@ -2263,7 +2264,7 @@ function testRunnerMissing(cmd: string, res: { code: number; stdout: string; std
 }
 
 /**
- * SAF (2026-11-29, prompt 56): ajanın test komutunun çıktısından MyCL'in kendi gördüğü kırmızı. Koşu 48-54'te "kırmızı
+ * SAF (2026-11-29, prompt 56): ajanın test komutunun çıktısından MyGort'in kendi gördüğü kırmızı. Koşu 48-54'te "kırmızı
  * önce" kapısı 14 kez düştü: ajanlar testleri koşturdu ama yalnız `green` işareti yazdı. Karar `is_error`'a değil çıktıya
  * dayanır (ajanlar `… 2>&1 | tail -N` koşar; borunun çıkış kodu tail'in). Test komutu değilse, kırık ayrıştırılamazsa ya
  * da kırıkların hepsi düzeltme öncesi temelde varsa kırmızı DEĞİL (testler koşmamış olabilir; ajanın işareti geçerli kalır).
@@ -2278,7 +2279,7 @@ export function observedTestRed(
   if (fresh.length === 0) return { red: false };
   return {
     red: true,
-    detail: `MyCL observed agent test output: ${fresh.length} failing (first: ${fresh[0]!.slice(0, 80)}) — cmd: ${cmd.slice(0, 60)}`,
+    detail: `MyGort observed agent test output: ${fresh.length} failing (first: ${fresh[0]!.slice(0, 80)}) — cmd: ${cmd.slice(0, 60)}`,
   };
 }
 
@@ -2293,7 +2294,7 @@ export function clearRegressionSig(projectRoot: string, iteration: number): void
 // ───────── Faz 8 dilim döngüsü (prompt 246) ─────────
 // Ümit, 2026-12-14: "evet hocanın dediği gibi yap." Hocanın ilkesi: döngüyü, dallanmayı ve durmayı program yürütür; model yalnız
 // dar bir dilimi yazar. Mühürlü yapı planı iki ya da daha çok dilim veriyorsa Faz 8 ölçüt başına dilimlere bölünür (bölme
-// `phase8Slices`), her dilim taze bir ajan oturumudur, testi MyCL koşar (stack profilinin `test` komutu), düşerse aynı dilime en
+// `phase8Slices`), her dilim taze bir ajan oturumudur, testi MyGort koşar (stack profilinin `test` komutu), düşerse aynı dilime en
 // çok üç geri dönüş, sonra kullanıcıya sorulur. Faz 8 sonundaki kapılar dilimlerin toplam sonucuna karşı bugünkü gibi koşar.
 
 export const PHASE8_SLICES_EVENT = "phase-8-slices";
@@ -2354,7 +2355,7 @@ export function doneSliceIndexes(
 /**
  * SAF: dilim oturumunun ilk iletisi — yalnız dilimin ölçütleri, dosyaları ve önceki dilimlerde değişen dosyaların adları (artı
  * çağıranın verdiği bağlam notları: bekleyen göçler ve proje bölümü ilk dilimde, davranış onayı ve dil şartı her dilimde).
- * Geri dönüşte MyCL'in koştuğu komut ve çıktısının sonu eklenir.
+ * Geri dönüşte MyGort'in koştuğu komut ve çıktısının sonu eklenir.
  */
 export function sliceMessage(p: {
   slice: { index: number; acs: readonly string[]; files: ReadonlyArray<{ path: string; action: string; purpose: string }> };
@@ -2374,31 +2375,31 @@ export function sliceMessage(p: {
       p.failure.oldTests.map((r) => `- ${r}`).join("\n") +
       "\nThe old test is the contract: restore its old expectation in that file (adding a NEW test or a NEW expectation is fine) " +
       "and make the production code satisfy it. ONLY if this request's spec genuinely requires the old behavior to change, leave " +
-      `it and print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior> — MyCL then ` +
+      `it and print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior> — MyGort then ` +
       "asks the user. Do not start work on other acceptance criteria."
     : p.failure
     ? `\n\n## Return ${p.failure.returnNo}/${SLICE_MAX_RETURNS}: the tests failed after the previous session of this slice\n` +
-      `MyCL ran \`${p.failure.cmd}\`. End of its output:\n\`\`\`\n${p.failure.output.slice(-SLICE_FAILURE_TAIL)}\n\`\`\`\n` +
+      `MyGort ran \`${p.failure.cmd}\`. End of its output:\n\`\`\`\n${p.failure.output.slice(-SLICE_FAILURE_TAIL)}\n\`\`\`\n` +
       "Fix this failure within this slice. Do not start work on other acceptance criteria."
     : "";
   return (
-    `Begin Phase 8, slice ${slice.index} of ${p.total} (iteration ${p.iteration}). MyCL splits Phase 8 into slices; each slice is ` +
+    `Begin Phase 8, slice ${slice.index} of ${p.total} (iteration ${p.iteration}). MyGort splits Phase 8 into slices; each slice is ` +
     "a separate session. Work ONLY on this slice: the other acceptance criteria are written in their own sessions.\n\n" +
     `## Acceptance criteria of this slice\n${acs}\n\n` +
     `## Files of this slice (sealed structure plan)\n${files}\n\n` +
     `## Files changed by earlier slices (names only; open one only if you need its interface)\n${earlier}\n\n` +
     "Write the tests for these criteria first (put the AC id in each test name), then the code that makes them pass. Run the " +
-    "tests and finish when they are green. MyCL runs the test command itself after this session." +
+    "tests and finish when they are green. MyGort runs the test command itself after this session." +
     SLICE_OLD_TEST_NOTE +
     p.notes +
     failure
   );
 }
 
-/** Prompt 254: önceden söylenir — eski test sözleşmedir; dilim sonunda MyCL ölçer. */
+/** Prompt 254: önceden söylenir — eski test sözleşmedir; dilim sonunda MyGort ölçer. */
 export const SLICE_OLD_TEST_NOTE =
   "\n\nOLD TEST PROTECTION: tests that existed BEFORE this request are the contract. Do not change or delete their expectations " +
-  "(adding a NEW test or a NEW expectation is fine); MyCL compares them with the request start when this session ends and " +
+  "(adding a NEW test or a NEW expectation is fine); MyGort compares them with the request start when this session ends and " +
   "sends the slice back otherwise.";
 /** Prompt 254: dilim eski testte beklenti kaybettirdi, aynı dilime dönülüyor. */
 export const PHASE8_OLD_TEST_RETURN_EVENT = "phase-8-old-test-return";
@@ -2456,9 +2457,9 @@ export class Phase8Controller {
   private base: CodegenBackend | null = null;
   /** v15.8: main='Claude Code Aboneliği' → CLI backend (TDD red/green self-report + anchor). */
   private cliMode = false;
-  /** CLI'da ajanın çalıştırdığı son test komutu — MyCL anchor re-run için. */
+  /** CLI'da ajanın çalıştırdığı son test komutu — MyGort anchor re-run için. */
   private lastTestCmd: string | null = null;
-  /** Prompt 208: MyCL'in son tam takım koşusunun komutu (kabul ölçütü turu aynı komutla koşar). */
+  /** Prompt 208: MyGort'in son tam takım koşusunun komutu (kabul ölçütü turu aynı komutla koşar). */
   private anchorCmd: string | null = null;
   /** Marker self-report audit yazımları — anchor'dan ÖNCE settle edilir (sıra/yarış). */
   private testResultWrites: Promise<void>[] = [];
@@ -2475,7 +2476,7 @@ export class Phase8Controller {
   /** Kod haritası (2026-11-27): ajanın metni (iş sonu code_map bildirimi). */
   private agentText = "";
   private mapScenarioId: string | undefined;
-  /** Prompt 63: bu geçişte haritadan yerleşen dosyalar (ajanın kullanmadıklarını MyCL kapıdan önce kaldırır). */
+  /** Prompt 63: bu geçişte haritadan yerleşen dosyalar (ajanın kullanmadıklarını MyGort kapıdan önce kaldırır). */
   private mapPlaced: PlacedFile[] = [];
   /** v15.7 (2026-05-27): Faz 7'den gelen pending migration not — initialMessage'a eklenir. */
   private pendingMigrationNote = "";
@@ -2500,7 +2501,7 @@ export class Phase8Controller {
     this.evidenceClosure = c;
   }
 
-  /** Prompt 189 A2: bu geçişte temelde kırık olup MyCL'in son koşusunda yeşile dönen test sayısı (izdeki `baseline_fixed_count`). */
+  /** Prompt 189 A2: bu geçişte temelde kırık olup MyGort'in son koşusunda yeşile dönen test sayısı (izdeki `baseline_fixed_count`). */
   get baselineFixedCount(): number {
     return this.baselineFixedTests.length;
   }
@@ -2522,11 +2523,11 @@ export class Phase8Controller {
   /** Fix öncesi git checkpoint ref'i (rollback hedefi). null → rollback yok. */
   private checkpointRef: string | null = null;
   // YZLLM 2026-06-12 ("kullanıcı hiç bir şeyi elle yapmayacak"): rollback artık git-only DEĞİL. FixSnapshot
-  // git temizse checkpoint, git yoksa ~/.mycl/backups kaynak-kopyası kullanır → her durumda OTOMATİK geri alma.
+  // git temizse checkpoint, git yoksa ~/.mygort/backups kaynak-kopyası kullanır → her durumda OTOMATİK geri alma.
   private fixSnapshot: FixSnapshot | null = null;
   /** Prompt 279: ana geçişin faz başı yedeği (planlı silmenin geri alma kaynağı; geri alma noktası kurmaz). */
   private phaseStartSnap: FixSnapshot | null = null;
-  /** Prompt 279: onarım planının `MYCL_DELETE` bildirimleri (düzeltme kipinde ajandan önce silinir). */
+  /** Prompt 279: onarım planının `MYGORT_DELETE` bildirimleri (düzeltme kipinde ajandan önce silinir). */
   private fixDeletePaths: string[] = [];
   /** Prompt 174 B: geri alma kararına giden eski test ihlalleri (bir kez tüketilir). */
   private oldTestViolationsForRevert: string[] = [];
@@ -2542,7 +2543,7 @@ export class Phase8Controller {
   // YZLLM 2026-06-12 (#2): bu denemenin regresyonu bir öncekiyle AYNI mı (model gücü çözmüyor) → gate'te
   // escalatable=false yapar (tırmanmayı keser). Anchor set eder, gate okur.
   private regressionRepeated = false;
-  // GERİ-AL-MI-TUT-MU kanıtı (YZLLM yol haritası "kararı MyCL versin"): SON anchor koşusunun baseline'a göre
+  // GERİ-AL-MI-TUT-MU kanıtı (YZLLM yol haritası "kararı MyGort versin"): SON anchor koşusunun baseline'a göre
   // temizliği. null = anchor hiç koşmadı (erken fail/spawn faultu) → rollbackFixIfNeeded kanıtsızlıkta geri alır.
   private anchorEvidence: { cleanVsBaseline: boolean; newRegressions: string[] } | null = null;
   /** Prompt 231: son tam koşu düz kırmızıysa (regresyon dalı yok) ayrıştırıcının bulduğu düşen testler; kapı nedenine gider. */
@@ -2562,7 +2563,7 @@ export class Phase8Controller {
   closedByEvidence = false;
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   constructor(deps: PhaseDeps) {
     this.state = deps.state;
@@ -2597,7 +2598,9 @@ export class Phase8Controller {
               ? `proje kuralları dosyası yok (${PROJECT_RULES_REL})`
               : productionFiles(plan).length === 0
                 ? "planda üretim dosyası yok"
-                : await localModelUnavailableReason(writer);
+                : writer.kind === "magnitude"
+                  ? await magnitudeWriterUnavailableReason(writer)
+                  : await localModelUnavailableReason(writer);
     if (reason !== null || plan === null || rules === null) {
       const why = reason ?? "plan ya da kurallar okunamadı";
       emitChatMessage("system", `🖥️ Faz 8 yerel yazar kullanılmıyor: ${why} — kodu bugünkü uzak yazar yazıyor.`);
@@ -2605,7 +2608,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event: LOCAL_FALLBACK_EVENT,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `path=* reason="${why.replace(/\s+/g, " ").slice(0, 200)}"`,
       });
       return null;
@@ -2639,7 +2642,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event: PHASE8_SLICE_OFF_EVENT,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `reason="${reason ?? "plan yok"}"`,
       }).catch((e) => log.warn("phase-8", "dilim kapalı kaydı yazılamadı", e));
       return null;
@@ -2658,7 +2661,7 @@ export class Phase8Controller {
   }
 
   /**
-   * Prompt 246: dilim döngüsü. Biten dilimler (bu yineleme, bu plan) atlanır. Her dilim: taze oturum → MyCL testi koşar (temele
+   * Prompt 246: dilim döngüsü. Biten dilimler (bu yineleme, bu plan) atlanır. Her dilim: taze oturum → MyGort testi koşar (temele
    * göre; temelde de kırık olan test dilimi düşürmez) → düşerse çıktının sonuyla aynı dilime yeni oturum, en çok üç kez → sonra
    * kullanıcıya sorulur. Dilim sonunda satır sayısı ve durum denetim kaydına. false: durduruldu, ajan düştü ya da kullanıcı
    * Faz 8'i durdurdu (`lastFailReason` dolu).
@@ -2676,12 +2679,12 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: PHASE8_SLICES_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `n=${total} plan=${planKey} done=${s.done.size} acs=${s.slices.map((x) => x.acs.join("+")).join(",")}`.slice(0, 400),
     });
     emitChatMessage(
       "system",
-      `🧩 Faz 8 ${total} dilimde yazılıyor: kabul ölçütü başına bir dilim, her dilim ayrı oturum, testi MyCL koşuyor` +
+      `🧩 Faz 8 ${total} dilimde yazılıyor: kabul ölçütü başına bir dilim, her dilim ayrı oturum, testi MyGort koşuyor` +
         (s.done.size > 0 ? `; ${s.done.size} dilim bu istekte zaten bitti, yeniden yazılmıyor.` : "."),
     );
     // Temel: dilimlerden önce test takımı (varsa). Temelde kırık olan test dilimi düşürmez; temel yoksa kırmızı mutlak sayılır.
@@ -2738,7 +2741,7 @@ export class Phase8Controller {
               ts: Date.now(),
               phase: 8,
               event: PHASE8_OLD_TEST_RETURN_EVENT,
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: `slice=${slice.index}/${total} return=${tries}/${SLICE_MAX_RETURNS} | ${lost.map((v) => v.reason).join(" | ")}`.slice(0, 400),
             });
             emitChatMessage(
@@ -2791,7 +2794,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event: PHASE8_SLICE_END_EVENT,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: sliceEndDetail({
           index: slice.index,
           total,
@@ -2873,7 +2876,7 @@ export class Phase8Controller {
           ts: Date.now(),
           phase: 8,
           event: "phase-8-old-test-consent",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `${allYes ? "yes" : "no"} ${files.join(", ")}`.slice(0, 300),
         });
         if (allYes) {
@@ -2904,7 +2907,7 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: PHASE8_OLD_TEST_DEFERRED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `slice=${where} | ${files.map((f) => `${f} :: ${reports.get(f)?.newBehavior ?? ""}`).join(" | ")}`.slice(0, 400),
     });
     emitChatMessage(
@@ -2945,7 +2948,7 @@ export class Phase8Controller {
     );
     for (const f of files) {
       const d = decisions.get(f) ?? "no";
-      await appendAudit(root, { ts: Date.now(), phase: 8, event: "phase-8-old-test-consent", caller: "mycl-orchestrator", detail: `${d} ${f}`.slice(0, 300) });
+      await appendAudit(root, { ts: Date.now(), phase: 8, event: "phase-8-old-test-consent", caller: "mygort-orchestrator", detail: `${d} ${f}`.slice(0, 300) });
       if (d === "yes") continue;
       const base = baseRef !== null ? await readFileAtRef(root, baseRef, f) : undefined;
       if (typeof base !== "string") {
@@ -2954,7 +2957,7 @@ export class Phase8Controller {
       }
       await mkdir(dirname(join(root, f)), { recursive: true });
       await writeFile(join(root, f), base, "utf-8");
-      await appendAudit(root, { ts: Date.now(), phase: 8, event: PHASE8_OLD_TEST_RESTORED_EVENT, caller: "mycl-orchestrator", detail: f.slice(0, 300) });
+      await appendAudit(root, { ts: Date.now(), phase: 8, event: PHASE8_OLD_TEST_RESTORED_EVENT, caller: "mygort-orchestrator", detail: f.slice(0, 300) });
       emitChatMessage("system", `↩️ ${label}: ${f} istekten önceki hâline geri getirildi; eski davranış korunuyor.`);
     }
   }
@@ -2994,7 +2997,7 @@ export class Phase8Controller {
   /** Prompt 233 C: yerel yazım (dosya başına çağrı, test koşusu, en çok iki yeniden yazım); kayıtlar var olan iz, denetim ve maliyet kayıtlarına. */
   private async runLocalWriting(local: { plan: SealedStructurePlan; rules: string; writer: Phase8WriterConfig }): Promise<LocalWriterResult> {
     const root = this.state.project_root;
-    const model = local.writer.ollama_model;
+    const model = phase8WriterModelName(local.writer);
     return runLocalWriter({
       root,
       plan: local.plan,
@@ -3002,7 +3005,7 @@ export class Phase8Controller {
       writer: local.writer,
       runTests: () => this.localTestRun(),
       say: (line) => emitChatMessage("system", line),
-      record: (event, detail) => appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mycl-orchestrator", detail }),
+      record: (event, detail) => appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mygort-orchestrator", detail }),
       onCall: ({ system, user, result }) => {
         recordTokenUsage({ input_tokens: result.prompt_eval_count ?? 0, output_tokens: result.eval_count ?? 0, model });
         const trace = modelCallLog({ source: "ollama", model, system, user });
@@ -3032,7 +3035,7 @@ export class Phase8Controller {
   }
 
   /**
-   * MyCL'in başlattığı uygulama sürecini durdur, ölmesini bekle (aynı port boşalsın → kullanıcının açık sekmesi aynı
+   * MyGort'in başlattığı uygulama sürecini durdur, ölmesini bekle (aynı port boşalsın → kullanıcının açık sekmesi aynı
    * adreste kalır), profilin geliştirme komutuyla yeniden başlat (var olan başlatıcı, tarayıcı açmadan), giriş sayfasını
    * arka plan tarayıcısıyla yokla ve izleyicinin o penceredeki satırlarıyla karar ver (prompt 50).
    */
@@ -3183,7 +3186,7 @@ export class Phase8Controller {
     });
   }
 
-  /** MyCL'in uygulamayı açmak için koşturduğu komut (başlatıcıyla aynı aday zinciri; ilk aday). */
+  /** MyGort'in uygulamayı açmak için koşturduğu komut (başlatıcıyla aynı aday zinciri; ilk aday). */
   private async appDevCommand(): Promise<string | null> {
     try {
       const stack = detectStack(this.state.project_root);
@@ -3206,7 +3209,7 @@ export class Phase8Controller {
   }
 
   /**
-   * Faz 8 kapısı geçince (prompt 50): arayüzü boru hattının kurduğu projede MyCL'in başlattığı süreç ayaktaysa yeniden
+   * Faz 8 kapısı geçince (prompt 50): arayüzü boru hattının kurduğu projede MyGort'in başlattığı süreç ayaktaysa yeniden
    * başlatılır ve "uygulama bütün hâlinde yanıt veriyor" ölçülür. Düşerse kapı çıktısı fazın içindeki odaklı düzeltmeye
    * BİR KEZ verilir (prompt 39 kalıbı; manifest değişirse kurulum), uygulama yeniden başlatılıp ölçüm yinelenir.
    * Ölçülemezse (arka plan tarayıcısı yok) görünür yazılır, faz düşmez. Döner: geçti mi + düşüş nedeni.
@@ -3234,7 +3237,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: detail.slice(0, max),
       }).catch(() => {});
     if (step === "no-ui") {
@@ -3245,9 +3248,9 @@ export class Phase8Controller {
       // Sessiz atlama yok (kural 4): ölçüm yapılmadığı görünür + kayıtlı. Sonraki faz uygulamayı güncel dosyayla açar.
       emitChatMessage(
         "system",
-        "ℹ️ Faz 8: MyCL'in başlattığı uygulama şu an çalışmıyor — yeniden başlatma ve bütünlük ölçümü bu geçişte yapılmadı; sonraki adım uygulamayı güncel dosyalarla açar.",
+        "ℹ️ Faz 8: MyGort'in başlattığı uygulama şu an çalışmıyor — yeniden başlatma ve bütünlük ölçümü bu geçişte yapılmadı; sonraki adım uygulamayı güncel dosyalarla açar.",
       );
-      await audit("phase-8-app-check-skipped", "no running app process started by MyCL");
+      await audit("phase-8-app-check-skipped", "no running app process started by MyGort");
       return { ok: true };
     }
     emitChatMessage(
@@ -3269,7 +3272,7 @@ export class Phase8Controller {
     emitChatMessage(
       "system",
       (mode === "api"
-        ? `❌ Faz 8: sunucu açılmadı (testler yeşil, ama MyCL uygulamayı başlatamadı):\n`
+        ? `❌ Faz 8: sunucu açılmadı (testler yeşil, ama MyGort uygulamayı başlatamadı):\n`
         : `❌ Faz 8: uygulama bütün hâlinde yanıt vermiyor (testler yeşil, ama arayüzün veri istekleri sunucuya ulaşmıyor):\n`) +
         m.lines.map((l) => `• ${l}`).join("\n") +
         devOutputChatBlock(m.devOutput),
@@ -3392,12 +3395,12 @@ export class Phase8Controller {
       fixModeNote = gf !== null
         ? // Prompt 75 (koşu 61): kapı bulgusunun düzeltmesinde "önce kırmızı" istemek ajana anlamsız test yazdırıyordu.
           `\n\n**GATE FIX MODE — Phase 0 D2 yönlendirmesi (Faz ${gf} kapısının düşüşü)**:\n${this.state.pending_backend_fix}\n\n` +
-          `Bu, Faz ${gf} kesin kapısının bulgusunu gideren targeted bir düzeltme. Kırmızıyı MyCL kapıda zaten ölçtü; ` +
-          `düzeltmeden sonra Faz ${gf} kapısını MyCL kendisi yeniden koşar ve kanıt odur.\n` +
+          `Bu, Faz ${gf} kesin kapısının bulgusunu gideren targeted bir düzeltme. Kırmızıyı MyGort kapıda zaten ölçtü; ` +
+          `düzeltmeden sonra Faz ${gf} kapısını MyGort kendisi yeniden koşar ve kanıt odur.\n` +
           `- Bulguyu yeniden üretmek için test YAZMA (ör. lint/güvenlik/sadeleştirme bulgusu için anlamsız test).\n` +
           `- Minimal düzeltmeyi uygula (plan'daki dosyalara DAR scope); FULL suite yeşil kalmalı, eski testleri kırma.` +
-          // Prompt 128 (deneme 102): Faz 16 (uçtan uca) düşüşünü düzelten ajan mycl-e2e/ testi yazdı ve sabit yuvayı kopyaladı.
-          (gf === 16 ? `\n- If you write or edit an end-to-end test (mycl-e2e/), follow these data rules:\n${E2E_UNIQUE_DATA_RULES}` : "")
+          // Prompt 128 (deneme 102): Faz 16 (uçtan uca) düşüşünü düzelten ajan mygort-e2e/ testi yazdı ve sabit yuvayı kopyaladı.
+          (gf === 16 ? `\n- If you write or edit an end-to-end test (mygort-e2e/), follow these data rules:\n${E2E_UNIQUE_DATA_RULES}` : "")
         : `\n\n**BUG FIX MODE — Phase 0 D2 yönlendirmesi**:\n${this.state.pending_backend_fix}\n\n` +
         `Bu bir geniş yeni-özellik talebi DEĞİL; mevcut backend'de targeted fix.\n` +
         `ZORUNLU repro-first sıra:\n` +
@@ -3412,7 +3415,7 @@ export class Phase8Controller {
         ...this.statePatch,
         pending_backend_fix: undefined, // tek seferlik tüketim
       };
-      // Prompt 279: onarım planının silme bildirimleri — MyCL ajandan önce siler; ajana silmenin yapılmış olacağı söylenir.
+      // Prompt 279: onarım planının silme bildirimleri — MyGort ajandan önce siler; ajana silmenin yapılmış olacağı söylenir.
       this.fixDeletePaths = parseDeleteMarkers(this.state.pending_backend_fix ?? "");
       if (this.fixDeletePaths.length > 0) fixModeNote += `\n${fixDeleteNote(this.fixDeletePaths)}`;
       log.info("phase-8", "backend fix mode active (repro-first + checkpoint)");
@@ -3549,9 +3552,9 @@ export class Phase8Controller {
       return "fail";
     }
 
-    // v15.8: main='Claude Code Aboneliği' → CLI. TDD yeşili ajanın MYCL_TEST_RESULT işaretinden gelir; kırmızıyı MyCL
+    // v15.8: main='Claude Code Aboneliği' → CLI. TDD yeşili ajanın MYGORT_TEST_RESULT işaretinden gelir; kırmızıyı MyGort
     // ayrıca ajanın test komutunun ÇIKTISINDAN kendisi görür (prompt 56: araç sonucu stream-json `user` olayında gelir,
-    // ama borulu komutta `is_error` güvenilmez → karar metinden). MyCL son testi kendi koşup deterministik çapayla doğrular.
+    // ama borulu komutta `is_error` güvenilmez → karar metinden). MyGort son testi kendi koşup deterministik çapayla doğrular.
     this.cliMode = backendForRole(this.config, "main") === "cli";
     if (this.cliMode && !isClaudeAvailable()) {
       const m =
@@ -3566,18 +3569,18 @@ export class Phase8Controller {
     if (this.cliMode) {
       systemPrompt +=
         "\n\n---\n\n## CLI MODU — TEST SONUCU RAPORLAMA (ZORUNLU)\n" +
-        "Araçların çıktısı MyCL'e test exit-code'unu taşımaz. Bu yüzden HER test " +
+        "Araçların çıktısı MyGort'e test exit-code'unu taşımaz. Bu yüzden HER test " +
         "koşumundan (`npm test` vb.) SONRA, gördüğün gerçek çıktıya göre TEK satır yaz:\n" +
-        "- Testler GEÇTİYSE (exit 0, PASS): `MYCL_TEST_RESULT: green: <kapsanan AC-id'ler; örn. AC3 veya AC3,AC4>`\n" +
+        "- Testler GEÇTİYSE (exit 0, PASS): `MYGORT_TEST_RESULT: green: <kapsanan AC-id'ler; örn. AC3 veya AC3,AC4>`\n" +
         "  (hangi kabul kriterini doğruladığını yaz; bütünsel test birden çok AC kapsıyorsa virgülle.)\n" +
         "- KAPSAMA ÖLÇÜSÜ test dosyalarıdır, bu satır DEĞİL: spec'teki HER kabul kriterinin adı, BU İSTEKTE yazdığın ya da " +
         "değiştirdiğin bir test dosyasında testin ya da test grubunun ADINDA geçmeli — örn. `it('AC4 ücret alanı boş kalamaz', …)`, " +
         "bütünsel test için `describe('randevu ücreti (AC1-AC5)', …)` (aralık yazımı kabul: AC1-AC5 = AC1…AC5; `AC2, AC4` da olur), " +
         "Python'da `def test_ac4_ucret_bos_kalamaz` ya da belge dizesi. Yorum satırındaki ad SAYILMAZ; eski bir test dosyasında " +
-        "zaten duran ad bu isteğin ölçütünü kapsamaz. MyCL kapıda dosyaları kendisi okur.\n" +
+        "zaten duran ad bu isteğin ölçütünü kapsamaz. MyGort kapıda dosyaları kendisi okur.\n" +
         "- Yine de HER test koşumundan sonra bir satır yaz — düzeltme işinde kapı yeşil sonuç satırlarının SAYISINA bakar.\n" +
-        "- Testler BAŞARISIZSA: `MYCL_TEST_RESULT: red: <kısa neden>`\n" +
-        "Test çıktısında PASS görmeden ASLA green deme. MyCL son testi KENDİ de koşup " +
+        "- Testler BAŞARISIZSA: `MYGORT_TEST_RESULT: red: <kısa neden>`\n" +
+        "Test çıktısında PASS görmeden ASLA green deme. MyGort son testi KENDİ de koşup " +
         "doğrular — yanlış green gate'i geçirmez, sadece teknik borç gizler.";
     }
 
@@ -3672,7 +3675,7 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: PHASE8_WRITER_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `model=${me.modelId}`,
     });
     const backendOpts: Parameters<typeof createCodegenBackend>[0] = {
@@ -3695,9 +3698,9 @@ export class Phase8Controller {
       softTurnBudget: 50,
       maxTurns: 100,
       budgetNudge:
-        "⚠ TURN BUDGET: You've used most of your step budget. Do NOT open new directions, experiments, or refactors — CONCLUDE the current implementation: finish the remaining acceptance criteria, run the tests to GREEN (emit MYCL_TEST_RESULT: green), then stop.",
+        "⚠ TURN BUDGET: You've used most of your step budget. Do NOT open new directions, experiments, or refactors — CONCLUDE the current implementation: finish the remaining acceptance criteria, run the tests to GREEN (emit MYGORT_TEST_RESULT: green), then stop.",
       observer: (ctx) => this.observeTool(ctx),
-      // CLI: ajanın MYCL_TEST_RESULT marker'ı → tdd-green/red audit (per-AC).
+      // CLI: ajanın MYGORT_TEST_RESULT marker'ı → tdd-green/red audit (per-AC).
       onTestResult: this.cliMode
         ? (green, detail) => {
             // Sırayı koru: yazımı izle, anchor'dan önce settle edilecek.
@@ -3705,7 +3708,7 @@ export class Phase8Controller {
           }
         : undefined,
       // CLI (prompt 56): ajanın test komutunun çıktısında düzeltme öncesi temelde olmayan kırık görülürse tdd-red. Gözlemden
-      // yeşil YAZILMAZ (yeşil sayısı ve ölçüt kapsaması işaretten ve MyCL'in kendi koşusundan gelir).
+      // yeşil YAZILMAZ (yeşil sayısı ve ölçüt kapsaması işaretten ve MyGort'in kendi koşusundan gelir).
       onToolResult: this.cliMode
         ? (r) => {
             if (r.name !== "Bash") return;
@@ -3737,7 +3740,7 @@ export class Phase8Controller {
         this.checkpointRef = this.state.fix_checkpoint_ref;
       } else {
         // YZLLM 2026-06-12: git-only checkpoint YERİNE snapshot — git temizse checkpoint, git YOKSA
-        // ~/.mycl/backups kaynak-kopyası → non-git projede de OTOMATİK geri alma ("elle yap" YOK).
+        // ~/.mygort/backups kaynak-kopyası → non-git projede de OTOMATİK geri alma ("elle yap" YOK).
         // index.ts fix-routing (3895) bu turda zaten bir snapshot armed etmiş olabilir (non-git) → GÖZ AT +
         // yeniden kullan (çift yedek + çift mesaj olmasın); yoksa (doğrudan Faz 8 fix) yeni al.
         // 2026-11-27: faz başı yedekleri nokta kurmadığı için kurulu nokta her zaman düzeltme dizisinin yedeğidir.
@@ -3828,7 +3831,7 @@ export class Phase8Controller {
           ts: Date.now(),
           phase: 8,
           event: PHASE8_WRITER_EVENT,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `model=${me.modelId}`,
         });
         if (!(await this.settleCodegen(await this.base.run()))) return "fail";
@@ -3837,13 +3840,13 @@ export class Phase8Controller {
           ts: Date.now(),
           phase: 8,
           event: PHASE8_WRITER_EVENT,
-          caller: "mycl-orchestrator",
-          detail: `model=${local.writer.ollama_model}`,
+          caller: "mygort-orchestrator",
+          detail: `model=${phase8WriterModelName(local.writer)}`,
         });
       }
     }
 
-    // Prompt 63: ajanın kullanmadığını bildirdiği, bu geçişte haritadan yerleşen dosyalar MyCL'in tam takım koşusundan ve
+    // Prompt 63: ajanın kullanmadığını bildirdiği, bu geçişte haritadan yerleşen dosyalar MyGort'in tam takım koşusundan ve
     // kapıdan ÖNCE kaldırılır (yerleştirme yalnız düzeltme kipi dışında yapılır).
     if (!this.isFixMode) {
       const { removed } = await removeUnusedPlaced(this.state, 8, this.agentText, this.mapPlaced);
@@ -3852,7 +3855,7 @@ export class Phase8Controller {
     }
 
     // v15.9 BÜTÜNLÜK ÇAPASI (HER İKİ MOD): ajanın testine körü körüne güvenme —
-    // MyCL profilden gelen DETERMİNİSTİK TAM-SUITE'i KENDİ koşar (gerçek exit code).
+    // MyGort profilden gelen DETERMİNİSTİK TAM-SUITE'i KENDİ koşar (gerçek exit code).
     // Otoriter SON tdd event'i bu olur → yanlış-green gate'i geçemez + regresyon
     // (yeni iş eskiyi kırdı) yakalanır. Hem Fix hem Development iterasyonunda geçerli.
     // Prompt 85 (koşu 69): ajan bu fazda bildirim dosyasını yazdıysa stack ŞİMDİ tespit edilir — çapa (profil test komutu)
@@ -3931,7 +3934,7 @@ export class Phase8Controller {
           ts: Date.now(),
           phase: 8,
           event: oldViolations.some((v) => v.kind === "request-ac-test") ? "phase-8-ac-test-refused" : "phase-8-old-test-refused",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: reasons.join(" | ").slice(0, 300),
         });
         emitChatMessage(
@@ -3967,7 +3970,7 @@ export class Phase8Controller {
             ts: Date.now(),
             phase: 8,
             event,
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: integrityLines(vs).join(" | ").slice(0, 300),
           });
         }
@@ -3985,7 +3988,7 @@ export class Phase8Controller {
       if (repro.reproSource === "baseline-fixed") {
         emitChatMessage(
           "system",
-          `✅ Faz 8 "önce kırmızı" kanıtı: düzeltmeden önce kırık ${repro.baselineFixedCount} test, var olan test dosyalarına dokunulmadan MyCL'in kendi koşusunda yeşile döndü.`,
+          `✅ Faz 8 "önce kırmızı" kanıtı: düzeltmeden önce kırık ${repro.baselineFixedCount} test, var olan test dosyalarına dokunulmadan MyGort'in kendi koşusunda yeşile döndü.`,
         );
       }
       await appendAudit(this.state.project_root, {
@@ -3994,7 +3997,7 @@ export class Phase8Controller {
         // detail ZORUNLU: verify-up kanıtı audit detail'inden okur; boş → "tamamlama
         // açıklaması yok" yanlış-negatifi → faz tekrar-tekrar koşar (döngü).
         event: "phase-8-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `green=${greens}/${minGreens} debt=${techDebtCount} tdd=${tddOk} suite=${finalSuiteRun} repro=${reproOk} repro_source=${repro.reproSource} ac=${acCoverageOk} ${gate.measureText}`,
       });
       // Kod haritası: Faz 8'in kapısı geçti → kayıt (kapı geçti) + haritadan kullanılan senaryonun kullanım sayısı.
@@ -4016,7 +4019,7 @@ export class Phase8Controller {
         tdd_compliance_score: score,
         fix_checkpoint_ref: this.checkpointRef ?? undefined,
       };
-      // ③ Structured handoff (Missions): faz devir kaydı (ayrı .mycl/handoffs.jsonl; non-blocking).
+      // ③ Structured handoff (Missions): faz devir kaydı (ayrı .mygort/handoffs.jsonl; non-blocking).
       try {
         await appendHandoff(this.state.project_root, {
           ts: Date.now(),
@@ -4160,8 +4163,8 @@ export class Phase8Controller {
     const acCount = await this.getAcCount();
     // v15.7 (2026-05-25): Integration-first TDD — her AC için ayrı test
     // ZORUNLU değil. Kullanıcı talebi: "TDD sürecinde gereksiz testler yazmasın, bütünsel testler yapsın".
-    // `min_greens = max(3, ceil(acCount/5))` yeşil sonuç OLAYI sayısıdır (CLI kipinde ajanın `MYCL_TEST_RESULT`
-    // satırları + MyCL'in son koşusu), test sayısı DEĞİL. 2026-11-27 (koşu 18): düzeltme kipi dışında ölçüt adı
+    // `min_greens = max(3, ceil(acCount/5))` yeşil sonuç OLAYI sayısıdır (CLI kipinde ajanın `MYGORT_TEST_RESULT`
+    // satırları + MyGort'in son koşusu), test sayısı DEĞİL. 2026-11-27 (koşu 18): düzeltme kipi dışında ölçüt adı
     // taşıyan akışta bu eşik kapıyı düşürmez — yeşil ölçüsü ölçüt kapsamasıdır (decideTddGate). AC sayısı
     // bilinmiyorsa 1'e fallback.
     const minGreens =
@@ -4211,7 +4214,7 @@ export class Phase8Controller {
               ts: Date.now(),
               phase: 8,
               event: AC_CLAIM_UNBACKED_EVENT,
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: unbacked.join(","),
             });
           acIds = ev.expected;
@@ -4241,7 +4244,7 @@ export class Phase8Controller {
     // Final full-suite: son 10 event içinde en az 1 tdd-green olmalı
     // (Bash test komutu + Claude'un final run'ı). Daha sıkı versiyon
     // pipeline-aware Bash event ekleyebilir; v15.2.4 minimal.
-    // Prompt 161 (inceleme bulgusu): pencere SON TEST SONUCUNA kadar olan olaylardır. Ondan sonrakiler MyCL'in güven katmanının
+    // Prompt 161 (inceleme bulgusu): pencere SON TEST SONUCUNA kadar olan olaylardır. Ondan sonrakiler MyGort'in güven katmanının
     // izleridir (test geçerliliği yoklaması denemeleri, güçlendirme turunun düzenlemeleri, düşman testi) — yeşil çapayı
     // pencereden itip yeşil takımı "son koşu yok" diye düşürmesinler. Son sonuç olayından önceki olaylar aynen sayılır.
     const lastResultIdx = (() => {
@@ -4302,7 +4305,7 @@ export class Phase8Controller {
 
   /**
    * Prompt 279: planın bildirdiği silmeler (ana geçişte yapı planının `delete` dosyaları, düzeltme kipinde onarım planının
-   * `MYCL_DELETE` satırları) — yedekten ve düzeltme temelinden SONRA, ajandan ÖNCE (silmenin kırdığı test gerilemedir, temelde
+   * `MYGORT_DELETE` satırları) — yedekten ve düzeltme temelinden SONRA, ajandan ÖNCE (silmenin kırdığı test gerilemedir, temelde
    * "önceden kırık" sayılmaz). Silme fazın yazma sınırı ve kapının dondurduğu dosyalarla denetlenir; reddedilen silme fazı düşürür.
    */
   private async runPlannedDeletions(toolCtx: ToolContext): Promise<boolean> {
@@ -4326,12 +4329,12 @@ export class Phase8Controller {
 
   /**
    * Fix modunda + checkpoint alınmışsa, değişiklikleri checkpoint'e geri al
-   * (regresyon/başarısız fix → pre-fix temiz duruma dön). .mycl + error_folder
+   * (regresyon/başarısız fix → pre-fix temiz duruma dön). .mygort + error_folder
    * korunur. Tek seferlik (ref temizlenir). Fix dışı / checkpoint yok → no-op.
    */
   private async rollbackFixIfNeeded(): Promise<void> {
     if (!this.isFixMode || !this.fixSnapshot || this.fixSnapshot.method === "none") return;
-    // GERİ AL MI, TUT MU? — karar MyCL'de (YZLLM yol haritası). Eski davranış KOŞULSUZ geri almaktı;
+    // GERİ AL MI, TUT MU? — karar MyGort'de (YZLLM yol haritası). Eski davranış KOŞULSUZ geri almaktı;
     // artık kanıta bakılır: suite yeşil ya da regresyonsuzsa (kapıyı düşüren test değil, yöntem/borç
     // kontrolü) kazanılmış düzeltme TUTULUR; kanıt yoksa/regresyonda güvenli varsayılan GERİ AL.
     // MAHKEME CRITICAL (2026-07-17): TUT ayrıca "silinmiş test yok" kanıtı ister — fail-isim diff'i
@@ -4364,7 +4367,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event: `revert-decision-${decision.action}`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail,
       }).catch(() => {});
     if (decision.action === "keep") {
@@ -4380,7 +4383,7 @@ export class Phase8Controller {
       return;
     }
     const snap = this.fixSnapshot;
-    const via = snap.method === "git" ? "checkpoint (git)" : "yedek (`~/.mycl/backups`)";
+    const via = snap.method === "git" ? "checkpoint (git)" : "yedek (`~/.mygort/backups`)";
     // Snapshot ref'ini restore'dan ÖNCE temizleme (sessiz-fallback denetimi): eski kod restore başarısız
     // olsa bile ref'i null'lıyordu → "sonraki koşuda yeniden denenecek" YALANDI + repo regresyonlu kalıyordu.
     // 2026-11-27 (koşu 22): rapor hangi yedeğe dönüldüğünü ve kaç dosyanın silinip geri yazıldığını söyler; toplu
@@ -4399,7 +4402,7 @@ export class Phase8Controller {
       this.checkpointRef = null;
       emitChatMessage(
         "system",
-        `↩️ Geri alma kararı: GERİ ALIYORUM — ${decision.reason_tr}. Değişiklikler ${via} üzerinden geri alındı: ${describeSnapshot(snap)}; ${report.deleted} dosya silindi, ${report.rewritten} dosya geri yazıldı (MyCL state ve hata kataloğu korundu).`,
+        `↩️ Geri alma kararı: GERİ ALIYORUM — ${decision.reason_tr}. Değişiklikler ${via} üzerinden geri alındı: ${describeSnapshot(snap)}; ${report.deleted} dosya silindi, ${report.rewritten} dosya geri yazıldı (MyGort state ve hata kataloğu korundu).`,
       );
     } else if (report.refused) {
       // Toplu silme emniyeti: proje OLDUĞU GİBİ kaldı, görünür ileti fix-snapshot'ta verildi. Bu yedek bir daha
@@ -4420,28 +4423,28 @@ export class Phase8Controller {
     }
   }
 
-  /** Prompt 56: MyCL'in ajanın test çıktısında gördüğü kırmızı (ajanın işareti değil, MyCL gözlemi). */
+  /** Prompt 56: MyGort'in ajanın test çıktısında gördüğü kırmızı (ajanın işareti değil, MyGort gözlemi). */
   private async recordObservedRed(detail: string): Promise<void> {
     await appendAudit(this.state.project_root, {
       ts: Date.now(),
       phase: 8,
       event: "tdd-red",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: detail.slice(0, 200),
     });
     log.info("phase-8", "cli test red observed", { detail: detail.slice(0, 120) });
   }
 
   /**
-   * CLI: ajanın MYCL_TEST_RESULT marker'ından gelen test sonucunu tdd-green/red
-   * audit'ine yaz (gate'in yeşil ölçüsü için: ölçüt kapsaması ya da yeşil sonuç olayı sayısı). caller=mycl-bridge.
+   * CLI: ajanın MYGORT_TEST_RESULT marker'ından gelen test sonucunu tdd-green/red
+   * audit'ine yaz (gate'in yeşil ölçüsü için: ölçüt kapsaması ya da yeşil sonuç olayı sayısı). caller=mygort-bridge.
    */
   private async recordTestResult(green: boolean, detail: string): Promise<void> {
     await appendAudit(this.state.project_root, {
       ts: Date.now(),
       phase: 8,
       event: green ? "tdd-green" : "tdd-red",
-      caller: "mycl-bridge",
+      caller: "mygort-bridge",
       // Ölçüt adları kesilmez (testResultAuditDetail); serbest metin 100 karakterde kesilir.
       detail: testResultAuditDetail(detail),
     });
@@ -4449,7 +4452,7 @@ export class Phase8Controller {
   }
 
   /**
-   * Bütünlük çapası (HER İKİ MOD): MyCL, profilden gelen DETERMİNİSTİK TAM-SUITE
+   * Bütünlük çapası (HER İKİ MOD): MyGort, profilden gelen DETERMİNİSTİK TAM-SUITE
    * test komutunu (`profile_key:test` → ör. `npm test`, `pytest`, `cargo test`)
    * kendi koşar (gerçek exit code) → otoriter SON tdd event. Geçerse tdd-green,
    * başarısızsa tdd-red → gate'in `lastEvent === "tdd-green"` koşulu hem yanlış-
@@ -4474,14 +4477,14 @@ export class Phase8Controller {
       source = "ajanın son test komutu";
     }
     if (!cmd) {
-      // YZLLM 2026-06-11 (tehlike taraması): ne profil ne ajan test komutu → MyCL BAĞIMSIZ doğrulayamıyor.
+      // YZLLM 2026-06-11 (tehlike taraması): ne profil ne ajan test komutu → MyGort BAĞIMSIZ doğrulayamıyor.
       // SESSİZCE self-report'a GÜVENME (sahte-yeşil riski) → görünür uyar + `tdd-unverified` audit (Faz 9 düşman-gözü
       // bunu açık risk sayar; harness de görür). Güven modeli: doğrulanamayan "yeşil" yeşil sayılmaz.
       await appendAudit(this.state.project_root, {
         ts: Date.now(),
         phase: 8,
         event: "tdd-unverified",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: "no test command (profile+agent) — agent green self-report NOT independently verified",
       });
       emitChatMessage(
@@ -4494,7 +4497,7 @@ export class Phase8Controller {
 
     emitChatMessage(
       "system",
-      `🔬 Faz 8 final doğrulama (${source}) — MyCL kendi koşuyor: \`${cmd.slice(0, 80)}\``,
+      `🔬 Faz 8 final doğrulama (${source}) — MyGort kendi koşuyor: \`${cmd.slice(0, 80)}\``,
     );
     const res = await this.runCmdResult(cmd);
 
@@ -4506,7 +4509,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event: "tdd-unverified",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `test runner/script missing ('${cmd.slice(0, 40)}') — green NOT independently verified`,
       });
       emitChatMessage(
@@ -4526,7 +4529,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event: "tdd-unverified",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `spawn/ortam faulti ('${cmd.slice(0, 40)}') — testler KOŞMADI (E2BIG/posix_spawn); kod değil ortam`,
       });
       emitChatMessage(
@@ -4543,8 +4546,8 @@ export class Phase8Controller {
 
     let pass = res.code === 0;
     let verdictMsg = pass
-      ? "✅ Faz 8 final tam-suite (MyCL doğrulaması): GEÇTİ."
-      : "🔴 Faz 8 final tam-suite (MyCL doğrulaması): BAŞARISIZ — gate fail (regresyon / sessiz teknik borç önlendi).";
+      ? "✅ Faz 8 final tam-suite (MyGort doğrulaması): GEÇTİ."
+      : "🔴 Faz 8 final tam-suite (MyGort doğrulaması): BAŞARISIZ — gate fail (regresyon / sessiz teknik borç önlendi).";
     let detailTail = pass ? "pass" : `FAIL — ${(res.stderr || res.stdout).slice(0, 120)}`;
     // YZLLM 2026-06-12: REGRESYON-farkında verdict. Kırmızı suite + baseline varsa → yalnız YENİ düşen test
     // (fix'in KIRDIĞI) gate'i düşürür; önceden-kırık/alakasız (başka özellik testi, boş placeholder dosya)
@@ -4606,8 +4609,8 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: pass ? "tdd-green" : "tdd-red",
-      caller: "mycl-orchestrator",
-      detail: `final suite (MyCL anchor, ${source}): ${detailTail}`,
+      caller: "mygort-orchestrator",
+      detail: `final suite (MyGort anchor, ${source}): ${detailTail}`,
     });
     emitChatMessage("system", verdictMsg);
     // YZLLM 2026-06-12 (güveni kökten sağlamlaştır): testler YEŞİL — ama gerçekten koruyor mu? MUTASYON PROB'u:
@@ -4660,7 +4663,7 @@ export class Phase8Controller {
     const t = await this.testOnlyTurn({
       gateLabel: "Faz 8 security scan of this request's new test files",
       request:
-        `MyCL's security and code-quality scan (the same semgrep rules as Phase 10 and 13) flagged test files written in this request:\n${first.slice(0, 10).map((f) => `- ${f}`).join("\n")}\n` +
+        `MyGort's security and code-quality scan (the same semgrep rules as Phase 10 and 13) flagged test files written in this request:\n${first.slice(0, 10).map((f) => `- ${f}`).join("\n")}\n` +
         `Rewrite ONLY the flagged code in those test files and keep every assertion. ${PLAIN_TEXT_MATCH_RULE} Do not touch production code.`,
       testCmd,
       auditName: "new-test security repair turn",
@@ -4828,7 +4831,7 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: "tdd-tests-weak",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `mutation NOT caught in ${where} — tests may be shallow/false-green`.slice(0, 300),
     });
     emitChatMessage(
@@ -4867,7 +4870,7 @@ export class Phase8Controller {
 
   /**
    * Prompt 189 A2 (deneme 162: dördüncü geçiş 88 saniye koştu, oysa önceki geçiş düşman testini zaten yeşile çevirmişti): kaynağı
-   * düşman testi olan bulgunun geçişi, giderildiği MyCL'in kendi ölçümüyle kanıtlanıyorsa ajan koşmadan kapanır (karar saf
+   * düşman testi olan bulgunun geçişi, giderildiği MyGort'in kendi ölçümüyle kanıtlanıyorsa ajan koşmadan kapanır (karar saf
    * `evidenceClosureDecision`'da). Kapanınca başarı yolunun yedek ve imza temizliği aynen yapılır; kapı koşmadığı için Faz 8
    * tamamlanma olayı yazılmaz (kaydı Faz 9 dağıtımı yazar). Kapanmazsa neden iz satırına düşer ve geçiş bugünkü gibi koşar.
    */
@@ -4899,7 +4902,7 @@ export class Phase8Controller {
 
   /**
    * Prompt 170: Faz 9 dağıtımının sona eklediği tek güçlendirme geçişi (hiç kod düzeltmesi yokken son yoklamada kaçan vardı).
-   * Ajan turu yok: MyCL test takımını koşar; yeşilse yoklamayı yeniden ölçer (aradaki arayüz geçişleri kodu değiştirmiş
+   * Ajan turu yok: MyGort test takımını koşar; yeşilse yoklamayı yeniden ölçer (aradaki arayüz geçişleri kodu değiştirmiş
    * olabilir) ve kaçan için var olan tek güçlendirme turunu açar (üretim koduna dokunmama talimatı aynen). Takım kırmızıysa ya
    * da komut yoksa güçlendirme açılmaz ve bu görünür yazılır.
    */
@@ -4935,7 +4938,7 @@ export class Phase8Controller {
 
   /**
    * Prompt 161: yakalanmayan bozukluklar için TEK test güçlendirme turu (var olan kapı içi düzeltme yolu `runGateAutofix`;
-   * test düzeneğini gevşeten düzeltme orada reddedilir). Tur tutarsa MyCL test takımını koşar: yeşilse `tdd-green` yeniden
+   * test düzeneğini gevşeten düzeltme orada reddedilir). Tur tutarsa MyGort test takımını koşar: yeşilse `tdd-green` yeniden
    * yazılır (kapının son test sonucu doğru kalır) ve AYNI bozukluklar yeniden denenir; kırmızıysa turun değişikliği yedekten
    * geri alınır (takım tur öncesi yeşil hâline döner). Dönen: hâlâ yakalanmayan bozukluklar.
    */
@@ -5026,7 +5029,7 @@ export class Phase8Controller {
         restore: (snap) => restoreSnapshot(snap, root).catch(() => false),
         changedSince: (snap) => changedFilesSinceFixSnapshot(root, snap),
         runSuite: (cmd) => this.runCmdResult(cmd),
-        audit: (event, detail) => appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mycl-orchestrator", detail }),
+        audit: (event, detail) => appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mygort-orchestrator", detail }),
         chat: (text) => emitChatMessage("system", text),
         markUnverified: () => {
           this.strengthenLeftUnverified = true;
@@ -5073,7 +5076,7 @@ export class Phase8Controller {
     this.acTurnUsed = true;
     const root = this.state.project_root;
     const audit = (event: string, detail: string) =>
-      appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mycl-orchestrator", detail: detail.slice(0, 300) });
+      appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mygort-orchestrator", detail: detail.slice(0, 300) });
     const records = await readSpecForGate(this.state)
       .then((md) => parseAcRecords(md))
       .catch(() => [] as ReturnType<typeof parseAcRecords>);
@@ -5151,7 +5154,7 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: detail.slice(0, 200),
     }).catch((e: unknown) => log.warn("phase-8", "guven katmani izi yazilamadi", e));
   }
@@ -5172,18 +5175,18 @@ export class Phase8Controller {
       // Prompt 74: ajandan ÖNCE proje dosya listesi (karalama temizliği "önce yoktu" kararını buna göre verir).
       const filesBefore = await listProjectFilesStrict(this.state.project_root);
       // Prompt 221: çağrı sırasında projede beliren test dosyaları (karalama temizliğinin ölçüsü) yazma araçlarının listesine eklenir
-      // (`withFileStateTests`); `.mycl` okuyan dosya ayıklaması ve kırmızı test kaydı kabukla yazılan testi de görür.
+      // (`withFileStateTests`); `.mygort` okuyan dosya ayıklaması ve kırmızı test kaydı kabukla yazılan testi de görür.
       const adv = await runAdversarialTester(this.state, this.config, suiteCmd).catch((e: unknown): AdversarialResult => {
         log.warn("phase-8", "adversarial tester failed", e);
         return { ran: false, note: `hata: ${String(e).slice(0, 120)}` };
       }).then((r) => this.withFileStateTests(r, filesBefore));
       // Takım koşusundan (prompt 68) ÖNCE: ajanın bıraktığı test dışı karalama dosyaları kaldırılır, takım temiz projeyi ölçer.
       // Ajan koşup yarıda kalsa da (ran:false) bıraktığı dosyalar temizlenir.
-      // Prompt 218 C: MyCL'in kayıtlarını (`.mycl/`) okuyan yeni test dosyası da geçersiz test sayılıp aynı adımda kaldırılır.
+      // Prompt 218 C: MyGort'in kayıtlarını (`.mygort/`) okuyan yeni test dosyası da geçersiz test sayılıp aynı adımda kaldırılır.
       await this.removeAdversarialScratch(
         filesBefore,
         attemptedRemovals(adv.bashCommands ?? [], this.state.project_root),
-        await adversarialMyclReaders(this.state.project_root, adv.writtenFiles ?? []),
+        await adversarialMyGortReaders(this.state.project_root, adv.writtenFiles ?? []),
       );
       await this.recordProbeTrace(
         adv.ran ? "adversarial-test-ran" : "adversarial-test-not-run",
@@ -5226,7 +5229,7 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: ADVERSARIAL_FILE_STATE_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `files=${extra.length} yazma_araci=${(adv.writtenFiles ?? []).length} | ${extra.slice(0, 8).join(", ")}${extra.length > 8 ? ` (+${extra.length - 8})` : ""}`.slice(0, 300),
     }).catch((e: unknown) => log.warn("phase-8", "düşman testi dosya durumu izi yazılamadı", e));
     return { ...adv, writtenFiles: [...(adv.writtenFiles ?? []), ...extra] };
@@ -5237,31 +5240,31 @@ export class Phase8Controller {
    * `adversarialScratchStep`'te). Yalnız normal dosya ve proje içi gerçek yol; her kaldırma denetim kaydına ve sohbete düşer.
    * Kaldırılamayan ya da güvenli bulunmayan durum görünür yazılır (sessiz atlama yok); Faz 8 kapısını düşürmez.
    *
-   * Prompt 218 C: ajanın yazdığı ve MyCL'in kayıtlarını (`.mycl/`) okuyan dosyalar geçersiz testtir (ajanlar oraya yazamaz, test
+   * Prompt 218 C: ajanın yazdığı ve MyGort'in kayıtlarını (`.mygort/`) okuyan dosyalar geçersiz testtir (ajanlar oraya yazamaz, test
    * hiç düzeltilemez). Aynı güvenlik kuralıyla (yalnız ajandan önce OLMAYAN dosya) kaldırılır; önceden var olan ya da temizliği
    * güvensiz olan görünür uyarıyla kalır. Okuyucu yoksa adım bugünküyle aynı.
    */
   private async removeAdversarialScratch(
     filesBefore: string[] | null,
     attempted: string[],
-    myclReaders: readonly string[] = [],
+    mygortReaders: readonly string[] = [],
   ): Promise<void> {
     const root = this.state.project_root;
-    // ajan proje dosyası silmeye çalışmadı ve `.mycl/` okuyan dosya yazmadı → temizlenecek bir şey yok
-    if (attempted.length === 0 && myclReaders.length === 0) return;
-    const readers = new Set(myclReaders);
-    const step = adversarialScratchStep(filesBefore, await listProjectFilesStrict(root), [...attempted, ...myclReaders]);
+    // ajan proje dosyası silmeye çalışmadı ve `.mygort/` okuyan dosya yazmadı → temizlenecek bir şey yok
+    if (attempted.length === 0 && mygortReaders.length === 0) return;
+    const readers = new Set(mygortReaders);
+    const step = adversarialScratchStep(filesBefore, await listProjectFilesStrict(root), [...attempted, ...mygortReaders]);
     const audit = (event: string, detail: string) =>
-      appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mycl-orchestrator", detail: detail.slice(0, 300) }).catch(
+      appendAudit(root, { ts: Date.now(), phase: 8, event, caller: "mygort-orchestrator", detail: detail.slice(0, 300) }).catch(
         (e: unknown) => log.warn("phase-8", "karalama temizliği izi yazılamadı", e),
       );
-    const kept = myclReaders.filter((f) => step.kind !== "remove" || !step.files.includes(f));
+    const kept = mygortReaders.filter((f) => step.kind !== "remove" || !step.files.includes(f));
     if (kept.length > 0) {
       await audit("adversarial-invalid-test-kept", kept.join(", "));
       emitChatMessage(
         "system",
-        `⚠️ Düşman testinin yazdığı şu dosyalar MyCL'in kendi kayıtlarını (.mycl/) okuyor ama kaldırılmadı (ajandan önce vardı ya da temizlik güvenli değil): ${kept.join(", ")}. ` +
-          "Ajanlar .mycl/ klasörüne yazamadığı için bu testler düzeltilemez; Faz 9 ya da sen ele alın.",
+        `⚠️ Düşman testinin yazdığı şu dosyalar MyGort'in kendi kayıtlarını (.mygort/) okuyor ama kaldırılmadı (ajandan önce vardı ya da temizlik güvenli değil): ${kept.join(", ")}. ` +
+          "Ajanlar .mygort/ klasörüne yazamadığı için bu testler düzeltilemez; Faz 9 ya da sen ele alın.",
       );
     }
     if (step.kind === "none") return;
@@ -5302,8 +5305,8 @@ export class Phase8Controller {
     if (removedReaders.length > 0) {
       emitChatMessage(
         "system",
-        `🧹 Düşman testi ajanının yazdığı ${removedReaders.length} test dosyası MyCL'in kendi kayıtlarını (.mycl/) okuyordu: ${removedReaders.join(", ")}. ` +
-          "Ajanlar .mycl/ klasörüne yazamadığı için bu test hiç düzeltilemez; geçersiz test sayıp dosyayı kaldırdım (içindeki öteki düşman testleri de gitti).",
+        `🧹 Düşman testi ajanının yazdığı ${removedReaders.length} test dosyası MyGort'in kendi kayıtlarını (.mygort/) okuyordu: ${removedReaders.join(", ")}. ` +
+          "Ajanlar .mygort/ klasörüne yazamadığı için bu test hiç düzeltilemez; geçersiz test sayıp dosyayı kaldırdım (içindeki öteki düşman testleri de gitti).",
       );
     }
     if (failed.length > 0) {
@@ -5313,8 +5316,8 @@ export class Phase8Controller {
   }
 
   /**
-   * Prompt 68 (koşu 58): düşman testi ajanından sonra MyCL tam takımı (çapayla aynı komut) KENDİSİ koşar. Ajan "ihlal yok"
-   * dese bile yazdığı testler kırmızıysa bu bir bulgudur: `adversarial-test-fail` (MyCL gözlemi) + görünür ileti; Faz 9 ele
+   * Prompt 68 (koşu 58): düşman testi ajanından sonra MyGort tam takımı (çapayla aynı komut) KENDİSİ koşar. Ajan "ihlal yok"
+   * dese bile yazdığı testler kırmızıysa bu bir bulgudur: `adversarial-test-fail` (MyGort gözlemi) + görünür ileti; Faz 9 ele
    * alır. Faz 8 kapısının son test sonucuna (`tdd-*`) DOKUNMAZ (çapa yeşildi; bulgunun yeri Faz 9).
    */
   private async checkSuiteAfterAdversarial(suiteCmd: string, adv: AdversarialResult, filesBefore: readonly string[] | null): Promise<void> {
@@ -5345,7 +5348,7 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: "adversarial-test-fail",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: v.detail.slice(0, 300),
     }).catch((e: unknown) => log.warn("phase-8", "adversarial-test-fail yazılamadı", e));
     emitChatMessage("system", v.message);
@@ -5370,7 +5373,7 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: ADVERSARIAL_RED_TESTS_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: adversarialRedTestsDetail({ cmd, failures, files, ...(created ? { created } : {}) }),
     }).catch((e: unknown) => log.warn("phase-8", "adversarial-red-tests yazılamadı", e));
   }
@@ -5426,7 +5429,7 @@ export class Phase8Controller {
 
   // YABANCI proje (Layer B): entegrasyon-baseline'ına göre onaysız regresyon YÜZEYİ. Bloke DEĞİL — yalnız
   // görünür kıl (kullanıcı istediyse sorun yok, istemediyse geri alır). Deterministik; baseline güvenilmezse
-  // (testCmd null) sessizce atlar (verifyNoUnconsentedRegression reliable:false döner). MyCL projelerinde no-op.
+  // (testCmd null) sessizce atlar (verifyNoUnconsentedRegression reliable:false döner). MyGort projelerinde no-op.
   private async surfaceForeignBaselineRegression(afterOutput: string): Promise<void> {
     if (this.state.origin !== "foreign") return;
     const baseline = await readBehaviorBaseline(this.state.project_root).catch(() => null);
@@ -5436,7 +5439,7 @@ export class Phase8Controller {
       ts: Date.now(),
       phase: 8,
       event: "behavior-baseline-regression",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${regressed.length} test bu iterasyonda düştü: ${regressed.slice(0, 5).join(" | ").slice(0, 200)}`,
     });
     // İfade (mahkeme #3): "önceden GEÇEN" YANLIŞ olabilir — onboarding sonrası eklenmiş bir test de olabilir.
@@ -5492,9 +5495,9 @@ export class Phase8Controller {
       const cmd = String(input.command ?? "");
       if (isTestCommand(cmd)) {
         if (this.cliMode) {
-          // CLI: gözlemci araç sonucu gelmeden çağrılır (is_error burada hep false). Yeşil MYCL_TEST_RESULT işaretinden
+          // CLI: gözlemci araç sonucu gelmeden çağrılır (is_error burada hep false). Yeşil MYGORT_TEST_RESULT işaretinden
           // (recordTestResult), kırmızı ayrıca çıktı gözleminden (createCodegenBackend'e verilen onToolResult, prompt 56) gelir; burada yalnız
-          // komutu sakla — MyCL anchor'da bu komutu KENDİ koşar (otoriter final).
+          // komutu sakla — MyGort anchor'da bu komutu KENDİ koşar (otoriter final).
           // Prompt 84: ilk test parçasının sonunda kesilmiş biçim (ardından gelen boru atılır → çıkış kodu testin).
           this.lastTestCmd = anchorTestCommand(cmd) ?? cmd;
         } else {
@@ -5510,7 +5513,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event: a.event,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: a.detail,
       });
       log.info("audit-observer", "phase-8 audit", a);
@@ -5525,7 +5528,7 @@ export class Phase8Controller {
    */
   /**
    * Prompt 221: borç taramasına dosya durumundan eklenecek üretim dosyaları — bu istekte (istek tabanından beri) eklenen ya da
-   * değişen, çalışan üretim kodu (`isRuntimeProdFile`: kök derleme ve test ayarı hariç; MyCL'in yazdığı ayarlar iş sayılmaz) ve
+   * değişen, çalışan üretim kodu (`isRuntimeProdFile`: kök derleme ve test ayarı hariç; MyGort'in yazdığı ayarlar iş sayılmaz) ve
    * Faz 8 yazma olaylarında olmayanlar. Bulunursa denetim kaydına tek satır (sessiz düzeltme yok). Taban yoksa ya da okunamazsa boş
    * liste: tarama bugünkü olay listesiyle koşar, neden görünür yazılır (`requestChangedFiles`, istek başına bir kez).
    */
@@ -5540,7 +5543,7 @@ export class Phase8Controller {
         ts: Date.now(),
         phase: 8,
         event: TECH_DEBT_FILE_STATE_EVENT,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `files=${extra.length} faz8_yazma_kaydi=${touched.length} | ${extra.slice(0, 8).join(", ")}${extra.length > 8 ? ` (+${extra.length - 8})` : ""}`.slice(0, 300),
       }).catch((e: unknown) => log.warn("phase-8", "borç taraması dosya durumu izi yazılamadı", e));
     }
@@ -5552,14 +5555,14 @@ export class Phase8Controller {
     resetLastTechDebtFindings(root);
     for (const f of scan.store) updateLastTechDebtFindings(root, f.rel, f.findings);
     for (const p of scan.cleanPaths) {
-      await appendAudit(root, { ts: Date.now(), phase: 8, event: "tdd-tech-debt-clean", caller: "mycl-orchestrator", detail: p });
+      await appendAudit(root, { ts: Date.now(), phase: 8, event: "tdd-tech-debt-clean", caller: "mygort-orchestrator", detail: p });
     }
     for (const f of scan.findings) {
       await appendAudit(root, {
         ts: Date.now(),
         phase: 8,
         event: "tdd-tech-debt-detected",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: formatGateDebtFinding(f).slice(0, 300),
       });
     }

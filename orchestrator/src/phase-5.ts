@@ -34,7 +34,7 @@ import { designPanelDecision, designSynthesizedInCurrentIteration } from "./desi
 import { changedFilesVsSnapshot, copySourceTree, readSnapshotFile, snapshotAttemptStart, disarmRollback, type FixSnapshot } from "./fix-snapshot.js";
 import { escalatedModelEffort } from "./escalation.js";
 import type { ToolDef } from "./claude-api.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import {
   buildDevServerFailMessage,
   clipHeadTail,
@@ -98,7 +98,7 @@ const execAsync = promisify(exec);
 // phase-deny'ı EZER (tool-handlers extra_allowed_patterns) → MİNİMAL dev-login backend'i (auth endpoint +
 // session + seed kullanıcı) yazılabilir, reviewer Faz 6'da giriş yapıp authenticated UI'yi görebilsin.
 // Yalnız auth/login/session yolları; geri kalan backend Faz 8'de. Non-auth app'te eşleşen dosya yok → no-op.
-// .mycl/.git default-deny'ını EZMEZ (tool-handlers'da ayrı kontrol).
+// .mygort/.git default-deny'ını EZMEZ (tool-handlers'da ayrı kontrol).
 const AUTH_EXCEPTION_PATTERNS = [
   "**/auth/**",
   "**/login/**",
@@ -262,8 +262,8 @@ export function classifyEmptyTweak(input: {
 export const PHASE5_FILE_STATE_EVENT = "phase-5-file-state-writes";
 
 /**
- * SAF (prompt 221): faz başı yedeğine göre değişen dosyalardan ajanın işi sayılanlar — MyCL'in kendi çıktıları (`filterAgentAuthored`:
- * `.mycl`, `devs/`, kılavuz, belge ve görsel), bağımlılık, derleme ve test çıktısı klasörleri hariç (köke göreli, tekil).
+ * SAF (prompt 221): faz başı yedeğine göre değişen dosyalardan ajanın işi sayılanlar — MyGort'in kendi çıktıları (`filterAgentAuthored`:
+ * `.mygort`, `devs/`, kılavuz, belge ve görsel), bağımlılık, derleme ve test çıktısı klasörleri hariç (köke göreli, tekil).
  */
 export function phase5FileStateChanges(changed: readonly string[]): string[] {
   return [...new Set(filterAgentAuthored(changed))].filter(
@@ -324,7 +324,7 @@ export function phase5GateStep(failed: boolean, gate: Phase5Gate, tried: Readonl
  * Prompt 128 (inceleme bulgusu): Faz 0, bir Faz 16 (uçtan uca) düşüşünü arayüz rotasından Faz 5 rötuşuna gönderebilir; rötuş
  * hangi fazın düştüğünü bilmediği için kural koşullu cümleyle her rötuşa eklenir (e2e testine dokunmayan rötuşta etkisiz).
  */
-const E2E_TWEAK_NOTE = `\n\nIf you write or edit an end-to-end test (mycl-e2e/), follow these data rules:\n${E2E_UNIQUE_DATA_RULES}`;
+const E2E_TWEAK_NOTE = `\n\nIf you write or edit an end-to-end test (mygort-e2e/), follow these data rules:\n${E2E_UNIQUE_DATA_RULES}`;
 
 export class Phase5Controller {
   public statePatch: Partial<State> = {};
@@ -350,7 +350,7 @@ export class Phase5Controller {
   /** Prompt 187: ajanın son araç çağrısından sonraki metni (ilk 2000 karakter) — yazmadan biten koşunun düşüş nedeni için. */
   private lastAgentText = "";
   private mapScenarioId: string | undefined;
-  /** Prompt 63: bu geçişte haritadan yerleşen dosyalar (ajanın kullanmadıklarını MyCL kapıdan önce kaldırır). */
+  /** Prompt 63: bu geçişte haritadan yerleşen dosyalar (ajanın kullanmadıklarını MyGort kapıdan önce kaldırır). */
   private mapPlaced: PlacedFile[] = [];
 
   private base: CodegenBackend | null = null;
@@ -360,7 +360,7 @@ export class Phase5Controller {
   public lastFailEscalatable?: boolean;
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   constructor(deps: PhaseDeps) {
     this.state = deps.state;
@@ -389,7 +389,7 @@ export class Phase5Controller {
           ts: Date.now(),
           phase: 5,
           event: "phase-5-tweak-complete",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: "fix request without file change — verified by Faz 5 gates",
         }).catch(() => {});
       }
@@ -438,7 +438,7 @@ export class Phase5Controller {
       ts: Date.now(),
       phase: 5,
       event: "phase-5-gate-autofix",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${gate}: ${label}`.slice(0, 300),
     }).catch(() => {});
     const r = await runGateAutofix(this.state, this.config, 5, `Faz 5 ${label}`, errors, undefined, {
@@ -479,7 +479,7 @@ export class Phase5Controller {
       ts: Date.now(),
       phase: 5,
       event: "phase-5-install-fail",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `os_blocked program="${blocked.program}" signal=${blocked.signal} evidence=${blocked.evidence} cmd="${installCmd}"`,
     });
     this.lastFailReason = text.failReason;
@@ -499,14 +499,14 @@ export class Phase5Controller {
       ts: Date.now(),
       phase: 5,
       event: "phase-5-gate-autofix-result",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${gate} ${resolved ? "resolved" : "unresolved"}`,
     }).catch(() => {});
   }
 
   /**
    * Prompt 221: faz başı yedeğine göre bu koşuda eklenen ya da değişen proje dosyaları (`changedFilesSinceFixSnapshot`: git yedeğinde
-   * referanstan beri, kopya yedeğinde içerik karşılaştırması — ince ayar kipinin ölçüsüyle aynı). MyCL'in kendi çıktıları ve silinen
+   * referanstan beri, kopya yedeğinde içerik karşılaştırması — ince ayar kipinin ölçüsüyle aynı). MyGort'in kendi çıktıları ve silinen
    * dosyalar (haritadan yerleşip kaldırılanlar) sayılmaz (`phase5FileStateChanges`). Yedek yoksa ya da okunamazsa görünür not ve null.
    */
   private async filesChangedSincePhaseStart(): Promise<string[] | null> {
@@ -541,7 +541,7 @@ export class Phase5Controller {
     }
     if (r.restored.length === 0) return;
     const files = r.restored.map((x) => x.file);
-    await appendAudit(root, { ts: Date.now(), phase: 5, event: OLD_TEST_RESTORED_EVENT, caller: "mycl-orchestrator", detail: files.join(", ").slice(0, 300) });
+    await appendAudit(root, { ts: Date.now(), phase: 5, event: OLD_TEST_RESTORED_EVENT, caller: "mygort-orchestrator", detail: files.join(", ").slice(0, 300) });
     emitChatMessage(
       "system",
       `↩️ Faz 5 daha önce var olan testi değiştirmişti (${files.join(", ")}); test değişikliği Faz 8'in işi, dosya Faz 5 başındaki hâline döndü.`,
@@ -549,7 +549,7 @@ export class Phase5Controller {
   }
 
   /**
-   * Kullanıcı rötuşundan önce kaynak ağacının kopyasını al (MyCL'in kendi sürecinde, ajanın kum havuzunda
+   * Kullanıcı rötuşundan önce kaynak ağacının kopyasını al (MyGort'in kendi sürecinde, ajanın kum havuzunda
    * değil). Koşu yazma kanıtı bırakmadan biterse `changedFilesVsSnapshot` bu kopyayla karşılaştırır.
    * Geri alma noktası DEĞİLDİR: rollback kurulmaz, sohbete yazılmaz, `-autofix-` yedeklerinin budamasına
    * girmez (adı farklı). Alınamazsa `null` → hüküm kanıtsız kalır → eski yol.
@@ -667,12 +667,12 @@ export class Phase5Controller {
       installCmd = resolveCommand(profile, "install") ?? installCmd;
       buildCmd = resolveCommand(profile, "build") ?? buildCmd;
     }
-    // MyCL'in kendi senkron kurulumu başarısız olursa GERÇEK çıktısı buraya konur;
+    // MyGort'in kendi senkron kurulumu başarısız olursa GERÇEK çıktısı buraya konur;
     // dev-server tanısına eklenir ki "next: command not found" değil ASIL kurulum hatası görünsün.
     let installFailOutput = "";
 
     // v15.13: Tasarım fan-out — çok-perspektifli tasarım paneli (architect/ux/security/data →
-    // synthesizer → .mycl/design.md). YALNIZ CREATE (ilk iterasyon) + design_workflow flag açık +
+    // synthesizer → .mygort/design.md). YALNIZ CREATE (ilk iterasyon) + design_workflow flag açık +
     // tweak DEĞİL. Codegen design.md'yi okuyarak uygular. Başarısız/atlanırsa designInjection=""
     // → mevcut tek-ajan davranışı birebir korunur (regresyon yok). Open/Closed: createCodegenBackend
     // yolu DEĞİŞMEZ; yalnız ÖNCESİNE branch + normal initialUserMessage'a opsiyonel ek.
@@ -703,13 +703,13 @@ export class Phase5Controller {
       try {
         const tail = await readAuditLogTail(this.state.project_root, 600);
         if (designSynthesizedInCurrentIteration(tail)) {
-          await stat(join(this.state.project_root, ".mycl", "design.md"));
+          await stat(join(this.state.project_root, ".mygort", "design.md"));
           designAlreadyDone = true;
           designInjection =
-            "\n\nA multi-perspective design plan has been written to .mycl/design.md. Read that file FIRST and implement the UI according to it.";
+            "\n\nA multi-perspective design plan has been written to .mygort/design.md. Read that file FIRST and implement the UI according to it.";
           emitChatMessage(
             "system",
-            "🎨 Tasarım paneli bu iterasyonda zaten tamamlanmıştı — yeniden çalıştırılmadı; mevcut `.mycl/design.md` kullanılıyor.",
+            "🎨 Tasarım paneli bu iterasyonda zaten tamamlanmıştı — yeniden çalıştırılmadı; mevcut `.mygort/design.md` kullanılıyor.",
           );
         }
       } catch {
@@ -733,14 +733,14 @@ export class Phase5Controller {
             ts: Date.now(),
             phase: 5,
             event: "ui-design-synthesized",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `perspectives=${design.perspectivesUsed}/4 conflicts=${design.conflicts.length}`,
           });
           designInjection =
-            "\n\nA multi-perspective design plan has been written to .mycl/design.md. Read that file FIRST and implement the UI according to it.";
+            "\n\nA multi-perspective design plan has been written to .mygort/design.md. Read that file FIRST and implement the UI according to it.";
           emitChatMessage(
             "system",
-            `✅ Tasarım paneli tamam (${design.perspectivesUsed}/4 perspektif). \`.mycl/design.md\` yazıldı.`,
+            `✅ Tasarım paneli tamam (${design.perspectivesUsed}/4 perspektif). \`.mygort/design.md\` yazıldı.`,
           );
           // Layer B: çatışma + opt-in → GERÇEK Agent Teams (abonelik) / cross-critique (API) müzakere.
           if (design.conflicts.length > 0 && (this.config.claude_code_flags.agent_teams_optin ?? false)) {
@@ -761,14 +761,14 @@ export class Phase5Controller {
                   ts: Date.now(),
                   phase: 5,
                   event: "ui-design-negotiated",
-                  caller: "mycl-orchestrator",
+                  caller: "mygort-orchestrator",
                   detail: `mode=${nego.mode} conflicts=${design.conflicts.length}`,
                 });
                 emitChatMessage(
                   "system",
                   nego.mode === "team"
-                    ? "✅ Çatışmalar GERÇEK Agent Teams eş müzakeresiyle çözüldü; `.mycl/design.md` güncellendi."
-                    : "✅ Çatışmalar cross-critique turuyla çözüldü (API modu); `.mycl/design.md` güncellendi.",
+                    ? "✅ Çatışmalar GERÇEK Agent Teams eş müzakeresiyle çözüldü; `.mygort/design.md` güncellendi."
+                    : "✅ Çatışmalar cross-critique turuyla çözüldü (API modu); `.mygort/design.md` güncellendi.",
                 );
               } else {
                 emitChatMessage(
@@ -802,7 +802,7 @@ export class Phase5Controller {
     }
 
     // Kod haritası (2026-11-27): rötuş dışında, kod yazmadan ÖNCE haritaya bak. İsabet yoksa promptAddition "" →
-    // bugünkü akış birebir. İsabet varsa MyCL dosyaları yerleştirir, ajana toplu inceleme talimatı eklenir.
+    // bugünkü akış birebir. İsabet varsa MyGort dosyaları yerleştirir, ajana toplu inceleme talimatı eklenir.
     let codeMapAddition = "";
     if (!isTweakMode) {
       this.codeMapEligible = true;
@@ -824,11 +824,11 @@ export class Phase5Controller {
       : await agentFileListSection(this.state, { phase5Writable: (rel) => isWriteAllowedRel(rel, toolCtx) });
     const initialUserMessage = isTweakMode
       ? `UI tweak requested: ${tweakDescEn}\n\nApply only the requested change. Do NOT rewrite the whole UI. ${backendFixTweak ? "This fix plan targets backend code: backend paths are allowed for THIS fix only." : "Backend paths are denied."} Edit the minimal set of files; the dev server is already running (HMR will refresh the browser). Stop when \`${buildCmd}\` succeeds.${E2E_TWEAK_NOTE}`
-      : `Begin Phase 5: build the UI. Backend paths are denied. Write all UI files AND a complete package.json — EVERY library you import MUST be listed in "dependencies" (or "devDependencies"), with the pipeline scripts from the spec. Do NOT run \`${installCmd}\`, do NOT run a build, do NOT start the dev server, do NOT touch node_modules — MyCL installs dependencies and launches the dev server itself after you stop. Stop when every file is written and package.json is complete.${designInjection}${codeMapAddition}${fileListSection}`;
+      : `Begin Phase 5: build the UI. Backend paths are denied. Write all UI files AND a complete package.json — EVERY library you import MUST be listed in "dependencies" (or "devDependencies"), with the pipeline scripts from the spec. Do NOT run \`${installCmd}\`, do NOT run a build, do NOT start the dev server, do NOT touch node_modules — MyGort installs dependencies and launches the dev server itself after you stop. Stop when every file is written and package.json is complete.${designInjection}${codeMapAddition}${fileListSection}`;
 
     // YZLLM 2026-06-10: "silme kararı verirse önce yedek al." Codegen ajanı dosya silebilir/üstüne yazabilir
     // (supersession). Tweak modu zaten debug-fix yolunda snapshot'landı; normal codegen'de burada snapshot al →
-    // ajan ne silerse silsin geri alınabilir (git checkpoint / git yoksa ~/.mycl/backups).
+    // ajan ne silerse silsin geri alınabilir (git checkpoint / git yoksa ~/.mygort/backups).
     // 2026-11-27 (koşu 22, Faz 8'deki aynı kök): faz başı yedeği geri alma NOKTASI KURMAZ — sonraki bir düzeltmenin
     // geri alma hedefi olup arayüz kodunu silmesin. Yalnız elle dönüş için (snapshotAttemptStart).
     // Prompt 221: yedek "değişiklik gerekmedi" kararında dosya durumunun tabanıdır (yazma kaydı yokken bu fazda ne değişti).
@@ -889,7 +889,7 @@ export class Phase5Controller {
             ts: Date.now(),
             phase: 5,
             event: "ui-tweak-applied",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: String(ctx.tool_use.input.file_path ?? ""),
           });
         } else if (ctx.tool_use.name === "Write") {
@@ -897,7 +897,7 @@ export class Phase5Controller {
             ts: Date.now(),
             phase: 5,
             event: "ui-file-write",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: String(ctx.tool_use.input.file_path ?? ""),
           });
         }
@@ -937,7 +937,7 @@ export class Phase5Controller {
           ts: Date.now(),
           phase: 5,
           event: "phase-5-degraded",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `reason="${outcome.reason.slice(0, 100)}"`,
         });
       } catch (e) {
@@ -1006,7 +1006,7 @@ export class Phase5Controller {
             ts: Date.now(),
             phase: 5,
             event: "phase-5-fix-no-edit-verify",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `blocked=${blocked} — "${tweakDesc.slice(0, 80)}"`,
           }).catch(() => {});
           // İstek kapılar geçince silinir: durum yaması yalnız faz TAMAMLANINCA uygulanır (index.ts Faz 5 dalı);
@@ -1022,7 +1022,7 @@ export class Phase5Controller {
           return "no_change";
         }
         if (!fixNoEditVerify) emitError("Faz 5 rötuş: değişiklik uygulanmadı — Claude yazmadı", null);
-        if (!fixNoEditVerify) this.lastFailReason = `tweak mode: the agent changed no file with Edit/Write (no ui-tweak-applied events); refused tool calls: ${this.tweakWriteErrors + countDeniedToolCalls(audit, runStartedAt)} (agents can not delete files — a deletion fix belongs in a MYCL_DELETE plan line, Phase 8)`;
+        if (!fixNoEditVerify) this.lastFailReason = `tweak mode: the agent changed no file with Edit/Write (no ui-tweak-applied events); refused tool calls: ${this.tweakWriteErrors + countDeniedToolCalls(audit, runStartedAt)} (agents can not delete files — a deletion fix belongs in a MYGORT_DELETE plan line, Phase 8)`;
         // YZLLM 2026-06-13 (trace kökü): "hiç event yok" = ya tweak ZATEN uygulanmış (no-op) ya da
         // ajan yazamadı. İKİSİNDE de model-gücü çözmez — daha güçlü model de aynı dosyaları okuyup
         // "yapacak şey yok" der (trace: haiku→opus-max 11 rung, her biri 30-130dk, HEPSİ aynı sonuç).
@@ -1040,7 +1040,7 @@ export class Phase5Controller {
         ts: Date.now(),
         phase: 5,
         event: "phase-5-tweak-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `tweak verified: ${tweakWrites.length} file(s) changed — "${tweakDesc.slice(0, 80)}"`,
       });
       // İSTEK TÜKETİLDİ: yazma doğrulandı → faz hangi başarı yolundan biterse bitsin istek silinir.
@@ -1079,7 +1079,7 @@ export class Phase5Controller {
             ts: Date.now(),
             phase: 5,
             event: PHASE5_FILE_STATE_EVENT,
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `files=${shellWritten.length} ui_file_write=0 | ${shellWritten.slice(0, 8).join(", ")}${shellWritten.length > 8 ? ` (+${shellWritten.length - 8})` : ""}`.slice(0, 300),
           }).catch((e: unknown) => log.warn("phase-5", "dosya durumu izi yazılamadı", e));
         } else {
@@ -1098,7 +1098,7 @@ export class Phase5Controller {
             ts: Date.now(),
             phase: 5,
             event: "phase-5-no-change-needed",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: "codegen doğal bitti + hiç write yok → kod zaten spec'i karşılıyor",
           });
         }
@@ -1116,7 +1116,7 @@ export class Phase5Controller {
     //  1) scanCspViolations → kodda unsafe-* GEREKTİREN yapı (inline event handler / eval / new Function /
     //     string-gövdeli timer / javascript: URL / inline style) varsa: deterministik DÜZELTİLEMEZ (kod
     //     mantığı) → Faz 5 FAIL, ajan düzeltir. (Meta'yı ihlal VARKEN eklemek uygulamayı kırardı → önce tarama.)
-    //  2) ensureCspMeta → kod temizken giriş HTML'ine (Vite/static) katı CSP meta-tag YOKSA MyCL kendisi ekler
+    //  2) ensureCspMeta → kod temizken giriş HTML'ine (Vite/static) katı CSP meta-tag YOKSA MyGort kendisi ekler
     //     (ajan atlasa bile politika shiplenir → %100). Next/SSR gibi giriş HTML'i yoksa no-html (skip + log).
     let cspViolations = await scanCspViolations(this.state.project_root);
     if (phase5GateStep(cspViolations.length > 0, "csp", this.gateAutofixTried) === "fix-and-rerun") {
@@ -1150,7 +1150,7 @@ export class Phase5Controller {
         ts: Date.now(),
         phase: 5,
         event: "phase-5-csp-violation",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${cspViolations.length} ihlal: ${[...new Set(cspViolations.map((v) => v.kind))].join(",")}`,
       });
       return "fail";
@@ -1205,7 +1205,7 @@ export class Phase5Controller {
           ts: Date.now(),
           phase: 5,
           event,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: integrityLines(vs).join(" | ").slice(0, 300),
         });
       }
@@ -1221,7 +1221,7 @@ export class Phase5Controller {
         ts: Date.now(),
         phase: 5,
         event: "phase-5-csp-meta-added",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `strict CSP meta eklendi: ${cspMeta.file}`,
       });
     } else if (cspMeta.action === "no-html") {
@@ -1314,7 +1314,7 @@ export class Phase5Controller {
       emitChatMessage("system", "⚠️ UI çalışma anı hatalarını yakalama enjekte edilemedi — bazı çalışma anı hataları otomatik yakalanmayabilir.");
     }
     // dev-ortam ≠ proje sorunu: dev server ZATEN çalışıyor mu? Kullanıcı dışarıdan başlatmış olabilir
-    // (örn. MyCL 5173'te başlatamadı, kullanıcı 5176'da elle çalıştırdı). Spawn'dan ÖNCE aday + yaygın dev
+    // (örn. MyGort 5173'te başlatamadı, kullanıcı 5176'da elle çalıştırdı). Spawn'dan ÖNCE aday + yaygın dev
     // portlarını KISA + PARALEL yokla; biri dev-server yanıtı veriyorsa onu KULLAN — boşuna yeniden başlatma/
     // fail etme + orkestratör bunu gereksiz tam-debug'a sokmasın. Phase 6 smoke testi yanlış server'ı yine yakalar.
     const probePorts = [
@@ -1347,7 +1347,7 @@ export class Phase5Controller {
         ts: Date.now(),
         phase: 5,
         event: "phase-5-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `external dev server detected on port ${existing.p} (not spawned)`,
       });
       log.info("phase-5", "complete (external dev server)", { port: existing.p });
@@ -1355,11 +1355,11 @@ export class Phase5Controller {
       return "complete";
     }
     // KÖK FIX (YZLLM 2026-06-17, "cache kazımasını boşver" — semptomu değil kökü çöz):
-    // Bağımlılık kurulumunu MyCL'in KENDİSİ garanti eder, codegen'e BIRAKMAZ. Eski davranış:
+    // Bağımlılık kurulumunu MyGort'in KENDİSİ garanti eder, codegen'e BIRAKMAZ. Eski davranış:
     // codegen `npm install`'ı arka planda çalıştırıp BEKLEMEDEN "başardı (exit 0)" sanıyordu →
     // node_modules eksik → `--offline`/cache-kazıma → `sh: next: command not found` → dev-server
     // hiç kalkmıyor → Faz 5 takılıyordu. Correct-by-construction: codegen yalnız dosya + tam
-    // package.json yazar; KURULUMU burada MyCL SENKRON + TAM-bekleyerek yapar.
+    // package.json yazar; KURULUMU burada MyGort SENKRON + TAM-bekleyerek yapar.
     // STACK-AGNOSTİK: installCmd profile'dan çözülür (npm/pip/cargo…); profile yoksa npm fallback —
     // o durumda yalnız package.json varsa koş (static/no-manifest projeyi kırma). Yalnız CREATE
     // iterasyonu (tweak'te deps zaten var, dış-server kontrolü de geçildiyse server zaten ayakta).
@@ -1374,7 +1374,7 @@ export class Phase5Controller {
       if (runInstall) {
         emitChatMessage(
           "system",
-          `📦 Bağımlılıklar kuruluyor — \`${installCmd}\` (MyCL garanti eder, codegen'e bırakılmaz)…`,
+          `📦 Bağımlılıklar kuruluyor — \`${installCmd}\` (MyGort garanti eder, codegen'e bırakılmaz)…`,
         );
         const runCreateInstall = (): Promise<{ code: number; out: string }> =>
           execAsync(installCmd, {
@@ -1416,7 +1416,7 @@ export class Phase5Controller {
             ts: Date.now(),
             phase: 5,
             event: "phase-5-install-ok",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: installCmd,
           });
         } else {
@@ -1432,7 +1432,7 @@ export class Phase5Controller {
             ts: Date.now(),
             phase: 5,
             event: "phase-5-install-fail",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `${installCmd} exit=${inst.code} ${installFailOutput.slice(-300)}`,
           });
           this.lastFailReason = installFailureReason({ cmd: installCmd, outputTail: installFailOutput });
@@ -1444,7 +1444,7 @@ export class Phase5Controller {
       "system",
       `Dev server başlatılıyor — aday komut(lar): ${cmds.map((c) => `\`${c}\``).join(", ")}…`,
     );
-    // AKILLI RUN (YZLLM 2026-07-14, "MyCL stack'i biliyor; eksik olanı tamamlamaya çalışmalı ve bana söylemeli"):
+    // AKILLI RUN (YZLLM 2026-07-14, "MyGort stack'i biliyor; eksik olanı tamamlamaya çalışmalı ve bana söylemeli"):
     // app bir servise (DB/cache) bağlanamayıp çöktüyse (ECONNREFUSED) → launchWithProvision eksik servisi tespit eder +
     // TAMAMLAMAYA çalışır (docker-compose) + dev-server'ı BİR KEZ retry eder. TEK KAYNAK helper — "projeyi çalıştır"
     // komutu da (intent-router) AYNI helper'ı kullanır (drift yok). Başarılı retry → aşağıdaki success yoluna düşer.
@@ -1463,7 +1463,7 @@ export class Phase5Controller {
           ts: Date.now(),
           phase: 5,
           event: "phase-5-service-provision",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: r.provisionAudit,
         });
       }
@@ -1501,7 +1501,7 @@ export class Phase5Controller {
         ts: Date.now(),
         phase: 5,
         event: "phase-5-install-fail",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${installFailed.cmd} ${installFailed.outputTail.slice(-300)}`,
       });
       this.lastFailReason = installFailureReason(installFailed);
@@ -1534,7 +1534,7 @@ export class Phase5Controller {
       // E2BIG/ENOENT/script-eksik artık görünür → analiz DOĞRU yeri tamir eder, node_modules silmez.
       const realOutput = [
         installFailOutput
-          ? `[MyCL bağımlılık kurulumu başarısız — \`${installCmd}\`]\n${installFailOutput}`
+          ? `[MyGort bağımlılık kurulumu başarısız — \`${installCmd}\`]\n${installFailOutput}`
           : "",
         ...chainResult.attempts.map((a) => a.output).filter((o): o is string => !!o),
       ]
@@ -1546,7 +1546,7 @@ export class Phase5Controller {
         ts: Date.now(),
         phase: 5,
         event: "phase-5-dev-server-fail",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `attempts=${chainResult.attempts.length} timeout=${DEV_SERVER_TIMEOUT_MS}ms${realOutput ? ` error=${extractErrorLines(realOutput, 1)[0] ?? ""} output=${realOutput.slice(-300)}` : ""}`,
       });
       emitChatMessage(
@@ -1576,14 +1576,14 @@ export class Phase5Controller {
       stdout: handle.stdout,
       stderr: handle.stderr,
       projectRoot: this.state.project_root,
-      dbPath: `${this.state.project_root}/error_folder/mycl_errors.db`,
+      dbPath: `${this.state.project_root}/error_folder/mygort_errors.db`,
       config: this.config,
     });
     await appendAudit(this.state.project_root, {
       ts: Date.now(),
       phase: 5,
       event: "ui-dev-server-spawn",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `pid=${handle.pid} port=${handle.port} cmd=${usedCmd} prior_attempts=${chainResult.attempts.length}`,
     });
 
@@ -1601,7 +1601,7 @@ export class Phase5Controller {
         ts: Date.now(),
         phase: 5,
         event: "phase-5-dev-server-5xx",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `dev server up (pid=${handle.pid} port=${handle.port}) but \`/\` serves persistent 5xx — BUILD broken`,
       });
       emitChatMessage(
@@ -1654,7 +1654,7 @@ export class Phase5Controller {
       ts: Date.now(),
       phase: 5,
       event: "phase-5-complete",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `output_verified + dev server ready on port ${handle.port}`,
     });
     log.info("phase-5", "complete");

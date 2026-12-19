@@ -6,7 +6,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
-import type { MyclConfig } from "../../src/config.js";
+import type { MyGortConfig } from "../../src/config.js";
 import type { State } from "../../src/types.js";
 import type { ProductionRunOpts } from "../../src/base/production-schema-controller.js";
 
@@ -90,7 +90,7 @@ async function makeOpts(): Promise<ProductionRunOpts> {
     api_keys: { translator: "k", main: "k" },
     claude_code_flags: { effort: "high", betas: [] },
     agent_backends: { orchestrator: "api", translator: "api", main: "cli" },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
   const state = { project_root: root } as unknown as State;
   return {
     tag: "phase-3",
@@ -161,7 +161,7 @@ describe("ProductionSchemaCliBackend.run", () => {
     // 1. tur ilk (resume false), 2. tur resume (approval iste)
     expect(sessionMock.mock.calls[0][0].resume).toBe(false);
     expect(sessionMock.mock.calls[1][0].resume).toBe(true);
-    // Write izni VERİLMEZ (dosyayı MyCL yazar)
+    // Write izni VERİLMEZ (dosyayı MyGort yazar)
     expect(sessionMock.mock.calls[0][0].disallowedTools).toContain("Write");
   });
 
@@ -306,9 +306,9 @@ describe("auto_conclude (prompt 269)", () => {
     expect(out.kind).toBe("approved");
     expect(out.writeInput).toEqual({ title: "T", summary: "S" });
     expect(emittedAskqs).toHaveLength(0);
-    // Prompt 270: onay sorulmadı → `phase-3-brief-approve` kaydı kararı MyCL'e yazar.
+    // Prompt 270: onay sorulmadı → `phase-3-brief-approve` kaydı kararı MyGort'e yazar.
     expect(out.autoConcluded).toBe(true);
-    expect(approvalCaller(out)).toBe("mycl-orchestrator");
+    expect(approvalCaller(out)).toBe("mygort-orchestrator");
     expect(vi.mocked(emitChatMessage).mock.calls.some(([, text]) => String(text).startsWith("📋 Faz 3 özeti: brief ready"))).toBe(true);
   });
   it("bayrak yoksa (Faz 4 şartnamesi gibi) onay sorusu bugünkü gibi açılır", async () => {

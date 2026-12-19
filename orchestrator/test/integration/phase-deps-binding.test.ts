@@ -14,7 +14,7 @@ import { Phase6Controller } from "../../src/phase-6.js";
 import { Phase7Controller } from "../../src/phase-7.js";
 import { Phase8Controller } from "../../src/phase-8.js";
 import { Phase9Controller } from "../../src/phase-9.js";
-import type { MyclConfig } from "../../src/config.js";
+import type { MyGortConfig } from "../../src/config.js";
 import type { PhaseSpec, State } from "../../src/types.js";
 
 const fakeState: State = {
@@ -33,7 +33,7 @@ const fakeState: State = {
 const fakeConfig = {
   api_keys: { main: "fake", translator: "fake" },
   selected_models: { translator: "claude-haiku-4-5", main: "claude-sonnet-4" },
-} as unknown as MyclConfig;
+} as unknown as MyGortConfig;
 
 function fakeSpec(id: number): PhaseSpec {
   return {

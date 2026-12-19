@@ -90,7 +90,7 @@ describe("saf kararlar: denemenin istek kimliği", () => {
 describe("(1)(6)(7) kuyruk kaydı, sonraki yeni iş, kesintiden sürdürme", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-retry-queue-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-retry-queue-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -139,14 +139,14 @@ describe("(1)(6)(7) kuyruk kaydı, sonraki yeni iş, kesintiden sürdürme", () 
 describe("(2)(3)(4) geçici git deposu: ikinci deneme ilk denemenin istek tabanından ölçer", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-retry-base-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-retry-base-"));
     git(dir, "init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
     await mkdir(join(dir, "tests"), { recursive: true });
     await writeFile(join(dir, "src", "wallet.js"), "export const balance = 1;\n");
     await writeFile(join(dir, "tests", "format.test.js"), "expect(format(1)).toBe('1 TL');\n");
     git(dir, "add", "-A");
-    git(dir, "commit", "-q", "-m", "MyCL baseline");
+    git(dir, "commit", "-q", "-m", "MyGort baseline");
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -161,7 +161,7 @@ describe("(2)(3)(4) geçici git deposu: ikinci deneme ilk denemenin istek taban�
     if (!b3.ok) throw new Error(b3.reason);
     expect(await iterationBaseOfRequest(dir, T1)).toEqual({ ok: false, reason: "ilk denemeden sonra başka bir istek taban kaydetti" });
     expect(await iterationBaseOfRequest(dir, T3)).toEqual({ ok: true, ref: b3.ref });
-    const plain = await mkdtemp(join(tmpdir(), "mycl-retry-nogit-"));
+    const plain = await mkdtemp(join(tmpdir(), "mygort-retry-nogit-"));
     try {
       expect((await iterationBaseOfRequest(plain, T1)).ok).toBe(false);
     } finally {
@@ -223,7 +223,7 @@ describe("(5) gerçek uygulama doğrulamasının dosya adı", () => {
 describe("onaylar: aynı işin önceki denemesinde verilen onay o iş için geçerli", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-retry-consent-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-retry-consent-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -275,7 +275,7 @@ describe("onaylar: aynı işin önceki denemesinde verilen onay o iş için geç
 describe("Faz 8 öncesi davranış onayı: yeniden denemede önceki spec isteğin başındaki spec", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-retry-spec-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-retry-spec-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-// e2e/smoke.mjs — MyCL Studio TARAYICI MODU uçtan-uca duman testi.
+// e2e/smoke.mjs — MyGort Studio TARAYICI MODU uçtan-uca duman testi.
 //
 // Kanıtlar: Tauri olmadan, düz Chromium'da uygulamanın TÜM DOM'una erişiliyor.
 //   boot → Splash → fixture proje aç → Ana UI (header + faz sidebar + composer).
@@ -20,8 +20,8 @@ import { Reporter, assert, waitFor, httpStatus, sleep } from "./lib.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const ARTIFACTS = path.join(__dirname, "artifacts");
-const APP_URL = "http://localhost:1420";
-const BRIDGE_HEALTH = "http://localhost:1799/__bridge/health";
+const APP_URL = "http://localhost:1430";
+const BRIDGE_HEALTH = "http://localhost:1809/__bridge/health";
 
 const rep = new Reporter();
 
@@ -44,14 +44,14 @@ function loadChromium() {
 
 // Geçici fixture proje — orchestrator open_project için minimal gerçek dizin.
 function makeFixture() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mycl-smoke-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mygort-smoke-"));
   fs.writeFileSync(
     path.join(dir, "package.json"),
-    JSON.stringify({ name: "mycl-smoke-fixture", version: "0.0.0", private: true }, null, 2),
+    JSON.stringify({ name: "mygort-smoke-fixture", version: "0.0.0", private: true }, null, 2),
   );
   fs.mkdirSync(path.join(dir, "src"), { recursive: true });
   fs.writeFileSync(path.join(dir, "src", "index.js"), "console.log('smoke fixture');\n");
-  fs.writeFileSync(path.join(dir, "README.md"), "# MyCL smoke fixture\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# MyGort smoke fixture\n");
   return dir;
 }
 
@@ -94,14 +94,14 @@ async function main() {
     // Köprü + vite hazır mı?
     await waitFor(async () => (await httpStatus(BRIDGE_HEALTH)) === 200, {
       timeout: 30000,
-      label: "köprü sağlık (:1799)",
+      label: "köprü sağlık (:1809)",
     });
-    rep.ok("köprü ayakta (:1799)");
+    rep.ok("köprü ayakta (:1809)");
     await waitFor(async () => (await httpStatus(APP_URL)) === 200, {
       timeout: 60000,
-      label: "vite dev server (:1420)",
+      label: "vite dev server (:1430)",
     });
-    rep.ok("vite dev server ayakta (:1420)");
+    rep.ok("vite dev server ayakta (:1430)");
 
     const chromium = loadChromium();
     browser = await chromium.launch({ headless: true });
@@ -119,7 +119,7 @@ async function main() {
 
     // Splash dialog'u yerine fixture yolu enjekte et (her yüklemeden önce).
     await page.addInitScript((p) => {
-      window.__MYCL_PICK_PATH = p;
+      window.__MYGORT_PICK_PATH = p;
     }, fixture);
 
     rep.step("1/4 Boot + Splash");
@@ -186,8 +186,8 @@ async function main() {
       await btn.click();
       const after = (await btn.textContent()) ?? "";
       assert(before !== after, `toggle metni değişmedi (${before})`);
-      const stored = await page.evaluate(() => localStorage.getItem("mycl_sound_on"));
-      assert(stored === "0", `localStorage mycl_sound_on beklenen "0", bulunan ${stored}`);
+      const stored = await page.evaluate(() => localStorage.getItem("mygort_sound_on"));
+      assert(stored === "0", `localStorage mygort_sound_on beklenen "0", bulunan ${stored}`);
       await btn.click(); // eski hale döndür (test yan etkisi bırakma)
     });
 

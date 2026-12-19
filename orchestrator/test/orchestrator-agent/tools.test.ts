@@ -122,7 +122,7 @@ describe("orchestrator-agent/tools · validateBashCommand · path sandbox (v15.6
   });
 
   it("tilde → REJECT", () => {
-    const r = validateBashCommand("cat ~/.mycl/secrets.json", projectRoot);
+    const r = validateBashCommand("cat ~/.mygort/secrets.json", projectRoot);
     expect(r.ok).toBe(false);
   });
 

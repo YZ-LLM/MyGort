@@ -1,4 +1,4 @@
-// Prompt 246 (Ümit, 2026-12-14: "evet hocanın dediği gibi yap."): Faz 8 dilim döngüsü — döngüyü, dallanmayı ve durmayı MyCL
+// Prompt 246 (Ümit, 2026-12-14: "evet hocanın dediği gibi yap."): Faz 8 dilim döngüsü — döngüyü, dallanmayı ve durmayı MyGort
 // yürütür; model yalnız dar bir dilimi yazar. Ajan sahtedir (oturum başına iletisi kaydedilir), test koşusu sahte sonuç verir,
 // proje geçici klasörde (satır sayımı için geçici git deposu).
 
@@ -81,7 +81,7 @@ import {
 } from "../src/phase-8.js";
 import { phase8Slices, type SealedStructurePlan, type StructurePlan, type StructurePlanFile } from "../src/structure-plan.js";
 import { sumNumstat } from "../src/git.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 
 const file = (path: string, acs: string[], action: "create" | "modify" = "create"): StructurePlanFile => ({
@@ -198,7 +198,7 @@ let runs: Run[] = [];
 const ran: string[] = [];
 function controller(extra: Partial<State> = {}): SliceCtl {
   const state = { project_root: dir, iteration_count: 1, iteration_started_at: 1000, stack: "node-npm", ...extra } as unknown as State;
-  const c = new Phase8Controller({ state, config: {} as MyclConfig, spec: {} as never });
+  const c = new Phase8Controller({ state, config: {} as MyGortConfig, spec: {} as never });
   vi.spyOn(c as unknown as { runCmdResult(cmd: string): Promise<Run> }, "runCmdResult").mockImplementation(async (cmd: string) => {
     ran.push(cmd);
     return runs.shift() ?? { code: 0, stdout: "ok", stderr: "" };
@@ -211,11 +211,11 @@ const ends = async () =>
   (await readAuditLog(dir)).filter((e) => e.event === PHASE8_SLICE_END_EVENT).map((e) => String(e.detail));
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "mycl-slices-"));
+  dir = await mkdtemp(join(tmpdir(), "mygort-slices-"));
   git(dir, "init", "-q");
   git(dir, "config", "user.email", "t@t");
   git(dir, "config", "user.name", "t");
-  await writeFile(join(dir, ".gitignore"), ".mycl/\n");
+  await writeFile(join(dir, ".gitignore"), ".mygort/\n");
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
   h.chat.length = 0;
@@ -234,8 +234,8 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe("runSlices — döngüyü MyCL yürütür", () => {
-  it("testi MyCL koşar, komut stack profilinden; satır sayısı ve durum kayda; önceki dilimin dosyaları sonrakinin iletisinde", async () => {
+describe("runSlices — döngüyü MyGort yürütür", () => {
+  it("testi MyGort koşar, komut stack profilinden; satır sayısı ve durum kayda; önceki dilimin dosyaları sonrakinin iletisinde", async () => {
     h.effects.push(async () => writeFile(join(dir, "a.js"), "1\n2\n3\n"));
     runs = [green /* temel */, green, green];
     const c = controller();
@@ -352,7 +352,7 @@ describe("runSlices — eski test ölçüsü dilim sonunda (prompt 254)", () => 
     expect(h.messages[0]).toContain("OLD TEST PROTECTION: tests that existed BEFORE this request are the contract.");
     expect(h.messages[1]).toContain("## Return 1/3: the previous session of this slice changed a test that existed BEFORE this request");
     expect(h.messages[1]).toContain(OLD);
-    expect(h.messages[1]).toContain("MYCL_OLD_TEST_OBSOLETE:");
+    expect(h.messages[1]).toContain("MYGORT_OLD_TEST_OBSOLETE:");
     expect(ran).toEqual(["npm test", "npm test", "npm test"]); // eski test kaybında testler koşulmadan dönülür
     expect(await events(PHASE8_OLD_TEST_RETURN_EVENT)).toHaveLength(1);
     expect(h.oldAsk).not.toHaveBeenCalled();
@@ -380,7 +380,7 @@ describe("runSlices — eski test ölçüsü dilim sonunda (prompt 254)", () => 
     const c = controller(extra);
     h.effects.push(async () => {
       await writeFile(join(dir, OLD), BROKEN);
-      (c as unknown as { agentText: string }).agentText += `MYCL_OLD_TEST_OBSOLETE: ${OLD} :: b is 2 :: b is gone\n`;
+      (c as unknown as { agentText: string }).agentText += `MYGORT_OLD_TEST_OBSOLETE: ${OLD} :: b is 2 :: b is gone\n`;
     });
     h.oldAsk.mockResolvedValue("yes");
     runs = [green, green, green];

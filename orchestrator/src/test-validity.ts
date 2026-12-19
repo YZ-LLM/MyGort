@@ -9,7 +9,7 @@ import { runReasoning } from "./llm-reasoning.js";
 import { modelForTier } from "./model-catalog.js";
 import { VERIFY_BEFORE_CLAIM } from "./agent-language.js";
 import { log } from "./logger.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 
 const MUTATE_SYSTEM = [
   "You are a mutation-testing assistant. Given ONE source file, propose exactly ONE single-line change that ALTERS",
@@ -63,7 +63,7 @@ function isToolConfigFile(f: string): boolean {
 export function isMutableSourceFile(f: string): boolean {
   return (
     /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rb|java|kt|rs)$/.test(f) &&
-    !/\.(test|spec|e2e)\./i.test(f) && // .e2e. = MyCL E2E (mycl-e2e/*.e2e.ts)
+    !/\.(test|spec|e2e)\./i.test(f) && // .e2e. = MyGort E2E (mygort-e2e/*.e2e.ts)
     !/(^|\/)(tests?|__tests__|spec)(\/|$)/i.test(f) &&
     !/\.d\.ts$/.test(f) &&
     !isToolConfigFile(f)
@@ -81,7 +81,7 @@ export function pickCandidate(files: string[]): string | undefined {
  * alma kurallarla aynı yoldan (`runLineMutations`).
  */
 export async function modelSuggestedMutation(opts: {
-  config: MyclConfig;
+  config: MyGortConfig;
   projectRoot: string;
   candidateFiles: string[];
 }): Promise<({ file: string } & LineMutation) | { note: string }> {
@@ -188,7 +188,7 @@ export function nextCaughtList(
  * ÖNCE ve hedef sayı ile süre sınırına takılmadan denenir; yalnız yavaş takım kuralı geçerlidir (o zaman taze aday denenmez).
  */
 export async function probeTestValidity(opts: {
-  config: MyclConfig;
+  config: MyGortConfig;
   projectRoot: string;
   testCmd: string;
   candidateFiles: string[];
@@ -241,7 +241,7 @@ export async function probeTestValidity(opts: {
 }
 
 // ───────── Prompt 161 (Ümit'in isteği): KESİN kurallarla bozukluk ─────────
-// Kanıt (MyCL'in kendi kayıtları): `mutation-probe-not-run` 100 kez ("geçerli tek-örnek davranışsal mutasyon üretilemedi"),
+// Kanıt (MyGort'in kendi kayıtları): `mutation-probe-not-run` 100 kez ("geçerli tek-örnek davranışsal mutasyon üretilemedi"),
 // `mutation-probe-caught` 58, `tdd-tests-weak` 0 — modelin önerdiği satır dosyada tam bir kez geçmeyince yoklama hiç koşmuyordu.
 // Artık bozukluğu dil bağımsız satır üstü metin kuralları üretir (stack'e özel kural yok, kural 1); model yalnız yedek.
 

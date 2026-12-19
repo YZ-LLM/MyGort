@@ -8,10 +8,10 @@ import {
   resolveCodebaseMemoryMcpConfig,
 } from "./codebase-memory-setup.js";
 import { applyMcpServerArgs } from "./codegen/cli-backend.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 
-function cfg(on: boolean): MyclConfig {
-  return { features: { codebase_memory_mcp: on } } as unknown as MyclConfig;
+function cfg(on: boolean): MyGortConfig {
+  return { features: { codebase_memory_mcp: on } } as unknown as MyGortConfig;
 }
 
 describe("codebase-memory-setup — flag gate + fallback (opt-in)", () => {

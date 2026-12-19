@@ -1,7 +1,7 @@
-// ClaudeSimulator — Sağ alt panel: MyCL-rendered Claude Code UI. Spec §4.4.
+// ClaudeSimulator — Sağ alt panel: MyGort-rendered Claude Code UI. Spec §4.4.
 //
 // **KRİTİK**: Bu Claude Code'un native TUI'sı DEĞİL. Stream-json event'leri
-// MyCL tarafından parse edilir ve burası onlardan UI inşa eder. EN-only
+// MyGort tarafından parse edilir ve burası onlardan UI inşa eder. EN-only
 // (ADR-009 — Claude'un perspektifinde Türkçe yok).
 
 import { useEffect, useRef, useState } from "react";

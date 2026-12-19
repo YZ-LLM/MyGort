@@ -1,15 +1,15 @@
-// MyCL Runtime Error Reporter — Vite plugin (dev-only)
+// MyGort Runtime Error Reporter — Vite plugin (dev-only)
 //
-// Bu dosya MyCL Studio tarafından kullanıcı projesine `.mycl/`
+// Bu dosya MyGort Studio tarafından kullanıcı projesine `.mygort/`
 // klasörüne kopyalanır. Kullanıcı projesinin `vite.config.*` dosyasına
 // import + plugins[] satırı eklenir. Vite dev modunda `transformIndexHtml`
 // hook'u ile AYNI KÖKENDEN bir `<script src>` etiketi ekler (satır içi betik
 // YOK); browser'da window.onerror, unhandledrejection ve fetch wrapper
 // hook'larını çalıştırır. Yakalanan hatalar aynı kökendeki
-// `/__mycl/runtime-error`'a POST atılır; geliştirme sunucusu gövdeyi sunucu
-// tarafında MyCL'in ucuna iletir.
+// `/__mygort/runtime-error`'a POST atılır; geliştirme sunucusu gövdeyi sunucu
+// tarafında MyGort'in ucuna iletir.
 //
-// Prompt 129 (deneme 102-104): eski satır içi betik, MyCL'in kendi Faz 5
+// Prompt 129 (deneme 102-104): eski satır içi betik, MyGort'in kendi Faz 5
 // şablonunun istediği CSP'yi (`script-src 'self'`, `connect-src 'self'`)
 // ihlal ediyordu; tarayıcı betiği engelliyor, her e2e çıktısı CSP ihlaliyle
 // başlıyor ve Faz 16 düzelticileri ÜRÜNÜN politikasını gevşetiyordu
@@ -19,27 +19,27 @@
 // Production build (`vite build`) etkilenmez — plugin sadece `serve`
 // command'inde aktif.
 //
-// MIT — MyCL Studio v14 (auto-generated, DO NOT EDIT manually).
+// MIT — MyGort Studio v14 (auto-generated, DO NOT EDIT manually).
 
 "use strict";
 
 // v15.2 Core: port placeholder. vite-runtime-injector kopyalama sırasında
-// {{MYCL_RUNTIME_PORT}}'u runtime-http-server.getRuntimeHttpPort() ile
+// {{MYGORT_RUNTIME_PORT}}'u runtime-http-server.getRuntimeHttpPort() ile
 // substitute eder. Bu sayede multi-instance kullanımda (her instance kendi
 // portunu bind eder) browser doğru orchestrator'a POST atar.
-// Sunucu tarafı iletim adresi: MyCL'in çalışma zamanı sunucusu 127.0.0.1'e bağlanır (Node'da `localhost` ::1'e
+// Sunucu tarafı iletim adresi: MyGort'in çalışma zamanı sunucusu 127.0.0.1'e bağlanır (Node'da `localhost` ::1'e
 // çözülüp bağlanamayabilir).
-const MYCL_ENDPOINT = "http://127.0.0.1:{{MYCL_RUNTIME_PORT}}/__mycl/runtime-error";
+const MYGORT_ENDPOINT = "http://127.0.0.1:{{MYGORT_RUNTIME_PORT}}/__mygort/runtime-error";
 // Tarayıcının kullandığı AYNI KÖKEN yolları (geliştirme sunucusu sunar/iletir).
-const REPORTER_PATH = "/__mycl/runtime-error-reporter.js";
-const RELAY_PATH = "/__mycl/runtime-error";
+const REPORTER_PATH = "/__mygort/runtime-error-reporter.js";
+const RELAY_PATH = "/__mygort/runtime-error";
 // İletilen gövdenin üst sınırı (hata raporu küçüktür; sınırsız okuma yok).
 const MAX_BODY_BYTES = 64 * 1024;
 
 const BROWSER_SCRIPT = `
 (function () {
-  if (window.__myclRuntimeErrorBooted) return;
-  window.__myclRuntimeErrorBooted = true;
+  if (window.__mygortRuntimeErrorBooted) return;
+  window.__mygortRuntimeErrorBooted = true;
   var endpoint = ${JSON.stringify(RELAY_PATH)};
   function send(payload) {
     try {
@@ -54,7 +54,7 @@ const BROWSER_SCRIPT = `
         headers: { "Content-Type": "application/json" },
         body: body,
         keepalive: true,
-      }).catch(function () { /* MyCL kapalıysa sessiz */ });
+      }).catch(function () { /* MyGort kapalıysa sessiz */ });
     } catch (_e) { /* defensive */ }
   }
   // 1) Global error handler — render crash, runtime exception
@@ -113,13 +113,13 @@ const BROWSER_SCRIPT = `
 `;
 
 /**
- * Gövdeyi MyCL'in ucuna sunucu tarafında ilet (ateşle ve unut). MyCL kapalıysa ya da hata verirse sessiz kalır —
+ * Gövdeyi MyGort'in ucuna sunucu tarafında ilet (ateşle ve unut). MyGort kapalıysa ya da hata verirse sessiz kalır —
  * tarayıcıya zaten 204 dönülmüştür. Gövde olduğu gibi iletilir (biçim: kind, message, source, stack, url, status).
  */
-function forwardToMycl(body) {
+function forwardToMyGort(body) {
   try {
     const http = require("http");
-    const u = new URL(MYCL_ENDPOINT);
+    const u = new URL(MYGORT_ENDPOINT);
     const req = http.request(
       {
         hostname: u.hostname,
@@ -131,13 +131,13 @@ function forwardToMycl(body) {
       },
       (res) => res.resume(),
     );
-    req.on("error", () => { /* MyCL kapalıysa sessiz */ });
+    req.on("error", () => { /* MyGort kapalıysa sessiz */ });
     req.on("timeout", () => req.destroy());
     req.end(body);
   } catch (_e) { /* defensive */ }
 }
 
-/** Geliştirme sunucusu ara katmanı: raporlayıcı betiği sunar ve hata gövdesini MyCL'e iletir. */
+/** Geliştirme sunucusu ara katmanı: raporlayıcı betiği sunar ve hata gövdesini MyGort'e iletir. */
 function runtimeErrorMiddleware(req, res, next) {
   const path = String(req.url || "").split("?")[0];
   if (req.method === "GET" && path === REPORTER_PATH) {
@@ -159,7 +159,7 @@ function runtimeErrorMiddleware(req, res, next) {
     req.on("end", () => {
       res.statusCode = 204;
       res.end();
-      if (!tooBig && chunks.length > 0) forwardToMycl(Buffer.concat(chunks).toString("utf8"));
+      if (!tooBig && chunks.length > 0) forwardToMyGort(Buffer.concat(chunks).toString("utf8"));
     });
     req.on("error", () => {
       res.statusCode = 204;
@@ -171,9 +171,9 @@ function runtimeErrorMiddleware(req, res, next) {
 }
 
 /** @returns {import("vite").Plugin} */
-function myclRuntimeErrorPlugin() {
+function mygortRuntimeErrorPlugin() {
   return {
-    name: "mycl-runtime-error-reporter",
+    name: "mygort-runtime-error-reporter",
     apply: "serve", // sadece dev mode — vite build etkilenmez
     configureServer(server) {
       server.middlewares.use(runtimeErrorMiddleware);
@@ -189,8 +189,8 @@ function myclRuntimeErrorPlugin() {
   };
 }
 
-module.exports = myclRuntimeErrorPlugin;
-module.exports.default = myclRuntimeErrorPlugin;
-// Testler için (MyCL birim testleri ara katmanı doğrudan sürer).
+module.exports = mygortRuntimeErrorPlugin;
+module.exports.default = mygortRuntimeErrorPlugin;
+// Testler için (MyGort birim testleri ara katmanı doğrudan sürer).
 module.exports.runtimeErrorMiddleware = runtimeErrorMiddleware;
 module.exports.BROWSER_SCRIPT = BROWSER_SCRIPT;

@@ -2,7 +2,7 @@
 // konumlardan (kişisel klasörler + DİĞER uygulamaların verisi + Mail/Takvim/iCloud) bir OS
 // sandbox'ıyla engelle → bu okumalar syscall'da düşer, TCC sorulmadan → macOS izin pencereleri
 // ("İndirilenler'e / diğer uygulamaların verilerine erişmek istiyor" vb.) ÇIKMAZ. claude bunlara
-// MyCL işi için erişmez; geri kalan her şey (~/.claude + ~/.claude.json auth, ~/.mycl, proje, ağ,
+// MyGort işi için erişmez; geri kalan her şey (~/.claude + ~/.claude.json auth, ~/.mygort, proje, ağ,
 // /tmp) açık (`allow default`). EMPİRİK doğrulandı: claude bu liste altında auth+cevap veriyor.
 //
 // YALNIZ read-only claude çağrılarında kullanılır (Bash tool'u OLMAYAN). Bash-kullanan çağrıyı
@@ -12,9 +12,9 @@
 import { homedir } from "node:os";
 
 /**
- * TCC penceresi çıkaran korumalı konumlar ($HOME'a göreli; claude'un MyCL işi için ihtiyacı yok).
+ * TCC penceresi çıkaran korumalı konumlar ($HOME'a göreli; claude'un MyGort işi için ihtiyacı yok).
  * Kişisel klasörler + "diğer uygulamaların verisi" (Containers/Group Containers/Application Support)
- * + Mail/Takvim/iCloud. NOT: ~/.claude + ~/.claude.json (auth) ve ~/.mycl Library ALTINDA DEĞİL → açık kalır.
+ * + Mail/Takvim/iCloud. NOT: ~/.claude + ~/.claude.json (auth) ve ~/.mygort Library ALTINDA DEĞİL → açık kalır.
  */
 const GUARDED_DIRS = [
   "Downloads",
@@ -46,7 +46,7 @@ export function buildSeatbeltProfile(home: string): string {
     `(deny file-read* ${denies})`,
     // tccd: TCC izin-broker'ı — reddet → framework'ler izin SORMAK için ona ulaşamaz (pencere açılamaz).
     '(deny mach-lookup (global-name-regex #"^com\\.apple\\.tccd"))',
-    // YZLLM 2026-06-13: "MyCL Studio Apple Music'e/ortam arşivine erişmek istiyor" penceresi sürüyordu —
+    // YZLLM 2026-06-13: "MyGort Studio Apple Music'e/ortam arşivine erişmek istiyor" penceresi sürüyordu —
     // Media Library / Apple Music / Photos framework'leri tccd dışında KENDİ broker daemon'larına da
     // ulaşıp prompt tetikleyebiliyor. claude coding için bunların HİÇBİRİNE ihtiyacı yok (allow-default
     // altında reddetmek güvenli) → medya/foto daemon mach-lookup'larını da kapat ki bu framework-tabanlı
@@ -57,7 +57,7 @@ export function buildSeatbeltProfile(home: string): string {
 
 export interface FolderGuardOpts {
   platform?: NodeJS.Platform;
-  /** Varsayılan: env `MYCL_CLAUDE_FOLDER_GUARD !== "0"` (yani açık). "0" → kapat (escape hatch). */
+  /** Varsayılan: env `MYGORT_CLAUDE_FOLDER_GUARD !== "0"` (yani açık). "0" → kapat (escape hatch). */
   enabled?: boolean;
   home?: string;
 }
@@ -73,7 +73,7 @@ export function wrapReadOnlyClaude(
   opts: FolderGuardOpts = {},
 ): { cmd: string; args: string[] } {
   const platform = opts.platform ?? process.platform;
-  const enabled = opts.enabled ?? process.env.MYCL_CLAUDE_FOLDER_GUARD !== "0";
+  const enabled = opts.enabled ?? process.env.MYGORT_CLAUDE_FOLDER_GUARD !== "0";
   if (platform !== "darwin" || !enabled) return { cmd: bin, args };
   const home = opts.home ?? homedir();
   const profile = buildSeatbeltProfile(home);

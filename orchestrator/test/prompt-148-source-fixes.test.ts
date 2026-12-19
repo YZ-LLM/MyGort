@@ -1,5 +1,5 @@
-// Prompt 148 (koşu 141; aynı iki düşüş 125 ve 130'da): MyCL'in kendi ürettiği dosyalar her projede iki kapıyı düşürüyordu —
-// duman testi şablonundaki boş `.catch(() => {})` (Faz 10 `mycl-swallowed-error-js`) ve simgesiz giriş sayfasının `/favicon.ico`
+// Prompt 148 (koşu 141; aynı iki düşüş 125 ve 130'da): MyGort'in kendi ürettiği dosyalar her projede iki kapıyı düşürüyordu —
+// duman testi şablonundaki boş `.catch(() => {})` (Faz 10 `mygort-swallowed-error-js`) ve simgesiz giriş sayfasının `/favicon.ico`
 // 404'ü (Faz 16 konsol hatası). Ayrıca Ümit: "her projeyi kendi sekmesinde aç … pc yoruluyor".
 
 import { readFileSync } from "node:fs";
@@ -19,7 +19,7 @@ describe("(a) duman testi şablonu kendi kalite kuralından geçer", () => {
   it("kural ve taradığı yollar aynen; eski smoke dosyaları yenilensin diye iskelet sürümü arttı", () => {
     const rules = readFileSync(new URL("../../assets/quality-rules/code-quality.yml", import.meta.url), "utf-8");
     expect(rules).toContain('- pattern: "$P.catch(() => {})"');
-    expect(src).toContain("const MYCL_SCAFFOLD_VERSION: readonly [number, number] = [16, 2];");
+    expect(src).toContain("const MYGORT_SCAFFOLD_VERSION: readonly [number, number] = [16, 2];");
   });
 });
 

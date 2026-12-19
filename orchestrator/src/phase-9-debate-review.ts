@@ -58,7 +58,7 @@ export interface DebateAxis {
 export const REGRESSION_AXIS = "regression";
 
 /**
- * Prompt 227 (Ümit, 2026-12-11: "faz 9 u en kötü senaryolarla sınayalım. mycl in kalbi burası çünkü"): deneme 236 ve 238'de
+ * Prompt 227 (Ümit, 2026-12-11: "faz 9 u en kötü senaryolarla sınayalım. mygort in kalbi burası çünkü"): deneme 236 ve 238'de
  * Faz 9 para gönderme işleminde aynı isteğin iki kez gelmesini (para iki kez gidiyordu) ne düzeltme ne not olarak yazdı; sekiz
  * odak metninin hiçbiri yinelenen isteği adlandırmıyordu. Yeni mercek değil: var olan hata ve uç yollar merceğinin odağına
  * eklenen tek cümle; API şablonu (`phase-09-risk.md`, 4. eksen) aynı cümleyi taşır. Zarar şartı bilerek dar: ikinci
@@ -71,7 +71,7 @@ export const REGRESSION_AXIS = "regression";
  * Prompt 240 (deneme 260: "Two withdrawals from the same request each deduct legitimately, so I'm not treating replay as a
  * double-apply bug"): ilk cümledeki "report it ONLY when … real harm" yargısı kalktı; yerine zararın olgu tanımı geldi (hangi
  * hareketler zarar sayılır, her isteğin tek başına geçerli olması bunu değiştirmez). Yazıp yazmama kararı artık bulucuda değil:
- * hata ve uç yollar merceği `DUPLICATE_REQUEST_INVENTORY_RULE` dökümünü verir, korumasız satırı MyCL bulguya çevirir.
+ * hata ve uç yollar merceği `DUPLICATE_REQUEST_INVENTORY_RULE` dökümünü verir, korumasız satırı MyGort bulguya çevirir.
  */
 export const DUPLICATE_REQUEST_FOCUS =
   "A state-changing request delivered twice (retry, double click, replayed request) is real harm when applying it twice " +
@@ -85,7 +85,7 @@ export const DUPLICATE_REQUEST_FOCUS =
 export const ERROR_PATHS_AXIS = "error-paths";
 
 /**
- * Prompt 240 (Ümit, 2026-12-12: "evet versin tabi. mycl projenin herşeyine hakim olmalı"): hata ve uç yollar bulucusunun ZORUNLU
+ * Prompt 240 (Ümit, 2026-12-12: "evet versin tabi. mygort projenin herşeyine hakim olmalı"): hata ve uç yollar bulucusunun ZORUNLU
  * dökümü. Bulucu yargı vermez, iki olgu yazar: zarar veren giriş noktası nerede, aynı isteğin ikinci uygulamasını durduran koruma
  * nerede (ya da "none"). Korumasız satırı kesin kod bulguya çevirir (`duplicateInventoryFindings`). Yalnız bu merceğin istemine
  * girer (İngilizce; ajana gider).
@@ -98,7 +98,7 @@ export const DUPLICATE_REQUEST_INVENTORY_RULE =
   "(file:line, by the guard definition above), or \"none\". You do NOT decide whether a duplicate counts as harm, whether it " +
   "is in scope, or whether it is worth reporting: \"both requests are valid\", \"each one deducts legitimately\", \"it is " +
   "beyond this request's scope\", \"the client should not resend\" or \"a cap limits the loss\" never remove an entry point " +
-  "from the list. MyCL turns every \"none\" (and every guard location that does not exist) into a finding for the checker. An " +
+  "from the list. MyGort turns every \"none\" (and every guard location that does not exist) into a finding for the checker. An " +
   "entry point whose second application changes nothing harmful (e.g. writing the same value again) stays out. When there is " +
   "no such entry point the list is empty, but the field itself is always required.";
 
@@ -174,7 +174,7 @@ export interface DebateReviewContext {
    */
   oldTestChanges?: ReadonlyArray<{ path: string; status: "M" | "D"; deleted: number | null }> | null;
   /**
-   * Prompt 183: MyCL'in uçtan uca sözleşmesi (`e2eContractFor`; Playwright özelliği kapalıyken ""). Bulucu da çürütücü de
+   * Prompt 183: MyGort'in uçtan uca sözleşmesi (`e2eContractFor`; Playwright özelliği kapalıyken ""). Bulucu da çürütücü de
    * kapsam bölümüyle birlikte görür. Verilmezse bağlam bugünkü gibi.
    */
   e2eContract?: string;
@@ -260,7 +260,7 @@ export const RISK_FIX_HARDENING_BOUNDARY =
 // herkes başkasının parasını gönderebilir" bulgusunu `low` ve "Out of scope: … host-binding the spec excludes" diye yazdı. Şartnamenin
 // kapsam dışı listesinde dinleme adresi yoktu; bulucu listeyi kendisi genişletti, iki ayrı şeyi (giriş yok, sunucu ağa açık) tek
 // bulguda birleştirdi. Çürütücü etiketi sorgulamadı (şartname denetimi yalnız fix → not yönündeydi); tek satırlık koruma uygulanmadı.
-// Ümit (2026-12-11): "bu çok büyük bir sorun. bunu anladı mı mycl ?" Kaynakta çözüm bulucu talimatında (`SCOPE_LABEL_RULE`; API
+// Ümit (2026-12-11): "bu çok büyük bir sorun. bunu anladı mı mygort ?" Kaynakta çözüm bulucu talimatında (`SCOPE_LABEL_RULE`; API
 // şablonu aynı metni taşır), güvenlik ağı çürütücüde (`SCOPE_LABEL_CHECK_RULE`), kesin dönüşüm `applyValidatorVerdict` içinde (bugünkü
 // fix → not dönüşümünün aynası). Yeni rol, kapı türü ya da yeniden deneme yok; sertleştirme kuralı (`HARDENING_SCOPE_RULE`) aynen.
 
@@ -298,7 +298,7 @@ export const SCOPE_LABEL_CHECK_RULE =
   "of scope is only what they NAME — the finder can not extend that list. If a protection they do not name would remove or " +
   "clearly reduce this risk, set scope_label_wrong=true, describe ONLY that protection in in_scope_fix (one sentence with the " +
   "file and line where it goes; never the excluded thing itself), give in_scope_fix_phase 'ui', 'db' or 'code', and write in " +
-  "in_scope_why ONE sentence on why the spec does not exclude it (which OUT OF SCOPE items you checked). MyCL then turns the " +
+  "in_scope_why ONE sentence on why the spec does not exclude it (which OUT OF SCOPE items you checked). MyGort then turns the " +
   "note into a 'fix' for that protection alone; the excluded thing is still not added. All three are required with " +
   "scope_label_wrong=true: if one is empty or left as the template placeholder, the finding stays a note. Not for rate " +
   "limiting, list caps (the hardening rule above) or general hardening that does not remove this concrete risk. If the " +
@@ -435,7 +435,7 @@ export function applyValidatorVerdict(
 
 // ───────── Kapsam dışı koruma: kullanıcıya şimdi sor mu (prompt 224) ─────────
 // Ümit (2026-12-11): "senin koşumun sırasında bulguyu bana gösterdiğinde onu nerde göreceğim. ben bulguyu cevaplamak istiyorum.
-// cevabımı koşuma dahil etmelisin." ve "buna mycl karar verebilmeli. karar eşiği sabit birşey değil. duruma göre değişir. o anki
+// cevabımı koşuma dahil etmelisin." ve "buna mygort karar verebilmeli. karar eşiği sabit birşey değil. duruma göre değişir. o anki
 // koşulları doğru değerlendirmesi gerekiyor." Karar var olan çürütücü çağrısında verilir (API yolunda tek ajanın karar ögesinde);
 // yeni denetçi rolü, kapı türü ya da depo yok. Kod yalnız iki sonucu uygular: sor ve bekle, ya da bugünkü gibi yalnız göster.
 // Alan eksik ya da bozukken soru yok; görünür yazılır. «Ekle» demeden koruma eklenmez.
@@ -449,7 +449,7 @@ export const SCOPE_ASK_RULE =
   "ASK THE USER NOW? This decision is REQUIRED for every finding that ends as an out-of-scope note: you set " +
   "conflicts_with_spec=true, or the claimed risk already arrives as an out-of-scope note (\"Decision: rule\" and \"Evidence " +
   `claimed: ${OUT_OF_SCOPE_PREFIX} …\" — the finder labeled it itself; it needs this decision too). For an out-of-scope note your ` +
-  "verdict is not complete until you decide whether MyCL should ask the user right now whether to add the protection anyway " +
+  "verdict is not complete until you decide whether MyGort should ask the user right now whether to add the protection anyway " +
   "(ask_user=true; the run waits for the answer) or only show it in the end summary (ask_user=false). There is no fixed " +
   "threshold — weigh THIS case: (1) what is lost if the protection stays out: money, data, security, someone's safety, a legal " +
   "duty or harm that cannot be undone — or only convenience or hardening; (2) who left it out: the user's own explicit words, " +
@@ -458,7 +458,7 @@ export const SCOPE_ASK_RULE =
   "separate feature. Whichever way you decide, write BOTH sentences: ask_user_reason = ONE plain sentence for the user: what " +
   "is lost if the protection is not added; ask_user_why = ONE sentence that names which of the four conditions above decided " +
   "your choice, by number and words, and how. An out-of-scope note with either sentence empty or left as the template " +
-  "placeholder is rejected as malformed: MyCL then does not ask and does not add the protection. If ask_user is true, also " +
+  "placeholder is rejected as malformed: MyGort then does not ask and does not add the protection. If ask_user is true, also " +
   "give fix_phase_if_added: 'ui', 'db' or 'code' — where the protection would go. For every other finding: ask_user=false and " +
   "leave ask_user_reason, ask_user_why and fix_phase_if_added empty.";
 
@@ -547,7 +547,7 @@ export function scopeAskOutcome(d: { decision: string; detail?: string; scope_as
   return s.kind !== "ask" ? "show" : "ask";
 }
 
-/** Sorunun seçenekleri (önerilen seçenek YOK: ne MyCL'in oto cevabı ne deneme sürücüsü yanıtlar). */
+/** Sorunun seçenekleri (önerilen seçenek YOK: ne MyGort'in oto cevabı ne deneme sürücüsü yanıtlar). */
 export const SCOPE_ADD = "Ekle";
 export const SCOPE_SKIP = "Ekleme";
 
@@ -583,7 +583,7 @@ export function approvedScopeFix<T extends { risk: string; decision: string; det
     "out of scope. The SCOPE BOUNDARY and BEHAVIOR BOUNDARY below do not forbid adding THIS protection; every other rule in them " +
     "still applies (nothing else out of scope is added; a list limit still needs pagination or a visible 'showing N of M'). If an " +
     "old test asserts the behavior this protection removes, that old expectation is invalidated by the user's approval — report " +
-    "it as the old test rule says (MyCL asks the user).";
+    "it as the old test rule says (MyGort asks the user).";
   const instr = instruction ? `\nUser instruction (the user's own words): ${instruction}` : "";
   return {
     ...d,
@@ -623,7 +623,7 @@ export function scopeQuestionRecords(
       const o = JSON.parse(String(e.detail ?? "")) as Partial<ScopeQuestionRecord>;
       if (typeof o.outcome === "string" && typeof o.risk === "string") out.push(o as ScopeQuestionRecord);
     } catch {
-      // bozuk ayrıntı: o kayıt sayılmaz (yazan MyCL'in kendisi; JSON yazar)
+      // bozuk ayrıntı: o kayıt sayılmaz (yazan MyGort'in kendisi; JSON yazar)
     }
   }
   return out;
@@ -1018,7 +1018,7 @@ function findingCoversRow(f: DebateFinding, row: DuplicateInventoryRow): boolean
   return text.includes(`${loc.file}:${loc.line}`) || (row.name !== "" && text.includes(row.name)) || text.includes(`line ${loc.line}`);
 }
 
-/** Prompt 244: MyCL'in ürettiği bir döküm bulgusunu çürütücü düşürdü — giriş noktası ve çürütücünün gerekçesi (aynen, 300 karakter). */
+/** Prompt 244: MyGort'in ürettiği bir döküm bulgusunu çürütücü düşürdü — giriş noktası ve çürütücünün gerekçesi (aynen, 300 karakter). */
 export interface DuplicateInventoryRefuted {
   /** Kullanıcıya giden ad (rota ya da işlev; yoksa dosya:satır). */
   name: string;
@@ -1047,7 +1047,7 @@ export type DuplicateInventorySummary =
 
 /**
  * SAF (prompt 240, 3. ve 4. madde): korumasız döküm satırları → bulgu. Koruma "none" ya da gösterilen yer yoksa satır korumasızdır;
- * hata ve uç yollar bulucusunun listesinde aynı yeri ve yinelemeyi anlatan bir bulgu yoksa MyCL bulguyu üretir (aynı mercek adına,
+ * hata ve uç yollar bulucusunun listesinde aynı yeri ve yinelemeyi anlatan bir bulgu yoksa MyGort bulguyu üretir (aynı mercek adına,
  * kanıtı döküm satırı). Üretilen bulgu öteki bulgular gibi doğrulayıcıya gider.
  */
 export function duplicateInventoryFindings(
@@ -1100,7 +1100,7 @@ export function duplicateInventoryCounts(s: DuplicateInventorySummary): string {
   return (
     `yinelenen istek dökümü: ${s.rows} giriş noktası, ${s.unguarded} korumasız` +
     (s.missingGuard > 0 ? ` (${s.missingGuard} gösterilen koruma yok)` : "") +
-    `, ${s.generated} bulgu MyCL üretti` +
+    `, ${s.generated} bulgu MyGort üretti` +
     generatedOutcome(s)
   );
 }
@@ -1446,7 +1446,7 @@ export async function runDebateReview(
         reason: why, // prompt 244: 100 → 300 karakter (gerekçe izde kesilmesin)
       });
       if (externalAxes.has(f.axis)) refutedExternal.push({ axis: f.axis, risk: f.risk, reason: why, verdict: "refuted" });
-      // Prompt 244: MyCL'in dökümden ürettiği bulgu çürütülünce sessiz düşmez (Faz 9 denetim kaydına ve özete yazar).
+      // Prompt 244: MyGort'in dökümden ürettiği bulgu çürütülünce sessiz düşmez (Faz 9 denetim kaydına ve özete yazar).
       const gen = inv.generatedEntries?.get(f.risk);
       if (gen) generatedRefuted.push({ ...gen, reason: why });
     }
@@ -1473,7 +1473,7 @@ export async function runDebateReview(
 }
 
 /**
- * Prompt 240: hata ve uç yollar bulucusunun metninden döküm → MyCL'in ürettiği bulgular ve sayılar. Mercek koşmadıysa "not-run";
+ * Prompt 240: hata ve uç yollar bulucusunun metninden döküm → MyGort'in ürettiği bulgular ve sayılar. Mercek koşmadıysa "not-run";
  * alan eksik ya da okunamıyorsa "unreadable" ve uyarı izi (yeniden deneme yok; görünürlük `phase-9-complete` ve Faz 9 özetinde).
  */
 export function duplicateInventoryStep(

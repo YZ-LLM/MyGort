@@ -23,7 +23,7 @@ let projectRoot: string;
 let ctx: ToolContext;
 
 beforeEach(async () => {
-  projectRoot = await mkdtemp(join(tmpdir(), "mycl-th-"));
+  projectRoot = await mkdtemp(join(tmpdir(), "mygort-th-"));
   ctx = { project_root: projectRoot };
 });
 
@@ -52,10 +52,10 @@ describe("handleRead", () => {
     expect(r.content).toMatch(/outside project_root/);
   });
 
-  it("ALLOWS reading from default-denied .mycl/ (read is not denied)", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    await writeFile(join(projectRoot, ".mycl", "spec.md"), "spec body", "utf-8");
-    const r = await handleRead({ file_path: ".mycl/spec.md" }, ctx);
+  it("ALLOWS reading from default-denied .mygort/ (read is not denied)", async () => {
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    await writeFile(join(projectRoot, ".mygort", "spec.md"), "spec body", "utf-8");
+    const r = await handleRead({ file_path: ".mygort/spec.md" }, ctx);
     expect(r.is_error).toBe(false);
     expect(r.content).toContain("spec body");
   });
@@ -69,9 +69,9 @@ describe("handleWrite — default deny", () => {
     expect(read).toBe("hello");
   });
 
-  it("denies write to .mycl/ by default", async () => {
+  it("denies write to .mygort/ by default", async () => {
     const r = await handleWrite(
-      { file_path: ".mycl/foo.md", content: "x" },
+      { file_path: ".mygort/foo.md", content: "x" },
       ctx,
     );
     expect(r.is_error).toBe(true);
@@ -97,42 +97,42 @@ describe("handleWrite — default deny", () => {
 });
 
 describe("handleWrite — extra_allowed_paths (Düzeltme 1)", () => {
-  it("allows whitelisted .mycl/ file even though prefix is default-denied", async () => {
+  it("allows whitelisted .mygort/ file even though prefix is default-denied", async () => {
     const ctxAllow: ToolContext = {
       project_root: projectRoot,
-      extra_allowed_paths: [".mycl/patterns.md"],
+      extra_allowed_paths: [".mygort/patterns.md"],
     };
     const r = await handleWrite(
-      { file_path: ".mycl/patterns.md", content: "report" },
+      { file_path: ".mygort/patterns.md", content: "report" },
       ctxAllow,
     );
     expect(r.is_error).toBe(false);
-    const read = await readFile(join(projectRoot, ".mycl", "patterns.md"), "utf-8");
+    const read = await readFile(join(projectRoot, ".mygort", "patterns.md"), "utf-8");
     expect(read).toBe("report");
   });
 
   it("does NOT bypass extra_denied_paths via allow", async () => {
-    // allow .mycl/x; deny everything in .mycl/secret/ — secret stays denied.
+    // allow .mygort/x; deny everything in .mygort/secret/ — secret stays denied.
     const ctx2: ToolContext = {
       project_root: projectRoot,
-      extra_allowed_paths: [".mycl/x.md"],
-      extra_denied_paths: [".mycl/secret/"],
+      extra_allowed_paths: [".mygort/x.md"],
+      extra_denied_paths: [".mygort/secret/"],
     };
     const r = await handleWrite(
-      { file_path: ".mycl/secret/key.txt", content: "k" },
+      { file_path: ".mygort/secret/key.txt", content: "k" },
       ctx2,
     );
     // Still denied — secret/ not in allow list, default deny applies.
     expect(r.is_error).toBe(true);
   });
 
-  it("denies sibling .mycl/ files NOT in allow list", async () => {
+  it("denies sibling .mygort/ files NOT in allow list", async () => {
     const ctxAllow: ToolContext = {
       project_root: projectRoot,
-      extra_allowed_paths: [".mycl/patterns.md"],
+      extra_allowed_paths: [".mygort/patterns.md"],
     };
     const r = await handleWrite(
-      { file_path: ".mycl/other.md", content: "x" },
+      { file_path: ".mygort/other.md", content: "x" },
       ctxAllow,
     );
     expect(r.is_error).toBe(true);
@@ -461,7 +461,7 @@ describe("isWriteAllowedRel — yazma denetimiyle aynı sonuç", () => {
     const cases: Array<[string, boolean]> = [
       ["src/api/users.js", false], // fazın yasak öneki
       ["src/api/auth/login.js", true], // istisna deseni yasağı ezer
-      [".mycl/state.json", false], // varsayılan yasak alan (istisna ezmez)
+      [".mygort/state.json", false], // varsayılan yasak alan (istisna ezmez)
       ["node_modules/x/index.js", false],
       ["CLAUDE.md", false], // ajan talimat yüzeyi
       ["../outside.js", false], // proje dışı

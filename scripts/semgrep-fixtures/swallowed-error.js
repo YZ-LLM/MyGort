@@ -1,4 +1,4 @@
-// Fixture for the Faz 10 rule mycl-swallowed-error-js (assets/quality-rules/code-quality.yml), prompts 55 and 77.
+// Fixture for the Faz 10 rule mygort-swallowed-error-js (assets/quality-rules/code-quality.yml), prompts 55 and 77.
 // scripts/check.sh step 6 runs semgrep on this file: a line holding the marker comment (see MARK below) says the NEXT
 // line must be reported; no other line may be reported. Policy: a swallow whose reason is written as a comment INSIDE
 // the handler body is allowed — try/catch and promise `.catch(...)` alike (prompt 77, run 63); an empty one is not.
@@ -82,17 +82,17 @@ try {
 try {
   f();
 } catch {
-  // nosemgrep: mycl-swallowed-error-js - best-effort: log endpoint may be down
+  // nosemgrep: mygort-swallowed-error-js - best-effort: log endpoint may be down
 }
 
 // 17. error handled
 try { f(); } catch (e) { console.error(e); }
 
 // 18. directive on the catch line
-try { f(); } catch {} // nosemgrep: mycl-swallowed-error-js - best-effort: optional warm-up
+try { f(); } catch {} // nosemgrep: mygort-swallowed-error-js - best-effort: optional warm-up
 
 // 19. directive on the promise handler line
-f().catch(() => {}); // nosemgrep: mycl-swallowed-error-js - best-effort: fire and forget
+f().catch(() => {}); // nosemgrep: mygort-swallowed-error-js - best-effort: fire and forget
 
 // ── block comments must not run past their own close (prompt 55 addendum) ────
 // A non-empty catch that starts with a comment, then a truly empty catch, then a reason-commented catch: with a lazy

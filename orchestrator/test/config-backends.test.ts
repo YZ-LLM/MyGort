@@ -9,7 +9,7 @@ import {
   resolveProvider,
   resolveSelectedModels,
   type ConfigFile,
-  type MyclConfig,
+  type MyGortConfig,
 } from "../src/config.js";
 
 describe("resolveAgentBackends — varsayılanlar + göçler", () => {
@@ -73,7 +73,7 @@ describe("resolveProvider — Claude-only hedef (z.ai söküm sonrası)", () => 
   const cfg = {
     api_keys: { translator: "sk-t", main: "sk-m", orchestrator: "sk-o" },
     agent_backends: { orchestrator: "api", translator: "api", main: "api" },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 
   it("rolün backend'i + Claude anahtarı döner; z.ai alanları yok", () => {
     const t = resolveProvider(cfg, "main");
@@ -85,7 +85,7 @@ describe("resolveProvider — Claude-only hedef (z.ai söküm sonrası)", () => 
 
   it("orchestrator rolü kendi anahtarını (yoksa main fallback) alır", () => {
     expect(resolveProvider(cfg, "orchestrator").apiKey).toBe("sk-o");
-    const noOrch = { ...cfg, api_keys: { translator: "sk-t", main: "sk-m" } } as unknown as MyclConfig;
+    const noOrch = { ...cfg, api_keys: { translator: "sk-t", main: "sk-m" } } as unknown as MyGortConfig;
     expect(resolveProvider(noOrch, "orchestrator").apiKey).toBe("sk-m");
   });
 });

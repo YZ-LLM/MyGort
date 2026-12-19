@@ -20,7 +20,7 @@
 export interface RecordMetadata {
   /** Her kayıt için sabit — şu an v1. Field eklenir/kaldırılırsa v2. */
   _schema_v: number;
-  /** Mevcut MyCL session — state.session_id. Process lifetime boyunca sabit. */
+  /** Mevcut MyGort session — state.session_id. Process lifetime boyunca sabit. */
   _session?: string;
   /** Mevcut iterasyon — state.iteration_count. Yeni iterasyonla artar. */
   _iter?: number;

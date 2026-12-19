@@ -1,8 +1,8 @@
 // prototype-cache — stack başına golden scaffold cache (repo-içi `prototypes/<tam-stack>/`,
-// YZLLM 2026-06-20: git'te + public → taze clone'da hazır gelsin; test/app için MYCL_PROTOTYPES_DIR override).
+// YZLLM 2026-06-20: git'te + public → taze clone'da hazır gelsin; test/app için MYGORT_PROTOTYPES_DIR override).
 //
 // Vizyon (YZLLM): "sağlam + hızlı başlangıç". Bir stack'in projesi pipeline'ı baseline+
-// güvenlik YEŞİL geçince (gate-fail yok), MyCL o projenin BASELINE dosyalarını (feature
+// güvenlik YEŞİL geçince (gate-fail yok), MyGort o projenin BASELINE dosyalarını (feature
 // kodu HARİÇ — conservative allowlist) golden prototip olarak kaydeder (oto-anlık-görüntü,
 // YZLLM kararı 2026-06-04). Aynı stack'te yeni greenfield proje Faz 5 başında bu prototipten
 // kopyalanır → ana ajan üstüne genişletir (sıfırdan değil).
@@ -32,7 +32,7 @@ const MAX_AGE_DAYS = 30;
 /** Yürüyüş sırasında HİÇ girilmeyen dizinler (build çıktısı / vcs / bağımlılık).
  *  EXPORT: code-map.ts (kod haritası; eski module-stock) da aynı deny-listesini kullanır (DRY). */
 export const DENY_SEGMENTS = new Set([
-  "node_modules", "dist", "build", ".git", ".mycl", "coverage", ".next",
+  "node_modules", "dist", "build", ".git", ".mygort", "coverage", ".next",
   "target", "__pycache__", ".venv", "venv", ".cache", "out", "tmp", ".turbo",
   // Runtime/per-instance çöpü (YZLLM 2026-06-22): prototip baseline'ı temiz KAYNAK olmalı — bunlar
   // yeni projeye kopyalanırsa kirletir (eski projenin test-çıktısı/hata-db'si/OS-noise'u taşınır).
@@ -241,17 +241,17 @@ export function isStale(meta: PrototypeMeta, now: number, maxAgeDays = MAX_AGE_D
 }
 
 // YZLLM 2026-06-20: prototipler artık repo İÇİNDE + git'te (public — hızlı onboarding: clone'da
-// hazır gelsin). dist/prototype-cache.js → ../.. = mycl-v14 repo kökü → /prototypes. Test izolasyonu
-// + paketlenmiş .app (orchestrator salt-okunur) için MYCL_PROTOTYPES_DIR override (gerçek repo
+// hazır gelsin). dist/prototype-cache.js → ../.. = mygort-v14 repo kökü → /prototypes. Test izolasyonu
+// + paketlenmiş .app (orchestrator salt-okunur) için MYGORT_PROTOTYPES_DIR override (gerçek repo
 // prototypes/'ını kirletmez). NOT: paketlenmiş app'in OKUyabilmesi için prototypes/ tauri bundle
 // resources'a eklenmeli (yazma dev'de; app'te apply-only).
 function prototypesBaseDir(): string {
-  const override = process.env.MYCL_PROTOTYPES_DIR;
+  const override = process.env.MYGORT_PROTOTYPES_DIR;
   if (override && override.trim().length > 0) return override;
-  // Test izolasyonu: MYCL_HOME set ise (entegrasyon testleri tam-yeşil pipeline koşunca
+  // Test izolasyonu: MYGORT_HOME set ise (entegrasyon testleri tam-yeşil pipeline koşunca
   // snapshotPrototype'ı tetikler) prototipleri de oraya yaz → gerçek repo prototypes/'ını
-  // KİRLETME. Production'da MYCL_HOME normalde set DEĞİL → repo-kökü kullanılır.
-  const home = process.env.MYCL_HOME;
+  // KİRLETME. Production'da MYGORT_HOME normalde set DEĞİL → repo-kökü kullanılır.
+  const home = process.env.MYGORT_HOME;
   if (home && home.trim().length > 0) return join(home, "prototypes");
   return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "prototypes");
 }
@@ -303,7 +303,7 @@ export function composeStackFingerprint(baseStack: string, specText: string): st
 /** spec.md + features.md metnini topla (best-effort; yoksa boş). */
 async function readSpecText(projectRoot: string): Promise<string> {
   const parts: string[] = [];
-  for (const rel of [join(".mycl", "spec.md"), join(".mycl", "features.md")]) {
+  for (const rel of [join(".mygort", "spec.md"), join(".mygort", "features.md")]) {
     try {
       parts.push(await fs.readFile(join(projectRoot, rel), "utf-8"));
     } catch {
@@ -344,7 +344,7 @@ async function collectBaselineFiles(root: string, rel = ""): Promise<string[]> {
 }
 
 /**
- * TÜM proje dosyalarını topla (DENY dizinlerine — node_modules/.next/dist/.git/.mycl — girmeden recursive).
+ * TÜM proje dosyalarını topla (DENY dizinlerine — node_modules/.next/dist/.git/.mygort — girmeden recursive).
  * GREEN-prototip için (YZLLM 2026-06-22 "TÜM dosyalarını"): yeşil koşuda config-iskelet değil, GERÇEK
  * çalışan projenin tamamı (app/components/lib/backend dahil) prototip olarak kaydedilir.
  */
@@ -418,8 +418,8 @@ export function isSecretFileName(name: string): boolean {
 
 /**
  * IMPURE: pipeline-end'de çağrılır. Koşu YEŞİL (gate-fail yok) + stack biliniyorsa,
- * baseline dosyalarını prototypes/<stack>/ altına kaydeder (repo-içi; MYCL_HOME /
- * MYCL_PROTOTYPES_DIR ile override edilebilir; overwrite=tazele) +
+ * baseline dosyalarını prototypes/<stack>/ altına kaydeder (repo-içi; MYGORT_HOME /
+ * MYGORT_PROTOTYPES_DIR ile override edilebilir; overwrite=tazele) +
  * meta yazar. NON-BLOCKING — asla throw etmez (yan-yarar). Yeşil değilse / stack yoksa no-op.
  */
 export async function snapshotPrototype(
@@ -507,7 +507,7 @@ export async function snapshotPrototype(
       ts: Date.now(),
       phase: state.current_phase,
       event: "prototype-cache-saved",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `stack=${stack} files=${files.length}`,
     }).catch((e) => log.error("prototype-cache", "prototype-cache-saved audit yazılamadı (denetim izi eksik)", { error: String(e) }));
     const modNote = modules.length > 0 ? ` · ${modules.length} modül (${modules.slice(0, 4).map((m) => m.name).join(", ")}${modules.length > 4 ? "…" : ""})` : "";
@@ -605,7 +605,7 @@ export async function applyPrototype(state: State): Promise<boolean> {
       ts: Date.now(),
       phase: 5,
       event: "prototype-cache-applied",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `stack=${stack}`,
     }).catch((e) => log.error("prototype-cache", "prototype-cache-applied audit yazılamadı (denetim izi eksik)", { error: String(e) }));
     emitChatMessage(

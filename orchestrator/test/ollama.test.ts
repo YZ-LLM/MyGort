@@ -18,6 +18,7 @@ import {
   readPhase8Writer,
   resolvePhase8Writer,
 } from "../src/config.js";
+import { MAGNITUDE_TEAM_MODELS } from "../src/magnitude.js";
 import {
   estimateTokens,
   listOllamaModels,
@@ -224,13 +225,13 @@ describe("ayar: Faz 8 kod yazarı", () => {
   let dir = "";
   let prevHome: string | undefined;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-phase8-writer-"));
-    prevHome = process.env.MYCL_HOME;
-    process.env.MYCL_HOME = dir;
+    dir = await mkdtemp(join(tmpdir(), "mygort-phase8-writer-"));
+    prevHome = process.env.MYGORT_HOME;
+    process.env.MYGORT_HOME = dir;
   });
   afterEach(async () => {
-    if (prevHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = prevHome;
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -243,6 +244,8 @@ describe("ayar: Faz 8 kod yazarı", () => {
       num_predict: 20000,
       temperature: 0,
       input_limit: 12000,
+      magnitude_url: "http://127.0.0.1:10100",
+      magnitude_model: MAGNITUDE_TEAM_MODELS.CODER_V1,
     });
     expect(phase8WriterOf({})).toEqual(DEFAULT_PHASE8_WRITER);
     expect(isLocalWriterSelected({})).toBe(false);
@@ -287,5 +290,55 @@ describe("kablolama (kaynak metni)", () => {
     expect(app).toContain('void orch.send({ kind: "read_phase8_writer" });');
     const settings = raw("../../src/components/Settings.tsx");
     expect(settings).toContain("<Phase8WriterSettings value={phase8Writer ?? null}");
+  });
+});
+
+// Ümit 2026-12-19: Faz 8 kod yazarı "Bilgisayardaki Magnitude modeli".
+describe("ayar: Faz 8 kod yazarı Magnitude", () => {
+  let dir = "";
+  let prevHome: string | undefined;
+  beforeEach(async () => {
+    prevHome = process.env.MYGORT_HOME;
+    dir = await mkdtemp(join(tmpdir(), "mygort-p8mag-cfg-"));
+    process.env.MYGORT_HOME = dir;
+  });
+  afterEach(async () => {
+    if (prevHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = prevHome;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("magnitude türü kabul edilir ve yerel yazar sayılır; Magnitude alanları varsayılan ve düzeltilmiş", () => {
+    const m = resolvePhase8Writer({ kind: "magnitude" });
+    expect(m.kind).toBe("magnitude");
+    expect(m.magnitude_url).toBe("http://127.0.0.1:10100");
+    expect(m.magnitude_model).toBe(MAGNITUDE_TEAM_MODELS.CODER_V1);
+    expect(isLocalWriterSelected({ phase8_writer: m })).toBe(true);
+    expect(isLocalWriterSelected({ phase8_writer: { ...DEFAULT_PHASE8_WRITER, kind: "ollama" } })).toBe(true);
+    const bad = resolvePhase8Writer({ kind: "magnitude", magnitude_url: "ftp://x", magnitude_model: "  " });
+    expect(bad).toMatchObject({ kind: "magnitude", magnitude_url: "http://127.0.0.1:10100", magnitude_model: MAGNITUDE_TEAM_MODELS.CODER_V1 });
+    expect(resolvePhase8Writer({ kind: "magnitude", magnitude_url: " http://127.0.0.1:10100/ " }).magnitude_url).toBe("http://127.0.0.1:10100");
+  });
+
+  it("kaydet ve oku: magnitude config.json'a yazılır, kısmi kayıt Magnitude alanlarını korur", async () => {
+    await writeFile(join(dir, "config.json"), JSON.stringify({ selected_models: { main: "claude-opus-5" } }));
+    const saved = await persistPhase8Writer({
+      kind: "magnitude",
+      magnitude_model: MAGNITUDE_TEAM_MODELS.AGENTIC_V2,
+      magnitude_url: "http://127.0.0.1:10100",
+      num_ctx: 16384,
+    });
+    expect(saved).toEqual({
+      ...DEFAULT_PHASE8_WRITER,
+      kind: "magnitude",
+      magnitude_model: MAGNITUDE_TEAM_MODELS.AGENTIC_V2,
+      num_ctx: 16384,
+    });
+    const file = JSON.parse(await readFile(join(dir, "config.json"), "utf-8"));
+    expect(file.phase8_writer).toEqual(saved);
+    expect(await readPhase8Writer()).toEqual(saved);
+    expect((await loadConfig()).phase8_writer).toEqual(saved);
+    expect(await persistPhase8Writer({ temperature: 0.2 })).toEqual({ ...saved, temperature: 0.2 });
+    expect(await persistPhase8Writer({ kind: "remote" })).toMatchObject({ kind: "remote", magnitude_model: MAGNITUDE_TEAM_MODELS.AGENTIC_V2 });
   });
 });

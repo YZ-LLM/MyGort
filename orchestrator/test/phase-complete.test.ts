@@ -21,7 +21,7 @@ import { PHASE_SPECS } from "../src/phase-registry.js";
 const TS = 1789492860037;
 let root = "";
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-stamp-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-stamp-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -30,7 +30,7 @@ afterEach(async () => {
 
 const state = () => ({ project_root: root, iteration_started_at: TS });
 const audit = async (): Promise<string> =>
-  fs.readFile(join(root, ".mycl", "audit.log"), "utf-8").catch(() => "");
+  fs.readFile(join(root, ".mygort", "audit.log"), "utf-8").catch(() => "");
 
 /** Faz 4 artefaktını çözücünün söylediği yere yaz (klasör adı yerel saatten üretilir). */
 async function yazSpec(icerik = "# spec\n"): Promise<void> {

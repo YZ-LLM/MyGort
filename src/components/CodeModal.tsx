@@ -1,4 +1,4 @@
-// CodeModal — YZLLM 2026-07-05 (Feature B): MyCL kodla ilgili bir cevap verdiğinde chat'teki "Kodu göster"
+// CodeModal — YZLLM 2026-07-05 (Feature B): MyGort kodla ilgili bir cevap verdiğinde chat'teki "Kodu göster"
 // butonu bu salt-okunur popup'ı açar; kodun ilgili kısmını (dosya:satır) mono blokta gösterir.
 //
 // GuideModal'i model alır (aynı overlay + dış-tık kapatır + iç panel stopPropagation + "Kapat" header) AMA

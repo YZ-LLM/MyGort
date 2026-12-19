@@ -11,14 +11,14 @@ type FixedFor = (vuln: unknown, pkg: string, installed: string) => { covering: s
 let fixedVersionsFor: FixedFor;
 
 beforeAll(async () => {
-  process.env.MYCL_OSV_SCAN_IMPORT = "1"; // içe aktarınca main() koşmasın
+  process.env.MYGORT_OSV_SCAN_IMPORT = "1"; // içe aktarınca main() koşmasın
   try {
     ({ evaluateOsv, fixedVersionsFor } = (await import(pathToFileURL(join(HERE, "..", "osv-scan.mjs")).href)) as {
       evaluateOsv: Evaluate;
       fixedVersionsFor: FixedFor;
     });
   } finally {
-    delete process.env.MYCL_OSV_SCAN_IMPORT; // aynı işçide başka bir test sarmalayıcıyı gerçekten koşturabilir
+    delete process.env.MYGORT_OSV_SCAN_IMPORT; // aynı işçide başka bir test sarmalayıcıyı gerçekten koşturabilir
   }
 });
 

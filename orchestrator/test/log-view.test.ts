@@ -1,5 +1,5 @@
 // Prompt 196 (ikinci kısım): 📜 Kayıtlar görünümü. Ümit: "ayrıca tüm logları bi yerde göstersin. ben adım adım okuyabiliyim.
-// arama yapabiliyim." ve "metni seçip sağ tıklayıp fikir yazabiliyim. enter a basınca mycl e gönderiyim o fikri".
+// arama yapabiliyim." ve "metni seçip sağ tıklayıp fikir yazabiliyim. enter a basınca mygort e gönderiyim o fikri".
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,12 +9,12 @@ import { emit } from "../src/ipc.js";
 import { log } from "../src/logger.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
-const root = mkdtempSync(join(tmpdir(), "mycl-log-view-"));
+const root = mkdtempSync(join(tmpdir(), "mygort-log-view-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const at = (s: number): number => Date.parse("2026-12-07T10:00:00.000Z") + s * 1000;
 const put = (rel: string, lines: string[]): void => {
-  mkdirSync(join(root, ".mycl", rel, ".."), { recursive: true });
-  writeFileSync(join(root, ".mycl", rel), lines.join("\n") + "\n");
+  mkdirSync(join(root, ".mygort", rel, ".."), { recursive: true });
+  writeFileSync(join(root, ".mygort", rel), lines.join("\n") + "\n");
 };
 put("trace.log", [
   JSON.stringify({ ts: new Date(at(0)).toISOString(), level: "info", module: "model-call", msg: "girdi", data: { call: 1 } }),
@@ -28,7 +28,7 @@ put("history.log", [
 ]);
 put("traces/agents.jsonl", [JSON.stringify({ sub: "started", ts: at(5) }), JSON.stringify({ sub: "decision", turn: 0 })]);
 put("task-queue.jsonl", [JSON.stringify({ _record_ts: at(6), ts: at(-3600), id: "t1", text: "iş" })]);
-mkdirSync(join(root, ".mycl", "decisions.jsonl")); // okunamayan kayıt → görünür hata
+mkdirSync(join(root, ".mygort", "decisions.jsonl")); // okunamayan kayıt → görünür hata
 
 const src = (rel: string): string => codeText(readFileSync(new URL(rel, import.meta.url), "utf-8"));
 // Arayüz dosyalarında yalnız boşluk tekleştirilir: JSX metnindeki kesme işareti açıklama ayıklayıcıyı şaşırtabilir.
@@ -48,7 +48,7 @@ describe("prompt 196 — Kayıtlar görünümü", () => {
       "task-queue.jsonl:1", // yazılış zamanı (_record_ts)
     ]);
     expect(all.matched).toBe(8);
-    expect(all.errors).toEqual([".mycl/decisions.jsonl okunamadı: dosya değil"]); // olmayan dosyalar hata değil
+    expect(all.errors).toEqual([".mygort/decisions.jsonl okunamadı: dosya değil"]); // olmayan dosyalar hata değil
 
     const found = await readLogView(root, "İZİN"); // Türkçe büyük küçük harf
     expect(found.rows.map((r) => r.id)).toEqual(["trace.log:2"]);
@@ -56,7 +56,7 @@ describe("prompt 196 — Kayıtlar görünümü", () => {
     const capped = await readLogView(root, "", { limit: 3, textMax: 12 });
     expect(capped.matched).toBe(8);
     expect(capped.rows.map((r) => r.id)).toEqual(["traces/agents.jsonl:1", "traces/agents.jsonl:2", "task-queue.jsonl:1"]);
-    expect(capped.rows[2]!.text).toMatch(/^\{"_record_ts …\s\[\+\d+ karakter; tamamı \.mycl\/task-queue\.jsonl satır 1\]$/);
+    expect(capped.rows[2]!.text).toMatch(/^\{"_record_ts …\s\[\+\d+ karakter; tamamı \.mygort\/task-queue\.jsonl satır 1\]$/);
   });
 
   it("görünümün yanıtı iz kaydına yeniden yazılmaz; arayüze tam gider; öteki olaylar aynen yazılır", () => {

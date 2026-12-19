@@ -18,7 +18,7 @@
 // tehlikeli bash reddedilir; env safeEnv() (API key ENJEKTE EDİLMEZ → abonelik
 // OAuth/keychain). --bare KULLANILMAZ: claude --help'e göre "OAuth and keychain
 // are never read" — aboneliği kırardı (kullanıcı API key'siz CLI kullanıyor).
-// İnce write-deny (.mycl/ vb.) tam birebir değil — not.
+// İnce write-deny (.mygort/ vb.) tam birebir değil — not.
 //
 // UYARI: stream-json olay şeması + permission-mode davranışı CANLI doğrulama
 // ister (gerçek `claude -p` koşumu, LLM maliyeti). Parser defansif yazıldı.
@@ -108,12 +108,12 @@ import { extractTokenUsage } from "../cli-json.js";
 // (per-call liste yok → yalnız baseline döner); sarmalayıcıya bağlanmak gelecek sertleştirmeyi otomatik kapsar.
 const DISALLOWED_TOOLS = withDangerousBashDeny(undefined);
 
-/** MyCL'in yönettiği uygulamanın yanında koşan, süreç öldürmesi yasak yazan roller. */
+/** MyGort'in yönettiği uygulamanın yanında koşan, süreç öldürmesi yasak yazan roller. */
 const PROCESS_KILL_DENY_TAGS: ReadonlySet<string> = new Set(["gate-autofix", "verify-feature"]);
 
 /**
  * SAF (prompt 52 + 72): etikete göre ret listesi. Odaklı düzeltme (`gate-autofix`, koşu 51: `pkill -f "vite"`) ve gerçek
- * uygulama doğrulaması (`verify-feature`, koşu 59: kendi geliştirme sunucusunu açtı) MyCL'in yönettiği süreçlere dokunmasın
+ * uygulama doğrulaması (`verify-feature`, koşu 59: kendi geliştirme sunucusunu açtı) MyGort'in yönettiği süreçlere dokunmasın
  * diye süreç öldürme komutlarını da yasaklar. Yazan öteki etiketlerde liste aynen.
  */
 export function codegenDisallowedTools(tag: string): string[] {
@@ -241,13 +241,13 @@ export function claudeSpawnEnv(): NodeJS.ProcessEnv {
     LC_ALL: "C",
     // v15.14 (macOS izin pencereleri): claude'un IDE/tarayıcı oto-bağlanma taraması
     // (DevToolsActivePort: Chrome/Brave/Edge + kurulu-uygulama enumerasyonu) macOS TCC'de
-    // "başka uygulama verisi / Downloads / Apple Music" izinlerini tetikliyordu. MyCL claude'u
+    // "başka uygulama verisi / Downloads / Apple Music" izinlerini tetikliyordu. MyGort claude'u
     // HEADLESS sürüyor — IDE'ye bağlanmaya/gereksiz trafiğe İHTİYACI YOK → ikisini de kapat
     // (claude env'le sorunsuz çalışıyor, doğrulandı). Tarama olmadan TCC prompt'u çıkmaz.
     CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     // Dosya-ekleme (attachment) taraması claude'un KR7 fonksiyonuyla ~/Desktop, ~/Documents,
-    // ~/Downloads haritasını kurup dokunuyor → macOS "Belgeler/İndirilenler" izni soruyor. MyCL
+    // ~/Downloads haritasını kurup dokunuyor → macOS "Belgeler/İndirilenler" izni soruyor. MyGort
     // claude'a dosya-ekleme yaptırmıyor (proje yolu zaten cwd/--add-dir) → kapat (claude çalışır,
     // doğrulandı ATTACH_OK). Klasör taramasını kaynağında keser.
     CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
@@ -271,7 +271,7 @@ export function claudeSpawnEnv(): NodeJS.ProcessEnv {
  * agent-skills dizini tespiti (`<config>/agent-skills`).
  *
  * Skills'i AÇIKÇA --plugin-dir ile bağlarız: kullanıcının global plugin
- * setine bağımlı olmadan MyCL'in agent-skills'ini deterministik yükler.
+ * setine bağımlı olmadan MyGort'in agent-skills'ini deterministik yükler.
  * 2026-06-09 (YZLLM: "sadece önermesin, bağlasın"): kurulum OTOMATİK —
  * open_project'te `skills-setup.ensureAgentSkills` pinli commit'ten kurar
  * (eski "auto-clone yok" kararı YZLLM talimatıyla tersine döndü; risk pinle sınırlı).
@@ -330,7 +330,7 @@ export function applyMcpServerArgs(
 
 /**
  * SAF: `result` olayındaki `permission_denials` listesini okur. Claude Code kanca ile
- * ENGELLENEN araç çağrılarını burada bildirir; MyCL bugüne kadar bu alanı hiç okumuyordu.
+ * ENGELLENEN araç çağrılarını burada bildirir; MyGort bugüne kadar bu alanı hiç okumuyordu.
  * Bozuk/eksik girdiler sessizce atlanır — kanıt DÜŞÜRME kararı yalnız TAM okunabilen
  * kayıtlara dayanmalı (uydurma bir tool_use_id ile yanlış kanıt düşürmek daha kötü).
  */
@@ -433,7 +433,7 @@ export class CliCodegenBackend implements CodegenBackend {
 
   /**
    * Prompt 218 D (deneme 218): yazma kanıtı aracın kendi sonucuyla belirlenir. Eskiden overlay kapalıyken gözlemci tool_use
-   * anında `is_error:false` ile çağrılıyordu; kum havuzunun reddettiği `.mycl/` düzenlemesi de `code-edit` kaydı yazıyor, dosya
+   * anında `is_error:false` ile çağrılıyordu; kum havuzunun reddettiği `.mygort/` düzenlemesi de `code-edit` kaydı yazıyor, dosya
    * değişmediği halde kayıt "düzenlendi" diyordu. Overlay kapalıyken kanıt sonuç gelince GERÇEK `is_error` ile verilir; açıkken
    * engel kümesi `result` olayında belli olduğu için kanıt yine orada süzülür, araç sonucu yalnız not edilir (hata veren yazma
    * orada `is_error:true` ile verilir). Gözlemciler `is_error`'da kanıt yazmaz.
@@ -503,7 +503,7 @@ export class CliCodegenBackend implements CodegenBackend {
       skillsHintShown = true;
       emitChatMessage(
         "system",
-        "💡 agent-skills henüz kurulmamış (otomatik kurulum proje açılışında dener; başarısızsa elle):\n`git clone https://github.com/addyosmani/agent-skills ~/.mycl/agent-skills`",
+        "💡 agent-skills henüz kurulmamış (otomatik kurulum proje açılışında dener; başarısızsa elle):\n`git clone https://github.com/addyosmani/agent-skills ~/.mygort/agent-skills`",
       );
     }
 
@@ -566,7 +566,7 @@ export class CliCodegenBackend implements CodegenBackend {
       let idleTimer: ReturnType<typeof setTimeout>;
       let wallTimer: ReturnType<typeof setTimeout> | undefined;
       let graceTimer: ReturnType<typeof setTimeout> | undefined;
-      // Sonuçtan sonra grubu MyCL kapatıyor: o kapatmanın doğurduğu `close` (sinyal, code=null) koşuyu hata diye BİTİRMEZ;
+      // Sonuçtan sonra grubu MyGort kapatıyor: o kapatmanın doğurduğu `close` (sinyal, code=null) koşuyu hata diye BİTİRMEZ;
       // hüküm sonuç olayındandır (prompt 51 inceleme bulgusu).
       let closingAfterResult = false;
       const finish = (
@@ -619,14 +619,14 @@ export class CliCodegenBackend implements CodegenBackend {
         emitChatMessage(
           "system",
           which === "wall"
-            ? `⏱️ ${label} ${min} dk bütçe tavanına ulaştı (olası takılma/sonsuz döngü) — mevcut haliyle sonuçlandırılıyor; MyCL final testi gerçek durumu belirleyecek. (Yazılan dosyalar diskte kalır.)`
-            : `⏱️ ${label} ${min} dk boyunca hiç çıktı üretmedi (takılma) — mevcut haliyle sonuçlandırılıyor; MyCL final testi gerçek durumu belirleyecek.`,
+            ? `⏱️ ${label} ${min} dk bütçe tavanına ulaştı (olası takılma/sonsuz döngü) — mevcut haliyle sonuçlandırılıyor; MyGort final testi gerçek durumu belirleyecek. (Yazılan dosyalar diskte kalır.)`
+            : `⏱️ ${label} ${min} dk boyunca hiç çıktı üretmedi (takılma) — mevcut haliyle sonuçlandırılıyor; MyGort final testi gerçek durumu belirleyecek.`,
         );
         void appendAudit(opts.state.project_root, {
           ts: Date.now(),
           phase: opts.state.current_phase,
           event: "codegen-budget-cap",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `${opts.tag} ${which}-cap ${min}dk (turns=${numTurns})`,
         }).catch((e) => log.warn("cli-backend", "budget-cap audit yazılamadı", e));
         // capped:true → kendi doğrulaması OLMAYAN caller (module-parallel worker) fail-closed olsun (doğrulanmamış
@@ -690,7 +690,7 @@ export class CliCodegenBackend implements CodegenBackend {
               };
               if (this.aborted) finish({ kind: "aborted", turns: numTurns }, "result", extra);
               else if (!resultIsError) finish({ kind: "done", turns: numTurns }, "result", extra);
-              else finish({ kind: "failed", reason: failureReason("1 (result is_error; process group closed by MyCL)") }, "result", extra);
+              else finish({ kind: "failed", reason: failureReason("1 (result is_error; process group closed by MyGort)") }, "result", extra);
             })();
           }, RESULT_GRACE_MS);
         }
@@ -723,7 +723,7 @@ export class CliCodegenBackend implements CodegenBackend {
 
       child.on("close", (code) => {
         if (settled) return; // timer/error zaten sonuçlandırdı (çift-resolve yok)
-        if (closingAfterResult) return; // MyCL'in sonuç sonrası kapatması → sonuç yolu sonuçlandırır
+        if (closingAfterResult) return; // MyGort'in sonuç sonrası kapatması → sonuç yolu sonuçlandırır
         // Temizlik finish içinde: claude'un grubu (-pid) + projede kalan artık dinleyici süpürmesi (prompt 136).
         const extra = resultSeen ? { exitedAfterResult: true } : {};
         if (this.aborted) {
@@ -808,7 +808,7 @@ export class CliCodegenBackend implements CodegenBackend {
     }
     if (type === "user") {
       // 2026-11-29 (prompt 56): araç sonuçları `user` olayında `message.content[]` içinde `tool_result` blokları olarak
-      // gelir (Claude Code 2.1.332, MyCL bayraklarıyla ölçüldü). Aynı koşudaki `tool_use` ile eşlenir; eşleşmeyen yok sayılır.
+      // gelir (Claude Code 2.1.332, MyGort bayraklarıyla ölçüldü). Aynı koşudaki `tool_use` ile eşlenir; eşleşmeyen yok sayılır.
       for (const r of toolResultsFromUserEvent(ev)) {
         const use = this.toolUsesById.get(r.tool_use_id);
         if (!use) continue;
@@ -818,13 +818,13 @@ export class CliCodegenBackend implements CodegenBackend {
       return;
     }
     if (type === "result") {
-      // ENGELLENEN ARAÇ ÇAĞRILARI: Claude Code kanca engellerini burada bildirir. MyCL bu alanı
+      // ENGELLENEN ARAÇ ÇAĞRILARI: Claude Code kanca engellerini burada bildirir. MyGort bu alanı
       // hiç okumuyordu → engellenen yazma hem denetimde görünmüyor hem de "yazdı" kanıtı sayılıyordu.
       //
       // ADLİ DENETİM DÜZELTMESİ (2026-09-10): burada gelen HER engel `overlay_gate_triggered` diye
       // yazılıyordu. Oysa overlay kancasının matcher'ı YALNIZ yazma araçlarını kapsıyor
       // (WRITE_TOOL_NAMES) — `Bash` engelini overlay üretmiş OLAMAZ. Canlı kayıtta (cave-r3)
-      // 14 "gate engelledi" kaydının 10'u Bash'ti: MyCL kendi delil defterinde, başka bir
+      // 14 "gate engelledi" kaydının 10'u Bash'ti: MyGort kendi delil defterinde, başka bir
       // mekanizmanın (kum havuzu / Claude Code izin kuralı) işini kendine mal ediyordu. Artık
       // atıf ARACIN TÜRÜNE göre ayrılıyor; engel bilgisi kaybolmuyor, yalnız doğru adla yazılıyor.
       const denials = parsePermissionDenials(ev);
@@ -835,7 +835,7 @@ export class CliCodegenBackend implements CodegenBackend {
         // Kanıt süzgeci TÜM engelleri kapsar (engellenen çağrı, hangi mekanizma engellerse
         // engellesin, "yazdı" kanıtı sayılmamalı) — bu ayrım yalnız DENETİM ADINI etkiler.
         if (d.tool_use_id) this.deniedToolUseIds.add(d.tool_use_id);
-        // Prompt 218 D: overlay kapalıyken reddedilen yazma (kum havuzu: `.mycl/`, `.git/` …) overlay'e mal edilmez;
+        // Prompt 218 D: overlay kapalıyken reddedilen yazma (kum havuzu: `.mygort/`, `.git/` …) overlay'e mal edilmez;
         // `tool-permission-denied` olarak, hedef yoluyla yazılır ve sohbette görünür (deneme 218: "İterasyon gate'i engelledi").
         const fromOverlay = this.overlayActive && isWriteTool(d.tool_name);
         if (fromOverlay) overlayDenials++;
@@ -845,7 +845,7 @@ export class CliCodegenBackend implements CodegenBackend {
             ts: Date.now(),
             phase: this.opts.state.current_phase,
             event: fromOverlay ? "overlay_gate_triggered" : "tool-permission-denied",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `${d.tool_name || "?"} ${d.target.slice(-80)}`.trim(),
           }).catch((e) => log.warn("cli-backend", "engel kaydi yazilamadi", e)),
         );
@@ -935,7 +935,7 @@ export class CliCodegenBackend implements CodegenBackend {
       "--disallowedTools",
       ...codegenDisallowedTools(opts.tag),
       // Prompt 222: sunulan yerleşik araçlar izin listesinden (`--tools` taban eksi ret listesi: altı araç, web araçları,
-      // alt ajan ailesi) ve yalnız açıkça verilen MCP sunucuları (`--strict-mcp-config`, MyCL'in sunucusu kapalıyken de).
+      // alt ajan ailesi) ve yalnız açıkça verilen MCP sunucuları (`--strict-mcp-config`, MyGort'in sunucusu kapalıyken de).
       // cli-run ve cli-session ile aynı kaynak: tool-policy.toolLaunchArgs.
       ...toolLaunchArgs(codegenDisallowedTools(opts.tag)),
       "--add-dir",
@@ -952,7 +952,7 @@ export class CliCodegenBackend implements CodegenBackend {
       args.push("--plugin-dir", skillsDir);
     }
     // codebase-memory-mcp opt-in (YZLLM 2026-07-13): flag AÇIK + binary kurulu ise MCP server'ını --mcp-config ile bağla
-    // (deterministik: yalnız MyCL'in config'i; `--strict-mcp-config` prompt 222'den beri her durumda yukarıda
+    // (deterministik: yalnız MyGort'in config'i; `--strict-mcp-config` prompt 222'den beri her durumda yukarıda
     // toolLaunchArgs'tan gelir, kullanıcının global MCP'sine bağımlı DEĞİL). Prompt ipucu YUKARIDA systemPrompt'a birleştirildi (ikinci --append-system-prompt faz
     // talimatını ezerdi — mahkeme CRITICAL). null → eklenmez (grep fallback; KATI #4 görünür uyarı ensure'da verildi).
     args.push(...cbm.mcpArgs);
@@ -1014,7 +1014,7 @@ export function toolResultsFromUserEvent(
 }
 
 /**
- * v15.8: Ajan metnindeki `MYCL_TEST_RESULT: green|red[: <neden>]` marker'larını
+ * v15.8: Ajan metnindeki `MYGORT_TEST_RESULT: green|red[: <neden>]` marker'larını
  * çıkar (Faz 8 TDD self-report). Araç sonucu stream-json `user` olayında gelir (prompt 56) ama `is_error` borulu test
  * komutunda (`… | tail -5`) güvenilmez; çıktısı tanınmayan test aracında bu işaret geri dönüş olarak kalır.
  * REGEX YOK — düz substring satır taraması (kullanıcı kuralı). Saf + test edilebilir.
@@ -1022,7 +1022,7 @@ export function toolResultsFromUserEvent(
 export function parseTestResultMarkers(
   text: string,
 ): Array<{ green: boolean; detail: string }> {
-  const MARKER = "MYCL_TEST_RESULT:";
+  const MARKER = "MYGORT_TEST_RESULT:";
   const out: Array<{ green: boolean; detail: string }> = [];
   for (const line of text.split("\n")) {
     const idx = line.indexOf(MARKER);

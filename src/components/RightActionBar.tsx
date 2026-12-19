@@ -52,7 +52,7 @@ interface Props {
   onTokenBadgeClick?: () => void;
   /** YZLLM 2026-07-03: cevap-bekleme sesi açık mı (🔊/🔇 toggle durumu). */
   soundOn?: boolean;
-  /** Sesi aç/kapat (mute) — MyCL cevap beklerken çalan bip'i kontrol eder. */
+  /** Sesi aç/kapat (mute) — MyGort cevap beklerken çalan bip'i kontrol eder. */
   onSoundToggle?: () => void;
   onSettingsClick?: () => void;
 }
@@ -145,7 +145,7 @@ export function RightActionBar({
           onClick={onLogsClick}
           data-testid="logs-btn"
           className={`rab-btn${logsOpen ? " rab-active" : ""}`}
-          title="Kayıtlar — MyCL'in bütün kayıtları zaman sırasıyla; arama; seçili metne sağ tıklayıp fikir yazma"
+          title="Kayıtlar — MyGort'in bütün kayıtları zaman sırasıyla; arama; seçili metne sağ tıklayıp fikir yazma"
           aria-label="Kayıtlar paneli"
         >
           📜 Kayıtlar
@@ -220,7 +220,7 @@ export function RightActionBar({
           }
         }}
         className="rab-btn"
-        title="Yeni MyCL Studio penceresi aç (farklı bir proje için)"
+        title="Yeni MyGort Studio penceresi aç (farklı bir proje için)"
         aria-label="Yeni pencere"
       >
         ➕ Yeni Pencere
@@ -250,7 +250,7 @@ export function RightActionBar({
           aria-label={soundOn ? "Sesi kapat" : "Sesi aç"}
           title={
             soundOn
-              ? "Ses açık — MyCL cevap beklerken bip çalar. Kapatmak için tıkla."
+              ? "Ses açık — MyGort cevap beklerken bip çalar. Kapatmak için tıkla."
               : "Ses kapalı (sessiz). Açmak için tıkla."
           }
         >

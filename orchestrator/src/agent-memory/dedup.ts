@@ -4,14 +4,14 @@
 // önerme. Topic_slug match'i tek başına yetmez (agent farklı zamanlarda farklı
 // slug üretebilir). LLM semantic karşılaştırma:
 //
-//   1. `<project>/.mycl/agent-decisions.jsonl`'den son N kayıt yüklenir.
+//   1. `<project>/.mygort/agent-decisions.jsonl`'den son N kayıt yüklenir.
 //   2. Her kayıt Chunk'a dönüştürülür (text = user_text + topic_slug).
 //   3. `relevance/classifier.ts:scoreChunks` reuse — current user mesajı query.
 //   4. En yüksek skor ≥ 7 ise → recurring=true (bu konu daha önce görüldü).
 //   5. Agent system prompt'una "BU KONU TEKRAR EDİYOR" notu eklenir →
 //      agent isterse `save_memory_proposal` action seçer.
 
-import { relevanceApiKey, relevanceModelId, type MyclConfig } from "../config.js";
+import { relevanceApiKey, relevanceModelId, type MyGortConfig } from "../config.js";
 import { log } from "../logger.js";
 import { scoreChunks } from "../relevance/classifier.js";
 import type { Chunk } from "../relevance/types.js";
@@ -80,7 +80,7 @@ function isMetaOrStatusQuestion(text: string): boolean {
  * recurring=false (fail-safe — agent normal akışa devam eder).
  */
 export async function detectRecurringTopic(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   currentUserText: string,
 ): Promise<RecurringTopicResult> {

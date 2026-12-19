@@ -305,7 +305,7 @@ function metaCspFromHtml(html) {
 }
 
 // 3) Sunucu-tarafı / SSR stack'leri — STACK-BAĞIMSIZ (YZLLM 2026-06-18: "Next.js'e özel
-//     yapma; MyCL başka stack'lerde de CSP'yi uygulamalı"). Bu stack'lerde CSP index.html
+//     yapma; MyGort başka stack'lerde de CSP'yi uygulamalı"). Bu stack'lerde CSP index.html
 //     meta'da DEĞİL, sunucu YANIT-BAŞLIĞI olarak gönderilir; kaynakta politika genelde
 //     çift-tırnaklı direktif-string'leri olarak yazılır (`"script-src 'self'"` …) — Next.js
 //     next.config, Nuxt/SvelteKit/Astro config, edge middleware, ya da ham Node sunucu girişi:

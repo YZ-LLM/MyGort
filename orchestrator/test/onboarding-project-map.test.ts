@@ -46,7 +46,7 @@ describe("formatProjectMap (saf)", () => {
 describe("buildProjectMap (smoke — gerçek dosyalar)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-pmap-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-pmap-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });

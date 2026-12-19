@@ -4,11 +4,11 @@
 // `writeInput`'u AYNI `artifactRenderer` ile markdown'a çevirip AYNI dosyaya yazar
 // (parite — faz controller'ları `outcome.writeInput`'u değişmeden okur).
 //
-// Akış: ajan {kind:"write",<şema alanları>} yazar → MyCL render+yaz+sha256+audit →
+// Akış: ajan {kind:"write",<şema alanları>} yazar → MyGort render+yaz+sha256+audit →
 // resume "approval iste" → ajan {kind:"approval","pitch_en"} → askq Approve/Revise/
 // Cancel → approve: approved; cancel: cancelled; revise: resume "yeni write yaz".
 //
-// Custom tool yok (text-JSON) + dosyayı MyCL yazar → ajana Write izni VERİLMEZ
+// Custom tool yok (text-JSON) + dosyayı MyGort yazar → ajana Write izni VERİLMEZ
 // (sadece Read/Grep/Glob/Bash araştırma). Abonelik (cli-session API key enjekte etmez).
 
 import { randomUUID } from "node:crypto";
@@ -22,6 +22,7 @@ import { isClaudeAvailable } from "../codegen/cli-backend.js";
 import { backendForRole, effortBaseForModel, isAutoMode, cliMissingRemedy, tierUltracodeForModel } from "../config.js";
 import { emitChatMessage, emitClaudeStream, emitError } from "../ipc.js";
 import { log } from "../logger.js";
+import { isMagnitudeModel } from "../magnitude.js";
 import { buildReviseMessage, type ApprovalDecision } from "../revise-notes.js";
 import { withReadOnlyProject } from "../tool-policy.js";
 import {
@@ -51,7 +52,7 @@ function buildOutputInstruction(opts: ProductionRunOpts): string {
 ## OUTPUT FORMAT — CLI mode (no tools, text-JSON)
 
 In this mode the \`${opts.production.write_tool_name}\`/\`${opts.production.approval_tool_name}\` TOOLS DO NOT EXIST.
-Investigate with Read/Grep/Glob/Bash if needed (DO NOT write to disk — MyCL writes the file). Steps:
+Investigate with Read/Grep/Glob/Bash if needed (DO NOT write to disk — MyGort writes the file). Steps:
 
 1) Write the output as a SINGLE JSON block: \`{"kind":"write", ...fields}\`. Fields must match this
    JSON Schema EXACTLY (excluding kind):
@@ -239,6 +240,10 @@ export class ProductionSchemaCliBackend extends ProductionSchemaSharedCore imple
 export function createProductionSchemaBackend(opts: ProductionRunOpts): ProductionBackend {
   // v15.11: main ajan yalnız İngilizce yazar (genel kural, CLI+SDK). Çevirmen hariç.
   opts = { ...opts, systemPrompt: opts.systemPrompt + mainAgentLanguageRule(isTurkishMode(opts.config)) };
+  if (isMagnitudeModel(opts.modelId)) {
+    log.info(opts.tag, "using Magnitude local SDK production-schema backend", { modelId: opts.modelId });
+    return new ProductionSchemaBaseController(opts);
+  }
   // Auto Mode: simetrik çift-yön (limit yokken CLI birincil, limitliyse API birincil);
   // birincil KALICI başarısızsa diğerine kesintisiz geçer. claude yoksa → API.
   if (isAutoMode(opts.config, "main")) {

@@ -10,7 +10,7 @@ import { appendAudit, wasPipelineCompleted } from "./audit.js";
 import type { QaAskqBackend } from "./base/qa-askq-controller.js";
 import { createQaAskqBackend } from "./base/qa-askq-cli-backend.js";
 import type { ToolDef } from "./claude-api.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { emitChatMessage, emitError } from "./ipc.js";
 import { log } from "./logger.js";
 import { approvalCaller } from "./revise-notes.js";
@@ -63,7 +63,7 @@ const TOOL_ASK_CLARIFYING: ToolDef = {
 const TOOL_ABANDON: ToolDef = {
   name: "abandon_iteration",
   description:
-    "Call this when the user, after seeing compliance concerns, chose to abandon this iteration. Pass the concise reason + the listed concerns that drove the decision. After this, MyCL resets state to Phase 1 and persists the abandoned intent to disk.",
+    "Call this when the user, after seeing compliance concerns, chose to abandon this iteration. Pass the concise reason + the listed concerns that drove the decision. After this, MyGort resets state to Phase 1 and persists the abandoned intent to disk.",
   input_schema: {
     type: "object",
     required: ["reason", "concerns"],
@@ -135,7 +135,7 @@ export class Phase2Controller {
   public abandonInput?: { reason: string; concerns: string[] };
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   private readonly userRequestText: string | undefined;
   constructor(deps: PhaseDeps) {
@@ -285,7 +285,7 @@ export class Phase2Controller {
         ts: Date.now(),
         phase: 2,
         event: "precision-dimension",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${d.name}=${d.decision}`,
       }).catch(() => {});
     }
@@ -293,14 +293,14 @@ export class Phase2Controller {
       ts: Date.now(),
       phase: 2,
       event: "phase-2-precision-complete",
-      caller: approvalCaller(outcome), // prompt 270: onay sorulmadıysa karar MyCL'in
+      caller: approvalCaller(outcome), // prompt 270: onay sorulmadıysa karar MyGort'in
       detail: enriched.slice(0, 200),
     }).catch(() => {});
     await appendAudit(this.state.project_root, {
       ts: Date.now(),
       phase: 2,
       event: "phase-2-complete",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
     }).catch(() => {});
     // v15.0 Batch D: project_type sınıflandırma. Haiku ile spec özetinden
     // tip türetilir; state'e yazılır. Faz 16 (E2E) runner seçimi + Faz 17 (pentest)
@@ -346,7 +346,7 @@ export class Phase2Controller {
         ts: Date.now(),
         phase: 2,
         event: "project-facts-kept",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: facts.kept.join("; ").slice(0, 300),
       }).catch(() => {});
     }

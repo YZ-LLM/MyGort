@@ -1,4 +1,4 @@
-// Prompt 224 (Ümit, 2026-12-11): "ben bulguyu cevaplamak istiyorum. cevabımı koşuma dahil etmelisin." ve "buna mycl karar
+// Prompt 224 (Ümit, 2026-12-11): "ben bulguyu cevaplamak istiyorum. cevabımı koşuma dahil etmelisin." ve "buna mygort karar
 // verebilmeli. karar eşiği sabit birşey değil." Kapsam dışı bir koruma için "kullanıcıya şimdi sor" kararı var olan çürütücü
 // hükmündedir; kod yalnız iki sonucu uygular (sor ve bekle / yalnız göster). CLI ve ileti katmanı sahtelenir; gerçek ajan koşmaz.
 
@@ -60,7 +60,7 @@ import {
 import { Phase9Controller, scopeBlockedSummaryLine, scopeQuestionText, SCOPE_ASKQ_ID_PREFIX } from "../src/phase-9.js";
 import { buildPipelineEndLines } from "../src/pipeline-end-summary.js";
 import { templatePath } from "../src/phase-registry.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { PhaseSpec, State } from "../src/types.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
@@ -277,7 +277,7 @@ type Resolver = { resolveScopeQuestions: (d: unknown[]) => Promise<unknown> };
 function controller(): { ctrl: Phase9Controller; resolve: (d: unknown[]) => Promise<unknown> } {
   const ctrl = new Phase9Controller({
     state: { project_root: "/p", iteration_started_at: 1 } as unknown as State,
-    config: {} as MyclConfig,
+    config: {} as MyGortConfig,
     spec: {} as PhaseSpec,
   });
   const r = ctrl as unknown as Resolver;

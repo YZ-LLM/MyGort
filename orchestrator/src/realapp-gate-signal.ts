@@ -1,5 +1,5 @@
 // realapp-gate-signal — GERÇEK-APP doğrulama kapısı SAF karar mantığı (YZLLM 2026-07-21, canlı cave:
-// /profile "boş sonuç" bug'ı için MyCL fix yazıp Faz 8'i "complete score=100" damgaladı ama gerçek bug
+// /profile "boş sonuç" bug'ı için MyGort fix yazıp Faz 8'i "complete score=100" damgaladı ama gerçek bug
 // SÜRDÜ — çünkü yalnız birim-suite yeşili + repro red→green doğrulandı, GERÇEK ÇALIŞAN UYGULAMA hiç
 // görülmedi). Bu modül, bir fix iterasyonunun sonunda gerçek-app doğrulaması (Playwright E2E, orijinal
 // buga karşı) KOŞMALI mı diye deterministik karar verir — yanlış-pozitif minimuma indirilmiş.

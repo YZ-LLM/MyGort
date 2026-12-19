@@ -58,7 +58,7 @@ function tail(out: string, lines = 12): string {
 /** Kök dizindeki manifest + lock dosyalarını yedekle (git olmayan proje için geri dönüş kopyası). */
 async function backupManifests(projectRoot: string, manifestFiles: readonly string[]): Promise<string | null> {
   try {
-    const dir = join(projectRoot, ".mycl", "maintenance-backup", String(Date.now()));
+    const dir = join(projectRoot, ".mygort", "maintenance-backup", String(Date.now()));
     await fs.mkdir(dir, { recursive: true });
     const rootEntries = await fs.readdir(projectRoot).catch(() => [] as string[]);
     // manifest_files (glob'suz olanlar) + adında "lock" geçen kök dosyalar (paket sisteminden bağımsız sezgi —

@@ -20,7 +20,7 @@ describe("regression-diff · parseFailures", () => {
   });
 
   it("ANSI renk kodlu çıktıdan da fail çıkarır (execAsync/npm test gerçeği — KÖK NEDEN)", () => {
-    // MyCL execAsync ile koşunca vitest RENKLİ basar: ' ESC[31m×ESC[39m suite ESC[2m > ESC[22m test ESC[2m5msESC[22m'.
+    // MyGort execAsync ile koşunca vitest RENKLİ basar: ' ESC[31m×ESC[39m suite ESC[2m > ESC[22m test ESC[2m5msESC[22m'.
     // ANSI soyulmazsa '^\s*[×]' eşleşmez → 0 fail → baseline=null → regresyon-farkı çöker (YZLLM'in gördüğü hata).
     const E = String.fromCharCode(27);
     const out = [

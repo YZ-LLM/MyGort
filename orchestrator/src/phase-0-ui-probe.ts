@@ -177,7 +177,7 @@ export async function runPreD1UiProbe(
   }
   // 4. Probe spec yaz + çalıştır
   const tmpDir = tmpdir();
-  const specPath = join(tmpDir, `mycl-d1-probe-${Date.now()}.spec.ts`);
+  const specPath = join(tmpDir, `mygort-d1-probe-${Date.now()}.spec.ts`);
   const url = `http://localhost:${server.port}`;
   await fs.writeFile(specPath, generateProbeSpec(url), "utf-8");
   log.info("phase-0-ui-probe", "running probe", { url, pid: server.pid });

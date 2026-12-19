@@ -2,7 +2,7 @@
 //
 // KÖK NEDEN (harness kaçış denetimi, 2026-11-26): disk çapası iterasyon başında alınıyor; hüküm ise
 // yalnız BU iterasyonun satırlarından hesaplanıyor → o satırlar çapanın kapsamadığı kuyrukta. Ayrıca
-// çapa dosyası, MyCL'in hapis dışında koşturduğu proje komutlarınca yazılabilir. Tanık bellekte durur.
+// çapa dosyası, MyGort'in hapis dışında koşturduğu proje komutlarınca yazılabilir. Tanık bellekte durur.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
@@ -23,19 +23,19 @@ let proot = "";
 let home = "";
 let prevHome: string | undefined;
 
-const olay = (event: string, ts = 1) => ({ ts, phase: 13 as const, event, caller: "mycl-orchestrator" as const });
+const olay = (event: string, ts = 1) => ({ ts, phase: 13 as const, event, caller: "mygort-orchestrator" as const });
 
 beforeEach(async () => {
-  proot = await mkdtemp(join(tmpdir(), "mycl-ledger-"));
-  home = await mkdtemp(join(tmpdir(), "mycl-ledger-home-"));
-  prevHome = process.env.MYCL_HOME;
-  process.env.MYCL_HOME = home;
+  proot = await mkdtemp(join(tmpdir(), "mygort-ledger-"));
+  home = await mkdtemp(join(tmpdir(), "mygort-ledger-home-"));
+  prevHome = process.env.MYGORT_HOME;
+  process.env.MYGORT_HOME = home;
   resetAuditLedgersForTest();
 });
 
 afterEach(async () => {
-  if (prevHome === undefined) delete process.env.MYCL_HOME;
-  else process.env.MYCL_HOME = prevHome;
+  if (prevHome === undefined) delete process.env.MYGORT_HOME;
+  else process.env.MYGORT_HOME = prevHome;
   await rm(proot, { recursive: true, force: true });
   await rm(home, { recursive: true, force: true });
 });
@@ -86,7 +86,7 @@ describe("audit-ledger: audit.log (strict)", () => {
 
   it("oturum ÖNCESİ geçmiş değişince yakalanır; kısalınca da", async () => {
     const p = auditLogPath(proot);
-    await fs.mkdir(join(proot, ".mycl"), { recursive: true });
+    await fs.mkdir(join(proot, ".mygort"), { recursive: true });
     await fs.writeFile(p, JSON.stringify(olay("eski-fail")) + "\n", "utf-8");
     await appendAudit(proot, olay("yeni"));
     const raw = await fs.readFile(p, "utf-8");
@@ -201,7 +201,7 @@ describe("audit-ledger: accepted-findings.jsonl (additions)", () => {
 
   it("oturumdan ÖNCE var olan satırlar yabancı sayılmaz", async () => {
     const p = acceptedFindingsPath(proot);
-    await fs.mkdir(join(proot, ".mycl"), { recursive: true });
+    await fs.mkdir(join(proot, ".mygort"), { recursive: true });
     await fs.writeFile(p, JSON.stringify(bulgu("eski")) + "\n", "utf-8");
     await appendAcceptedFinding(proot, bulgu("yeni"));
     expect(await verifyLedger(p)).toEqual({ status: "ok", lines: 2 });
@@ -215,7 +215,7 @@ describe("audit-ledger: accepted-findings.jsonl (additions)", () => {
     expect((await verifyLedger(p)).status).toBe("ok");
   });
 
-  it("MyCL'in yazmadığı satır EKLENİRSE yakalanır (bulguyu kalıcı susturma girişimi)", async () => {
+  it("MyGort'in yazmadığı satır EKLENİRSE yakalanır (bulguyu kalıcı susturma girişimi)", async () => {
     await appendAcceptedFinding(proot, bulgu("gercek"));
     const p = acceptedFindingsPath(proot);
     await fs.appendFile(p, JSON.stringify(bulgu("sahte-parola-kabulu")) + "\n", "utf-8");

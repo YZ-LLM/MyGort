@@ -36,7 +36,7 @@ export interface HarnessVerdict {
    * koruması (PASS yerine PARTIAL).
    */
   securitySkipped: string[];
-  /** Faz 16 (E2E) atlandı ve bu MyCL'in kapatabileceği bir boşluk (ortam/ayar kaynaklı DEĞİL). */
+  /** Faz 16 (E2E) atlandı ve bu MyGort'in kapatabileceği bir boşluk (ortam/ayar kaynaklı DEĞİL). */
   e2eSkipped: string[];
   /**
    * Gerçek-app doğrulama kapısı KOŞMASI gerekiyordu ama koşamadı ya da sonucu kanıt sayılmadı (`realapp-verify-skipped`;
@@ -138,7 +138,7 @@ function isSecuritySkip(e: AuditEvent): boolean {
   // 2026-08-03: Faz 17 (sizma testi) de bir GUVENLIK boyutudur. Eskiden kosulsuz "complete" yaziyordu
   // (hic tarama yapmadan) ve hukme HIC yansimiyordu → sahte yesil.
   // AMA hangi atlama hukmu dusurur, hangisi notr kalir — ayrimi onemli (yanlis alarm da yasak):
-  //  - ARAC EKSIK / TARAMA COKTU  → MyCL'in duzeltebilecegi gercek eksik → KISMI.
+  //  - ARAC EKSIK / TARAMA COKTU  → MyGort'in duzeltebilecegi gercek eksik → KISMI.
   //  - Ortam/kapsam kaynakli (proje web hedefi sunmuyor, calisan uygulama yok, kaynak degismedi,
   //    platform desteklenmiyor) → NOTR. Bunlar zaten dogrulama ozetinde "DOGRULANMADI" olarak GORUNUR;
   //    ayrica hukmu dusurmek hem ikinci kez ayni seyi sayar (calisan uygulama yoklugunu gercek-app kapisi
@@ -165,7 +165,7 @@ function isSecuritySkip(e: AuditEvent): boolean {
  * `computeVerdict` yalnız `*-fail` aradığı için E2E hiç koşmasa bile hüküm temiz kalıyordu. Hasar
  * YALNIZ hükümdeydi — doğrulama özeti atlamayı kullanıcıya zaten "DOĞRULANMADI" diye gösteriyor.
  *
- * Faz 17'nin taksonomisi burada birebir tekrarlanıyor: hükmü YALNIZ "MyCL'in düzeltebileceği boşluk"
+ * Faz 17'nin taksonomisi burada birebir tekrarlanıyor: hükmü YALNIZ "MyGort'in düzeltebileceği boşluk"
  * düşürür. Ortam/kapsam/kullanıcı ayarı NÖTR kalır — aksi halde kalıcı bir ayar kalıcı KISMİ üretir,
  * bu da prototip kaydını ve modül stoklamasını sessizce öldürür (yaşanmış regresyon).
  *
@@ -204,7 +204,7 @@ export function killedAtStartTool(e: AuditEvent): string | null {
  */
 function isRealAppSkip(e: AuditEvent): boolean {
   // 2026-11-28 (prompt 30): arayüzü boru hattının kurduğu projede çalışan uygulama gereken adım (Faz 12 sayfa ölçümü,
-  // Faz 17) için uygulama AÇILAMADI → MyCL'in kapatabileceği boşluk, nötr değil.
+  // Faz 17) için uygulama AÇILAMADI → MyGort'in kapatabileceği boşluk, nötr değil.
   if (e.event === "app-open-unavailable") return true;
   return e.event === "realapp-verify-skipped" && !String(e.detail ?? "").startsWith("not_applicable");
 }
@@ -290,7 +290,7 @@ export function eventsSince(events: AuditEvent[], iterStart: number): AuditEvent
  * (`index.ts`, `phase-complete.ts`, faz denetleyicileri); her biri açıkça sınıflandı:
  * - `accepted`: faz bulgusu ÇÖZÜLMEDEN geçildi → düşüş işareti (başarısız kalır).
  *   `soft_complete_after_fail` (yumuşak geçiş, döngü kırıcının kabulü, eksik çıktı, Faz 17 kısmi),
- *   `security_accepted_by_user` (kullanıcı kabulü, bulgu kuyruğu kabulü), `security_accepted_auto` (MyCL'in otomatik kabulü), `finding_accepted_permanently …`,
+ *   `security_accepted_by_user` (kullanıcı kabulü, bulgu kuyruğu kabulü), `security_accepted_auto` (MyGort'in otomatik kabulü), `finding_accepted_permanently …`,
  *   `mahkeme_false_positive_suppressed` (bugün de başarısız sayılıyordu: önünde kapının `-fail` olayı durur — aynı kalır).
  * - `clean`: kapı/faz gerçekten geçti. Ayrıntısız (mekanik geçiş, Faz 17), `gate_autofix_resolved` (kapı yeniden koştu
  *   ve geçti), faz denetleyicilerinin kendi
@@ -306,7 +306,7 @@ export type CompletionClass = "clean" | "accepted" | "skipped" | "unknown";
 const ACCEPTED_EXACT = new Set([
   "soft_complete_after_fail",
   "security_accepted_by_user",
-  "security_accepted_auto", // prompt 89: MyCL'in otomatik kabulü — kullanıcı kabulüyle aynı sınıf (PARTIAL)
+  "security_accepted_auto", // prompt 89: MyGort'in otomatik kabulü — kullanıcı kabulüyle aynı sınıf (PARTIAL)
   "mahkeme_false_positive_suppressed",
 ]);
 const ACCEPTED_PREFIX = ["finding_accepted_permanently"];
@@ -498,7 +498,7 @@ export function lastOutcomeByPhase(events: AuditEvent[]): {
  * SAF (2026-11-28, prompt 48; koşu 48): "isteğin kendisi çalışan uygulamada sınandı mı" boşlukları. Özet ve hüküm
  * AYNI listeden beslenir (koşu 48'de aynı saniyede iz kaydı PASS, sohbet özeti KISMÎ dedi). Bu yinelemede
  * `realapp-verify-pass` varsa (temel senaryo gerçek uygulamada, gerçek arka uçla sınandı) boşluk yok. Yoksa: Faz 16'da
- * koşan tek test MyCL'in genel açılış testiyse ya da giriş bilgisi yer tutucuysa bugünkü iki uyarı. `phase16` verilmezse
+ * koşan tek test MyGort'in genel açılış testiyse ya da giriş bilgisi yer tutucuysa bugünkü iki uyarı. `phase16` verilmezse
  * boş liste — eski davranış.
  */
 export function featureVerificationGaps(
@@ -581,7 +581,7 @@ export function computeVerdict(
     ...new Set(events.filter((e) => isSecuritySkip(e)).map((e) => e.event)),
   ];
 
-  // false-green koruması: E2E atlandı ve bu MyCL'in kapatabileceği bir boşluk (ortam/ayar DEĞİL).
+  // false-green koruması: E2E atlandı ve bu MyGort'in kapatabileceği bir boşluk (ortam/ayar DEĞİL).
   const e2eSkipped = [...new Set(events.filter((e) => isE2ESkip(e)).map((e) => String(e.detail ?? e.event)))];
 
   // false-green koruması: gerçek-app doğrulama kapısı koşamadı (ortamsal) — birim yeşil ama app kanıtlanmadı.
@@ -639,7 +639,7 @@ export function computeVerdict(
       ", ",
     )}) — "tam tarandı" sayılmaz.`;
   } else if (e2eSkipped.length > 0) {
-    // Gate'ler patlamadı AMA E2E koşamadı ve nedeni MyCL'in kapatabileceği bir boşluk (araç
+    // Gate'ler patlamadı AMA E2E koşamadı ve nedeni MyGort'in kapatabileceği bir boşluk (araç
     // kurulamadı / iskelet kurulamadı) → "uçtan uca doğrulandı" denemez.
     verdict = "PARTIAL";
     exitCode = 2;

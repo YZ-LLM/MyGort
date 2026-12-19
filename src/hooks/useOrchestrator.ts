@@ -1,7 +1,7 @@
 // useOrchestrator — Tauri ↔ Node orchestrator IPC köprüsü hook'u.
 //
 // v15.2.2: Multi-window desteği eklendi. Her pencere kendi label'ını
-// `getCurrentWindow().label` ile okur. Label "mycl-" prefix'li ise yeni
+// `getCurrentWindow().label` ile okur. Label "mygort-" prefix'li ise yeni
 // pencere → window-scoped event listen + window-scoped subprocess spawn.
 // Tek pencere (default Tauri label "main") → eski behavior (global event +
 // global subprocess) — backward-compat.
@@ -23,7 +23,7 @@ import type {
  * Backend `src-tauri/src/orchestrator.rs::WINDOW_LABEL_PREFIX` ile senkron.
  * Multi-window penceresi `<PREFIX><uuid>` formatında label alır.
  */
-export const WINDOW_LABEL_PREFIX = "mycl-";
+export const WINDOW_LABEL_PREFIX = "mygort-";
 
 export interface UseOrchestratorResult {
   ready: boolean;
@@ -37,7 +37,7 @@ export interface UseOrchestratorResult {
 }
 
 /**
- * Mevcut Tauri pencere label'ı. Multi-window mode'da "mycl-<uuid>", default
+ * Mevcut Tauri pencere label'ı. Multi-window mode'da "mygort-<uuid>", default
  * tek-pencere mode'da "main".
  */
 function getWindowLabel(): string {
@@ -60,7 +60,7 @@ export function useOrchestrator(): UseOrchestratorResult {
   useEffect(() => {
     let mounted = true;
     // v15.2.2: pencere label'ına göre event/subprocess routing. "main" =
-    // default tek-pencere mode (legacy global), "mycl-*" = multi-window.
+    // default tek-pencere mode (legacy global), "mygort-*" = multi-window.
     const windowLabel = getWindowLabel();
     const isMultiWindow = windowLabel.startsWith(WINDOW_LABEL_PREFIX);
     const eventName = isMultiWindow

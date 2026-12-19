@@ -1,20 +1,20 @@
-// Prompt 234: ısı bekçisi (yalnız macOS). Fansız makinede yerel model aralıksız çalışınca ısı "ağır" düzeye çıkar; MyCL ile gelen
-// bekçi betiği (assets/scripts/mycl-isi-bekcisi.sh) o anda Düşük Güç Modu'nu açar, ısı normale dönünce kapatır. Betiği yönetici
-// hakkıyla YALNIZ kullanıcı başlatır: MyCL sudo çalıştırmaz, şifre istemez, saklamaz, yönetici penceresi açmaz, güç ayarını
-// değiştirmez. MyCL yalnız şifresiz iki şeyi okur: ısı düzeyi (notifyutil) ve bekçinin süreç listesinde olup olmadığı (ps).
+// Prompt 234: ısı bekçisi (yalnız macOS). Fansız makinede yerel model aralıksız çalışınca ısı "ağır" düzeye çıkar; MyGort ile gelen
+// bekçi betiği (assets/scripts/mygort-isi-bekcisi.sh) o anda Düşük Güç Modu'nu açar, ısı normale dönünce kapatır. Betiği yönetici
+// hakkıyla YALNIZ kullanıcı başlatır: MyGort sudo çalıştırmaz, şifre istemez, saklamaz, yönetici penceresi açmaz, güç ayarını
+// değiştirmez. MyGort yalnız şifresiz iki şeyi okur: ısı düzeyi (notifyutil) ve bekçinin süreç listesinde olup olmadığı (ps).
 // Bu modülün hiçbir işlevi yerel yazar seçili değilken çağrılmaz (çağıranlar yerel yazar kararından sonra çağırır).
 
 import { execFile } from "node:child_process";
 import { access } from "node:fs/promises";
 import { repoRootFile } from "./phase-registry.js";
 
-/** MyCL ile gelen betik (kurulu uygulamada kaynak klasöründe; geliştirmede depoda). */
-export const HEAT_GUARD_BUNDLED = repoRootFile("assets/scripts/mycl-isi-bekcisi.sh");
+/** MyGort ile gelen betik (kurulu uygulamada kaynak klasöründe; geliştirmede depoda). */
+export const HEAT_GUARD_BUNDLED = repoRootFile("assets/scripts/mygort-isi-bekcisi.sh");
 /**
  * Betiğin çalıştırıldığı kök sahipli yol. Yönetici hakkıyla çalışan dosya kullanıcının yazabildiği yerde durmamalı (dosyayı
  * değiştiren yönetici hakkı kazanır); `/Library/PrivilegedHelperTools` sistemin yardımcı araçlar için kök sahipli klasörüdür.
  */
-export const HEAT_GUARD_INSTALLED = "/Library/PrivilegedHelperTools/mycl-isi-bekcisi.sh";
+export const HEAT_GUARD_INSTALLED = "/Library/PrivilegedHelperTools/mygort-isi-bekcisi.sh";
 const NOTIFYUTIL = "/usr/bin/notifyutil";
 const PMSET = "/usr/bin/pmset";
 const PS = "/bin/ps";

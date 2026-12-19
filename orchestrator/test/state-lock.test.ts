@@ -10,7 +10,7 @@ describe("state-lock (v15.2 Core)", () => {
   let target: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-lock-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-lock-"));
     target = join(dir, "state.json");
   });
 

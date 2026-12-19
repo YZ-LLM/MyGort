@@ -11,8 +11,8 @@
 //
 // E2BIG ÖZ-İYİLEŞTİRME (2026-06-10, ekran kanıtı — Faz 5 dev server hiç kalkamadı): kullanıcı
 // shell'inde birikerek şişen değişken (örn. her oturumda uzayan PATH) macOS ARG_MAX (~1MB
-// env+argv) sınırını aşınca MyCL'in başlattığı HER alt süreç (npm/vite/claude/git) E2BIG ile
-// çöker. MyCL bunu kullanıcıya "terminali yeniden başlat" diye SORMAZ, kendisi çözer:
+// env+argv) sınırını aşınca MyGort'in başlattığı HER alt süreç (npm/vite/claude/git) E2BIG ile
+// çöker. MyGort bunu kullanıcıya "terminali yeniden başlat" diye SORMAZ, kendisi çözer:
 // (1) PATH kayıpsız dedupe (tekrar eden segmentler atılır); (2) yine de devasa kalan değişken
 // alt sürece AKTARILMAZ + BİR KEZ görünür uyarı (sessiz fallback yok).
 //
@@ -76,7 +76,7 @@ const SAFE_ENV_KEYS = new Set([
 /**
  * Prompt 132 (deneme 105): Python bayt kodu önbelleğinin tazeliği kaynağın değişiklik zamanı (saniye) ve boyutuyla denetlenir.
  * Ajan bir dosyayı aynı saniyede aynı boyutta değiştirince (`!=` → `==`) bayat `.pyc` taze sayılır ve ESKİ kod çalışır; mahkeme
- * bunu ~21 dk aradı. MyCL'in projede başlattığı komutlar ve ajanlar `__pycache__` yazmasın — ortam varsayılanı, stack'e bağlı
+ * bunu ~21 dk aradı. MyGort'in projede başlattığı komutlar ve ajanlar `__pycache__` yazmasın — ortam varsayılanı, stack'e bağlı
  * mantık değil (Python dışında etkisiz; kural 1).
  */
 export const PYTHON_NO_BYTECODE_ENV = { PYTHONDONTWRITEBYTECODE: "1" } as const;

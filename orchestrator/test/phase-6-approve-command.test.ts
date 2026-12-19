@@ -1,5 +1,5 @@
 // Prompt 140 (koşu 129): Faz 6 parkında ilk "tamam" orkestratör modelince `cancel_pipeline` sayıldı (Faz 1'deki "iptal olarak
-// işaretle" cevabına bağlandı), ikincisi `ask_clarify`; onay üç denemeye kaldı. 139A'nın bağlam satırı yetmedi. MyCL'in kendi
+// işaretle" cevabına bağlandı), ikincisi `ask_clarify`; onay üç denemeye kaldı. 139A'nın bağlam satırı yetmedi. MyGort'in kendi
 // yazdırdığı üç komut birebir yazılınca onay modele sorulmadan, `approve_ui` ile AYNI yoldan işlenir.
 
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { isPhase6ApproveCommand, PHASE6_APPROVE_COMMANDS, runtimeErrorGate } fro
 const src = readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8");
 const p6 = readFileSync(new URL("../src/phase-6.ts", import.meta.url), "utf-8");
 
-describe("(a) isPhase6ApproveCommand — yalnız MyCL'in yazdırdığı üç komut, birebir", () => {
+describe("(a) isPhase6ApproveCommand — yalnız MyGort'in yazdırdığı üç komut, birebir", () => {
   it("üç komut ve büyük-küçük harf / noktalama / boşluk türevleri eşleşir", () => {
     for (const t of ["tamam", "Tamam", "TAMAM", " tamam. ", "tamam!", "tamam!!", "Devam et", "DEVAM ET", "devam  et", "onayla", "Onayla.", "onayla…", "`tamam`", "\"onayla\"", "“devam et”"]) {
       expect(isPhase6ApproveCommand(t), t).toBe(true);

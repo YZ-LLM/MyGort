@@ -1,5 +1,5 @@
 // Prompt 250 (deneme 272): yaşayan döküman her istekte baştan yazılıyordu (19,7 bin çıktı jetonu, ~86 sn; istek küçük bir arama
-// kutusuydu). Önceki döküman varken ajan yalnız etkilenen `## ` bölümlerini döndürür, MyCL yerine yazar; öteki bölümler bayt bayt
+// kutusuydu). Önceki döküman varken ajan yalnız etkilenen `## ` bölümlerini döndürür, MyGort yerine yazar; öteki bölümler bayt bayt
 // kalır. Bilinmeyen bölümde ya da önceki döküman yokken görünür satırla tam üretim. Sahte ajan, geçici klasör; gerçek model yok.
 
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -63,14 +63,14 @@ const GUIDE_EN = "# Guide\n\n## How to: add a note\n\nsteps\n\n## How to: search
 const HELP = [{ route: "/notes", title_tr: "Notlar", title_en: "Notes", body_tr: "eski", body_en: "old", updated_at: "2026-01-01" }];
 
 function project(withDocs: boolean): string {
-  const root = mkdtempSync(join(tmpdir(), "mycl-ld-delta-"));
-  mkdirSync(join(root, ".mycl"), { recursive: true });
+  const root = mkdtempSync(join(tmpdir(), "mygort-ld-delta-"));
+  mkdirSync(join(root, ".mygort"), { recursive: true });
   if (withDocs) {
-    writeFileSync(join(root, ".mycl/features.md"), FEATURES);
-    writeFileSync(join(root, ".mycl/tech-doc.md"), TECH);
-    writeFileSync(join(root, ".mycl/user-guide.md"), GUIDE_TR);
-    writeFileSync(join(root, ".mycl/user-guide.en.md"), GUIDE_EN);
-    writeFileSync(join(root, ".mycl/help-pages.json"), JSON.stringify(HELP));
+    writeFileSync(join(root, ".mygort/features.md"), FEATURES);
+    writeFileSync(join(root, ".mygort/tech-doc.md"), TECH);
+    writeFileSync(join(root, ".mygort/user-guide.md"), GUIDE_TR);
+    writeFileSync(join(root, ".mygort/user-guide.en.md"), GUIDE_EN);
+    writeFileSync(join(root, ".mygort/help-pages.json"), JSON.stringify(HELP));
   }
   return root;
 }
@@ -78,7 +78,7 @@ const state = (root: string) => ({ project_root: root, intent_summary: "arama ku
 const config = { selected_models: { main: "m" }, api_keys: {} } as never;
 const read = (root: string, rel: string) => readFileSync(join(root, rel), "utf-8");
 const docsDetail = (root: string): string =>
-  read(root, ".mycl/audit.log")
+  read(root, ".mygort/audit.log")
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l) as { event: string; detail?: string })
@@ -156,12 +156,12 @@ describe("updateLivingDocs fark kipi (sahte ajan, geçici klasör)", () => {
     expect(h.systems).toHaveLength(1);
     expect(h.systems[0]).toContain("DELTA MODE");
     expect(h.systems[0]).toContain("  - src/search.js");
-    expect(read(root, ".mycl/features.md")).toBe("# Features\n\n## Notes\n\n- Where: /notes\n- keep me  exactly\n\n## Search\n\n- Where: /notes\n- new search box\n");
-    expect(read(root, ".mycl/user-guide.md")).toContain("## Nasıl: not ekle\n\nadımlar\n\n## Nasıl: ara\n\nyeni adımlar\n");
-    expect(read(root, ".mycl/user-guide.en.md")).toContain("## How to: add a note\n\nsteps\n\n## How to: search\n\nnew steps\n");
+    expect(read(root, ".mygort/features.md")).toBe("# Features\n\n## Notes\n\n- Where: /notes\n- keep me  exactly\n\n## Search\n\n- Where: /notes\n- new search box\n");
+    expect(read(root, ".mygort/user-guide.md")).toContain("## Nasıl: not ekle\n\nadımlar\n\n## Nasıl: ara\n\nyeni adımlar\n");
+    expect(read(root, ".mygort/user-guide.en.md")).toContain("## How to: add a note\n\nsteps\n\n## How to: search\n\nnew steps\n");
     expect(read(root, "docs/user-guide.md")).toContain("new steps");
-    expect(read(root, ".mycl/tech-doc.md")).toMatch(/^> Son güncelleme: \d{4}-\d{2}-\d{2}\n\n## Mimari\n\neski mimari\n\n## Arama\n\nyeni arama\n$/);
-    const help = JSON.parse(read(root, ".mycl/help-pages.json"));
+    expect(read(root, ".mygort/tech-doc.md")).toMatch(/^> Son güncelleme: \d{4}-\d{2}-\d{2}\n\n## Mimari\n\neski mimari\n\n## Arama\n\nyeni arama\n$/);
+    const help = JSON.parse(read(root, ".mygort/help-pages.json"));
     expect(help.map((p: { route: string; body_en: string }) => [p.route, p.body_en])).toEqual([["/notes", "new"]]);
     expect(docsDetail(root)).toMatch(/^mode=delta sections=5 ms=\d+ tools=none$/);
     expect(h.chat.some((t) => t.includes("yalnız değişen 5 bölüm"))).toBe(true);
@@ -173,7 +173,7 @@ describe("updateLivingDocs fark kipi (sahte ajan, geçici klasör)", () => {
     expect(h.systems).toHaveLength(2);
     expect(h.systems[1]).not.toContain("DELTA MODE");
     expect(h.chat.some((t) => t.includes("bilinmeyen bölüm (## Arama kutusu)") && t.includes("baştan üretiliyor"))).toBe(true);
-    expect(read(root, ".mycl/features.md")).toBe("# Features\n\n## Notes\n\n- Where: /notes\n");
+    expect(read(root, ".mygort/features.md")).toBe("# Features\n\n## Notes\n\n- Where: /notes\n");
     expect(docsDetail(root)).toMatch(/^mode=full ms=\d+ tools=none$/);
   });
   it("önceki döküman yokken görünür satırla tam üretim (ilk kurulum bugünkü gibi)", async () => {
@@ -183,7 +183,7 @@ describe("updateLivingDocs fark kipi (sahte ajan, geçici klasör)", () => {
     expect(h.systems).toHaveLength(1);
     expect(h.systems[0]).not.toContain("DELTA MODE");
     expect(h.chat).toContain("ℹ️ Döküman bu istekte baştan üretiliyor: önceki özellik listesi yok.");
-    expect(existsSync(join(root, ".mycl/user-guide.en.md"))).toBe(true);
+    expect(existsSync(join(root, ".mygort/user-guide.en.md"))).toBe(true);
   });
   it("fark istenmeyen çağrı (ilk açılış ve öteki tetikler) bugünkü tam üretim, satır yok", async () => {
     const root = project(true);

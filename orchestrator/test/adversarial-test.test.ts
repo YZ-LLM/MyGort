@@ -45,9 +45,9 @@ describe("ADVERSARIAL_SYSTEM — yalnız bildirilmiş paketler", () => {
 
 // Prompt 68 (koşu 58): ajan "ihlal yok" deyip kırmızı test bıraktı.
 describe("ADVERSARIAL_SYSTEM — bitirmeden önce takım beyanla tutarlı", () => {
-  // Prompt 248: ajan tam takımı değil yalnız yazdığı dosyaları koşar; tam takımı MyCL ajandan sonra koşar.
+  // Prompt 248: ajan tam takımı değil yalnız yazdığı dosyaları koşar; tam takımı MyGort ajandan sonra koşar.
   it("yalnız kendi dosyalarını koş; her test ya geçer ya bildirilen ihlali gösterir; geçersiz testi kırmızı bırakma", () => {
-    expect(ADVERSARIAL_SYSTEM).toContain("- Run ONLY the test files you wrote, not the full suite: MyCL runs the full suite itself right after you, outside");
+    expect(ADVERSARIAL_SYSTEM).toContain("- Run ONLY the test files you wrote, not the full suite: MyGort runs the full suite itself right after you, outside");
     expect(ADVERSARIAL_SYSTEM).toContain("(3) RUN only the test files you");
     expect(ADVERSARIAL_SYSTEM).not.toContain("Run the FULL test suite.");
     expect(ADVERSARIAL_SYSTEM).toContain("demonstrate a real AC violation that you list in");
@@ -79,8 +79,8 @@ describe("attemptedRemovals — ajanın silmeye çalıştığı proje dosyaları
   });
 });
 
-// Prompt 126 (deneme 93, 98, 100): ajan test aracını bulmak için `find /` ve `find ~` koşturdu; MyCL komutu zaten biliyordu.
-describe("düşman testi ajanına MyCL'in test komutu verilir; proje dışında arama yok (prompt 126)", () => {
+// Prompt 126 (deneme 93, 98, 100): ajan test aracını bulmak için `find /` ve `find ~` koşturdu; MyGort komutu zaten biliyordu.
+describe("düşman testi ajanına MyGort'in test komutu verilir; proje dışında arama yok (prompt 126)", () => {
   const SPEC = "- **AC1**: shipments persist an initial status";
   it("(a) suiteCmd verilince kullanıcı iletisi komutu birebir içerir", () => {
     const m = adversarialUserMessage(SPEC, ".venv/bin/python -m pytest -q");
@@ -88,7 +88,7 @@ describe("düşman testi ajanına MyCL'in test komutu verilir; proje dışında 
       "The project's test command — run tests exactly with this; do not search the filesystem for test tools: `.venv/bin/python -m pytest -q`",
     );
     expect(m).toContain(
-      "Run ONLY the test files you wrote, with this runner's own file or test selection syntax; do not run the full command — MyCL runs it unchanged right after you.",
+      "Run ONLY the test files you wrote, with this runner's own file or test selection syntax; do not run the full command — MyGort runs it unchanged right after you.",
     );
     expect(m).not.toContain("before you finish, run the full command above unchanged");
     expect(m).toContain("running it as given is allowed — the no-install rule is about YOU adding or installing packages.");

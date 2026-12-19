@@ -32,8 +32,8 @@ export const WRITE_TOOLS = ["Write", "Edit", "NotebookEdit"] as const;
 
 /**
  * Süreç öldürme komutları (2026-11-29, prompt 52). Koşu 51: odaklı düzeltme `pkill -f "node server/index.ts"; pkill -f
- * "vite"` koşturdu — MyCL'in yönettiği arayüz sürecini ve makinedeki başka Vite süreçlerini de öldürebilirdi. Uygulamayı
- * MyCL yönetir; ajanın kendi bıraktığı süreçleri çağrı bitince MyCL kapatır (prompt 51). Salt okunur rollerin ve odaklı
+ * "vite"` koşturdu — MyGort'in yönettiği arayüz sürecini ve makinedeki başka Vite süreçlerini de öldürebilirdi. Uygulamayı
+ * MyGort yönetir; ajanın kendi bıraktığı süreçleri çağrı bitince MyGort kapatır (prompt 51). Salt okunur rollerin ve odaklı
  * düzeltmenin (`codegen/cli-backend.ts` `gate-autofix` etiketi) ret listesine girer; yazan öteki rollerde liste aynen.
  */
 export const PROCESS_KILL_DENY: readonly string[] = ["Bash(pkill *)", "Bash(killall *)", "Bash(kill *)"];
@@ -101,7 +101,7 @@ export function withDangerousBashDeny(disallowed: string[] | undefined): string[
  *
  * CANLI KANIT (ekransız deneme koşusu 6, 2026-11-27): ilgililik sınıflandırıcısı `disallowedTools`
  * VERMEDEN çağrılıyordu → `bypassPermissions` altında Write/Edit/Bash açıktı; tek engel prompt'taki
- * "Do NOT call any tool." cümlesiydi. Model parça metinlerini görev sandı ve MyCL'in başlatıldığı
+ * "Do NOT call any tool." cümlesiydi. Model parça metinlerini görev sandı ve MyGort'in başlatıldığı
  * klasöre 10 dosya yazdı. Aynı açık iki çağrıda daha vardı (konuşma özeti, proje tipi).
  *
  * Kaynağında çözüm: politika VERİLMEYEN çağrı tam yetkili DEĞİL, ARAÇSIZ sayılır.
@@ -134,17 +134,17 @@ export function isZeroToolPolicy(disallowed: string[] | undefined): boolean {
 }
 
 /**
- * Prompt 222: MyCL'in başlattığı ajanlara sunulan yerleşik araçların TEK tabanı. İzin listesidir: ajan yalnız bu
+ * Prompt 222: MyGort'in başlattığı ajanlara sunulan yerleşik araçların TEK tabanı. İzin listesidir: ajan yalnız bu
  * listeden, politikasının ret listesinde adı geçmeyenleri görür (`launchToolNames`). CLI'a yarın eklenen bir araç
  * burada olmadığı için kendiliğinden açılmaz.
  *   • Read, Write, Edit, Bash, Grep, Glob: ajanların kullandığı altı araç (112 projenin izindeki çağrıların hepsi
  *     bunlar ve aşağıdaki başıboş çağrılar).
- *   • WebFetch, WebSearch: MyCL'in kendi talimatı adıyla kullandırır (model keşfi, `model-discovery.ts`).
+ *   • WebFetch, WebSearch: MyGort'in kendi talimatı adıyla kullandırır (model keşfi, `model-discovery.ts`).
  *   • Agent, Workflow, Skill: alt ajan ailesi (`SUBAGENT_FAMILY_TOOLS`). Ultracode işi Workflow ve Agent ile kurar,
  *     iş akışı yazım rehberini Skill ile yükler; kod yazan ajana `--plugin-dir` ile bağlanan beceriler de Skill ile koşar.
  * Ad biçimi kurulu CLI'ın (2.1.332) yardım çıktısı, kendi kodu ve belgesiyle doğrulandı. Eski ad `Task` bilerek YOK:
  * belgedeki değişiklik günlüğüne göre 2.1.333–2.1.336 sürümleri `--tools` içinde eski adı görünce başlatmayı durduruyordu.
- * Kapanan ve bir MyCL talimatının dayanmadığı araçlar (oturumlar arası araçlar, araç arama, görev listesi, bulgu raporu,
+ * Kapanan ve bir MyGort talimatının dayanmadığı araçlar (oturumlar arası araçlar, araç arama, görev listesi, bulgu raporu,
  * zamanlayıcı, defter düzenleme…) bu listeye EKLENMEZ.
  */
 export const LAUNCH_BASE_TOOLS: readonly string[] = [
@@ -193,7 +193,7 @@ export function launchToolNames(disallowed: string[] | undefined): string[] {
  *     başlatmayı durdurabiliyor).
  *   • `--strict-mcp-config`: yalnız `--mcp-config` ile verilen sunucular yüklenir. Kullanıcının `.mcp.json`,
  *     `~/.claude.json`, eklenti sunucuları ve claude.ai bağlayıcıları yüklenmez (kurulu CLI'ın kodu: "MCP servers are
- *     restricted to explicitly passed config"). MyCL'in kendi sunucuları (codebase memory, cognee) `--mcp-config` ile
+ *     restricted to explicitly passed config"). MyGort'in kendi sunucuları (codebase memory, cognee) `--mcp-config` ile
  *     gelir ve görünür kalır; araç arama listede olmadığı için belgeye göre araçları baştan yüklenir.
  * Danışman aracı (`--advisor`) API'nin koştuğu sunucu aracıdır, `--tools` ona dokunmaz (belge). Ret listesi ikinci kat
  * olarak kalır. Çağıranlar bu bayrakları YAZMAZ; başlatıcılar politikadan türetir.
@@ -277,7 +277,7 @@ export const READ_ONLY_PROJECT_INSTRUCTION = [
 ].join("\n");
 
 /**
- * Aynı kural, çekirdek korumanın OLMADIĞI yol için (API yolunda MyCL'in kendi kabuk aracı kum havuzunda koşmaz;
+ * Aynı kural, çekirdek korumanın OLMADIĞI yol için (API yolunda MyGort'in kendi kabuk aracı kum havuzunda koşmaz;
  * prompt 40 inceleme bulgusu). Yönerge yanlış "yazmaya kapalı" demesin: kural aynı, ama uyum modele kalır.
  */
 export const READ_ONLY_PROJECT_INSTRUCTION_UNENFORCED = [
@@ -291,22 +291,22 @@ export const READ_ONLY_PROJECT_INSTRUCTION_UNENFORCED = [
 ].join("\n");
 
 /**
- * SAF (prompt 52): "uygulamayı MyCL yönetir" yönergesi. Koşu 51'de üç ajan (odaklı düzeltme, hata analizi) nedeni bulmak
+ * SAF (prompt 52): "uygulamayı MyGort yönetir" yönergesi. Koşu 51'de üç ajan (odaklı düzeltme, hata analizi) nedeni bulmak
  * için sunucuyu kendisi başlattı ve biri süreç öldürdü. Adres biliniyorsa yazılır, bilinmiyorsa cümle adresi atlar.
  */
 export function managedAppInstruction(appUrl: string | null, opts: { ownServerAllowed?: boolean } = {}): string {
   return [
-    "## THE APP IS MANAGED BY MYCL",
-    appUrl ? `- MyCL manages the app and it is running at ${appUrl}.` : "- MyCL manages the app (it starts, stops and restarts it).",
+    "## THE APP IS MANAGED BY MYGORT",
+    appUrl ? `- MyGort manages the app and it is running at ${appUrl}.` : "- MyGort manages the app (it starts, stops and restarts it).",
     opts.ownServerAllowed
       ? // Yeniden üretmek için kendi sunucusunu açma yetkisi bilerek verilmiş roller (Faz 0 araştırması, mahkeme:
         // `localBinding`) bu yeteneği korur — yalnız yönetilen uygulamaya dokunmadan (prompt 52 inceleme bulgusu, kural 14).
-        "- Do NOT start, stop or restart the MyCL-managed app, and do NOT kill processes (not in the background either). " +
+        "- Do NOT start, stop or restart the MyGort-managed app, and do NOT kill processes (not in the background either). " +
         "If reproducing needs a server, start your own temporary instance on a DIFFERENT port than the app and its " +
-        "backend, in the foreground with a time limit (e.g. `timeout 20 <command>`); MyCL closes what is left when your call ends."
+        "backend, in the foreground with a time limit (e.g. `timeout 20 <command>`); MyGort closes what is left when your call ends."
       : "- Do NOT start, stop or restart any server, and do NOT kill processes (not in the background either).",
     "- You MAY send HTTP requests to the running app.",
-    "- After a change, MyCL restarts the app and measures it.",
+    "- After a change, MyGort restarts the app and measures it.",
   ].join("\n");
 }
 

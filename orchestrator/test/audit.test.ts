@@ -32,7 +32,7 @@ describe("audit", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-audit-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-audit-"));
   });
 
   afterEach(async () => {
@@ -50,7 +50,7 @@ describe("audit", () => {
       ts: 1001,
       phase: 1,
       event: "phase-1-complete",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
     });
     const events = await readAuditLog(projectRoot);
     expect(events).toHaveLength(2);
@@ -75,8 +75,8 @@ describe("audit", () => {
   });
 
   it("skips malformed lines in log", async () => {
-    const auditPath = join(projectRoot, ".mycl/audit.log");
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    const auditPath = join(projectRoot, ".mygort/audit.log");
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
     await writeFile(
       auditPath,
       `{"ts":1,"phase":1,"event":"ok","caller":"user"}\n` +
@@ -108,7 +108,7 @@ describe("audit", () => {
         ts: 1,
         phase: 17,
         event: "phase-17-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       expect(await wasPipelineCompleted(projectRoot)).toBe(true);
     });
@@ -118,7 +118,7 @@ describe("audit", () => {
         ts: 1,
         phase: 20 as unknown as 17,
         event: "phase-20-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       expect(await wasPipelineCompleted(projectRoot)).toBe(true);
     });
@@ -148,9 +148,9 @@ describe("audit", () => {
     });
 
     it("throws SpecSectionMissingError when heading not found", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       await writeFile(
-        join(projectRoot, ".mycl/spec.md"),
+        join(projectRoot, ".mygort/spec.md"),
         "# Title\n\n## Scope\n\nA scope\n",
       );
       await expect(
@@ -159,9 +159,9 @@ describe("audit", () => {
     });
 
     it("extracts body until next `## ` heading", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       await writeFile(
-        join(projectRoot, ".mycl/spec.md"),
+        join(projectRoot, ".mygort/spec.md"),
         `# Title\n\n## Scope\n\nMy scope.\n\n## Acceptance Criteria\n\n- AC1\n- AC2\n\n## Risks\n\nrisk body\n`,
       );
       const ac = await extractSpecSection(projectRoot, "Acceptance Criteria");
@@ -171,9 +171,9 @@ describe("audit", () => {
     });
 
     it("case-insensitive heading match", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       await writeFile(
-        join(projectRoot, ".mycl/spec.md"),
+        join(projectRoot, ".mygort/spec.md"),
         "# Title\n\n## Acceptance Criteria\n\n- AC1\n",
       );
       const s = await extractSpecSection(projectRoot, "acceptance criteria");
@@ -205,7 +205,7 @@ describe("audit", () => {
 
     it("büyük dosya (>100 KB) → tail offset read; partial line drop", async () => {
       // 1000 fsync'li appendAudit timeout yapar — direkt writeFile ile simule
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       const lines: string[] = [];
       for (let i = 0; i < 1000; i++) {
         lines.push(
@@ -219,7 +219,7 @@ describe("audit", () => {
         );
       }
       await writeFile(
-        join(projectRoot, ".mycl/audit.log"),
+        join(projectRoot, ".mygort/audit.log"),
         lines.join("\n") + "\n",
       );
       const events = await readAuditLogTail(projectRoot, 50);
@@ -299,7 +299,7 @@ describe("audit", () => {
   });
 
   describe("handoffs (Missions yapılandırılmış devir)", () => {
-    it("appendHandoff kaydı .mycl/handoffs.jsonl'a yazar (tüm alanlar)", async () => {
+    it("appendHandoff kaydı .mygort/handoffs.jsonl'a yazar (tüm alanlar)", async () => {
       const rec: HandoffRecord = {
         ts: 1717000000000,
         phase: 8,
@@ -310,7 +310,7 @@ describe("audit", () => {
       };
       await appendHandoff(projectRoot, rec);
       const raw = await readFile(
-        join(projectRoot, ".mycl", "handoffs.jsonl"),
+        join(projectRoot, ".mygort", "handoffs.jsonl"),
         "utf-8",
       );
       expect(JSON.parse(raw.trim())).toEqual(rec);

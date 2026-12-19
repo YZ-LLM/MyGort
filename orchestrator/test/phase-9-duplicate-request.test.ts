@@ -1,4 +1,4 @@
-// Prompt 227 (Ümit, 2026-12-11): "faz 9 u en kötü senaryolarla sınayalım. mycl in kalbi burası çünkü". Faz 9 para gönderme
+// Prompt 227 (Ümit, 2026-12-11): "faz 9 u en kötü senaryolarla sınayalım. mygort in kalbi burası çünkü". Faz 9 para gönderme
 // işleminde aynı isteğin iki kez gelmesini (para iki kez gidiyordu) iki incelemede de yazmadı. Var olan hata ve uç yollar
 // merceğinin odağına yinelenen istek cümlesi eklendi (zarar şartıyla); API şablonu aynı cümleyi taşır. Yalnız metin sınanır.
 

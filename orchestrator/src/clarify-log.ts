@@ -6,13 +6,13 @@
 // "ZATEN YANITLANDI — tekrar sorma, bunları kullan + devam et" olarak enjekte edilir.
 //
 // answer-memory'nin reuse-merdiveni UYMAZ (soru dinamik serbest metin, kararlı anahtar yok) → ayrı basit
-// append-only NDJSON. Yer: <project_root>/.mycl/clarify-log.jsonl. İzolasyon: iteration alanıyla filtre → yeni
+// append-only NDJSON. Yer: <project_root>/.mygort/clarify-log.jsonl. İzolasyon: iteration alanıyla filtre → yeni
 // iterasyonun kendi (boş) kapsamı; eski Q&A sızmaz (açık temizleme gerekmez).
 
 import { promises as fs, appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const CLARIFY_FILE = "clarify-log.jsonl";
 
 export interface ClarifyRecord {
@@ -24,7 +24,7 @@ export interface ClarifyRecord {
 }
 
 function clarifyPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, CLARIFY_FILE);
+  return join(projectRoot, MYGORT_DIR, CLARIFY_FILE);
 }
 
 /**

@@ -225,7 +225,7 @@ export function analyzeDbSchemas(files: readonly DbSchemaFile[]): {
 }
 
 // ───────── Kullanıcı istisna dosyası (prompt 205; TEK KAYNAK) ─────────
-// `.mycl/db-check-allow.json`: kullanıcının bilerek kabul ettiği (dosya + tür) bulgular. `db-schema-check.mjs` (Faz 12/13)
+// `.mygort/db-check-allow.json`: kullanıcının bilerek kabul ettiği (dosya + tür) bulgular. `db-schema-check.mjs` (Faz 12/13)
 // ve Faz 7'nin yazmadan önceki ölçümü AYNI okuma ve süzmeyi kullanır.
 
 /** İstisna girdisi: bu dosyadaki bu türden bulgu kapıyı düşürmez. */
@@ -237,7 +237,7 @@ export interface DbAllowEntry {
 /** İstisna dosyasını oku. Dosya yoksa ya da okunamazsa boş liste (bugünkü betik davranışı); dizi değilse de boş liste. */
 export async function readDbAllow(projectRoot: string): Promise<DbAllowEntry[]> {
   try {
-    const parsed: unknown = JSON.parse(await fsp.readFile(joinPath(projectRoot, ".mycl", "db-check-allow.json"), "utf-8"));
+    const parsed: unknown = JSON.parse(await fsp.readFile(joinPath(projectRoot, ".mygort", "db-check-allow.json"), "utf-8"));
     return Array.isArray(parsed) ? (parsed as DbAllowEntry[]) : [];
   } catch {
     return [];
@@ -255,7 +255,7 @@ export function withoutAllowed(findings: readonly DbFinding[], allow: readonly D
 
 
 /** Şema/migration klasörleri (önce bunlara bakılır). */
-export const SCHEMA_DIRS: readonly string[] = [".mycl/migrations", "migrations", "db/migrate", "prisma", "supabase/migrations", "sql"];
+export const SCHEMA_DIRS: readonly string[] = [".mygort/migrations", "migrations", "db/migrate", "prisma", "supabase/migrations", "sql"];
 /** Yürüyüşte girilmeyen klasörler (prompt 86: Python ortamı dahil). */
 export const SCHEMA_SKIP_DIRS: ReadonlySet<string> = new Set(["node_modules", ".git", "dist", "build", "out", "vendor", ".venv", "venv", "__pycache__"]);
 const SCHEMA_MAX_FILES = 200;

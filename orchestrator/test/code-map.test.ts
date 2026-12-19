@@ -2,8 +2,8 @@
 // değerleriyle birebir geri çıkıyor), faz kapısı koşulu, başka boş projede arama + yerleştirme (üzerine yazmaz, proje
 // dışına ve gizli yola yazmaz), harita boşken / isabet yokken bugünkü akış, stack süzgeci.
 //
-// Gerçek `claude` çağrılmaz: ilgililik puanlaması ve bağlama değeri çağrısı taklit edilir. `MYCL_HOME` geçici klasöre
-// yönlendirilir (gerçek ~/.mycl'e dokunulmaz).
+// Gerçek `claude` çağrılmaz: ilgililik puanlaması ve bağlama değeri çağrısı taklit edilir. `MYGORT_HOME` geçici klasöre
+// yönlendirilir (gerçek ~/.mygort'e dokunulmaz).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync } from "node:fs";
@@ -59,7 +59,7 @@ import {
   type FileRecord,
   type ScenarioRecord,
 } from "../src/code-map.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import { templatePath } from "../src/phase-registry.js";
 import type { State } from "../src/types.js";
 
@@ -67,16 +67,16 @@ const config = {
   selected_models: { translator: "claude-haiku-4-5", main: "m", model_tiers: undefined },
   api_keys: { translator: "", main: "" },
   agent_backends: { orchestrator: "cli", translator: "cli", main: "cli" },
-} as unknown as MyclConfig;
+} as unknown as MyGortConfig;
 
 let home: string;
 let proj: string;
-const origHome = process.env.MYCL_HOME;
+const origHome = process.env.MYGORT_HOME;
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), "mycl-codemap-home-"));
-  proj = await mkdtemp(join(tmpdir(), "mycl-codemap-proj-"));
-  process.env.MYCL_HOME = home;
+  home = await mkdtemp(join(tmpdir(), "mygort-codemap-home-"));
+  proj = await mkdtemp(join(tmpdir(), "mygort-codemap-proj-"));
+  process.env.MYGORT_HOME = home;
   scoreCliMock.mockReset();
   runCliMock.mockReset();
   chatMock.mockClear();
@@ -84,8 +84,8 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(home, { recursive: true, force: true }).catch(() => {});
   await rm(proj, { recursive: true, force: true }).catch(() => {});
-  if (origHome === undefined) delete process.env.MYCL_HOME;
-  else process.env.MYCL_HOME = origHome;
+  if (origHome === undefined) delete process.env.MYGORT_HOME;
+  else process.env.MYGORT_HOME = origHome;
 });
 
 function state(root = proj, stack = "node-npm"): State {
@@ -127,7 +127,7 @@ async function seedFiles(root: string): Promise<void> {
 
 /** Kaynak projede (A) kayıt al. */
 async function seedMapFromProjectA(phase = 5, stack = "node-npm", name = SCENARIO.name): Promise<void> {
-  const a = await mkdtemp(join(tmpdir(), "mycl-codemap-A-"));
+  const a = await mkdtemp(join(tmpdir(), "mygort-codemap-A-"));
   try {
     await seedFiles(a);
     await recordCodeMapAfterGate({
@@ -178,7 +178,7 @@ describe("kayıt — senaryo, dosyaları ve bağlamalarıyla", () => {
     const store = all.find((r) => r.id === scen.files[0]) as FileRecord;
     expect(renderTemplate(store.template, values)).toBe(TODO_STORE);
     expect(renderTemplate(store.path_template, values)).toBe("src/todoStore.js");
-    expect(store.path_template).toBe("src/{{mycl:entity}}Store.js");
+    expect(store.path_template).toBe("src/{{mygort:entity}}Store.js");
   });
 
   it("doğal dille yazılan bağlama adı düzeltilir ('tasks endpoint' → tasks_endpoint); senaryo kaydedilir", async () => {
@@ -297,7 +297,7 @@ describe("kullanım sayısı ve seçim sırası", () => {
   });
 
   it("aynı senaryo ikinci kez kaydedilince iki kayıt da duruyor, yenisi seçiliyor", async () => {
-    const a = await mkdtemp(join(tmpdir(), "mycl-codemap-A-"));
+    const a = await mkdtemp(join(tmpdir(), "mygort-codemap-A-"));
     try {
       await seedFiles(a);
       const rec = () => recordCodeMapAfterGate({ state: state(a), phase: 5, gatePassed: true, gatesPassed: ["g"], agentText: agentText({ scenarios: [SCENARIO] }) });
@@ -319,7 +319,7 @@ describe("kullanım sayısı ve seçim sırası", () => {
 });
 
 describe("kod yazmadan önce — başka projede arama ve yerleştirme", () => {
-  // Prompt 61 eki: fikstürde `entity` ve `Entity` sözcüğe yapışık geçiyor (`src/{{mycl:entity}}Store.js`, `load{{mycl:Entity}}s`)
+  // Prompt 61 eki: fikstürde `entity` ve `Entity` sözcüğe yapışık geçiyor (`src/{{mygort:entity}}Store.js`, `load{{mygort:Entity}}s`)
   // → kaynak değerini korur (bileşik adları ajan uyarlar); `storageKey` tırnak içinde ayrık → yeni değerle yerleşir.
   it("başka bir boş projede aranıp yerleştiriliyor; yapışık bağlamalar kaynak değerini korur; ajana toplu inceleme talimatı", async () => {
     await seedMapFromProjectA();
@@ -333,7 +333,7 @@ describe("kod yazmadan önce — başka projede arama ve yerleştirme", () => {
     expect(res.promptAddition).toContain('KEPT their source value');
     expect(res.promptAddition).toContain('entity = "todo", Entity = "Todo"');
     // Prompt 78: harita kaydı şablon kurallarından eski olabilir → fazın zorunlu bölümlerine göre de gözden geçir.
-    expect(res.promptAddition).toContain("These files may be OLDER than MyCL's current template rules");
+    expect(res.promptAddition).toContain("These files may be OLDER than MyGort's current template rules");
     expect(res.promptAddition).toContain("Hata Kodları Sayfası");
     expect(res.promptAddition).toContain("Adding a missing mandatory rule is NOT rewriting from scratch.");
     expect(chatMock.mock.calls.some((c) => String(c[1]).includes("2 dosya yerleştirildi"))).toBe(true);
@@ -345,7 +345,7 @@ describe("kod yazmadan önce — başka projede arama ve yerleştirme", () => {
   });
 
   it("ayrık kullanımlı bağlama yeni değerle yerleşir (yeniden adlandırma çalışıyor)", async () => {
-    const a = await mkdtemp(join(tmpdir(), "mycl-codemap-A-"));
+    const a = await mkdtemp(join(tmpdir(), "mygort-codemap-A-"));
     try {
       await mkdir(join(a, "src", "todo"), { recursive: true });
       await writeFile(join(a, "src", "todo", "store.js"), 'export const name = "todo";\n');
@@ -417,7 +417,7 @@ describe("kod yazmadan önce — başka projede arama ve yerleştirme", () => {
       id: "file-eslint-like",
       level: "file",
       path_template: "src/settings.js",
-      template: 'export default { {{mycl:lang_storage_key}}uageOptions: {}, key: "{{mycl:lang_storage_key}}" };\n',
+      template: 'export default { {{mygort:lang_storage_key}}uageOptions: {}, key: "{{mygort:lang_storage_key}}" };\n',
     } as unknown as FileRecord;
     const locked = lockedBindings([file], bindings);
     expect(locked).toEqual([{ name: "lang_storage_key", reason: "glued" }]);
@@ -484,7 +484,7 @@ describe("kod yazmadan önce — başka projede arama ve yerleştirme", () => {
   });
 
   it("aynı proje aynı adlı senaryoyu yeniden kaydederse en yenisi aranır; başka projenin aynı adlısı ayrı kalır", async () => {
-    const a = await mkdtemp(join(tmpdir(), "mycl-codemap-A-"));
+    const a = await mkdtemp(join(tmpdir(), "mygort-codemap-A-"));
     try {
       await seedFiles(a);
       const rec = () =>
@@ -496,7 +496,7 @@ describe("kod yazmadan önce — başka projede arama ve yerleştirme", () => {
       const ids = (o: { recorded: string[] }) => o.recorded.filter((id) => id.startsWith("scenario-"));
       expect(ids(second)[0]).not.toBe(ids(first)[0]);
       // Başka proje, aynı ad, farklı içerik (aynı içerik aynı kimliği alır, ayrı kayıt olmaz).
-      const b = await mkdtemp(join(tmpdir(), "mycl-codemap-B-"));
+      const b = await mkdtemp(join(tmpdir(), "mygort-codemap-B-"));
       try {
         await seedFiles(b);
         await writeFile(join(b, "src", "todoView.js"), TODO_VIEW.replace("My Todos", "Other Todos"));
@@ -517,10 +517,10 @@ describe("kod yazmadan önce — başka projede arama ve yerleştirme", () => {
 });
 
 describe("prompt 31 (2026-11-28): boş proje ölçütü ve önceki senaryoların tazelenmesi", () => {
-  it("stack 'unknown', projede yalnız .mycl/spec.md var → proje boş sayılır, aranır (koşu 40)", async () => {
+  it("stack 'unknown', projede yalnız .mygort/spec.md var → proje boş sayılır, aranır (koşu 40)", async () => {
     await seedMapFromProjectA(5, "node-npm");
-    await mkdir(join(proj, ".mycl"), { recursive: true });
-    await writeFile(join(proj, ".mycl", "spec.md"), "# spec\n");
+    await mkdir(join(proj, ".mygort"), { recursive: true });
+    await writeFile(join(proj, ".mygort", "spec.md"), "# spec\n");
     scoreCliMock.mockImplementation(miss);
     await prepareFromCodeMap(state(proj, "unknown"), config, 5, "task list");
     expect(scoreCliMock).toHaveBeenCalled();
@@ -642,24 +642,24 @@ describe("lockedBindings — değeri kaynakta kalması gereken bağlamalar (prom
   const b = (name: string, source_value = "word") => ({ name, description: "", source_value });
   const f = (template: string, path_template = "src/x.js") => ({ template, path_template });
   it("önüne yapışık, arkasına yapışık, yol şablonunda yapışık → kilitli", () => {
-    expect(lockedBindings([f("x{{mycl:a}} = 1")], [b("a")])).toEqual([{ name: "a", reason: "glued" }]);
-    expect(lockedBindings([f("{{mycl:a}}y = 1")], [b("a")])).toEqual([{ name: "a", reason: "glued" }]);
-    expect(lockedBindings([f("ok", "src{{mycl:r}}App.jsx")], [b("r")])).toEqual([{ name: "r", reason: "glued" }]);
+    expect(lockedBindings([f("x{{mygort:a}} = 1")], [b("a")])).toEqual([{ name: "a", reason: "glued" }]);
+    expect(lockedBindings([f("{{mygort:a}}y = 1")], [b("a")])).toEqual([{ name: "a", reason: "glued" }]);
+    expect(lockedBindings([f("ok", "src{{mygort:r}}App.jsx")], [b("r")])).toEqual([{ name: "r", reason: "glued" }]);
   });
   it("başka yer tutucuya bitişik ya da ASCII dışı harfe yapışık → kilitli", () => {
-    expect(lockedBindings([f("const {{mycl:a}}{{mycl:c}} = 1")], [b("a"), b("c")])).toEqual([
+    expect(lockedBindings([f("const {{mygort:a}}{{mygort:c}} = 1")], [b("a"), b("c")])).toEqual([
       { name: "a", reason: "glued" },
       { name: "c", reason: "glued" },
     ]);
-    expect(lockedBindings([f("{{mycl:a}}çık")], [b("a", "Kitap")])).toEqual([{ name: "a", reason: "glued" }]);
+    expect(lockedBindings([f("{{mygort:a}}çık")], [b("a", "Kitap")])).toEqual([{ name: "a", reason: "glued" }]);
   });
   it("harfsiz değer → kilitli", () => {
-    expect(lockedBindings([f('"{{mycl:route_home}}"')], [b("route_home", "/")])).toEqual([
+    expect(lockedBindings([f('"{{mygort:route_home}}"')], [b("route_home", "/")])).toEqual([
       { name: "route_home", reason: "no-alnum" },
     ]);
   });
   it("tırnak, nokta, eğik çizgi ya da tireyle ayrılmış kullanım → kilitli değil", () => {
-    const files = [f('const k = "{{mycl:a}}"; item.{{mycl:a}}; fetch("/api/{{mycl:a}}"); <div data-{{mycl:a}}>')];
+    const files = [f('const k = "{{mygort:a}}"; item.{{mygort:a}}; fetch("/api/{{mygort:a}}"); <div data-{{mygort:a}}>')];
     expect(lockedBindings(files, [b("a")])).toEqual([]);
   });
   it("pinLockedValues yalnız kilitlileri kaynak değere çeker", () => {
@@ -669,7 +669,7 @@ describe("lockedBindings — değeri kaynakta kalması gereken bağlamalar (prom
 });
 
 // Prompt 63 (koşu 56): harita Faz 8'de dört TS dosyası yerleştirdi, ajan JS yazdı; silemediği için dosyalar tek satırlık
-// yönlendirmeye döndü ve iki risk düzeltmesi "düzeltilemedi" sayıldı. Ajan bildirir, MyCL yalnız kendi yerleştirdiğini kaldırır.
+// yönlendirmeye döndü ve iki risk düzeltmesi "düzeltilemedi" sayıldı. Ajan bildirir, MyGort yalnız kendi yerleştirdiğini kaldırır.
 describe("unused_placed — haritanın yerleştirdiği kullanılmayan dosyalar", () => {
   it("bildirimde unused_placed ayrıştırılıyor; alan yoksa boş", () => {
     expect(parseCodeMapReport(agentText({ scenarios: [], unused_placed: ["server/app.ts", "./tests/x.test.ts"] }))?.unused_placed).toEqual([
@@ -733,7 +733,7 @@ describe("unused_placed — haritanın yerleştirdiği kullanılmayan dosyalar",
     expect(chatMock).not.toHaveBeenCalled();
   });
 
-  // Prompt 104 (koşu 79): ajan yerleşen app/factory.py'yi yeniden yazıp yine de listeledi; MyCL sildi, Faz 8 düştü.
+  // Prompt 104 (koşu 79): ajan yerleşen app/factory.py'yi yeniden yazıp yine de listeledi; MyGort sildi, Faz 8 düştü.
   it("yerleştirilip yeniden yazılmış ve listelenmiş dosya kalır, nedeni 'değiştirmiş'; dokunulmamış olan silinir", async () => {
     await mkdir(join(proj, "app"), { recursive: true });
     const placedDb = "def get_db():\n    pass\n";
@@ -758,7 +758,7 @@ describe("unused_placed — haritanın yerleştirdiği kullanılmayan dosyalar",
   });
 
   it("talimat: yeniden yazılan ya da düzenlenen yerleştirilmiş dosya listelenmez", () => {
-    expect(CODE_MAP_REPORT_INSTRUCTION).toContain("List a placed path only if your finished project does not need that path at all — MyCL deletes it.");
+    expect(CODE_MAP_REPORT_INSTRUCTION).toContain("List a placed path only if your finished project does not need that path at all — MyGort deletes it.");
     expect(CODE_MAP_REPORT_INSTRUCTION).toContain("edited a placed file, it is yours: do NOT list it.");
   });
 
@@ -979,7 +979,7 @@ describe("kullanım sayacı — bütün dosyaları kaldırılan senaryo sayılma
 // Prompt 106 (koşu 71, 79): kapısı geçmemiş senaryo yeni projeye yerleştirilmez; kayıt kalır.
 describe("yerleştirme yalnız kapısı geçmiş senaryolardan (prompt 106)", () => {
   const seedFailed = async (name: string) => {
-    const a = await mkdtemp(join(tmpdir(), "mycl-codemap-F-"));
+    const a = await mkdtemp(join(tmpdir(), "mygort-codemap-F-"));
     try {
       await seedFiles(a);
       await recordCodeMapAfterGate({
@@ -1022,15 +1022,15 @@ describe("yerleştirme yalnız kapısı geçmiş senaryolardan (prompt 106)", ()
   });
 });
 
-// Prompt 123 (deneme 97): var olan projeye (MyCL dışından açılmış ya da bir akışı tamamlanmış) başka projelerin senaryoları
+// Prompt 123 (deneme 97): var olan projeye (MyGort dışından açılmış ya da bir akışı tamamlanmış) başka projelerin senaryoları
 // yerleştirilmez; 4 yinelemenin 4'ünde ilgisiz senaryolar yerleşmiş, bir kısmı projede kalmıştı. Kayıt tarafı değişmez.
 describe("var olan projede yerleştirme yok (prompt 123)", () => {
   const EXISTING_MSG = "🗺️ Kod haritası: var olan projede başka projelerin senaryoları yerleştirilmez — haritasız devam.";
   async function completedFlow(root: string): Promise<void> {
-    await mkdir(join(root, ".mycl"), { recursive: true });
+    await mkdir(join(root, ".mygort"), { recursive: true });
     await writeFile(
-      join(root, ".mycl", "audit.log"),
-      `${JSON.stringify({ ts: 1, phase: 17, event: "phase-17-complete", caller: "mycl-orchestrator" })}\n`,
+      join(root, ".mygort", "audit.log"),
+      `${JSON.stringify({ ts: 1, phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" })}\n`,
     );
   }
   const chatSaid = (text: string) => chatMock.mock.calls.some((c) => String(c[1]) === text);
@@ -1044,7 +1044,7 @@ describe("var olan projede yerleştirme yok (prompt 123)", () => {
     expect(scoreCliMock).not.toHaveBeenCalled();
     expect(existsSync(join(proj, "src"))).toBe(false);
     expect(chatSaid(EXISTING_MSG)).toBe(true);
-    expect(await readFile(join(proj, ".mycl", "audit.log"), "utf8")).toContain('"event":"code-map-search"');
+    expect(await readFile(join(proj, ".mygort", "audit.log"), "utf8")).toContain('"event":"code-map-search"');
   });
 
   it("(b) tamamlanmış akış yok, projede Faz 5'in kodu var (Faz 8) → yerleştirme bugünkü gibi", async () => {

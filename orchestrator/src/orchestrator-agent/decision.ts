@@ -79,7 +79,7 @@ export interface AgentDecision {
   /** Türkçe 1-2 cümle gerekçe — kullanıcıya gösterilebilir. */
   reason: string;
   /** Kararın kısa özeti: hangi yönde ve neden (prompt 216; sürecin dökümü istenmez). Karar olayıyla
-   *  `.mycl/traces/agents.jsonl` izine yazılır. */
+   *  `.mygort/traces/agents.jsonl` izine yazılır. */
   thinking?: string;
   /** Sadece action="run_phase" için: hedef faz. */
   target_phase?: PhaseId;

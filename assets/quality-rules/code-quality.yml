@@ -12,7 +12,7 @@
 #   • Python hata yutma: gerekçe yorumu yetmez (gövde yine `pass`); hata günlüğe yazılır
 #     (`logger.debug(..., exc_info=True)`) ya da `contextlib.suppress(<özgül hata>)` kullanılır.
 #   • Susturma işareti (`nosemgrep`, `eslint-disable`, `# noqa`, `@ts-expect-error` …) KULLANILMAZ (prompt 175):
-#     MyCL bu istekte eklenen işareti sayar, kapıyı geçirmez; güvenlik bulgusu yalnız kullanıcı onayıyla
+#     MyGort bu istekte eklenen işareti sayar, kapıyı geçirmez; güvenlik bulgusu yalnız kullanıcı onayıyla
 #     yanlış alarm sayılır.
 # Bu "sessiz yutma yasak ama AÇIKÇA gerekçelendirilen istisna serbest" (Florian) ilkesini zorlar.
 #
@@ -23,7 +23,7 @@
 
 rules:
   # ── Hata yutma: JS/TS (swallowed error) ───────────────────────────────────
-  - id: mycl-swallowed-error-js
+  - id: mygort-swallowed-error-js
     languages: [javascript, typescript]
     severity: ERROR
     message: >
@@ -58,7 +58,7 @@ rules:
       - pattern-not-regex: '\.catch\(\s*(?:(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>|function\s*[\w$]*\s*\([^)]*\))\s*\{\s*(?:(?://[^\n]*|/\*(?:[^*]|\*(?!/))*\*/)\s*)+\}\s*\)'
 
   # ── Hata yutma: Python (swallowed error) ──────────────────────────────────
-  - id: mycl-swallowed-error-python
+  - id: mygort-swallowed-error-python
     languages: [python]
     severity: ERROR
     message: >
@@ -160,7 +160,7 @@ rules:
           regex: ^(pass|\.\.\.)$
 
   # ── Debug artığı: debugger ifadesi ────────────────────────────────────────
-  - id: mycl-leftover-debugger
+  - id: mygort-leftover-debugger
     languages: [javascript, typescript]
     severity: ERROR
     message: >
@@ -168,7 +168,7 @@ rules:
     pattern: debugger
 
   # ── Tip-denetimi kaçağı: @ts-ignore / @ts-nocheck ─────────────────────────
-  - id: mycl-ts-suppression
+  - id: mygort-ts-suppression
     languages: [javascript, typescript]
     severity: ERROR
     message: >

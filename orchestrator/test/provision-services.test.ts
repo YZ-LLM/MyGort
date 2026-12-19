@@ -27,7 +27,7 @@ describe("loadKnownServices — gerçek veri dosyası", () => {
 describe("_loadServicesFromPath — doğrulama (KATI #4: bozuk veri görünür patlar)", () => {
   let tmp: string;
   beforeEach(async () => {
-    tmp = await mkdtemp(join(tmpdir(), "mycl-svc-"));
+    tmp = await mkdtemp(join(tmpdir(), "mygort-svc-"));
   });
   afterEach(async () => {
     await rm(tmp, { recursive: true, force: true });
@@ -83,7 +83,7 @@ describe("_loadServicesFromPath — doğrulama (KATI #4: bozuk veri görünür p
 describe("readManifestText — profil manifest_files birleşimi (stack-bağımsız imza kaynağı)", () => {
   let tmp: string;
   beforeEach(async () => {
-    tmp = await mkdtemp(join(tmpdir(), "mycl-manifest-"));
+    tmp = await mkdtemp(join(tmpdir(), "mygort-manifest-"));
   });
   afterEach(async () => {
     await rm(tmp, { recursive: true, force: true });

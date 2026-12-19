@@ -20,7 +20,7 @@
 // GÜVENLİK TASARIMI (overlay-guard.mjs ile aynı ilkeler):
 //   - Kurallar dosyadan okunmaz; argv'de base64 gelir (ajan çalışan sürecin argv'sini değiştiremez).
 //   - HATA = ENGEL: kural çözülemiyor ya da araç yükü okunamıyorsa exit 2.
-//   - Alan bilgisi taşımaz: ev dizini ve proje kökü MyCL'in hesapladığı veridir.
+//   - Alan bilgisi taşımaz: ev dizini ve proje kökü MyGort'in hesapladığı veridir.
 //   - Yetki alanı YALNIZ ev dizini: ev dizini dışındaki yollar (ör. /tmp, /usr) bu betiğin konusu değil → izin.
 //
 // Kullanım: node home-guard.mjs --rules <base64JSON>   (stdin: PreToolUse araç yükü)
@@ -184,7 +184,7 @@ function isMagicPath(resolved) {
 }
 
 // `~` ile başlayan yol: araç onu genişletirse ev dizinine gider → genişletilmiş hâline bakılır.
-// Ev dizini KURALLARDAKİ değerdir (MyCL'in hesapladığı tek doğruluk kaynağı; ortam değişkenine bakılmaz).
+// Ev dizini KURALLARDAKİ değerdir (MyGort'in hesapladığı tek doğruluk kaynağı; ortam değişkenine bakılmaz).
 function expandTilde(p) {
   if (p === "~") return home;
   if (p.startsWith("~/")) return join(home, p.slice(2));

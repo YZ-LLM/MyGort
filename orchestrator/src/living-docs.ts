@@ -1,11 +1,11 @@
-// living-docs — yaşayan proje dökümantasyonu (.mycl/features.md) + UI kullanma
-// kılavuzu (.mycl/user-guide.md). MyCL projeye dokundukça (pipeline sonu) +
+// living-docs — yaşayan proje dökümantasyonu (.mygort/features.md) + UI kullanma
+// kılavuzu (.mygort/user-guide.md). MyGort projeye dokundukça (pipeline sonu) +
 // mevcut projeyi ilk açışta (bootstrap) günceller. Orkestratör + Faz 1/2 ajanları
 // bunları okuyup grounded soru sorar — gereksiz "X özelliği var mı?" sorusunu sormaz.
 //
 // Backend: ORKESTRATÖR rolü (v15.13 — ana ajana/codegen'e GİTMEZ), abonelik/CLI modunda
 // runClaudeCli (Read/Grep/Glob açık → ajan kodu inceler; Bash KALDIRILDI — güvenlik). Ajan tek bir {"kind":"docs",...}
-// JSON bloğu döner; YAZIMI MyCL yapar (forced-tool yok; ajan .mycl dışına yazamaz). Approval YOK.
+// JSON bloğu döner; YAZIMI MyGort yapar (forced-tool yok; ajan .mygort dışına yazamaz). Approval YOK.
 // Fail → görünür uyarı + audit, ana akışı BLOKLAMAZ (yan-yarar, sessiz değil).
 
 import { selectEffortForTask, resolveKnownModel } from "./model-catalog.js";
@@ -19,7 +19,7 @@ import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
 import { runReadOnlySdkLoop } from "./sdk-read-loop.js";
 import { READ_ONLY_DISALLOWED_TOOLS } from "./tool-policy.js";
-import { backendForRole, claudeKeyForRole, effortBaseForModel, type MyclConfig } from "./config.js";
+import { backendForRole, claudeKeyForRole, effortBaseForModel, type MyGortConfig } from "./config.js";
 import { emitChatMessage, emitClaudeStream, emitTechDoc, emitPhaseRunning, emitPhaseIdle, type ClaudeUsage } from "./ipc.js";
 import { log } from "./logger.js";
 import { templatePath } from "./phase-registry.js";
@@ -40,21 +40,21 @@ import { isGitRepo, getHeadSha, isWorkingTreeClean } from "./git.js";
 import { substitute } from "./template-engine.js";
 import type { State } from "./types.js";
 
-const FEATURES_REL = join(".mycl", "features.md");
-const USER_GUIDE_REL = join(".mycl", "user-guide.md");
+const FEATURES_REL = join(".mygort", "features.md");
+const USER_GUIDE_REL = join(".mygort", "user-guide.md");
 // YZLLM 2026-06-20: kullanım kılavuzu çift dilli — TR + EN. EN sürümü ayrı dosyada.
-const USER_GUIDE_EN_REL = join(".mycl", "user-guide.en.md");
+const USER_GUIDE_EN_REL = join(".mygort", "user-guide.en.md");
 // YZLLM 2026-06-14: TR teknik döküman + app-içi kılavuz veri-temeli (help-pages.json). İlk-açılışta + her iterasyonda üretilir.
-const TECH_DOC_REL = join(".mycl", "tech-doc.md");
-const HELP_PAGES_REL = join(".mycl", "help-pages.json");
+const TECH_DOC_REL = join(".mygort", "tech-doc.md");
+const HELP_PAGES_REL = join(".mygort", "help-pages.json");
 // 2026-08-03 (YZLLM kararı): kılavuz PROJENİN İÇİNE de yazılır — depoyla birlikte gider, kullanıcı
-// deposunda görür, ve uygulama içi "?" penceresi yayına alınmış projede de çalışır. `.mycl` kopyaları
+// deposunda görür, ve uygulama içi "?" penceresi yayına alınmış projede de çalışır. `.mygort` kopyaları
 // çalışma kaydı olarak KORUNUR (orkestratör grounding'i ve Full Test onları okur).
 const PROJECT_GUIDE_TR_REL = join("docs", "kullanim-kilavuzu.md");
 const PROJECT_GUIDE_EN_REL = join("docs", "user-guide.md");
 /** Uygulama içi "?" penceresinin veri temeli — statik klasöre yazılır → çalışma anında `fetch` ile okunur. */
 const PROJECT_HELP_PAGES_SUBPATH = join("docs", "help-pages.json");
-const DOCS_STAMP_REL = join(".mycl", "docs-stamp.json");
+const DOCS_STAMP_REL = join(".mygort", "docs-stamp.json");
 const SENTINEL_EMPTY = "(none yet)";
 
 /** Tek kullanım-kılavuzu sayfası: bir app-route'una eşlenen görev metni + güncelleme tarihi.
@@ -71,7 +71,7 @@ export interface HelpPage {
   body_tr: string;
   /** İngilizce anlatım (markdown) — "?" popup EN sekmesi. */
   body_en: string;
-  /** MyCL'in damgaladığı son-güncelleme tarihi (YYYY-AA-GG) — yalnız içerik değişince yenilenir. */
+  /** MyGort'in damgaladığı son-güncelleme tarihi (YYYY-AA-GG) — yalnız içerik değişince yenilenir. */
   updated_at: string;
 }
 
@@ -149,7 +149,7 @@ export function buildLivingDocsPrompt(opts: {
 
 /**
  * SAF (prompt 291, deneme 314): onaylı şartnamelerin değiştirdiği değerler belge ajanına. Deneme 314'te özellik kataloğu ve teknik
- * belge (`.mycl/features.md`, `.mycl/tech-doc.md`) değeri 10 günde bırakmıştı (7 günlük işin belge adımı kesildi); ajan
+ * belge (`.mygort/features.md`, `.mygort/tech-doc.md`) değeri 10 günde bırakmıştı (7 günlük işin belge adımı kesildi); ajan
  * değişmeyen bölümlere "güven" dediği için eski değer her işte yeniden yazıldı. Liste boşsa metin eklenmez (bugünkü istem).
  */
 export function approvedChangesSection(changes: readonly string[]): string {
@@ -246,7 +246,7 @@ export function parseLivingDocsBlock(text: string): {
   };
 }
 
-/** Mevcut `.mycl/decisions/*.md` içeriğini tek digest'e topla — living-docs ajanına "çelişme" girdisi.
+/** Mevcut `.mygort/decisions/*.md` içeriğini tek digest'e topla — living-docs ajanına "çelişme" girdisi.
  *  Dizin yoksa SENTINEL_EMPTY. Token sınırı: dosya başına ilk ~700 char. */
 async function readDecisionsDigest(projectRoot: string): Promise<string> {
   const dir = join(projectRoot, DECISIONS_DIR_REL);
@@ -285,19 +285,19 @@ async function fileExists(p: string): Promise<boolean> {
 
 /**
  * I/O (prompt 291, deneme 314): kılavuz metninin canlı kaynağı. Uygulamanın gösterdiği ve testlerin okuduğu proje kopyası
- * (`docs/kullanim-kilavuzu.md`, `docs/user-guide.md`, `<statik>/docs/help-pages.json`) varsa o okunur; `.mycl` kopyası yalnız
- * proje kopyası yoksa. Eskiden fark kipi `.mycl` kopyasını temel alıyordu: Faz 8'in düzelttiği proje metni ("7 gün") akış
- * sonunda eski kopyadan ("10 gün") yeniden yazılıyordu. `.mycl` kopyaları yine aynı içerikle yazılır (öteki okuyucular için).
+ * (`docs/kullanim-kilavuzu.md`, `docs/user-guide.md`, `<statik>/docs/help-pages.json`) varsa o okunur; `.mygort` kopyası yalnız
+ * proje kopyası yoksa. Eskiden fark kipi `.mygort` kopyasını temel alıyordu: Faz 8'in düzelttiği proje metni ("7 gün") akış
+ * sonunda eski kopyadan ("10 gün") yeniden yazılıyordu. `.mygort` kopyaları yine aynı içerikle yazılır (öteki okuyucular için).
  */
 export async function liveDocSources(state: State): Promise<{ guideTr: string; guideEn: string; help: string }> {
-  const pick = async (project: string | null, mycl: string): Promise<string> =>
-    project !== null && (await fileExists(join(state.project_root, project))) ? project : mycl;
+  const pick = async (project: string | null, mygort: string): Promise<string> =>
+    project !== null && (await fileExists(join(state.project_root, project))) ? project : mygort;
   let projectHelp: string | null = null;
   try {
     // İnceleme bulgusu: proje kopyası yalnız yazıcısı onu hâlâ yazıyorsa temel (`writeProjectHelpPages` ile aynı koşul); donmuş kopya temel olmaz.
     if (await appSourceMentions(state.project_root, "help-pages.json")) projectHelp = join((await resolvePublicDir(state)).rel, PROJECT_HELP_PAGES_SUBPATH);
   } catch {
-    projectHelp = null; // statik klasör çözülemedi → MyCL kopyası
+    projectHelp = null; // statik klasör çözülemedi → MyGort kopyası
   }
   return {
     guideTr: await pick(PROJECT_GUIDE_TR_REL, USER_GUIDE_REL),
@@ -341,14 +341,14 @@ export function assignHelpPageDates(
 }
 
 /**
- * Bootstrap — MEVCUT (MyCL-dışı) projeyi ilk açışta dökümante et. İdempotent:
- * `.mycl/features.md` zaten varsa no-op. Yalnız kod içeren projelerde çalışır
+ * Bootstrap — MEVCUT (MyGort-dışı) projeyi ilk açışta dökümante et. İdempotent:
+ * `.mygort/features.md` zaten varsa no-op. Yalnız kod içeren projelerde çalışır
  * (boş greenfield'de pipeline-sonu hook üretir). Arka planda (await edilmeden)
  * çağrılmalı — open'ı bloklamasın. Non-blocking.
  */
 export async function bootstrapLivingDocs(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   opts?: { onboarding?: boolean },
 ): Promise<{
   ok: boolean;
@@ -389,7 +389,7 @@ export async function bootstrapLivingDocs(
 
 /**
  * Ajanın "kod tabanını okuyamadım" sinyali/özrü mü? İKİ katman:
- *  - BİRİNCİL: MYCL_NO_ACCESS belirteci (prompt-yönlendirmeli, kesin).
+ *  - BİRİNCİL: MYGORT_NO_ACCESS belirteci (prompt-yönlendirmeli, kesin).
  *  - GÜÇLÜ apology-imzaları (tek eşleşme yeter): SADECE "döküman üretemedim" özründe geçer, gerçek feature-doc'ta
  *    ASLA — ör. "no features could be documented", "nothing was inventable". (cave5 canlı: İngilizce apology bunu
  *    içeriyordu ama eski konservatif eşik KAÇIRIYORDU → yanlış-negatif, mahkemenin uyardığı. Düzeltildi.)
@@ -398,7 +398,7 @@ export async function bootstrapLivingDocs(
  */
 export function isNoAccessDoc(parsed: { features_md?: string; tech_doc_md?: string }): boolean {
   const f = (parsed.features_md ?? "").trim();
-  if (/^MYCL_NO_ACCESS/i.test(f)) return true;
+  if (/^MYGORT_NO_ACCESS/i.test(f)) return true;
   const blob = `${parsed.features_md ?? ""}\n${parsed.tech_doc_md ?? ""}`.toLowerCase();
   const strong = [
     "no features could be documented", "no functionality could be documented", "could not be documented",
@@ -426,7 +426,7 @@ export function isNoAccessDoc(parsed: { features_md?: string; tech_doc_md?: stri
  */
 /**
  * Prompt 281 (deneme 300): uygulama içi kılavuz verisinin proje kopyası yalnız uygulama kaynağı onu hâlâ okuyorsa yazılır. İstek
- * kılavuzu kaldırınca (plan `public/docs/help-pages.json`i sildi) MyCL dosyayı yeniden yazıyordu. Yazılmazsa görünür not.
+ * kılavuzu kaldırınca (plan `public/docs/help-pages.json`i sildi) MyGort dosyayı yeniden yazıyordu. Yazılmazsa görünür not.
  */
 async function writeProjectHelpPages(state: State, publicRel: string, helpJson: string): Promise<void> {
   if (await appSourceMentions(state.project_root, "help-pages.json"))
@@ -436,8 +436,8 @@ async function writeProjectHelpPages(state: State, publicRel: string, helpJson: 
 
 /**
  * Kılavuz dosyasını hedef projenin İÇİNE yaz (depoyla gitsin). Görünür fail-soft: yazılamazsa uyarı
- * (kılavuzun `.mycl` kopyası zaten yazıldığı için akış durmaz, ama sessiz kalmaz).
- * `.gitignore` bu yolu dışlıyorsa BİR KEZ görünür not — MyCL `.gitignore`'a ASLA dokunmaz.
+ * (kılavuzun `.mygort` kopyası zaten yazıldığı için akış durmaz, ama sessiz kalmaz).
+ * `.gitignore` bu yolu dışlıyorsa BİR KEZ görünür not — MyGort `.gitignore`'a ASLA dokunmaz.
  */
 async function writeProjectDoc(state: State, relPath: string, content: string): Promise<void> {
   const abs = join(state.project_root, relPath);
@@ -448,7 +448,7 @@ async function writeProjectDoc(state: State, relPath: string, content: string): 
     emitChatMessage(
       "system",
       `⚠️ Kullanım kılavuzu projeye yazılamadı (${relPath}): ${String(e).slice(0, 120)}. ` +
-        `Kopyası .mycl klasöründe duruyor.`,
+        `Kopyası .mygort klasöründe duruyor.`,
     );
   }
 }
@@ -463,7 +463,7 @@ export function livingDocsTimingDetail(ms: number, toolCounts: Record<string, nu
 
 // ───────────────── Prompt 250: fark üzerinden güncelleme (yalnız etkilenen bölümler) ─────────────────
 // Deneme 272: istek küçük bir arama kutusuydu, ajan bütün belgeleri baştan yazdı (19,7 bin çıktı jetonu, ~86 sn). Önceki döküman
-// varken ajan yalnız etkilenen `## ` bölümlerini döndürür; MyCL onları yerine yazar, öteki bölümler bayt bayt kalır. Birleşim
+// varken ajan yalnız etkilenen `## ` bölümlerini döndürür; MyGort onları yerine yazar, öteki bölümler bayt bayt kalır. Birleşim
 // sonucu tam belgelerle aynı biçimdedir (`LivingDocsParsed`), yazma yolu değişmez.
 
 /** Ajan çıktısının (tam ya da birleşmiş) biçimi — yazma yolu bunu okur. */
@@ -665,7 +665,7 @@ export function applyLivingDocsDelta(
   };
 }
 
-/** Teknik dökümanın başına MyCL'in eklediği tarih satırını ayırır (birleşimden sonra yazma yolu yeniden ekler). */
+/** Teknik dökümanın başına MyGort'in eklediği tarih satırını ayırır (birleşimden sonra yazma yolu yeniden ekler). */
 export function stripTechDocStamp(md: string): string {
   return md.replace(/^> Son güncelleme: [^\n]*\n\n?/, "");
 }
@@ -722,7 +722,7 @@ function reportHelpPageGaps(parsed: Pick<LivingDocsParsed, "help_en_fell_back" |
 /**
  * SAF (prompt 289): kök sayfanın ("/") yardımı eksik mi. Eski sürüm "/" rotasını özellik listesinden çıkaramadığı için kök sayfanın
  * yardımını sessizce atıyordu (deneme 309: Kitaplar sayfasında Yardım düğmesi hiç olmadı). Yardım sayfası olan arayüzlü projede
- * kök sayfa yoksa fark kipi onu bu işte tamamlar (MyCL'in kendi eksiği; istenmeyen özellik değil, belgedir).
+ * kök sayfa yoksa fark kipi onu bu işte tamamlar (MyGort'in kendi eksiği; istenmeyen özellik değil, belgedir).
  */
 export function rootHelpMissing(existing: Pick<ExistingLivingDocs, "helpPages">, includeUserGuide: boolean): boolean {
   return includeUserGuide && existing.helpPages.length > 0 && !existing.helpPages.some((p) => p.route === "/");
@@ -733,7 +733,7 @@ export function buildDeltaInstruction(
   existing: ExistingLivingDocs,
   changedFiles: string[],
   includeUserGuide: boolean,
-  /** Prompt 291: ajanın okuyacağı canlı kopyaların yolları (`liveDocSources`); verilmezse `.mycl` kopyaları. */
+  /** Prompt 291: ajanın okuyacağı canlı kopyaların yolları (`liveDocSources`); verilmezse `.mygort` kopyaları. */
   live: { guideTr: string; guideEn: string; help: string } = { guideTr: USER_GUIDE_REL, guideEn: USER_GUIDE_EN_REL, help: HELP_PAGES_REL },
 ): string {
   const heads = (md: string): string =>
@@ -747,13 +747,13 @@ export function buildDeltaInstruction(
   return `
 
 ## DELTA MODE — this OVERRIDES the "Output" section and the "COMPLETE documents" rule above
-The documents already exist and stay as they are. This request changed only these files (MyCL's own diff record):
+The documents already exist and stay as they are. This request changed only these files (MyGort's own diff record):
 ${files}
 
 Existing section headings (exact \`## \` lines):
 - features.md:
 ${heads(existing.features)}
-- tech doc (.mycl/tech-doc.md — Read it before changing it):
+- tech doc (.mygort/tech-doc.md — Read it before changing it):
 ${heads(existing.techDoc)}
 ${guide}
 Inspect the changed files (and what they directly touch) and return ONLY the sections this change affects. Emit EXACTLY one block:
@@ -764,17 +764,17 @@ Inspect the changed files (and what they directly touch) and return ONLY the sec
 
 Rules:
 - To replace a section, copy its \`heading\` EXACTLY from the lists above. A brand-new section: add \`"new":true\`. A section whose code was genuinely deleted: \`{"heading":"## X","remove":true}\`.
-- Sections this change does not affect: do NOT emit them; MyCL keeps them byte for byte. Use [] for a document the change does not affect.
+- Sections this change does not affect: do NOT emit them; MyGort keeps them byte for byte. Use [] for a document the change does not affect.
 - If this request removed or changed a feature, every section, user-guide task and help page that mentions that feature IS affected: rewrite it to the current behavior (or remove it), so no document describes a feature that no longer exists.
 - The user guide TR and EN mirror each other: when you change a task in one language, change the same task in the other (the two lists have the same length).
-- \`help_pages\`: only new or changed pages, as full objects; \`help_pages_removed\`: routes whose page must go. \`adr_decisions\`: only new or changed decisions.${rootHelpMissing(existing, includeUserGuide) ? '\n- The root page (route "/") has no help page yet (an earlier MyCL version could not record it). ALSO add its help page to `help_pages` with route "/" in both languages, describing what that page does now.' : ""}
+- \`help_pages\`: only new or changed pages, as full objects; \`help_pages_removed\`: routes whose page must go. \`adr_decisions\`: only new or changed decisions.${rootHelpMissing(existing, includeUserGuide) ? '\n- The root page (route "/") has no help page yet (an earlier MyGort version could not record it). ALSO add its help page to `help_pages` with route "/" in both languages, describing what that page does now.' : ""}
 - Language rules above still hold (features.md English, tech doc Turkish, guide and help pages both languages).
-- If you CANNOT read the project files, emit exactly {"kind":"docs","features_md":"MYCL_NO_ACCESS"} and stop.`;
+- If you CANNOT read the project files, emit exactly {"kind":"docs","features_md":"MYGORT_NO_ACCESS"} and stop.`;
 }
 
 export async function updateLivingDocs(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   opts?: { attempts?: number; onboarding?: boolean; delta?: boolean; approvedChanges?: readonly string[] },
 ): Promise<"written" | "failed" | "no-access"> {
   // emitPhaseRunning gerçekten çağrıldıysa true → finally emitPhaseIdle'ı YALNIZ o zaman çalıştırır.
@@ -882,14 +882,14 @@ export async function updateLivingDocs(
             : fullAttempt === 1
             ? "Inspect the codebase and emit the updated documentation JSON block now."
             : 'Reminder: output ONLY the single {"kind":"docs", ...} JSON block — no prose before or after, no code fences. Emit it now.') +
-        ' IMPORTANT: If you CANNOT read the project files (Read/Grep/Glob fail due to permission or sandbox errors), do NOT apologize or invent documentation — instead emit exactly {"kind":"docs","features_md":"MYCL_NO_ACCESS"} and stop.';
+        ' IMPORTANT: If you CANNOT read the project files (Read/Grep/Glob fail due to permission or sandbox errors), do NOT apologize or invent documentation — instead emit exactly {"kind":"docs","features_md":"MYGORT_NO_ACCESS"} and stop.';
       const effort = selectEffortForTask("verification", effortBaseForModel(config, docsModel)); // hafif iş
       const onText = (t: string): void => emitClaudeStream({ sub: "text", text: t });
       const observer = (tu: { name: string; input: Record<string, unknown> }): void => {
         toolCounts[tu.name] = (toolCounts[tu.name] ?? 0) + 1;
         emitClaudeStream({ sub: "tool_use", tool_name: tu.name, tool_input: tu.input });
       };
-      // salt-okunur: ajan kodu Read/Grep/Glob ile gezip JSON döner, dosyaları MyCL'in kendi Node kodu yazar.
+      // salt-okunur: ajan kodu Read/Grep/Glob ile gezip JSON döner, dosyaları MyGort'in kendi Node kodu yazar.
       // Bash KALDIRILDI (çapraz-aile mahkeme): Bash açıkken salt-okunur niyete rağmen `cat > dosya << EOF`
       // ile YABANCI projenin kaynağını ezebiliyordu (tool-policy.ts belgeli kaçış). Doküman-üretimi için
       // Read/Grep/Glob yeterli — onboarding'in non-destructive garantisi buna dayanır. İKİ arka uçta da AYNI.
@@ -956,7 +956,7 @@ export async function updateLivingDocs(
         continue;
       }
       if (isNoAccessDoc(candidate)) {
-        // Ajan kodu OKUYAMADI → MYCL_NO_ACCESS sinyali veya "erişemedim" özrü üretti. Retry FUTİL (izin
+        // Ajan kodu OKUYAMADI → MYGORT_NO_ACCESS sinyali veya "erişemedim" özrü üretti. Retry FUTİL (izin
         // değişmez) → döngüyü kır + özrü döküman diye YAZMA (YZLLM: "düşünmesi lazım", körü körüne yazma).
         noAccess = true;
         lastDetail = `no-access: ajan kod tabanını okuyamadı (${(candidate.features_md ?? "").slice(0, 80)})`;
@@ -978,7 +978,7 @@ export async function updateLivingDocs(
         ts: Date.now(),
         phase: state.current_phase ?? 0,
         event: "living-docs-no-access",
-        caller: "mycl-bridge",
+        caller: "mygort-bridge",
         detail: lastDetail.slice(0, 200),
       }).catch((e) => log.error("living-docs", "no-access audit yazılamadı (denetim izi eksik)", { error: String(e) }));
       return "no-access";
@@ -997,7 +997,7 @@ export async function updateLivingDocs(
         ts: Date.now(),
         phase: state.current_phase ?? 0,
         event: "living-docs-update-failed",
-        caller: "mycl-bridge",
+        caller: "mygort-bridge",
         detail: lastDetail.slice(0, 200),
       }).catch((e) => log.error("living-docs", "update-failed audit yazılamadı (denetim izi eksik)", { error: String(e) }));
       return "failed";
@@ -1018,8 +1018,8 @@ export async function updateLivingDocs(
       await fs.writeFile(join(state.project_root, USER_GUIDE_EN_REL), guideEn, "utf-8");
       await writeProjectDoc(state, PROJECT_GUIDE_EN_REL, guideEn);
     }
-    // YZLLM 2026-06-14: TR teknik döküman (.mycl/tech-doc.md) + app-içi kılavuz veri-temeli (.mycl/help-pages.json).
-    // Tarih MyCL'de deterministik damgalanır (LLM'e ürettirilmez).
+    // YZLLM 2026-06-14: TR teknik döküman (.mygort/tech-doc.md) + app-içi kılavuz veri-temeli (.mygort/help-pages.json).
+    // Tarih MyGort'de deterministik damgalanır (LLM'e ürettirilmez).
     if (parsed.tech_doc_md.trim()) {
       const techDoc = withTrailingNewline(`> Son güncelleme: ${stampDate()}\n\n${parsed.tech_doc_md}`);
       await fs.writeFile(join(state.project_root, TECH_DOC_REL), techDoc, "utf-8");
@@ -1039,35 +1039,35 @@ export async function updateLivingDocs(
       const helpJson = JSON.stringify(dated, null, 2) + "\n";
       await fs.writeFile(join(state.project_root, HELP_PAGES_REL), helpJson, "utf-8");
       // Uygulama içi "?" penceresi bunu ÇALIŞMA ANINDA `fetch("/docs/help-pages.json")` ile okur →
-      // sunucu tarafı dosya okuma yok, yayına alınca da çalışır (eskiden `.mycl` gitmezse kırılıyordu).
+      // sunucu tarafı dosya okuma yok, yayına alınca da çalışır (eskiden `.mygort` gitmezse kırılıyordu).
       try {
         const pub = await resolvePublicDir(state);
         // Prompt 281 (deneme 300): istek kılavuzu kaldırdıysa (uygulama kaynağı bu dosyayı artık okumuyor) proje kopyası yeniden
-        // yazılmaz — planın sildiği dosya geri gelmesin. MyCL'in kendi kopyası (`.mycl/help-pages.json`) yukarıda yine yazılır.
+        // yazılmaz — planın sildiği dosya geri gelmesin. MyGort'in kendi kopyası (`.mygort/help-pages.json`) yukarıda yine yazılır.
         await writeProjectHelpPages(state, pub.rel, helpJson);
       } catch (e) {
         log.warn("living-docs", "uygulama içi kılavuz verisi projeye yazılamadı", { error: String(e) });
       }
     }
-    // ADR (mimari karar kayıtları): .mycl/decisions/ADR-NNNN-<slug>.md (MADR). Numara+tarih
+    // ADR (mimari karar kayıtları): .mygort/decisions/ADR-NNNN-<slug>.md (MADR). Numara+tarih
     // korunur (içerik değişmediyse); kararlar TARİHSEL → silinmez. Relevance recall (source
     // "decisions") bunları Faz 2 grounding'e enjekte eder → ajan önceki kararla çelişmez.
     if (parsed.adr_decisions.length > 0) {
       const { written } = await writeAdrs(state.project_root, parsed.adr_decisions, stampDate());
       if (written > 0) {
-        emitChatMessage("system", `🗏 Mimari karar kaydı güncellendi (.mycl/decisions/ — ${written} ADR).`);
+        emitChatMessage("system", `🗏 Mimari karar kaydı güncellendi (.mygort/decisions/ — ${written} ADR).`);
       }
     }
     await appendAudit(state.project_root, {
       ts: Date.now(),
       phase: state.current_phase ?? 0,
       event: "living-docs-update",
-      caller: "mycl-bridge",
+      caller: "mygort-bridge",
       detail: `mode=${mode}${mode === "delta" ? ` sections=${deltaChanged}` : ""} ${livingDocsTimingDetail(Date.now() - started, toolCounts, outTokens)}`,
     }).catch((e) => log.error("living-docs", "update audit yazılamadı (denetim izi eksik)", { error: String(e) }));
     emitChatMessage(
       "system",
-      `📚 Proje dökümantasyonu güncellendi (.mycl/features.md${includeUserGuide ? " + user-guide.md" : ""}` +
+      `📚 Proje dökümantasyonu güncellendi (.mygort/features.md${includeUserGuide ? " + user-guide.md" : ""}` +
         `${mode === "delta" ? `; yalnız değişen ${deltaChanged} bölüm` : ""}).`,
     );
     return "written";
@@ -1181,7 +1181,7 @@ async function writeDocsStamp(state: State): Promise<void> {
  */
 export async function refreshDocsIfStale(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   opts: {
     origin: "pipeline-end" | "open" | "full-test" | "maintenance" | "dast";
     force?: boolean;
@@ -1206,7 +1206,7 @@ export async function refreshDocsIfStale(
         ts: Date.now(),
         phase: state.current_phase,
         event: "living-docs-fresh",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${opts.origin}: ${verdict.detail}`,
       }).catch(() => {});
       return "fresh"; // gürültü yok: taze olduğunu kullanıcıya söylemeye gerek yok

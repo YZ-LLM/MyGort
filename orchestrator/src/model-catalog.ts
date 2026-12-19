@@ -8,8 +8,8 @@
 // tercihine saygı + iş-bazlı zekâ. Hız kaldıracı: basit işe fast, ağır işe strong.
 
 // Model SINIFLANDIRMASI üç değerlidir (cheap/balanced/strong): katalog girdileri, keşif ve Faz 9 denetçisinin alt sınırı bunu
-// kullanır. İŞ sınıfı (`WorkTier`) iki değerlidir: prompt 214 (Ümit'in kararı, 2026-12-09: "düşük model kullanmasın mycl. dengeli ve
-// güçlü yeter") — MyCL kendiliğinden hiçbir işi düşük sınıf modelle koşturmaz; `config.model_tiers` yalnız bu ikisini taşır.
+// kullanır. İŞ sınıfı (`WorkTier`) iki değerlidir: prompt 214 (Ümit'in kararı, 2026-12-09: "düşük model kullanmasın mygort. dengeli ve
+// güçlü yeter") — MyGort kendiliğinden hiçbir işi düşük sınıf modelle koşturmaz; `config.model_tiers` yalnız bu ikisini taşır.
 export type ModelTier = "cheap" | "balanced" | "strong";
 /** İş sınıfı: iş tablosu, alt ajan rolleri ve `model_tiers` yalnız bunları kullanır (derleyici düşük sınıf isteyen çağrıyı reddeder). */
 export type WorkTier = "strong" | "balanced";
@@ -22,6 +22,10 @@ export interface ModelInfo {
   isOpus: boolean;
   /** Ne için uygun (Türkçe, chat'te gösterilebilir). */
   blurb: string;
+  /** Sağlayıcı: varsayılan "claude"; yerel Magnitude modelleri "magnitude". */
+  provider?: "claude" | "magnitude";
+  /** Disk/RAM boyutu etiketi (yerel modeller için). */
+  sizeLabel?: string;
 }
 
 /**
@@ -99,6 +103,57 @@ export const MODEL_CATALOG: ModelInfo[] = [
     isOpus: false,
     blurb: "En hızlı/ucuz — sınıflandırma + kısa/basit işler",
   },
+  // Magnitude lokal takım modelleri (tek slot, 16 GB birleşik bellek)
+  {
+    id: "hf:deadbydawn101/gemma-4-E4B-Agentic-Sol-Fable-Reasoning-GeminiCLI-GGUF/gemma-4-E4B-v2-Sol-Fable-Q4_K_M.gguf",
+    label: "gemma 4 E4B (5.34 GB · Keşif/Plan/Routing)",
+    tier: "balanced",
+    contextTokens: 131_072,
+    isOpus: false,
+    provider: "magnitude",
+    sizeLabel: "5.34 GB",
+    blurb: "Keşif / Plan / Routing — hızlı akıl yürütme ve yönlendirme (Q4_K_M)",
+  },
+  {
+    id: "hf:yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF/gemma4-coding-Q4_K_M.gguf",
+    label: "gemma 4 12B coder v1 (7.38 GB · Kod/Implement)",
+    tier: "balanced",
+    contextTokens: 262_144,
+    isOpus: false,
+    provider: "magnitude",
+    sizeLabel: "7.38 GB",
+    blurb: "Kod / Implement — UI, DB ve TDD kodlama (Q4_K_M)",
+  },
+  {
+    id: "hf:yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-tau2-GGUF/gemma4-v2-Q6_K.gguf",
+    label: "gemma 4 12B agentic v2 (9.79 GB · Ağır Kod/Mimari)",
+    tier: "strong",
+    contextTokens: 65_536,
+    isOpus: false,
+    provider: "magnitude",
+    sizeLabel: "9.79 GB",
+    blurb: "Ağır Kod / Mimari / Refactor — karmaşık hata ayıklama ve agentic kodlama (Q6_K)",
+  },
+  {
+    id: "hf:mradermacher/Qwen3.5-9B-Kimi-k3-Distilled-GGUF/Qwen3.5-9B-Kimi-k3-Distilled.Q6_K.gguf",
+    label: "Qwen3.5 9B Kimi (8.18 GB · Review/Güvenlik)",
+    tier: "strong",
+    contextTokens: 131_072,
+    isOpus: false,
+    provider: "magnitude",
+    sizeLabel: "8.18 GB",
+    blurb: "Review / Güvenlik / N+1 — risk inceleme, güvenlik ve sızma onarımı (Q6_K)",
+  },
+  {
+    id: "hf:shuhulx/Qwopus3.5-4B-Coder-Fable5-v1-GGUF/Qwopus3.5-4B-Coder-Fable5-v1-Q5_K_M.gguf",
+    label: "Qwopus3.5 4B (3.84 GB · Hızlı Test/Diff/Lint)",
+    tier: "balanced",
+    contextTokens: 262_144,
+    isOpus: false,
+    provider: "magnitude",
+    sizeLabel: "3.84 GB",
+    blurb: "Hızlı Test / Diff / Lint — mekanik kapı onarımları (Q5_K_M)",
+  },
 ];
 
 // (GLM_CATALOG KALDIRILDI — 2026-07-16, YZLLM: z.ai sağlayıcısı çıkarıldı; yalnız Claude.)
@@ -146,7 +201,7 @@ export function describeModel(id: string, tierHint?: ModelTier): ModelInfo {
     // contextTokens/isOpus'un katalog dışında tüketicisi yok (2026-08-04 grep) — muhafazakâr değer.
     contextTokens: 200_000,
     isOpus: /opus/i.test(id),
-    blurb: "MyCL kataloğunda yok — Ayarlar'dan seçildi, olduğu gibi kullanılıyor.",
+    blurb: "MyGort kataloğunda yok — Ayarlar'dan seçildi, olduğu gibi kullanılıyor.",
   };
 }
 
@@ -193,7 +248,7 @@ export interface ResolvedModel {
 /**
  * Model guard (YZLLM 2026-07-01): yardımcı LLM adımları (living-docs / spec-refresh /
  * quality-audit) `selected_models.orchestrator ?? main`'i doğrulamadan CLI'a veriyordu → katalog-DIŞI bir id
- * (canlı: `claude-fable-5` — MyCL kataloğunda yok, CLI `exit=1 "issue with the selected model"`) adımı DÜŞÜRÜYORDU.
+ * (canlı: `claude-fable-5` — MyGort kataloğunda yok, CLI `exit=1 "issue with the selected model"`) adımı DÜŞÜRÜYORDU.
  *
  * Bu guard: model MODEL_CATALOG'da (findModel) ise DOKUNMAZ (kullanıcı ayarı kral). Değilse
  * `mainModel`'e düşer (o da bilinen ise) + GÖRÜNÜR note. main de bilinmiyorsa modeli DEĞİŞTİRMEZ (yanlış
@@ -212,17 +267,17 @@ export function resolveKnownModel(
   if (mainModel !== model && known(mainModel)) {
     return {
       model: mainModel,
-      note: `'${model}' modeli MyCL kataloğunda yok (${roleLabel}) — ana model '${mainModel}'e düşüldü. Kalıcıysa Ayarlar'dan modeli düzeltin.`,
+      note: `'${model}' modeli MyGort kataloğunda yok (${roleLabel}) — ana model '${mainModel}'e düşüldü. Kalıcıysa Ayarlar'dan modeli düzeltin.`,
     };
   }
   // main de tanınmıyor → değiştirme (sağlayıcı-karışıklığından iyi); yalnız uyar.
   return {
     model,
-    note: `'${model}' modeli MyCL kataloğunda yok (${roleLabel}) — çağrı başarısız olabilir; Ayarlar'dan modeli doğrulayın.`,
+    note: `'${model}' modeli MyGort kataloğunda yok (${roleLabel}) — çağrı başarısız olabilir; Ayarlar'dan modeli doğrulayın.`,
   };
 }
 
-/** MyCL'in LLM çağıran iş tipleri. Yeni iş tipi → buraya + TASK_RELEVANCE'a ekle. */
+/** MyGort'in LLM çağıran iş tipleri. Yeni iş tipi → buraya + TASK_RELEVANCE'a ekle. */
 export type TaskKind =
   | "classification"
   | "translation"
@@ -317,7 +372,7 @@ export interface ModelChoice {
   label: string;
   tier: WorkTier;
   reason: string;
-  /** false → model MyCL kataloğunda yok (kullanıcı ayarı aynen kullanılıyor). Çağıran uyarabilir. */
+  /** false → model MyGort kataloğunda yok (kullanıcı ayarı aynen kullanılıyor). Çağıran uyarabilir. */
   fromCatalog: boolean;
 }
 

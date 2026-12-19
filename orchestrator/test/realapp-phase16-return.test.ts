@@ -21,7 +21,7 @@ import type { AuditEvent } from "../src/types.js";
 
 let t = 0;
 const ev = (phase: number, event: string, detail?: string): AuditEvent =>
-  ({ ts: ++t, phase, event, caller: "mycl-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
+  ({ ts: ++t, phase, event, caller: "mygort-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
 
 const idx = oneLine(codeText(readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8")));
 const gateFn = idx.slice(idx.indexOf("async function runRealAppGateAtPipelineEnd("), idx.indexOf("async function releaseTaskOfOtherProject("));
@@ -148,7 +148,7 @@ describe("(e) Faz 16 kapsam dışı ya da açılış çağrısı: bugünkü yol"
 describe("(f) bayat teşhis dosyası iş başında silinir, ilk koşu yeşil olsa da", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-stale-app-bug-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-stale-app-bug-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

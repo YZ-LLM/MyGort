@@ -1,7 +1,7 @@
 // abandoned-intents — Faz 2 compliance check sonrası kullanıcı niyetten
-// vazgeçerse `.mycl/abandoned-intents.jsonl`'a kalıcı kayıt.
+// vazgeçerse `.mygort/abandoned-intents.jsonl`'a kalıcı kayıt.
 //
-// "MyCL hiç birşeyi unutmaz" garantisi: vazgeçilen niyetler diskte JSON
+// "MyGort hiç birşeyi unutmaz" garantisi: vazgeçilen niyetler diskte JSON
 // Lines olarak tutulur, gelecek Faz 2 çağrılarında relevance yolu
 // (buildRelevantAbandonedDigest) bu kayıtlardan yalnız MEVCUT niyetle alakalı
 // olanları seçip prompt'a enjekte eder → Claude "daha önce benzer bir niyetten
@@ -16,7 +16,7 @@ import { open as openSync } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { enrichRecord } from "./record-context.js";
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const ABANDONED_FILE = "abandoned-intents.jsonl";
 
 export class AbandonedIntentError extends Error {
@@ -36,7 +36,7 @@ export interface AbandonedIntent {
 }
 
 function abandonedPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, ABANDONED_FILE);
+  return join(projectRoot, MYGORT_DIR, ABANDONED_FILE);
 }
 
 /**

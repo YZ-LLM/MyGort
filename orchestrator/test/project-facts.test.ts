@@ -6,7 +6,7 @@ import { buildProjectFacts } from "../src/project-facts.js";
 
 describe("buildProjectFacts (YZLLM: ajan JS/TS bilsin)", () => {
   let dir: string;
-  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "mycl-facts-")); });
+  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "mygort-facts-")); });
   afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
 
   it("tsconfig YOK + .jsx → javascript (TS aracı uygulanamaz uyarısı)", async () => {

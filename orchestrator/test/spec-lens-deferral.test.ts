@@ -111,7 +111,7 @@ import { autoAnswerPick, setAutoAnswerSuggested, setIntegrateModeSuppression } f
 import { approvalAnswerCategory, approvalIsAutomatic } from "../src/base/production-schema-controller.js";
 import { lensDebateFindings } from "../src/phase-9.js";
 import type { LensResult } from "../src/pre-commit-lens.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { PhaseId, PhaseSpec, State } from "../src/types.js";
 
 const ITER = 1_700_000_000_000;
@@ -119,7 +119,7 @@ let root = "";
 let tmplPath = "";
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-spec-lens-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-spec-lens-"));
   tmplPath = join(root, "phase-04.md");
   await writeFile(tmplPath, "Spec for {{INTENT_SUMMARY}}", "utf-8");
 });
@@ -127,7 +127,7 @@ beforeAll(async () => {
 const cfg = {
   claude_code_flags: { blindspot_lens: "always", betas: [] },
   api_keys: { main: "k", translator: "t" },
-} as unknown as MyclConfig;
+} as unknown as MyGortConfig;
 
 function state(over: Partial<State> = {}): State {
   return {
@@ -444,14 +444,14 @@ describe("eski spec'in mercek sonucu yazılmaz", () => {
   });
 });
 
-describe("koşu Faz 4 ile Faz 8 arasında MyCL yeniden başlarsa", () => {
+describe("koşu Faz 4 ile Faz 8 arasında MyGort yeniden başlarsa", () => {
   it("bellekteki sonuç yok, işaret bu spec'e ait: kayıp görünür söylenir ve mercek hatası olarak kaydedilir", async () => {
     const st = state({ spec_hash: "hash-9", spec_lens_deferred: { iteration_started_at: ITER, spec_hash: "hash-9" } });
     const patch = await settleDeferredSpecLens(st);
     expect("spec_lens_deferred" in patch && patch.spec_lens_deferred === undefined).toBe(true);
     expect(
       chatAt(
-        "Faz 4'ün bağımsız kör nokta merceğinin sonucu MyCL yeniden başladığı için kayboldu; Faz 9 bu spec için mercek görüşü almayacak.",
+        "Faz 4'ün bağımsız kör nokta merceğinin sonucu MyGort yeniden başladığı için kayboldu; Faz 9 bu spec için mercek görüşü almayacak.",
       ),
     ).toBeGreaterThanOrEqual(0);
     expect(h.events).toEqual([expect.objectContaining({ phase: 4, event: "blindspot-lens", detail: SPEC_LENS_LOST_DETAIL })]);

@@ -1,7 +1,7 @@
 // protected-askq-composer — korumalı soru, kullanıcının composer'dan yazdığı serbest metinle cevaplanmaz.
 //
 // CANLI KANIT (ekransız deneme koşusu 29, 2026-11-27): "Yeni güçlü model … buna geçeyim mi?" korumalı sorusu açıkken
-// Faz 6 incelemesinde kullanıcı "tamam" yazdı; orkestratör `answer_askq` ile "Evet, geç" dedi ve ~/.mycl/config.json'da
+// Faz 6 incelemesinde kullanıcı "tamam" yazdı; orkestratör `answer_askq` ile "Evet, geç" dedi ve ~/.mygort/config.json'da
 // ana model değişti, arayüz onaylanmadı. `index.ts` içe aktarılınca uygulamayı başlattığı için tam akış burada koşturulamaz;
 // karar saf işlevde (routeComposerAskqAnswer, index.ts answer_askq dalı bunu kullanır) ve istem bölümü sınanır.
 

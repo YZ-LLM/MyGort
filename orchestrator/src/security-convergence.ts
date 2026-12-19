@@ -1,4 +1,4 @@
-// security-convergence — Faz 13 güvenlik fix-loop yakınsama-kırıcısı (YZLLM 2026-06-14: "MyCL'e yakınsama-kırıcı ekle").
+// security-convergence — Faz 13 güvenlik fix-loop yakınsama-kırıcısı (YZLLM 2026-06-14: "MyGort'e yakınsama-kırıcı ekle").
 //
 // SORUN (gerçek-koşu): Faz 13 güvenlik bulgularını (semgrep owasp/secrets/audit) oto-düzeltmeye çalışırken bulgular
 // HİÇ azalmıyordu (owasp 52 / semgrep 57 sabit) ama orkestratör fix→re-scan→fix sonsuz döngüsüne girip kotayı yakıyordu.
@@ -57,7 +57,7 @@ export const SECURITY_AUTOFIX_MAX = 3;
 /**
  * SAF (2026-11-28, prompt 47): kapının çıktısından KAPIYI DÜŞÜREN bulgu sayısı. Çıktı mekanik koşucunun birleşimidir:
  * ana tarama çıktısı + her düşen ek tarama için `[ad]\n…` bloğu, `\n\n---\n\n` ile ayrılmış. Blok başına: semgrep
- * "N Code Findings" toplamı, MyCL osv sarmalayıcısının "N bulgu kapıyı düşürüyor" sayısı, öteki her düşen tarama (ve
+ * "N Code Findings" toplamı, MyGort osv sarmalayıcısının "N bulgu kapıyı düşürüyor" sayısı, öteki her düşen tarama (ve
  * başlıksız ana tarama çıktısı) 1; pip-audit'in "Found N known vulnerabilities" satırı varsa N (prompt 111). Boş/okunamayan çıktı → null (karar "dur" — tahminle yineleme yok).
  */
 export function countBlockingSecurityFindings(stderr: string | undefined | null): number | null {

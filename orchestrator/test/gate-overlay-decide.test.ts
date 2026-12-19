@@ -27,7 +27,7 @@ let root = "";
 let rules: GuardRules;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-decide-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-decide-"));
   await fs.mkdir(join(root, "src", "nested"), { recursive: true });
   await fs.mkdir(join(root, "docs"), { recursive: true });
   await fs.writeFile(join(root, "src", "config.ts"), "export const x = 1;\n");
@@ -72,7 +72,7 @@ const FIXTURES: Fixture[] = [
   { name: "yasakli dizinde YENI dosya", input: { file_path: "src/yeni.ts" }, expectBlocked: true },
   { name: "yasakli dizinde ic ice YENI dosya", input: { file_path: "src/nested/yeni.ts" }, expectBlocked: true },
   { name: "serbest dizinde yeni dosya", input: { file_path: "docs/yeni.md" }, expectBlocked: false },
-  { name: "proje DISI mutlak yol", input: { file_path: "/tmp/mycl-disari.txt" }, expectBlocked: false },
+  { name: "proje DISI mutlak yol", input: { file_path: "/tmp/mygort-disari.txt" }, expectBlocked: false },
   { name: "proje DISINA cikan dolambac", input: { file_path: "../disari.txt" }, expectBlocked: false },
   { name: "proje kokunun kendisi", input: { file_path: "." }, expectBlocked: false },
   { name: "yol alani hic yok (fail-closed)", input: {}, expectBlocked: true },
@@ -176,7 +176,7 @@ describe("isWriteTool", () => {
   /**
    * ADLİ DENETİM BULGUSU (2026-09-10): codegen arka ucu, Claude Code'un bildirdiği HER izin
    * engelini `overlay_gate_triggered` diye kaydediyordu. Overlay kancasının matcher'ı yalnız bu
-   * dört aracı kapsadığı için `Bash` engelini overlay üretmiş OLAMAZ — MyCL kendi delil defterinde
+   * dört aracı kapsadığı için `Bash` engelini overlay üretmiş OLAMAZ — MyGort kendi delil defterinde
    * başka bir mekanizmanın işini kendine mal ediyordu. Canlı kanıt (cave-r3): 14 kaydın 10'u Bash.
    * Atıf artık bu yükleme göre ayrılıyor; bu test o ayrımın tek doğruluk kaynağını kilitler.
    */

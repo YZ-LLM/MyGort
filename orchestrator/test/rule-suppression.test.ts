@@ -68,7 +68,7 @@ import { approvedOldTestLosses } from "../src/behavior-consent-gate.js";
 import { registerPhaseBudgetGuard } from "../src/phase-budget.js";
 import { recordIterationBase } from "../src/git.js";
 import { computeVerdict } from "../src/harness-verdict.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 import { codeText } from "./helpers/source-text.js";
 
@@ -152,13 +152,13 @@ describe("saf ölçü: kural susturma işaretleri (prompt 175)", () => {
     // önceki geçişte eklenip onaylanan + bu geçişte ikinci kopya → ikinci kopya ihlal (onay iki kez çıkarılmaz)
     expect(detectSuppressionViolations([{ rel: "a.py", base, before: one, after: two }], ok)[0]!.markers).toHaveLength(1);
   });
-  it("ölçülmeyenler: silinen dosya, belge, bağımlılık ve derleme dizini, MyCL durumu, ikili dosya", () => {
+  it("ölçülmeyenler: silinen dosya, belge, bağımlılık ve derleme dizini, MyGort durumu, ikili dosya", () => {
     const marked = "// eslint-disable\nfoo();\n";
     const ch = (rel: string, after: string | null) => ({ rel, before: null, after });
     expect(detectSuppressionViolations([ch("src/a.js", null)])).toEqual([]);
     expect(detectSuppressionViolations([ch("docs/lint.md", marked)])).toEqual([]);
     expect(detectSuppressionViolations([ch("node_modules/x/index.js", marked)])).toEqual([]);
-    expect(detectSuppressionViolations([ch(".mycl/x.js", marked)])).toEqual([]);
+    expect(detectSuppressionViolations([ch(".mygort/x.js", marked)])).toEqual([]);
     expect(detectSuppressionViolations([ch("dist/bundle.js", marked)])).toEqual([]);
     expect(detectSuppressionViolations([ch("src/img.js", `\u0000${marked}`)])).toEqual([]);
     expect(detectSuppressionViolations([ch("src/a.js", marked)])).toHaveLength(1);
@@ -188,7 +188,7 @@ describe("saf ölçü: kural susturma işaretleri (prompt 175)", () => {
 describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () => {
   let dir: string;
   let state: State;
-  const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyclConfig;
+  const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyGortConfig;
   const TS = "export function f(x: number) {\n  return x + 1;\n}\n";
   const PY = "def q(db, name):\n    return db.execute(text('select 1'))\n";
   const tsPath = () => join(dir, "src", "a.ts");
@@ -206,11 +206,11 @@ describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () =>
   };
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-suppression-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-suppression-"));
     git(dir, "init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
     await mkdir(join(dir, "app"), { recursive: true });
-    await writeFile(join(dir, ".gitignore"), ".mycl/\n");
+    await writeFile(join(dir, ".gitignore"), ".mygort/\n");
     await writeFile(join(dir, "src", "a.ts"), TS);
     await writeFile(join(dir, "app", "db.py"), PY);
     git(dir, "add", "-A");
@@ -241,7 +241,7 @@ describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () =>
     h.attempts = [addLint, fixCause];
     const r = await runGateAutofix(state, config, 10, "Faz 10", "no-console");
     expect(h.prompts).toHaveLength(2);
-    expect(h.prompts[0]).toContain("MyCL counts suppression markers");
+    expect(h.prompts[0]).toContain("MyGort counts suppression markers");
     expect(h.prompts[1]).toContain("RULE SUPPRESSION");
     expect(r.ran).toBe(true);
     expect(await readFile(tsPath(), "utf-8")).not.toContain("eslint-disable");
@@ -309,7 +309,7 @@ describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () =>
     const fail = events.find((e) => e.event === RULE_SUPPRESSION_GUARD_FAIL_EVENT);
     expect(fail?.detail).toBe("files=1 app/db.py");
     expect(fail?.phase).toBe(17);
-    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mycl-orchestrator" as const };
+    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mygort-orchestrator" as const };
     expect(computeVerdict([complete, fail!]).verdict).toBe("PARTIAL");
 
     await appendBehaviorConsent(dir, {
@@ -378,7 +378,7 @@ describe("kablolama (prompt 175)", () => {
     const yml = readFileSync(new URL("../../assets/quality-rules/code-quality.yml", import.meta.url), "utf-8");
     const messages = [...yml.matchAll(/message: >\n((?: {6}.*\n)+)/g)].map((m) => m[1]!).join("\n");
     expect(messages).toContain("İstisna sessizce yutuluyor");
-    expect(messages).not.toContain("nosemgrep: mycl-");
+    expect(messages).not.toContain("nosemgrep: mygort-");
     expect(messages).not.toContain("`@ts-expect-error` kullan");
     const p8 = readFileSync(new URL("../../assets/templates/phase-08-tdd.md", import.meta.url), "utf-8");
     expect(p8).toContain("**No rule-suppression markers**");

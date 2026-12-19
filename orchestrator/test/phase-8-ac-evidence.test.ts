@@ -1,4 +1,4 @@
-// Prompt 177: Faz 8 kapısının "her kabul ölçütü testle kapsandı" ölçüsü ajanın kendi `MYCL_TEST_RESULT: green: AC1,…` satırına
+// Prompt 177: Faz 8 kapısının "her kabul ölçütü testle kapsandı" ölçüsü ajanın kendi `MYGORT_TEST_RESULT: green: AC1,…` satırına
 // dayanıyordu (koşu kayıtları, veteriner-uzun-140: her istekte tek satır + `ölçü=ac-kapsama 5/5`). Kanıt artık test dosyalarıdır:
 // ölçüt adı bu istekte eklenen ya da değişen bir test dosyasında, bir dizede (test ya da grup adı) ya da test işlevinin adında yeni
 // geçmeli. Ayrıca doğrulama testinin onarım turu beklenti kaybettiremez. Saf tablolar + geçici git deposunda kanıt ölçümü.
@@ -38,7 +38,7 @@ import { expectationProfile, repairExpectationLoss, VERIFY_REPAIR_WEAKENED_EVENT
 import { normalizeBehaviorSig, parseAcRecords } from "../src/behavior-consent.js";
 import { recordIterationBase } from "../src/git.js";
 import { pendingSpecPath } from "../src/devs-paths.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
@@ -164,7 +164,7 @@ describe("kapı kararı: kesin kanıt × ajan beyanı", () => {
     acSource: "test-dosyası" as const,
     acSearched: ["src/fee.test.ts"],
   });
-  it("kanıt tam (beyan olsun olmasın) + MyCL'in son koşusu yeşil → geçer; ölçü metni kaynağı gösterir", () => {
+  it("kanıt tam (beyan olsun olmasın) + MyGort'in son koşusu yeşil → geçer; ölçü metni kaynağı gösterir", () => {
     const d = decideTddGate(base(file(ids)));
     expect(d.pass).toBe(true);
     expect(d.measureText).toBe("ölçü=ac-kapsama 3/3 kaynak=test-dosyası");
@@ -180,7 +180,7 @@ describe("kapı kararı: kesin kanıt × ajan beyanı", () => {
     const d = decideTddGate(base({ ...file([]), acSearched: [] }));
     expect(d.reasons[0]).toContain("bu istekte eklenen ya da değişen test dosyası yok");
   });
-  it("kanıt tam ama MyCL'in son koşusu kırmızı → düşer", () => {
+  it("kanıt tam ama MyGort'in son koşusu kırmızı → düşer", () => {
     expect(decideTddGate(base({ ...file(ids), lastEvent: "tdd-red", reds: 1 })).pass).toBe(false);
   });
   it("bütün ölçütler beklenmiyor (davranış onayında 'dokunma') → kapsama yolu, sayım eşiğine düşmez", () => {
@@ -202,14 +202,14 @@ describe("kesin kanıt ölçümü (geçici git deposu)", () => {
   let dir = "";
   const spec = "# Spec\n\n## Kabul ölçütleri\n- **AC1**: fee is shown\n- **AC2**: fee cannot be empty\n- **AC3**: total updates\n";
   const ctrl = (s: State) =>
-    new Phase8Controller({ state: s, config: {} as MyclConfig, spec: {} as never }) as unknown as {
+    new Phase8Controller({ state: s, config: {} as MyGortConfig, spec: {} as never }) as unknown as {
       acFileEvidence(ids: string[]): Promise<AcFileEvidence>;
     };
   let state: State;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-ac-ev-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-ac-ev-"));
     git(dir, "init", "-q");
-    await writeFile(join(dir, ".gitignore"), ".mycl/\n");
+    await writeFile(join(dir, ".gitignore"), ".mygort/\n");
     await mkdir(join(dir, "tests"), { recursive: true });
     await writeFile(join(dir, "tests", "old.test.ts"), 'it("AC1 önceki isteğin ölçütü", () => {});\n');
     git(dir, "add", "-A");
@@ -253,9 +253,9 @@ describe("kesin kanıt ölçümü (geçici git deposu)", () => {
 
   it("davranış onayında 'dokunma' denen ölçüt beklenmez", async () => {
     const sig = normalizeBehaviorSig(parseAcRecords(spec).find((a) => a.id === "AC3")!);
-    await mkdir(join(dir, ".mycl"), { recursive: true });
+    await mkdir(join(dir, ".mygort"), { recursive: true });
     await writeFile(
-      join(dir, ".mycl", "behavior-consent.jsonl"),
+      join(dir, ".mygort", "behavior-consent.jsonl"),
       `${JSON.stringify({ ts: 1, iteration: 1, sig, decision: "no", scope: "behavior-consent", priorStatement: "x", featureFiles: [], testFiles: [] })}\n`,
     );
     await writeFile(join(dir, "tests", "fee.test.ts"), 'it("AC1 ve AC2", () => {});\n');
@@ -326,7 +326,7 @@ describe("kapı kablolaması (prompt 177)", () => {
   it("ajan talimatı ve şablon ölçünün test adı olduğunu söyler", () => {
     expect(p8).toContain("KAPSAMA ÖLÇÜSÜ test dosyalarıdır, bu satır DEĞİL");
     const tpl = readFileSync(new URL("../../assets/templates/phase-08-tdd.md", import.meta.url), "utf-8");
-    expect(tpl).toContain("**KAPSAMA ÖLÇÜSÜ (MyCL kapıda dosyalardan kendisi ölçer):**");
+    expect(tpl).toContain("**KAPSAMA ÖLÇÜSÜ (MyGort kapıda dosyalardan kendisi ölçer):**");
     expect(tpl).toContain("**Yorum satırındaki ad sayılmaz**");
   });
 });
@@ -360,7 +360,7 @@ describe("doğrulama testi onarımı beklenti kaybettiremez", () => {
     // Prompt 179: karşılaştırma İLK onarım turundan önceki içerikle (döngüden önce alınır).
     expect(vf).toContain("if (!firstRun.ok && !aborted()) beforeRepair = await safeRead(specAbs); const loop = await runRepairRounds({");
     expect(vf).toContain("const lost = beforeRepair !== null ? repairExpectationLoss(beforeRepair, finalSpec, specRel) : [];");
-    expect(vf).toContain('event: VERIFY_REPAIR_WEAKENED_EVENT, caller: "mycl-orchestrator", detail: `${specRel}: ${lost.join(", ")}`.slice(0, 300), }); await rounds("weakened"); const independent = aborted() ? null : await independentRealAppRewrite({', ); expect(vf).toContain('return { result: independent ?? { outcome: "cannot_run", reason: "repair_changed_expectation", repairLoss: lost } };');
+    expect(vf).toContain('event: VERIFY_REPAIR_WEAKENED_EVENT, caller: "mygort-orchestrator", detail: `${specRel}: ${lost.join(", ")}`.slice(0, 300), }); await rounds("weakened"); const independent = aborted() ? null : await independentRealAppRewrite({', ); expect(vf).toContain('return { result: independent ?? { outcome: "cannot_run", reason: "repair_changed_expectation", repairLoss: lost } };');
     expect(vf).toContain("if (run.ok) repairLoss = repairExpectationLoss(beforeRepair, specContent, specRel);");
     expect(VERIFY_REPAIR_WEAKENED_EVENT).toBe("verify-repair-weakened");
   });

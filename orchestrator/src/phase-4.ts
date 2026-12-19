@@ -9,7 +9,7 @@ import { appendAudit, appendDecision } from "./audit.js";
 import { approvalIsAutomatic, type ProductionBackend } from "./base/production-schema-controller.js";
 import { createProductionSchemaBackend } from "./base/production-schema-cli-backend.js";
 import type { ToolDef } from "./claude-api.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { emitChatMessage, emitError } from "./ipc.js";
 import { log } from "./logger.js";
 import { translate } from "./translator.js";
@@ -301,7 +301,7 @@ async function writeSpecLensResult(projectRoot: string, lens: LensResult): Promi
       ts: Date.now(),
       phase: 4,
       event: "blindspot-lens",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: acts.auditDetail,
     }).catch(() => {});
   }
@@ -310,7 +310,7 @@ async function writeSpecLensResult(projectRoot: string, lens: LensResult): Promi
       ts: Date.now(),
       phase: 4,
       event: "blindspot-lens-high",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: lensHighAuditDetail(b),
     }).catch(() => {});
   }
@@ -339,7 +339,7 @@ interface HeldSpecLens extends BackgroundLens {
 }
 const heldSpecLens = new Map<string, HeldSpecLens>();
 
-/** Prompt 193: bellekteki sonuç MyCL yeniden başladığı için kaybolduysa denetim kaydındaki mercek hatası ayrıntısı. */
+/** Prompt 193: bellekteki sonuç MyGort yeniden başladığı için kaybolduysa denetim kaydındaki mercek hatası ayrıntısı. */
 export const SPEC_LENS_LOST_DETAIL = "error=sonuç yeniden başlatmada kayboldu";
 
 /**
@@ -348,7 +348,7 @@ export const SPEC_LENS_LOST_DETAIL = "error=sonuç yeniden başlatmada kayboldu"
  * (sohbet iletisi, `blindspot-lens`, `blindspot-lens-high`; Faz 9 `high` görüşleri bugünkü gibi bulur). Tutulan sonuç yalnız bu
  * projenin şu anki onaylı spec'ine ve yinelemesine aitse yazılır: spec düzeltildi, iptal edildi ya da yeniden yazıldıysa ya da iş
  * düştüyse eski spec'in sonucu yazılmaz (giriş merceğindeki "başlarken yakala, yazarken karşılaştır" deseni). Durumda bu spec için
- * işaret var ama bellekte sonuç yoksa MyCL arada yeniden başlamıştır: kayıp görünür söylenir ve mercek hatası gibi kaydedilir.
+ * işaret var ama bellekte sonuç yoksa MyGort arada yeniden başlamıştır: kayıp görünür söylenir ve mercek hatası gibi kaydedilir.
  * Dönen yama işareti temizler; çağıran durumu kaydeder. Merceğe süre sınırı yok: ölçü aynı, yalnız bekleme yeri değişti.
  */
 export async function settleDeferredSpecLens(state: State): Promise<Partial<State>> {
@@ -373,13 +373,13 @@ export async function settleDeferredSpecLens(state: State): Promise<Partial<Stat
   if (marker && marker.spec_hash === state.spec_hash && marker.iteration_started_at === state.iteration_started_at) {
     emitChatMessage(
       "system",
-      "⚠️ Faz 4'ün bağımsız kör nokta merceğinin sonucu MyCL yeniden başladığı için kayboldu; Faz 9 bu spec için mercek görüşü almayacak.",
+      "⚠️ Faz 4'ün bağımsız kör nokta merceğinin sonucu MyGort yeniden başladığı için kayboldu; Faz 9 bu spec için mercek görüşü almayacak.",
     );
     await appendAudit(root, {
       ts: Date.now(),
       phase: 4,
       event: "blindspot-lens",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: SPEC_LENS_LOST_DETAIL,
     }).catch(() => {});
   }
@@ -397,7 +397,7 @@ export class Phase4Controller {
   public statePatch: Partial<State> = {};
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   /** Prompt 268: yinelemenin kullanıcı metni (kuyruk işi); yoksa istek değeri denetimi koşmaz. */
   private readonly userRequestText: string | undefined;
@@ -431,7 +431,7 @@ export class Phase4Controller {
     this.valuesNotice = requestValuesNotice(missing);
     if (missing.length === 0) return;
     await appendAudit(this.state.project_root, {
-      ts: Date.now(), phase: 4, event: "spec-request-values-missing", caller: "mycl-orchestrator", detail: missing.join(", "),
+      ts: Date.now(), phase: 4, event: "spec-request-values-missing", caller: "mygort-orchestrator", detail: missing.join(", "),
     }).catch((e: unknown) => log.warn("phase-4", "istek değeri kaydı yazılamadı", e));
   }
 
@@ -504,7 +504,7 @@ export class Phase4Controller {
     if (!startNeed.required && startNeed.skipNote) {
       emitChatMessage("system", `ℹ️ Faz 4: ${startNeed.skipNote}.`);
       await appendAudit(this.state.project_root, {
-        ts: Date.now(), phase: 4, event: "start-contract-skipped", caller: "mycl-orchestrator", detail: startNeed.skipNote,
+        ts: Date.now(), phase: 4, event: "start-contract-skipped", caller: "mygort-orchestrator", detail: startNeed.skipNote,
       }).catch(() => {});
     }
     const me = escalatedModelEffort(this.state, this.config, "spec");
@@ -521,7 +521,7 @@ export class Phase4Controller {
       apiKey: this.config.api_keys.main,
       initialUserMessage,
       tools: [TOOL_WRITE_SPEC, TOOL_REQUEST_APPROVAL],
-      // Faz 2 (devs/ yapısı, YZLLM 2026-06-16): spec'i kök .mycl/spec.md yerine
+      // Faz 2 (devs/ yapısı, YZLLM 2026-06-16): spec'i kök .mygort/spec.md yerine
       // devs/_pending/<ts>/iter-spec.md'ye yaz (her iterasyon kendi spec'i). withDevsPath
       // TEK choke-point → ikiz yazıcılar (SDK+CLI) paritesi yapısal garanti.
       production: withDevsPath(this.spec.production_config, this.state),
@@ -532,7 +532,7 @@ export class Phase4Controller {
         if (problem) {
           emitChatMessage("system", "⚠️ Faz 4: spec başlatma komutlarını içermiyor; yapay zekâdan eklemesi istendi.");
           void appendAudit(this.state.project_root, {
-            ts: Date.now(), phase: 4, event: "start-contract-missing", caller: "mycl-orchestrator", detail: problem,
+            ts: Date.now(), phase: 4, event: "start-contract-missing", caller: "mygort-orchestrator", detail: problem,
           }).catch(() => {});
           throw new Error(problem);
         }
@@ -606,7 +606,7 @@ export class Phase4Controller {
         ts: Date.now(),
         phase: 4,
         event: "phase-4-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       // ADR: spec kapsamı + named riskler (otomatik, non-blocking).
       try {
@@ -632,7 +632,7 @@ export class Phase4Controller {
         log.error("phase-4", "spec karar-kaydı (ADR) yazılamadı — orkestratör belleği eksik kalabilir", err);
         emitChatMessage("system", "⚠️ Faz 4: spec karar kaydı yazılamadı (disk/izin?) — orkestratör belleği eksik kalabilir.");
       }
-      // Prompt 176 A: onaylı içeriğin kopyası `.mycl/` altına (ajan yazamaz); `spec_hash` o içeriğin özeti. Sonraki fazlar
+      // Prompt 176 A: onaylı içeriğin kopyası `.mygort/` altına (ajan yazamaz); `spec_hash` o içeriğin özeti. Sonraki fazlar
       // dosyayı bu özetle karşılaştırır, değişmişse kopyadan geri yazar. Yeniden onay kopyayı ve özeti birlikte yeniler.
       let specHash = outcome.artifact_hash;
       try {

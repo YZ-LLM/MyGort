@@ -79,7 +79,7 @@ export function scanFiles(
 }
 
 /**
- * Faz 8 kalıcı kabul kümesi (`.mycl/accepted-findings.jsonl`, scope tech-debt) → anahtar kümesi. Faz 8 kapısı ve Faz 9
+ * Faz 8 kalıcı kabul kümesi (`.mygort/accepted-findings.jsonl`, scope tech-debt) → anahtar kümesi. Faz 8 kapısı ve Faz 9
  * toplayıcısı AYNI kümeyi kullanır. Okuma hatası → boş küme (fail-open: normal tara) ama görünür uyarı.
  */
 export async function readAcceptedTechDebtKeys(root: string, scope: string): Promise<Set<string>> {
@@ -95,7 +95,7 @@ export async function readAcceptedTechDebtKeys(root: string, scope: string): Pro
       ts: Date.now(),
       phase: scope === "phase-8" ? 8 : 9,
       event: "accepted-finding-ignored-security",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${scope} kategori=${a.category} anahtar=${acceptedFindingKey(a.file, a.category, a.snippet).slice(0, 300)}`,
     }).catch(() => {});
   }

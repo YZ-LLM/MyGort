@@ -1,5 +1,5 @@
-// revert-decision — "geri al mı, düzeltmeyi tut mu?" kararı MyCL'de (YZLLM 2026-07-16 yol haritası:
-// "geri almak mı daha hatasız çalışır yoksa yeni düzeltme mi? bunun kararını da MyCL verse daha güçlü
+// revert-decision — "geri al mı, düzeltmeyi tut mu?" kararı MyGort'de (YZLLM 2026-07-16 yol haritası:
+// "geri almak mı daha hatasız çalışır yoksa yeni düzeltme mi? bunun kararını da MyGort verse daha güçlü
 // bir programım olur").
 //
 // Eski davranış: Faz 8 fix modunda kapı düşünce değişiklikler KOŞULSUZ geri alınıyordu — test takımı

@@ -1,4 +1,4 @@
-// e2e/ui-tour.mjs — MyCL Studio arayüzünün GENİŞ gezintisi (tarayıcı köprüsü).
+// e2e/ui-tour.mjs — MyGort Studio arayüzünün GENİŞ gezintisi (tarayıcı köprüsü).
 //
 // smoke.mjs "uygulama ayağa kalkıyor mu" sorusunu yanıtlar (boot + birkaç yüzey). Bu betik
 // farklı bir soruyu yanıtlar: "her panel gerçekten açılıyor, kapanıyor ve kullanılabilir mi".
@@ -21,20 +21,20 @@ import { Reporter, waitFor, httpStatus, sleep } from "./lib.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const ARTIFACTS = path.join(__dirname, "artifacts");
-const APP_URL = "http://localhost:1420";
-const BRIDGE_HEALTH = "http://localhost:1799/__bridge/health";
+const APP_URL = "http://localhost:1430";
+const BRIDGE_HEALTH = "http://localhost:1809/__bridge/health";
 
 const rep = new Reporter();
 
 function makeFixture() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mycl-tour-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mygort-tour-"));
   fs.writeFileSync(
     path.join(dir, "package.json"),
-    JSON.stringify({ name: "mycl-tour-fixture", version: "0.0.0", private: true }, null, 2),
+    JSON.stringify({ name: "mygort-tour-fixture", version: "0.0.0", private: true }, null, 2),
   );
   fs.mkdirSync(path.join(dir, "src"), { recursive: true });
   fs.writeFileSync(path.join(dir, "src", "index.js"), "console.log('tour fixture');\n");
-  fs.writeFileSync(path.join(dir, "README.md"), "# MyCL UI tour fixture\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# MyGort UI tour fixture\n");
   return dir;
 }
 
@@ -85,10 +85,10 @@ async function main() {
 
   try {
     rep.step("0 Yığını başlat");
-    await waitFor(async () => (await httpStatus(BRIDGE_HEALTH)) === 200, { timeout: 30000, label: "köprü (:1799)" });
-    rep.ok("köprü ayakta (:1799)");
-    await waitFor(async () => (await httpStatus(APP_URL)) === 200, { timeout: 60000, label: "vite (:1420)" });
-    rep.ok("vite dev server ayakta (:1420)");
+    await waitFor(async () => (await httpStatus(BRIDGE_HEALTH)) === 200, { timeout: 30000, label: "köprü (:1809)" });
+    rep.ok("köprü ayakta (:1809)");
+    await waitFor(async () => (await httpStatus(APP_URL)) === 200, { timeout: 60000, label: "vite (:1430)" });
+    rep.ok("vite dev server ayakta (:1430)");
 
     const chromium = loadChromium();
     browser = await chromium.launch({ headless: true });
@@ -101,7 +101,7 @@ async function main() {
     });
     page.on("dialog", (d) => d.dismiss().catch(() => {}));
     await page.addInitScript((p) => {
-      window.__MYCL_PICK_PATH = p;
+      window.__MYGORT_PICK_PATH = p;
     }, fixture);
 
     rep.step("1 Açılış ekranı");
@@ -263,8 +263,8 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await sleep(800);
 
-    // MyCL Studio BİLEREK tek temalı (App.css `color-scheme: dark`). "Dark/light zorunlu" kuralı
-    // MyCL'in ÜRETTİĞİ projeler için (Faz 5 şablonu), uygulamanın kendisi için değil.
+    // MyGort Studio BİLEREK tek temalı (App.css `color-scheme: dark`). "Dark/light zorunlu" kuralı
+    // MyGort'in ÜRETTİĞİ projeler için (Faz 5 şablonu), uygulamanın kendisi için değil.
     rep.step("9 Tema kararı sabit mi (bilerek tek tema)");
     await rep.check("işletim sistemi açık temaya geçse de uygulama koyu kalır", async () => {
       const koyu = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);

@@ -9,7 +9,7 @@
 // cli-orchestrator agent.ts'ten yalnız buildOrchestratorSystemPrompt alır;
 // respond.ts ikisini de import eder.
 
-import { backendForRole, isAutoMode, type MyclConfig, hasApiKeys, cliMissingRemedy } from "../config.js";
+import { backendForRole, isAutoMode, type MyGortConfig, hasApiKeys, cliMissingRemedy } from "../config.js";
 import { isClaudeAvailable } from "../codegen/cli-backend.js";
 import { API_LABEL, CLI_LABEL } from "../cli-rate-limit.js";
 import { emitChatMessage, emitError } from "../ipc.js";
@@ -26,7 +26,7 @@ import type { AgentDecision } from "./decision.js";
  * CLI karar veremezse (parse/spawn hatası) SDK'ya düşer — kullanıcı kesintisiz.
  */
 export async function respondAsOrchestrator(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   userText: string,
   opts?: { questionMode?: boolean; hideActiveAskq?: boolean },

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // entry-graph-check — uygulamanın GİRİŞ ZİNCİRİ sağlam mı? STACK BAĞIMSIZ.
 //
-// NEDEN (cüzdan projesi, 2026-09-17): MyCL 27 dosyalık bir uygulama yazdı — bileşenler, sayfalar,
+// NEDEN (cüzdan projesi, 2026-09-17): MyGort 27 dosyalık bir uygulama yazdı — bileşenler, sayfalar,
 // oturum yönetimi, tema, i18n hepsi yerindeydi. Ama `index.html` `/src/main.jsx` çağırıyordu ve o
 // dosya HİÇ yazılmamıştı. React hiçbir yere bağlanmadığı için ekran bomboştu. Buna rağmen hiçbir
 // kapı bunu görmedi: "teslim edilebilir var mı?" ölçütü klasörde görünür bir şey arıyor, içeriğe
@@ -23,7 +23,7 @@ const projectRoot = process.argv[2] ?? process.cwd();
 
 // Taranmayan dizinler: üretilen/dış kod. Build çıktısındaki kırık yol bizim sorunumuz değil.
 const SKIP_DIRS = new Set([
-  "node_modules", ".git", ".mycl", "devs", "dist", "build", "out", ".next", ".nuxt", ".output",
+  "node_modules", ".git", ".mygort", "devs", "dist", "build", "out", ".next", ".nuxt", ".output",
   "vendor", "target", "coverage", ".venv", "venv", "__pycache__", ".cache", ".turbo",
   "Pods", "DerivedData", ".gradle", ".svelte-kit", "bower_components", "third_party", "error_folder",
 ]);

@@ -1,6 +1,6 @@
 // cli-interactive-loop — faz-ortası askq gerektiren CLI fazlarının çekirdek döngüsü.
 //
-// Ajan görevini yapar; soru gerekince text-JSON askq bloğu yazıp biter → MyCL
+// Ajan görevini yapar; soru gerekince text-JSON askq bloğu yazıp biter → MyGort
 // (onAskq) kullanıcıya sorar, cevabı --resume ile aynı oturuma geri besler → ajan
 // final blok (terminalKinds'ten biri) yazana dek döngü. Blok parse edilemezse 1
 // sıkı-nudge retry; yine olmazsa InteractiveCliError → caller görünür SDK fallback.

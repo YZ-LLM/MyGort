@@ -1,5 +1,5 @@
-// Prompt 214 (Ümit'in kararı, 2026-12-09: "gerek yok. düşük model kullanmasın mycl. dengeli ve güçlü yeter."):
-// düşük sınıf ayarı kalktı; MyCL kendiliğinden hiçbir işi düşük sınıf modelle koşturmaz. Çeviri ve ilgi işleri dengeli
+// Prompt 214 (Ümit'in kararı, 2026-12-09: "gerek yok. düşük model kullanmasın mygort. dengeli ve güçlü yeter."):
+// düşük sınıf ayarı kalktı; MyGort kendiliğinden hiçbir işi düşük sınıf modelle koşturmaz. Çeviri ve ilgi işleri dengeli
 // sınıfın modeline geçti. Model SINIFLANDIRMASI (katalogdaki Haiku 4.5 girdisi, keşif, Faz 9 alt sınırı) aynen kalır;
 // kullanıcının kendi seçtiği modele karışılmaz.
 
@@ -18,35 +18,38 @@ import {
   resolveSelectedModels,
   subagentModelId,
   type ConfigFile,
-  type MyclConfig,
+  type MyGortConfig,
   type SelectedModels,
   type SubagentRole,
 } from "../src/config.js";
 import { describeModel, findModel, modelForTier, selectModelForTask, TASK_RELEVANCE, type TaskKind } from "../src/model-catalog.js";
 import { resolvePlanModel } from "../src/plan-mode.js";
+import { MAGNITUDE_TEAM_MODELS } from "../src/magnitude.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
 const BALANCED_DEFAULT = modelForTier("balanced", undefined).id;
 
-describe("(a) çevirmen modeli dengeli sınıfın modeli", () => {
-  it("sınıf seçilmemişse katalogdaki dengeli varsayılan; kayıtlı claude-haiku-4-5 okunmaz", () => {
-    const sel = resolveSelectedModels({ selected_models: { translator: "claude-haiku-4-5", main: "claude-opus-5" } } as ConfigFile);
-    expect(sel.translator).toBe(BALANCED_DEFAULT);
-    expect(findModel(sel.translator)?.tier).toBe("balanced");
-  });
-
-  it("dengeli sınıf seçiliyse o model; kayıtlı çevirmen değeri yine okunmaz", () => {
-    const sel = resolveSelectedModels({
-      selected_models: { translator: "claude-haiku-4-5", main: "claude-opus-5", model_tiers: { balanced: "claude-sonnet-4-6" } },
-    } as ConfigFile);
+// Ümit 2026-12-19: çevirmen (Tercüman) modeli Ayarlar'dan seçilebilir; kayıtlı seçim kullanılır, kayıt yoksa gemma 4 E4B.
+describe("(a) çevirmen modeli seçilebilir (Ümit 2026-12-19)", () => {
+  it("kayıtlı çevirmen seçimi kullanılır", () => {
+    const sel = resolveSelectedModels({ selected_models: { translator: "claude-sonnet-4-6", main: "claude-opus-5" } } as ConfigFile);
     expect(sel.translator).toBe("claude-sonnet-4-6");
   });
 
-  it("güçlü sınıf seçimi çevirmeni değiştirmez (çeviri dengeli satırda)", () => {
+  it("Magnitude lokal çevirmen seçimi kullanılır; dengeli sınıf seçimi onu değiştirmez", () => {
     const sel = resolveSelectedModels({
-      selected_models: { main: "claude-opus-5", model_tiers: { strong: "claude-opus-4-8" } },
+      selected_models: { translator: MAGNITUDE_TEAM_MODELS.QWOPUS_4B, main: "claude-opus-5", model_tiers: { balanced: "claude-sonnet-4-6" } },
     } as ConfigFile);
-    expect(sel.translator).toBe(BALANCED_DEFAULT);
+    expect(sel.translator).toBe(MAGNITUDE_TEAM_MODELS.QWOPUS_4B);
+  });
+
+  it("çevirmen kaydı yoksa veya boşsa varsayılan gemma 4 E4B (Magnitude lokal)", () => {
+    for (const translator of [undefined, "", "   "]) {
+      const sel = resolveSelectedModels({
+        selected_models: { ...(translator === undefined ? {} : { translator }), main: "claude-opus-5", model_tiers: { strong: "claude-opus-4-8" } },
+      } as ConfigFile);
+      expect(sel.translator).toBe(MAGNITUDE_TEAM_MODELS.E4B);
+    }
   });
 });
 
@@ -73,13 +76,13 @@ describe("(c) eski ayar dosyasındaki düşük sınıf alanı", () => {
   let dir = "";
   let prevHome: string | undefined;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-no-cheap-"));
-    prevHome = process.env.MYCL_HOME;
-    process.env.MYCL_HOME = dir;
+    dir = await mkdtemp(join(tmpdir(), "mygort-no-cheap-"));
+    prevHome = process.env.MYGORT_HOME;
+    process.env.MYGORT_HOME = dir;
   });
   afterEach(async () => {
-    if (prevHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = prevHome;
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -94,7 +97,8 @@ describe("(c) eski ayar dosyasındaki düşük sınıf alanı", () => {
     await writeFile(join(dir, "config.json"), JSON.stringify({ selected_models: OLD }));
     const c = await loadConfig();
     expect(c.selected_models.model_tiers).toEqual(TWO);
-    expect(c.selected_models.translator).toBe("claude-sonnet-4-6");
+    // Ümit 2026-12-19: kayıtlı çevirmen değeri (burada eski haiku) seçim olarak kullanılır.
+    expect(c.selected_models.translator).toBe("claude-haiku-4-5");
     expect(c.selected_models.main).toBe("claude-opus-5");
   });
 
@@ -109,7 +113,7 @@ describe("(c) eski ayar dosyasındaki düşük sınıf alanı", () => {
 
 describe("(d) varsayılan ayarla (yalnız ana model) hiçbir yol düşük sınıf modele çözülmez", () => {
   const sel = resolveSelectedModels({ selected_models: { main: "claude-opus-5" } } as ConfigFile);
-  const config = { selected_models: sel, claude_code_flags: { effort: "max", betas: [] }, features: {} } as unknown as MyclConfig;
+  const config = { selected_models: sel, claude_code_flags: { effort: "max", betas: [] }, features: {} } as unknown as MyGortConfig;
   const ROLES: SubagentRole[] = ["architect", "ux", "security", "data", "synthesizer", "hypothesis", "verifier"];
   const low = (id: string): boolean => describeModel(id).tier === "cheap";
 
@@ -184,7 +188,7 @@ describe("(e) koruma: düşük model kimliği yalnız katalog girdisinde; eski �
   });
 });
 
-describe("(f) kablolama: Ayarlar iki sınıf satırı ve yeni kilitli çevirmen metni gösterir; olay tipi iki sınıf taşır", () => {
+describe("(f) kablolama: Ayarlar iki sınıf satırı ve seçilebilir çevirmen gösterir; olay tipi iki sınıf taşır", () => {
   it("sözdizim ağacı", async () => {
     const ts = await loadTs();
     type TsNode = import("typescript").Node;
@@ -209,8 +213,11 @@ describe("(f) kablolama: Ayarlar iki sınıf satırı ve yeni kilitli çevirmen 
     visit(sf);
     expect(tierArrays).toEqual([["strong", "balanced"]]);
     expect(strings).not.toContain("cheap");
-    expect(jsxTexts).toContain("🔒 Sabit — dengeli sınıfın modeli (otomatik, değiştirilemez)");
-    expect(strings).toContain("Çeviri dengeli sınıfın modeliyle yapılır. Değiştirilemez.");
+    // Ümit 2026-12-19: kilitli kutu kalktı; Tercüman gerçek bir ModelDropdown.
+    expect(jsxTexts).not.toContain("🔒 Sabit — dengeli sınıfın modeli (otomatik, değiştirilemez)");
+    expect(strings).not.toContain("Çeviri dengeli sınıfın modeliyle yapılır. Değiştirilemez.");
+    expect(strings).toContain("Tercüman (Translator) Modeli");
+    expect(codeText(readFileSync(settingsPath, "utf-8"))).toContain("onChange={setTranslatorSel}");
     expect(strings.filter((s) => s.includes("hızlı/ucuz"))).toEqual([]);
 
     const eventsPath = join(APP_SRC, "types/events.ts");
@@ -224,9 +231,11 @@ describe("(f) kablolama: Ayarlar iki sınıf satırı ve yeni kilitli çevirmen 
     expect(members).toEqual(["strong", "balanced"]);
   }, 30_000);
 
-  it("okuma olayı çevirmen alanında kayıtlı değeri değil çalışma anındaki modeli taşır (çevirmen panelinin etiketi)", () => {
+  it("okuma olayı çevirmen alanında kayıtlı seçimi taşır; kayıt yoksa gemma 4 E4B", () => {
     const idx = oneLine(codeText(readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8")));
     const reader = idx.slice(idx.indexOf("async function handleReadSelectedModels("), idx.indexOf("async function handleCommandDirect("));
-    expect(reader).toContain('selected: sel ? { ...sel, translator: selectModelForTask("translation", sel.model_tiers).modelId } : null,');
+    expect(reader).not.toContain('selectModelForTask("translation"');
+    expect(reader).toContain("? sel.translator.trim()");
+    expect(reader).toContain(": MAGNITUDE_TEAM_MODELS.E4B,");
   });
 });

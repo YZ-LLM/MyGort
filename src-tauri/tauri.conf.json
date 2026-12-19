@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MyCL Studio",
+  "productName": "MyGort Studio",
   "version": "0.1.0",
-  "identifier": "com.yzllm.myclv14",
+  "identifier": "com.yzllm.mygortv14",
   "build": {
     "beforeDevCommand": "npm --prefix orchestrator run build && npm run dev",
-    "devUrl": "http://localhost:1420",
+    "devUrl": "http://localhost:1430",
     "beforeBuildCommand": "npm run build:all",
     "frontendDist": "../dist"
   },
@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "MyCL Studio",
+        "title": "MyGort Studio",
         "width": 1440,
         "height": 900,
         "minWidth": 1024,
@@ -52,7 +52,7 @@
       "../assets/security-rules/**/*",
       "../assets/quality-rules/**/*",
       "../assets/gate-pool.json",
-      "../assets/mycl-schema.md",
+      "../assets/mygort-schema.md",
       "../müfettiş.md",
       "../prototypes/**/*"
     ]

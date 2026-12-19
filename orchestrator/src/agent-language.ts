@@ -42,7 +42,7 @@ user (a question, a summary, an answer, an option label) must be plain and clear
   routes/ui-api.js:37"). If a schema you emit has a SEPARATE detail field (e.g. detail_tr), put the raw technical
   explanation THERE — never in the user-shown summary/question/option.
 - Offer solutions/choices as SHORT DIRECTIONS (a few words), never a full patch or step-by-step code instructions
-  (no line numbers, no code, no endpoint paths). The user picks a direction; MyCL works out the exact edit.
+  (no line numbers, no code, no endpoint paths). The user picks a direction; MyGort works out the exact edit.
 - Give ENOUGH for the user to decide — too little is also bad. Balance: clear + concise + sufficient. You are cutting
   technical NOISE, never quality or a fact the user needs to choose well.
 - If the user faces 2+ INDEPENDENT decisions (choices that don't depend on each other), do NOT cram them into one
@@ -119,7 +119,7 @@ itself technical debt and is forbidden. When unsure whether something is require
 
 /**
  * Prompt 220 (deneme 228): dosya yazan ajanın proje dosyalarını dosya araçlarıyla yazması. 228'de TDD ajanı bütün dosyaları
- * kabukla yazdı (heredoc, `sed -i`, betik; Bash 22, Write 0): MyCL'in yazma kayıtları, kapı kapsamı ve tamamlanma kanıtı
+ * kabukla yazdı (heredoc, `sed -i`, betik; Bash 22, Write 0): MyGort'in yazma kayıtları, kapı kapsamı ve tamamlanma kanıtı
  * ajanın Write/Edit çağrılarından okunduğu için iş "hiçbir dosya değişmedi" sayıldı. Kaynağında önlem: kod yazan bütün ajanlara
  * (`createCodegenBackend`; Faz 5, Faz 8, kapı onarımı, gerçek uygulama düzeltmesi, paralel modül) ve düşman testi yazarına
  * eklenir. Stack bağımsız (kural 1): araç adı ya da komut sabitlenmez; kabuk komut çalıştırmak için serbest kalır.
@@ -137,7 +137,7 @@ export const FILE_TOOLS_RULE = [
   "  heredoc or inline code that opens the file for writing).",
   "- The shell is for RUNNING commands: tests, builds, dependency installs, linters and formatters, code generators and",
   "  scaffolding tools are fine — the files those tools write themselves are expected.",
-  "- Why: MyCL checks your work through your Write and Edit calls (which files the quality gates scan, whether the task",
+  "- Why: MyGort checks your work through your Write and Edit calls (which files the quality gates scan, whether the task",
   "  is done). A file written from the shell is invisible to those checks.",
   "",
 ].join("\n");
@@ -179,13 +179,13 @@ export const DECISION_PRINCIPLES = [
  */
 export const RULE_SUPPRESSION_BAN =
   "`eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `# noqa`, `# type: ignore`, `nosemgrep`, `nosec`, coverage-ignore " +
-  "comments and the like. MyCL counts the markers added in this request and fails the phase; fix the rule's cause instead.";
+  "comments and the like. MyGort counts the markers added in this request and fails the phase; fix the rule's cause instead.";
 
 /** Prompt 175: kuralın nedenini düzeltme yolları (ek deneme, Faz 5 kapısı ve prompt 238'den beri düşman testi ajanı ortak). */
 export const SUPPRESSION_FIX_GUIDANCE: readonly string[] = [
   "Do NOT silence the rule; fix its cause. Lint and type markers (eslint-disable, @ts-ignore, @ts-expect-error, # noqa,",
   "# type: ignore, # pylint: disable, //nolint, #[allow(...)], @SuppressWarnings, coverage ignore …) are NEVER accepted.",
-  "- A deliberately ignored error (mycl-swallowed-error): in JS/TS write the justification as a plain comment INSIDE the handler",
+  "- A deliberately ignored error (mygort-swallowed-error): in JS/TS write the justification as a plain comment INSIDE the handler",
   "  body (`catch { // best-effort: … }`, `.catch(() => { // best-effort: … })`); in Python log it",
   "  (`logger.debug(\"…\", exc_info=True)`) or use `contextlib.suppress(<SpecificError>)` instead of `except …: pass`.",
   "- ruff BLE001 (broad except): log with `logger.exception(...)` or re-raise.",

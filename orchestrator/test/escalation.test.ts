@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { escalatedModelEffort } from "../src/escalation.js";
 import type { State } from "../src/types.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
 // escalatedModelEffort YALNIZ config.selected_models.model_tiers + claude_code_flags.effort okur → minimal cast yeterli.
-function makeConfig(tiers?: Partial<Record<string, string>>, effort?: string): MyclConfig {
+function makeConfig(tiers?: Partial<Record<string, string>>, effort?: string): MyGortConfig {
   return {
     selected_models: { model_tiers: tiers },
     claude_code_flags: { effort },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 }
 const state = {} as State;
 

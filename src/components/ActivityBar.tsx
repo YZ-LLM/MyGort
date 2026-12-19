@@ -1,7 +1,7 @@
 // ActivityBar — "Şu an ne yapıyor" kalıcı durum şeridi (YZLLM 2026-07-20: "her zaman ne yaptığını
 // yazan bi alan olsun"). Kullanıcı Faz 13 taraması sürerken ekranda ne olduğunu anlamıyordu: mevcut
 // running-banner yalnız koşarken + KAYAN sohbetin içinde görünüyordu. Bu şerit HEP görünür (header'ın
-// altında sabit), her an MyCL'in canlı aktivitesini gösterir. Yeni backend olayı GEREKMEZ — mevcut
+// altında sabit), her an MyGort'in canlı aktivitesini gösterir. Yeni backend olayı GEREKMEZ — mevcut
 // state'i (runningBanner label/detail + faz + askq) kalıcı bir yerde yüzeye çıkarır.
 
 export type ActivityTone = "running" | "waiting" | "idle";
@@ -84,7 +84,7 @@ export function ActivityBar(props: ActivityInput) {
       // aria-live="off": şerit sık güncellenir (60s heartbeat) → ekran okuyucuya spam yapmasın; sohbetteki
       // running-banner zaten role="status" ile duyuruyor. Buradaki aria-label bağlam sağlar.
       aria-live="off"
-      aria-label="MyCL şu an ne yapıyor"
+      aria-label="MyGort şu an ne yapıyor"
     >
       <span className={`activity-dot${a.tone === "running" ? " spin" : ""}`} aria-hidden>
         {a.icon}

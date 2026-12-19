@@ -1,7 +1,7 @@
 // cli-json — `claude -p` serbest metninden yapılandırılmış JSON çıkarımı (paylaşımlı).
 //
 // CLI custom tool desteklemediği için ajan kararını/çıktısını text-JSON bloğu olarak
-// yazar; MyCL son geçerli nesneyi çıkarır. String-aware dengeli `{ … }` tarayıcı —
+// yazar; MyGort son geçerli nesneyi çıkarır. String-aware dengeli `{ … }` tarayıcı —
 // REGEX YOK (kullanıcı kuralı), ```json fence'leri de düz nesne olarak yakalanır.
 // cli-orchestrator (orchestrator kararı) + cli-interactive-loop (qa-askq/schema) + Faz 0
 // hepsi bunu kullanır.
@@ -193,7 +193,7 @@ const USAGE_FIELDS = [
  * Bedeli ölçüldü: cave koşusunda 694 maliyet kaydının 88'inde model adı, toplam 394 tur ve 147
  * saniyeye varan süre varken jeton sıfır görünüyor (tur sayacı YALNIZ bu fonksiyon dolu döndüğünde
  * artıyor). Sonuç: "jeton harcanmamışsa iş yapılmamıştır" çıkarımı güvenilmez hale gelmişti — oysa
- * bu, adli doğrulamanın en güçlü çapası (jetonu sağlayıcı üretir, MyCL uyduramaz).
+ * bu, adli doğrulamanın en güçlü çapası (jetonu sağlayıcı üretir, MyGort uyduramaz).
  *
  * Artık beklenen alanlardan HİÇBİRİ yoksa `undefined` → çağıran no-op yapar, sahte sıfır üretilmez.
  */

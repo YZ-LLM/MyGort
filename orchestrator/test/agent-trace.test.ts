@@ -11,7 +11,7 @@ import {
 describe("agent-trace (ajan-içi tam iz)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-trace-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-trace-"));
   });
   afterEach(async () => {
     setAgentTraceRoot(null);

@@ -50,7 +50,7 @@ describe("classifySuiteResult", () => {
 
 describe("runFullTest — deps enjekte, bölüm izolasyonu", () => {
   const fakeState = {
-    project_root: "/tmp/nonexistent-mycl-fulltest",
+    project_root: "/tmp/nonexistent-mygort-fulltest",
     stack: "unknown",
     project_type: "web",
   } as unknown as State;
@@ -309,8 +309,8 @@ describe("collectFeatureIntents — SAF davranış-kaynağı çıkarımı (help-
 describe("verifyDocumentedFeatures — aggregate + iptal + no-source (sahte verifyIntent; Playwright/LLM YOK)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-functional-"));
-    await fs.mkdir(join(root, ".mycl"), { recursive: true });
+    root = await mkdtemp(join(tmpdir(), "mygort-functional-"));
+    await fs.mkdir(join(root, ".mygort"), { recursive: true });
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -318,7 +318,7 @@ describe("verifyDocumentedFeatures — aggregate + iptal + no-source (sahte veri
   const st = (r: string) => ({ project_root: r, stack: "node-npm", project_type: "web" }) as unknown as State;
 
   async function writePages(pages: Array<{ route: string; title_en: string; body_en: string }>): Promise<void> {
-    await fs.writeFile(join(root, ".mycl", "help-pages.json"), JSON.stringify(pages), "utf-8");
+    await fs.writeFile(join(root, ".mygort", "help-pages.json"), JSON.stringify(pages), "utf-8");
   }
   // route → sahte outcome eşlemesi ile deterministik verifyIntent
   function fakeVerify(byRoute: Record<string, RealAppGateOutcome>, calls?: string[]): (i: string) => Promise<RealAppGateOutcome> {
@@ -337,7 +337,7 @@ describe("verifyDocumentedFeatures — aggregate + iptal + no-source (sahte veri
   });
 
   it("davranış kaynağı yok → görünür atlanır (KATI #4)", async () => {
-    // .mycl var ama help-pages.json/features.md yok
+    // .mygort var ama help-pages.json/features.md yok
     const s = await verifyDocumentedFeatures(st(root), {
       ensureDevServer: async () => ({ ok: true }),
       ensureE2E: async () => ({ proceed: true }),

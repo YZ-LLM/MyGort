@@ -1,4 +1,4 @@
-// revert-decision — "geri al mı, tut mu?" saf karar matrisi (YZLLM: kararı MyCL versin).
+// revert-decision — "geri al mı, tut mu?" saf karar matrisi (YZLLM: kararı MyGort versin).
 // Güvenli varsayılan GERİ AL; TUT yalnız pozitif kanıtla (suite temiz + silinmiş test yok).
 import { describe, expect, it } from "vitest";
 import { decideRevertOrKeep } from "../src/revert-decision.js";

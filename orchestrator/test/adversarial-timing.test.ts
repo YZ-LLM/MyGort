@@ -1,5 +1,5 @@
 // Prompt 248 (deneme 271): Faz 8'in bağımsız düşman testi adımı 443 sn sürdü; 330 sn'si ajanın korumalı alanında tam takımı
-// iki kez koşmasıydı (port açılamadı, 33 test ortam yüzünden düştü). Artık ajan yalnız yazdığı dosyaları koşar, tam takımı MyCL
+// iki kez koşmasıydı (port açılamadı, 33 test ortam yüzünden düştü). Artık ajan yalnız yazdığı dosyaları koşar, tam takımı MyGort
 // koşar; adımın süresi ve araç sayıları denetim satırına yazılır. Sahte ajan; gerçek model çağrısı yok.
 
 import { readFileSync } from "node:fs";
@@ -42,12 +42,12 @@ vi.mock("../src/fix/scope.js", async (orig) => ({
 }));
 
 import { adversarialTimingDetail, runAdversarialTester } from "../src/adversarial-test.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 import { codeText } from "./helpers/source-text.js";
 
 const state = { project_root: "/p" } as unknown as State;
-const config = { selected_models: {} } as unknown as MyclConfig;
+const config = { selected_models: {} } as unknown as MyGortConfig;
 
 describe("düşman testi süresi ve araç sayısı (prompt 248)", () => {
   beforeEach(() => {
@@ -77,12 +77,12 @@ describe("düşman testi süresi ve araç sayısı (prompt 248)", () => {
     expect(r.toolCounts).toEqual({ Read: 1 });
     expect(adversarialTimingDetail(r)).toMatch(/^ ms=\d+ tools=Read:1$/);
   });
-  it("test komutu MyCL'in verdiği komuttur (profil); ajana tam takımı koşma denmez", async () => {
+  it("test komutu MyGort'in verdiği komuttur (profil); ajana tam takımı koşma denmez", async () => {
     await runAdversarialTester(state, config, "npm test");
     expect(h.userMessages[0]).toContain("do not search the filesystem for test tools: `npm test`");
-    expect(h.userMessages[0]).toContain("do not run the full command — MyCL runs it unchanged right after you.");
+    expect(h.userMessages[0]).toContain("do not run the full command — MyGort runs it unchanged right after you.");
   });
-  it("kablolama: süre satırı `adversarial-test-ran` ayrıntısına; tam takım ajandan sonra MyCL'de aynı komutla", () => {
+  it("kablolama: süre satırı `adversarial-test-ran` ayrıntısına; tam takım ajandan sonra MyGort'de aynı komutla", () => {
     const p8 = codeText(readFileSync(new URL("../src/phase-8.ts", import.meta.url), "utf-8"));
     expect(p8).toContain('`${adv.ran ? "bagimsiz dusman testi kostu" : adv.note}${adversarialTimingDetail(adv)}`');
     expect(p8).toContain("if (adv.ran) await this.checkSuiteAfterAdversarial(suiteCmd, adv, filesBefore);");

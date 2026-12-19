@@ -7,11 +7,11 @@ import { hasDeliverable } from "./phase-1-codebase-probe.js";
 // hasDeliverable = boş-build guard'ının (onTaskMaybeComplete + emitVerificationSummary) çekirdek sinyali.
 // GERÇEK dosya YOKSA false → görev 'done' değil 'dropped' damgalanmalı (sahte-tamamlanma önleme). Bu testler o sinyali kilitler.
 describe("hasDeliverable — boş-build sinyali (sahte-tamamlanma guard'ı)", () => {
-  it("boş build (yalnız .mycl + node_modules + devs) → false", async () => {
+  it("boş build (yalnız .mygort + node_modules + devs) → false", async () => {
     const dir = await fs.mkdtemp(join(tmpdir(), "hd-empty-"));
     try {
-      await fs.mkdir(join(dir, ".mycl"), { recursive: true }); // MyCL metadata (nokta-dizin)
-      await fs.writeFile(join(dir, ".mycl", "spec.md"), "spec");
+      await fs.mkdir(join(dir, ".mygort"), { recursive: true }); // MyGort metadata (nokta-dizin)
+      await fs.writeFile(join(dir, ".mygort", "spec.md"), "spec");
       await fs.mkdir(join(dir, "node_modules"), { recursive: true }); // NON_DELIVERABLE_TOP
       await fs.mkdir(join(dir, "devs"), { recursive: true });
       expect(await hasDeliverable(dir)).toBe(false);
@@ -23,7 +23,7 @@ describe("hasDeliverable — boş-build sinyali (sahte-tamamlanma guard'ı)", ()
   it("gerçek uygulama dosyası (app.js) → true", async () => {
     const dir = await fs.mkdtemp(join(tmpdir(), "hd-app-"));
     try {
-      await fs.mkdir(join(dir, ".mycl"), { recursive: true });
+      await fs.mkdir(join(dir, ".mygort"), { recursive: true });
       await fs.writeFile(join(dir, "app.js"), "console.log(1);");
       expect(await hasDeliverable(dir)).toBe(true);
     } finally {
@@ -34,7 +34,7 @@ describe("hasDeliverable — boş-build sinyali (sahte-tamamlanma guard'ı)", ()
   it("meşru dot-dizin deliverable'ı (.github/workflows CI) → true (yanlış-drop önleme)", async () => {
     const dir = await fs.mkdtemp(join(tmpdir(), "hd-gh-"));
     try {
-      await fs.mkdir(join(dir, ".mycl"), { recursive: true });
+      await fs.mkdir(join(dir, ".mygort"), { recursive: true });
       await fs.mkdir(join(dir, ".github", "workflows"), { recursive: true });
       await fs.writeFile(join(dir, ".github", "workflows", "ci.yml"), "name: ci");
       expect(await hasDeliverable(dir)).toBe(true);

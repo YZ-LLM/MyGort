@@ -2,7 +2,7 @@
 //
 // Kullanıcı talebi (v15.7, 2026-05-24): "iş kuyruğunu sağ tarafta bi panel
 // ekleyip oraya panelin içine ekle. liste olarak görünsün işler. hangisine
-// tıklarsam, eğer o anda faz 1 de isek o işin içeriğini mycl e prompt olarak
+// tıklarsam, eğer o anda faz 1 de isek o işin içeriğini mygort e prompt olarak
 // girsin ve göndersin. iş kuyruğu paneli açılır kapanır olsun."
 //
 // YZLLM 2026-06-14: önceliklendirilmiş yaşam-döngüsü. Çok-problem otomatik

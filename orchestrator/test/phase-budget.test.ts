@@ -17,7 +17,7 @@ import {
 } from "../src/phase-budget.js";
 import { askqWaitTotalMs, clearActiveAskq, emitAskq, registerWorkIndependentAskq } from "../src/ipc.js";
 import { runGateAutofix } from "../src/gate-autofix.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 
 const MIN = 60_000;
@@ -121,7 +121,7 @@ describe("soru bekleme sayacı (ipc) — yığından türetilir; işten bağıms
 describe("(b) karar noktaları — bütçe aşılmışken yeni düzeltme, mahkeme ya da hata analizi başlamaz", () => {
   it("runGateAutofix: düzeltme ajanı başlatılmaz, ran:false + budgetExceeded", async () => {
     registerPhaseBudgetGuard(() => ({ phase: 13, elapsedMs: 16 * MIN, budgetMs: 15 * MIN, exceeded: true }));
-    const r = await runGateAutofix({ project_root: "/yok" } as State, {} as MyclConfig, 13, "Faz 13", "x");
+    const r = await runGateAutofix({ project_root: "/yok" } as State, {} as MyGortConfig, 13, "Faz 13", "x");
     expect(r).toEqual({ ran: false, editedFiles: [], budgetExceeded: true });
   });
   const src = readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8");

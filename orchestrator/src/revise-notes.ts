@@ -1,6 +1,6 @@
 // revise-notes — onay sorusunda "Revize" (prompt 260). Ümit (2026-12-15): "Revizeyi seçince şartnamenin tamamını göstersin.
-// Sonra istediği yerleri alıntılayıp cevap yazabilir. Bir cevap yazdığı zaman hemen mycl çalışmaya başlamasın. … Hepsini
-// birlikte gönderir mycl e."
+// Sonra istediği yerleri alıntılayıp cevap yazabilir. Bir cevap yazdığı zaman hemen mygort çalışmaya başlamasın. … Hepsini
+// birlikte gönderir mygort e."
 //
 // Akış: onay sorusu belgenin tamamını taşır (`askq.approval_document`, `makeApprovalDocument`). Arayüz revize notlarını
 // `askq_answer.revise_notes` ile tek cevapta yollar; IPC kaydı onları sorunun kimliğiyle bırakır (`stashReviseNotes`). Dört onay
@@ -50,10 +50,10 @@ export function summaryDocumentTitle(tag: string): string {
 
 /**
  * SAF (prompt 270): faz onay kaydını (`phase-1-intent-approve`, `phase-2-precision-complete`, `phase-3-brief-approve`) kimin
- * verdiği. Onay sorulmadan geçildiyse (`auto_conclude`) karar MyCL'indir; soru sorulup kullanıcı onayladıysa `user`.
+ * verdiği. Onay sorulmadan geçildiyse (`auto_conclude`) karar MyGort'indir; soru sorulup kullanıcı onayladıysa `user`.
  */
 export function approvalCaller(outcome: { autoConcluded?: true }): AuditCaller {
-  return outcome.autoConcluded ? "mycl-orchestrator" : "user";
+  return outcome.autoConcluded ? "mygort-orchestrator" : "user";
 }
 
 /**
@@ -170,7 +170,7 @@ export class ReviseRound {
       ts: Date.now(),
       phase,
       event: "revise-no-change",
-      caller: "mycl-bridge",
+      caller: "mygort-bridge",
       detail: `sha256=${sha ?? "none"}`,
     });
   }

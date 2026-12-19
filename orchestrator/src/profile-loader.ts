@@ -224,7 +224,7 @@ export async function _loadProfileFromPath(
 
 /**
  * SAF (prompt 100): profil komutunun ajana gösterilecek ASIL kısmı. Bazı profiller (python-pip) komutun önüne ortamı
- * hazırlayan bir ön ek koyar: `{ …hazırlık… } || exit 127; <asıl komut>`. Ön ek MyCL'in işidir; ajana yalnız sondaki
+ * hazırlayan bir ön ek koyar: `{ …hazırlık… } || exit 127; <asıl komut>`. Ön ek MyGort'in işidir; ajana yalnız sondaki
  * asıl komut söylenir. Ön ek yoksa komut aynen.
  */
 export function profileCoreCommand(cmd: string): string {

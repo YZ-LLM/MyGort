@@ -1,7 +1,7 @@
 // codegen/backend — Codegen backend soyutlaması.
 //
 // v15.8 (2026-05-30): Main codegen ajanı iki backend ile çalışabilir:
-//   - SDK: Anthropic SDK turn-loop (CodegenBaseController) — MyCL'in kendi
+//   - SDK: Anthropic SDK turn-loop (CodegenBaseController) — MyGort'in kendi
 //     tool'ları + bash-guard + path-sandbox + turn-bütçesi.
 //   - CLI: `claude` CLI subprocess.
 // Varsayılan backend "auto" (YZLLM 2026-06-12): CLI ile başla, abonelik limiti
@@ -22,9 +22,10 @@ import { FILE_TOOLS_RULE, mainAgentLanguageRule, OVER_ENGINEERING_CONTROL_RULE }
 import { isTurkishMode } from "../config.js";
 import { autoBackendPair } from "../cli-rate-limit.js";
 import { isApiAccountError } from "../claude-api.js";
-import { backendForRole, isAutoMode, cliMissingRemedy } from "../config.js";
+import { backendForRole, isAutoMode, cliMissingRemedy, resolvePhaseModel } from "../config.js";
 import { emitChatMessage, emitError } from "../ipc.js";
 import { log } from "../logger.js";
+import { isMagnitudeModel } from "../magnitude.js";
 
 export interface CodegenBackend {
   run(): Promise<CodegenOutcome>;
@@ -39,8 +40,8 @@ export interface CodegenBackend {
 /**
  * CLI backend kapsamındaki codegen fazları (v15.8, abonelik pipeline).
  * phase-5 (UI) + verify-feature + phase-8 (TDD — red/green stream-json
- * tool_result.is_error taşımadığı için MYCL_TEST_RESULT marker self-report'u +
- * phase-8'in MyCL-koşulu deterministik anchor'ı ile çözülür). Faz 0 (report_root_cause)
+ * tool_result.is_error taşımadığı için MYGORT_TEST_RESULT marker self-report'u +
+ * phase-8'in MyGort-koşulu deterministik anchor'ı ile çözülür). Faz 0 (report_root_cause)
  * CLI'da phase-0.ts içinde ayrı text-JSON yoluyla ele alınır (createCodegenBackend değil).
  */
 const CLI_ELIGIBLE_TAGS = new Set([
@@ -70,12 +71,17 @@ export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
   const writes = !opts.allowed_tool_names || opts.allowed_tool_names.some((t) => t === "Write" || t === "Edit");
   opts = {
     ...opts,
+    modelId: resolvePhaseModel(opts.config, opts.phaseId, opts.modelId),
     systemPrompt:
       opts.systemPrompt +
       mainAgentLanguageRule(isTurkishMode(opts.config)) +
       (overEng ? OVER_ENGINEERING_CONTROL_RULE : "") +
       (writes ? FILE_TOOLS_RULE : ""),
   };
+  if (isMagnitudeModel(opts.modelId)) {
+    log.info("codegen-backend", "using Magnitude local SDK backend", { tag: opts.tag, modelId: opts.modelId });
+    return new CodegenBaseController(opts);
+  }
   const eligible = CLI_ELIGIBLE_TAGS.has(opts.tag);
   // Auto Mode: simetrik çift-yön. CLI-uygun faz + claude varsa CLI↔SDK kesintisiz;
   // CLI-uygun değilse (custom tool) ya da claude yoksa → SDK (görünür not).

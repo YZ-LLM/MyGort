@@ -21,9 +21,9 @@ Kullanıcı talebi: "sadece o iterasyondaki iş için yapılacak değil mi test?
 ek işi için test ekle.
 
 **Tek istisna — onaylı şartname eski testten üstündür:** bu isteğin onaylı bir ölçütü (AC) var olan bir davranışı bilerek
-değiştiriyorsa, o eski davranışı doğrulayan eski test (E2E testleri dahil: `mycl-e2e/` altındaki `*.e2e.*` dosyaları) bu
+değiştiriyorsa, o eski davranışı doğrulayan eski test (E2E testleri dahil: `mygort-e2e/` altındaki `*.e2e.*` dosyaları) bu
 istekte geçersiz olur. Kodu eski davranışta bırakma; o eski testin yalnız çelişen beklentisini ölçüte göre güncelle ve her
-böyle dosya için tek satır yaz: `MYCL_OLD_TEST_OBSOLETE: <dosya> :: <eski beklenti> :: <yeni davranış (ACn)>`. Çelişmeyen eski
+böyle dosya için tek satır yaz: `MYGORT_OLD_TEST_OBSOLETE: <dosya> :: <eski beklenti> :: <yeni davranış (ACn)>`. Çelişmeyen eski
 beklentilere dokunma.
 
 ### Tespit prosedürü
@@ -33,7 +33,7 @@ beklentilere dokunma.
    orada yok). Spec'teki HER ölçüt bu istekte bir test ister — davranış onayında "dokunma" denen ölçüt hariç.
 3. **Edge case — her şey zaten green**: Eğer `npm test` zaten her şeyin yeşil olduğunu gösteriyorsa ve bu iterasyon sadece refactor/dokümantasyon ise → tek bir smoke test eklemen yeterli (adında spec'teki ölçüt adları ya da aralığı geçsin, örn. `(AC1-AC3)`); final suite koş + dur. Phase tamamlanır.
 
-**KAPSAMA ÖLÇÜSÜ (MyCL kapıda dosyalardan kendisi ölçer):** her ölçütün adı (`AC1`, `AC2` …), BU İSTEKTE yazdığın ya da
+**KAPSAMA ÖLÇÜSÜ (MyGort kapıda dosyalardan kendisi ölçer):** her ölçütün adı (`AC1`, `AC2` …), BU İSTEKTE yazdığın ya da
 değiştirdiğin bir test dosyasında testin ya da test grubunun ADINDA geçmeli — örn. `it('AC4 ücret alanı boş kalamaz', …)`;
 bütünsel test birden çok ölçütü kapsıyorsa grubun adında hepsi ya da aralık: `describe('randevu ücreti (AC1-AC5)', …)`
 (`AC1-AC5` = AC1…AC5; `AC2, AC4` da olur). Python/Go gibi test adını işlev adında taşıyan dillerde `def test_ac4_…`,
@@ -41,10 +41,10 @@ bütünsel test birden çok ölçütü kapsıyorsa grubun adında hepsi ya da ar
 ölçütünü kapsamaz (ölçüt adları her istekte yeniden başlar). Adı geçmeyen ölçüt = testsiz ölçüt → kapı düşer.
 
 BU iterasyonda eklenen/değişen AC'ler için **gerçek, çalışan testler** yaz;
-önceki iterasyonların testlerine güvenme (onlar bu işi kapsamaz). MyCL testleri
+önceki iterasyonların testlerine güvenme (onlar bu işi kapsamaz). MyGort testleri
 **kendisi koşar** (otoriter anchor) — yani yorum/stub/print ile "yeşil gibi
 göstermek" İŞE YARAMAZ; yalnız gerçekten geçen testler sayılır. Hiçbir audit/
-metadata olayını elle üretme; MyCL kaydı otomatik tutar.
+metadata olayını elle üretme; MyGort kaydı otomatik tutar.
 
 **Strateji**: Her AC için ayrı RED-GREEN-REFACTOR YAPMA. Bunun yerine, **önce BDD
 (davranışı tanımla, dış döngü), sonra TDD (uygula, iç döngü)**:
@@ -81,7 +81,7 @@ ADINA yaz (yukarıdaki KAPSAMA ÖLÇÜSÜ) ki davranış → test → AC izleneb
         When doğru e-posta ve parola ile POST /api/login çağrılır
         Then 200 döner ve oturum çerezi set edilir
 
-`.feature` dosyaları proje kökünde `features/` altında yaşar (`.mycl/`'e DOKUNMA) ve
+`.feature` dosyaları proje kökünde `features/` altında yaşar (`.mygort/`'e DOKUNMA) ve
 COMMIT'lenir (görünürlük = amaç; gitignore'a ekleme).
 
 **İTERASYON-KAPSAMI — ZORLA SOKMA.** Bu görünür dokümantasyon disiplini yalnız YENİ/
@@ -230,7 +230,7 @@ these markers before you finish — nothing warns you mid-run.
 
 ## Error catalog — MANDATORY in every project
 
-The spec includes acceptance criteria for `error_folder/mycl_errors.db`. Phase 5
+The spec includes acceptance criteria for `error_folder/mygort_errors.db`. Phase 5
 patterns.md gives the backend + frontend pattern. You MUST implement:
 
 1. `error_folder/init-errors-db.js` (or stack-equivalent) — creates the
@@ -281,7 +281,7 @@ fix pass. Build them in from the start:
   oldest ones beyond the cap.
 - `GET /api/errors`: return the newest N rows (e.g. 200, newest first) WITHOUT `stack` —
   time, code, location, description, status and solution are enough; the stack trace stays
-  in the database (MyCL's own scanner reads the database file directly).
+  in the database (MyGort's own scanner reads the database file directly).
 - `recordError` must never break the request path: wrap the call in the error middleware in
   try/catch; if recording fails, write only to the server log and still send the original
   error response unchanged. Keep the catch BROAD (test (h) throws an arbitrary error — do NOT
@@ -292,7 +292,7 @@ fix pass. Build them in from the start:
   `catch (err) { logger.error("recording the error failed", { stack: err?.stack ?? String(err) }) }`.
   Then send the original error response unchanged.
 
-Schema (must match exactly so Phase 0 Debug Triage and MyCL's "Hata Ara"
+Schema (must match exactly so Phase 0 Debug Triage and MyGort's "Hata Ara"
 scanner can read it):
 ```sql
 CREATE TABLE IF NOT EXISTS errors (
@@ -307,7 +307,7 @@ CREATE TABLE IF NOT EXISTS errors (
 );
 ```
 
-`solution_tr` is filled by MyCL when an error is fixed (Turkish summary of
+`solution_tr` is filled by MyGort when an error is fixed (Turkish summary of
 the applied solution). Runtime error logging code (middleware /
 ErrorBoundary) should write rows with `resolved=0` and `solution_tr=NULL`.
 
@@ -445,11 +445,11 @@ page. (A server that GENERATES the page sends the policy as a response header �
 
 ## The app runs as a whole — MANDATORY when a backend exists
 
-The project's dev command — **{{DEV_COMMAND}}**, the command MyCL runs to open the app — starts the UI AND
+The project's dev command — **{{DEV_COMMAND}}**, the command MyGort runs to open the app — starts the UI AND
 the server TOGETHER (one command; e.g. a process combiner such as `concurrently` or `npm-run-all` in Node,
 a root `Procfile` (`web:`) in any other ecosystem, or the framework's own dev server when it serves both).
 The UI's API target (the dev proxy or the base address it calls) is the SAME port the server listens on.
-Why: after this phase MyCL restarts the app with exactly that command and opens the entry page in a
+Why: after this phase MyGort restarts the app with exactly that command and opens the entry page in a
 background browser; if a data request the page makes to its own origin cannot connect, returns 5xx or
 404, or the dev server logs a proxy/connection error, this phase fails — green tests alone do not pass it.
 
@@ -601,7 +601,7 @@ Before declaring done, confirm with evidence you actually observed:
   başlıkları kapısı bunu denetler; eksikse faz düşer.
 - **Uygulama bütün hâlinde çalışır (arka uç varsa)**: projenin geliştirme komutu
   ({{DEV_COMMAND}}) arayüzü ve sunucuyu birlikte başlatır; arayüzün API hedefi sunucunun
-  dinlediği kapıdır. MyCL bu fazdan sonra uygulamayı yeniden başlatıp giriş sayfasının veri
+  dinlediği kapıdır. MyGort bu fazdan sonra uygulamayı yeniden başlatıp giriş sayfasının veri
   isteklerini ölçer; bağlanamayan, 5xx ya da 404 dönen istek fazı düşürür.
 - **Clean supersession (iteration > 1)**: when this iteration replaces prior
   behavior, the superseded code is removed or migrated — no dead duplicate of
@@ -624,21 +624,21 @@ only; if it is unavailable you'll be told to proceed with your best judgment.)
   REFACTOR (mandatory cleanup pass — see Zero Technical Debt section above).{{LOCAL_WRITER_RULE}}
 - Use ONLY: Read, Write, Edit, Bash, Glob, Grep.
 - Do NOT create files outside the project root.
-- Do NOT touch `.mycl/` directory (state, audit, traces).
-- Tests must not read, assert on or depend on anything under `.mycl/` (MyCL's
+- Do NOT touch `.mygort/` directory (state, audit, traces).
+- Tests must not read, assert on or depend on anything under `.mygort/` (MyGort's
   own records: decision notes, spec, audit) either: no agent can write there and
-  MyCL rewrites those files itself, so such a test can never be fixed. Test the
+  MyGort rewrites those files itself, so such a test can never be fixed. Test the
   product and the project's own files instead.
 - {{NO_WALL_CLOCK_TEST_RULE}}
-- Do NOT create any audit/logging/emitter file (e.g. `mycl-audit.js`) or anything
-  that writes to `.mycl/` or `audit.log`. MyCL records your edits automatically by
-  observing your tool calls — that is MyCL's own infrastructure, NEVER project code.
+- Do NOT create any audit/logging/emitter file (e.g. `mygort-audit.js`) or anything
+  that writes to `.mygort/` or `audit.log`. MyGort records your edits automatically by
+  observing your tool calls — that is MyGort's own infrastructure, NEVER project code.
 - Do NOT modify `node_modules/`, `dist/`, `build/` directories.
 - **You can not delete files** (shell deletion is closed; do not try `rm`, `git rm`, `unlink`, `mv` or any
-  other way). MyCL deletes files itself, with a backup, BEFORE you start: the structure plan's files to delete
-  and the fix plan's `MYCL_DELETE: <path>` lines are already gone when you begin. Remove every import and use
+  other way). MyGort deletes files itself, with a backup, BEFORE you start: the structure plan's files to delete
+  and the fix plan's `MYGORT_DELETE: <path>` lines are already gone when you begin. Remove every import and use
   of them. If the work needs another file deleted, say so in your final report with its path and why, and finish the rest
-  of the work: MyCL does not delete it during your pass, and the file staying is not yours to work around.
+  of the work: MyGort does not delete it during your pass, and the file staying is not yours to work around.
 - One file per Write call. Use Edit for incremental changes.
 - Bash commands must be idempotent or have clear effects. Avoid long-running
   servers (no `npm start` / `node server.js`); use tests as the verification

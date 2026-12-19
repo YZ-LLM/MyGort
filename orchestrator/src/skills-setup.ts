@@ -62,7 +62,7 @@ export async function ensureAgentSkills(): Promise<"present" | "installed" | "fa
     emitChatMessage(
       "system",
       "⚠️ agent-skills otomatik kurulamadı (ağ/git sorunu olabilir). Elle kurmak için:\n" +
-        `\`git clone ${AGENT_SKILLS_REPO} ~/.mycl/agent-skills\``,
+        `\`git clone ${AGENT_SKILLS_REPO} ~/.mygort/agent-skills\``,
     );
     return "failed";
   }

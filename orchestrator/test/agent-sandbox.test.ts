@@ -112,7 +112,7 @@ describe("agent-sandbox · runtimeAllowFor (platform-aware)", () => {
 });
 
 describe("agent-sandbox · buildAgentSandboxSettings · macOS home-deny + allowRead (E2BIG kök)", () => {
-  const PROJ = "/tmp/mycl-validate/shop";
+  const PROJ = "/tmp/mygort-validate/shop";
   const { settings, denyCount } = buildAgentSandboxSettings({
     projectRoot: PROJ,
     ultracode: false,
@@ -148,7 +148,7 @@ describe("agent-sandbox · buildAgentSandboxSettings · macOS home-deny + allowR
     }
   });
 
-  it("permissions: home Read-deny + proje/runtime Read-allow; .git/.mycl write-deny korunur", () => {
+  it("permissions: home Read-deny + proje/runtime Read-allow; .git/.mygort write-deny korunur", () => {
     const permDeny = (settings.permissions as { deny: string[] }).deny;
     const permAllow = (settings.permissions as { allow: string[] }).allow;
     expect(permDeny).toContain(`Read(/${HOME})`);
@@ -159,15 +159,15 @@ describe("agent-sandbox · buildAgentSandboxSettings · macOS home-deny + allowR
     expect(permAllow).not.toContain(`Read(${HOME}/.ssh/**)`);
     // 2026-07-30: Write(...) formu claude'da dosya izin kontrolüne GİRMİYOR (aracın kendi uyarısı) —
     // koruma Edit(...) ile sağlanıyor (tüm yazma araçlarını kapsar). Etkisiz form kaldırıldı.
-    expect(permDeny).toContain("Edit(//tmp/mycl-validate/shop/.git/**)");
-    expect(permDeny).toContain("Edit(//tmp/mycl-validate/shop/.mycl/**)");
-    expect(permDeny).not.toContain("Write(/tmp/mycl-validate/shop/.git/**)");
+    expect(permDeny).toContain("Edit(//tmp/mygort-validate/shop/.git/**)");
+    expect(permDeny).toContain("Edit(//tmp/mygort-validate/shop/.mygort/**)");
+    expect(permDeny).not.toContain("Write(/tmp/mygort-validate/shop/.git/**)");
     const denyWrite = (settings.sandbox as { filesystem: { denyWrite: string[] } }).filesystem.denyWrite;
     expect(denyWrite).toEqual([
       `${PROJ}/.git`,
       `${PROJ}/.git/**`,
-      `${PROJ}/.mycl`,
-      `${PROJ}/.mycl/**`,
+      `${PROJ}/.mygort`,
+      `${PROJ}/.mygort/**`,
       // Ajan talimat yüzeyi (2026-11-26): ajan kendi/sonraki işçilerin talimatını ve kancalarını yazamaz.
       `${PROJ}/CLAUDE.md`,
       `${PROJ}/CLAUDE.local.md`,
@@ -181,23 +181,23 @@ describe("agent-sandbox · buildAgentSandboxSettings · macOS home-deny + allowR
   // .claude/ ayarlarını (kancalar) ve .mcp.json'u oturuma yükler. Ajan bunlara yazabiliyordu → gerekçesi
   // sonraki işçilere/müfettişlere talimat olarak sızıyor, yazdığı kanca hapis DIŞINDA koşuyordu.
   // YOL BİÇİMİ (2026-11-26, gerçek claude 2.1.332 + macOS denemesi): izin kuralında tek eğik çizgiyle başlayan
-  // yol proje köküne GÖRELİ sayılır → `Edit(/Users/.../.mycl/**)` hiçbir dosyayla eşleşmiyordu ve Write aracı
-  // `.mycl` içine yazabildi. Mutlak yol çift eğik çizgiyle yazılır. Hiçbir Edit kuralı tek çizgili kalmamalı.
+  // yol proje köküne GÖRELİ sayılır → `Edit(/Users/.../.mygort/**)` hiçbir dosyayla eşleşmiyordu ve Write aracı
+  // `.mygort` içine yazabildi. Mutlak yol çift eğik çizgiyle yazılır. Hiçbir Edit kuralı tek çizgili kalmamalı.
   it("her Edit yazma reddi mutlak yol biçiminde (çift eğik çizgi) — tek çizgili kural eşleşmez", () => {
     const permDeny = (settings.permissions as { deny: string[] }).deny;
     const editRules = permDeny.filter((d) => d.startsWith("Edit("));
-    expect(editRules.length).toBeGreaterThanOrEqual(6); // .git + .mycl + 3 dosya + .claude
+    expect(editRules.length).toBeGreaterThanOrEqual(6); // .git + .mygort + 3 dosya + .claude
     for (const r of editRules) expect(r.startsWith(`Edit(/${PROJ}/`)).toBe(true);
   });
 
-  // Mahkeme 4. tur: Edit kuralları kaçışsızdı → "proj [v2]" yolunda `.mycl` kuralı eşleşmez; ev dizini altındaki
+  // Mahkeme 4. tur: Edit kuralları kaçışsızdı → "proj [v2]" yolunda `.mygort` kuralı eşleşmez; ev dizini altındaki
   // projede geniş Read reddi artık olmadığından bu kurallar yazma araçları için tek korumadır.
   it("Edit yazma reddi: proje yolundaki desen karakterleri kaçırılır", () => {
     const { settings: st } = buildAgentSandboxSettings({
       projectRoot: "/srv/proj [v2]/a*b", ultracode: false, policy: "enforce", platform: "darwin", home: "/Users/umit",
     });
     const d = (st.permissions as { deny: string[] }).deny;
-    expect(d).toContain("Edit(//srv/proj \\[v2\\]/a\\*b/.mycl/**)");
+    expect(d).toContain("Edit(//srv/proj \\[v2\\]/a\\*b/.mygort/**)");
     expect(d).toContain("Edit(//srv/proj \\[v2\\]/a\\*b/.git/**)");
     expect(d).toContain("Edit(//srv/proj \\[v2\\]/a\\*b/CLAUDE.md)");
     expect(d).toContain("Edit(//srv/proj \\[v2\\]/a\\*b/.claude/**)");
@@ -297,7 +297,7 @@ describe("agent-sandbox · proje home'un ALTINDA olsa bile allowRead ile re-allo
     [`${HOME}/proj`]: ["cave5", "baska-proje", "gizli [eski]"],
   };
   const listDir = (d: string): string[] | null => tree[d] ?? null;
-  const GUARD = "/opt/mycl/orchestrator/home-guard.mjs";
+  const GUARD = "/opt/mygort/orchestrator/home-guard.mjs";
   const readDeny = (st: Record<string, unknown>): string[] =>
     (st.permissions as { deny: string[] }).deny.filter((r) => r.startsWith("Read("));
   const preToolUse = (st: Record<string, unknown>): Array<{ matcher: string; hooks: Array<{ command: string }> }> =>
@@ -341,7 +341,7 @@ describe("agent-sandbox · proje home'un ALTINDA olsa bile allowRead ile re-allo
     expect(hooks[0]!.matcher).toBe("Read|Write|Edit|MultiEdit|NotebookEdit|NotebookRead|Glob|Grep|LS");
     const cmd = hooks[0]!.hooks[0]!.command;
     expect(cmd.startsWith(`"node" "${GUARD}" --rules `)).toBe(true);
-    // Gerçek çağıran MyCL'in kendi node'unu verir: PATH'te node yoksa kanca sessizce atlanmasın.
+    // Gerçek çağıran MyGort'in kendi node'unu verir: PATH'te node yoksa kanca sessizce atlanmasın.
     const withNode = preToolUse(build(PROJ, { nodePath: "/opt/node/bin/node" }).settings)[0]!.hooks[0]!.command;
     expect(withNode.startsWith(`"/opt/node/bin/node" "${GUARD}" --rules `)).toBe(true);
     const rules = JSON.parse(Buffer.from(cmd.split("--rules ")[1]!, "base64").toString("utf-8"));
@@ -381,7 +381,7 @@ describe("agent-sandbox · proje home'un ALTINDA olsa bile allowRead ile re-allo
       expect(settings.hooks).toBeUndefined();
     }
     // Boşluklu yol güvenlidir (çift tırnak korur).
-    expect(build(`${HOME}/proj/cave5`, { homeGuardPath: "/Applications/MyCL Studio.app/x/home-guard.mjs" })
+    expect(build(`${HOME}/proj/cave5`, { homeGuardPath: "/Applications/MyGort Studio.app/x/home-guard.mjs" })
       .readFallbackReason).toBeUndefined();
     expect(isShellQuoteSafe("/a b/c")).toBe(true);
     expect(isShellQuoteSafe("/a$b")).toBe(false);
@@ -450,7 +450,7 @@ describe("agent-sandbox · proje home'un ALTINDA olsa bile allowRead ile re-allo
 
   it("ev-DIŞI proje (/tmp/...): broad Read(~/**) prompt-deny KORUNUR (regresyon yok)", () => {
     const { settings } = buildAgentSandboxSettings({
-      projectRoot: "/tmp/mycl-x/app", ultracode: false, policy: "enforce", platform: "darwin", home: HOME,
+      projectRoot: "/tmp/mygort-x/app", ultracode: false, policy: "enforce", platform: "darwin", home: HOME,
     });
     const permDeny = (settings.permissions as { deny: string[] }).deny;
     expect(permDeny).toContain(`Read(/${HOME})`);
@@ -517,16 +517,16 @@ describe("agent-sandbox · ultracode merge + policy modları", () => {
   });
 
   // ADLİ DENETİM DÜZELTMESİ (2026-09-10): "off" eskiden HİÇBİR koruma bırakmadan dönüyordu — kum
-  // havuzunu kapatmak, MyCL'in kendi KANIT DEFTERİNİ de ajanın yazmasına açıyordu. Bunlar iki ayrı
+  // havuzunu kapatmak, MyGort'in kendi KANIT DEFTERİNİ de ajanın yazmasına açıyordu. Bunlar iki ayrı
   // karar: kullanıcı işletim sistemi hapsini kapatabilir, ama "hükmün üretildiği kaydı da yaz"
-  // demiş olmaz. Hüküm .mycl/audit.log'dan geri okunuyor; oraya yazabilen kapıyı geçmeden kapının
+  // demiş olmaz. Hüküm .mygort/audit.log'dan geri okunuyor; oraya yazabilen kapıyı geçmeden kapının
   // KAYDINI geçebilir (mahkeme geçici dizinde kanıtladı).
-  it("off olsa BİLE kanıt defteri (.mycl) ve .git yazmaya kapalı kalır", () => {
+  it("off olsa BİLE kanıt defteri (.mygort) ve .git yazmaya kapalı kalır", () => {
     const off = buildAgentSandboxSettings({
       projectRoot: "/tmp/x", ultracode: false, policy: "off", platform: "darwin", home: HOME,
     });
     const deny = (off.settings.permissions as { deny: string[] } | undefined)?.deny ?? [];
-    expect(deny).toContain("Edit(//tmp/x/.mycl/**)");
+    expect(deny).toContain("Edit(//tmp/x/.mygort/**)");
     expect(deny).toContain("Edit(//tmp/x/.git/**)");
     // Talimat yüzeyi de politikadan BAĞIMSIZ korunur (aynı gerekçe: hapsi kapatmak ≠ "ajan kendi
     // talimatını ve kancasını yazsın" demek).
@@ -599,7 +599,7 @@ describe("sandboxSettingsArgs: ev dizini altındaki projede gerçek çağıran d
     ({ [H]: ["proj", ".ssh"], [`${H}/proj`]: ["cave5", "diger"] })[d] ?? null;
   const call = (project: string, over: Record<string, unknown>, emitted: string[]) => {
     const args = sandboxSettingsArgs(project, false, undefined, undefined, {
-      home: H, platform: "darwin", listDir, guardPath: "/opt/mycl/home-guard.mjs",
+      home: H, platform: "darwin", listDir, guardPath: "/opt/mygort/home-guard.mjs",
       exists: () => true, execPath: "/opt/node/bin/node", emit: (t: string) => emitted.push(t), ...over,
     });
     return JSON.parse(args[1] ?? "{}") as {
@@ -613,10 +613,10 @@ describe("sandboxSettingsArgs: ev dizini altındaki projede gerçek çağıran d
     try { fn(); } finally { setSandboxPolicy(prev); }
   };
 
-  it("betik varsa: kanca MyCL'in KENDİ node ikilisiyle koşar, dar kurallar üretilir, uyarı yok", () => withEnforce(() => {
+  it("betik varsa: kanca MyGort'in KENDİ node ikilisiyle koşar, dar kurallar üretilir, uyarı yok", () => withEnforce(() => {
     const emitted: string[] = [];
     const st = call(P, {}, emitted);
-    expect(st.hooks?.PreToolUse?.[0]?.hooks[0]?.command.startsWith('"/opt/node/bin/node" "/opt/mycl/home-guard.mjs" --rules ')).toBe(true);
+    expect(st.hooks?.PreToolUse?.[0]?.hooks[0]?.command.startsWith('"/opt/node/bin/node" "/opt/mygort/home-guard.mjs" --rules ')).toBe(true);
     expect(st.permissions.deny).toContain(`Read(/${H}/.ssh/**)`);
     expect(st.permissions.deny).not.toContain(`Read(/${H})`);
     expect(emitted).toEqual([]);
@@ -659,7 +659,7 @@ describe("sandboxSettingsArgs: policy off iken de yazma reddi GÖNDERİLİR", ()
       expect(args[0]).toBe("--settings");
       const parsed = JSON.parse(args[1] ?? "{}") as { sandbox?: unknown; permissions?: { deny?: string[] } };
       expect(parsed.sandbox).toBeUndefined();
-      expect(parsed.permissions?.deny).toContain("Edit(//tmp/x/.mycl/**)");
+      expect(parsed.permissions?.deny).toContain("Edit(//tmp/x/.mygort/**)");
       expect(parsed.permissions?.deny).toContain("Edit(//tmp/x/CLAUDE.md)");
     } finally {
       setSandboxPolicy(prev);
@@ -818,14 +818,14 @@ describe("sandboxSettingsArgs: kullanıcı düzeyi talimat dosyaları dışlanı
       setSandboxPolicy(policy);
       try {
         const args = sandboxSettingsArgs("/tmp/p187", false, undefined, undefined, {
-          home: "/Users/u", platform: "darwin", listDir: () => null, guardPath: "/opt/mycl/home-guard.mjs",
+          home: "/Users/u", platform: "darwin", listDir: () => null, guardPath: "/opt/mygort/home-guard.mjs",
           exists: () => true, execPath: "/opt/node/bin/node", emit: () => {},
         });
         expect(args).toHaveLength(2);
         expect(args[0]).toBe("--settings");
         const st = JSON.parse(args[1] ?? "{}") as { claudeMdExcludes?: string[]; permissions?: { deny?: string[] }; sandbox?: unknown };
         expect(st.claudeMdExcludes).toEqual(["/Users/u/.claude/CLAUDE.md", "/Users/u/.claude/rules/**"]);
-        expect(st.permissions?.deny).toContain("Edit(//tmp/p187/.mycl/**)");
+        expect(st.permissions?.deny).toContain("Edit(//tmp/p187/.mygort/**)");
         if (policy === "enforce") expect(st.sandbox).toBeDefined();
         else expect(st.sandbox).toBeUndefined();
       } finally {

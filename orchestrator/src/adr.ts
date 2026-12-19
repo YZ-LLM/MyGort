@@ -1,6 +1,6 @@
 // adr — Architecture Decision Records (mimari karar kayıtları).
 //
-// MyCL mimari kararları (.mycl/decisions/ADR-NNNN-<slug>.md, MADR formatı) kalıcı
+// MyGort mimari kararları (.mygort/decisions/ADR-NNNN-<slug>.md, MADR formatı) kalıcı
 // + izlenebilir tutar. SAW (SAFe Agentic Workflow) esinli; mahkeme kararı: salt
 // "dosya yaz" TİYATRODUR → değer için iki şart var ve İKİSİ de burada karşılanır:
 //   1) ÜRETEN: living-docs ajanı (gerçek koddan türetir; uydurmaz). Bkz. living-docs.ts.
@@ -21,7 +21,7 @@ import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { log } from "./logger.js";
 
-export const DECISIONS_DIR_REL = join(".mycl", "decisions");
+export const DECISIONS_DIR_REL = join(".mygort", "decisions");
 
 /** Tek mimari karar — living-docs ajanının {kind:docs} bloğundan gelir. */
 export interface AdrDecision {
@@ -154,7 +154,7 @@ async function loadExistingAdrs(projectRoot: string): Promise<Map<string, Existi
 }
 
 /**
- * Kararları `.mycl/decisions/` altına yaz. Numara + tarih KORUNUR (içerik değişmediyse).
+ * Kararları `.mygort/decisions/` altına yaz. Numara + tarih KORUNUR (içerik değişmediyse).
  * `today` deterministik damgalanır (LLM'e ürettirilmez — halüsinasyon riski).
  * ASLA throw etmez (yan-yarar; ana pipeline bloklanmaz) — hata görünür log döner.
  * Döner: yazılan dosya sayısı + dizin yolu.

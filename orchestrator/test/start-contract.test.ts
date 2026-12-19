@@ -17,7 +17,7 @@ const base = {
 
 let root: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-start-contract-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-start-contract-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });

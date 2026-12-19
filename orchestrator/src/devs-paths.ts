@@ -63,9 +63,9 @@ export async function ensurePendingIterationDir(projectRoot: string, ts: number)
 }
 
 // ---- Faz 2/3: per-iterasyon spec yazım/okuma (YZLLM 2026-06-16) ----
-// Codegen'in spec'i YAZDIĞI (Faz 4) ve OKUDUĞU (Faz 5/8/9) yer artık kök `.mycl/spec.md` DEĞİL,
+// Codegen'in spec'i YAZDIĞI (Faz 4) ve OKUDUĞU (Faz 5/8/9) yer artık kök `.mygort/spec.md` DEĞİL,
 // `devs/_pending/<ts>/iter-spec.md` — her iterasyon yalnız KENDİ spec'ini görür (karışma yapısal imkansız).
-// Kök `.mycl/spec.md` ÇAPRAZ-iterasyon hafıza (Faz 2 compliance / recall) için AYRI kalır (Faz 4'te tazelenir).
+// Kök `.mygort/spec.md` ÇAPRAZ-iterasyon hafıza (Faz 2 compliance / recall) için AYRI kalır (Faz 4'te tazelenir).
 
 const SPEC_ARTIFACT_NAME = "iter-spec.md";
 
@@ -82,20 +82,20 @@ export function pendingSpecPath(projectRoot: string, ts: number): string {
 
 /**
  * Codegen-okur spec yolu (state'ten). `iteration_started_at` varsa per-iter `iter-spec.md`;
- * yoksa (Faz 0 garantiler — gelmemeli) DEFANSİF olarak eski `.mycl/spec.md`. Read-site'lar bunu kullanır.
+ * yoksa (Faz 0 garantiler — gelmemeli) DEFANSİF olarak eski `.mygort/spec.md`. Read-site'lar bunu kullanır.
  */
 export function currentSpecPath(
   state: Pick<State, "project_root" | "iteration_started_at">,
 ): string {
   return state.iteration_started_at
     ? pendingSpecPath(state.project_root, state.iteration_started_at)
-    : join(state.project_root, ".mycl", "spec.md");
+    : join(state.project_root, ".mygort", "spec.md");
 }
 
 /**
  * SAF (prompt 176 A): proje köküne göre yol sürmekte olan yinelemelerin klasöründe mi (`devs/_pending`, onaylı spec
  * `devs/_pending/<ts>/iter-spec.md` burada). Ajan yazma engelinin tek kaynağı: SDK yazma araçları (`tool-handlers.ts`), SDK kabuk
- * muhafızı (`bash-guard.ts`) ve CLI kum havuzu (`agent-sandbox.ts`). Bu klasöre yalnız MyCL'in kendisi yazar (Faz 4 onay akışı,
+ * muhafızı (`bash-guard.ts`) ve CLI kum havuzu (`agent-sandbox.ts`). Bu klasöre yalnız MyGort'in kendisi yazar (Faz 4 onay akışı,
  * akış sonu taşıması); hiçbir ajan aracı yazmaz. Klasörün tamamı kapalı: dosyayı korumak klasörün silinmesini ya da taşınmasını
  * önlemez.
  */
@@ -131,7 +131,7 @@ export function currentSpecRelPath(
 ): string {
   return state.iteration_started_at
     ? join("devs", "_pending", formatIterationTs(state.iteration_started_at), SPEC_ARTIFACT_NAME)
-    : join(".mycl", "spec.md");
+    : join(".mygort", "spec.md");
 }
 
 /**
@@ -153,8 +153,8 @@ export function withDevsPath(
 /**
  * SAF: "bu faz için spec gerekli" mesajı — GERÇEKTEN aranan yolu söyler.
  *
- * CANLI ZARAR (2026-09-17): mesaj sabit `.mycl/spec.md` yazıyordu ama kontrol `currentSpecPath` ile
- * `devs/_pending/<ts>/iter-spec.md` yapılıyordu. Kullanıcı (ve MyCL'i inceleyen asistan) var olan
+ * CANLI ZARAR (2026-09-17): mesaj sabit `.mygort/spec.md` yazıyordu ama kontrol `currentSpecPath` ile
+ * `devs/_pending/<ts>/iter-spec.md` yapılıyordu. Kullanıcı (ve MyGort'i inceleyen asistan) var olan
  * bir dosyayı yanlış yerde arayıp "spec kayboldu, sahte yeşil" diye YANLIŞ teşhis koydu — spec
  * aslında devs yolunda sapasağlam duruyordu (sha256'sı onay kaydıyla byte-aynı). Yanlış yol söyleyen
  * bir mesaj, sessiz kalmaktan daha zararlı: insanı yanlış tarafa koşturuyor.

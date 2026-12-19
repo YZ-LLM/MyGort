@@ -12,7 +12,7 @@ describe("history-loader", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-history-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-history-"));
   });
 
   afterEach(async () => {
@@ -107,7 +107,7 @@ describe("history-loader", () => {
   });
 
   it("corrupted JSON line is skipped silently", async () => {
-    const dir = join(projectRoot, ".mycl");
+    const dir = join(projectRoot, ".mygort");
     await mkdir(dir, { recursive: true });
     const file = join(dir, "history.log");
     await writeFile(
@@ -206,14 +206,14 @@ describe("history-loader", () => {
 describe("loadMessages — chat adil kotası", () => {
   let projectRoot: string;
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-history-fair-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-history-fair-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
   });
 
   it("limit'i aşan stream deltası varken eski chat mesajları YİNE gelir", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
     const lines: string[] = [];
     // Önce 5 chat (eski), sonra 500 stream delta (yeni) — eski davranışta limit=100
     // pencereyi deltalar doldurur, chat hiç gelmezdi.
@@ -223,7 +223,7 @@ describe("loadMessages — chat adil kotası", () => {
     for (let i = 0; i < 500; i++) {
       lines.push(JSON.stringify({ ts: 2000 + i, kind: "claude_stream", data: { sub: "text", text: "x" } }));
     }
-    await writeFile(join(projectRoot, ".mycl", "history.log"), lines.join("\n") + "\n");
+    await writeFile(join(projectRoot, ".mygort", "history.log"), lines.join("\n") + "\n");
     const res = await loadMessages(projectRoot, { since_ts: 0, limit: 100 });
     const chats = res.events.filter((e) => e.kind === "chat_message");
     expect(chats).toHaveLength(5); // hepsi geldi (ayrı kota)

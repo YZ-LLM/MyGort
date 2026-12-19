@@ -32,7 +32,7 @@ export function hasInstallRecipe(bin: string): boolean {
 }
 
 /**
- * SAF (prompt 42): bir tarama komutunun kurulabilir güvenlik aracı. İlk sözcük tarifteyse o; MyCL'in osv-scanner
+ * SAF (prompt 42): bir tarama komutunun kurulabilir güvenlik aracı. İlk sözcük tarifteyse o; MyGort'in osv-scanner
  * sarmalayıcısı (`node …/osv-scan.mjs`) `osv-scanner`. Öteki komutlarda null (kurucu çağrılmaz, davranış aynen).
  */
 export function securityToolForCommand(cmd: string): string | null {
@@ -99,7 +99,7 @@ export async function ensureSecurityToolOnce(
       emitChatMessage(
         "error",
         `❌ \`${bin}\` kurulu ama PATH'te değil (büyük olasılıkla \`~/go/bin\`) — taramalar onu bulamıyor. ` +
-          "`~/go/bin` klasörünü PATH'e ekleyip MyCL'i yeniden başlat.",
+          "`~/go/bin` klasörünü PATH'e ekleyip MyGort'i yeniden başlat.",
       );
       ok = false;
     }

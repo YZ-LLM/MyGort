@@ -60,7 +60,7 @@ export function isTodoCommentLine(line: string): boolean {
 
 /**
  * SAF: satırda bir konumdan önceki metin (`prefix`) bir yorum başlatıcısı taşıyor mu — `isTodoCommentLine`'ın satır içi kuralı,
- * prompt 218 C'de `.mycl/` yolunun yorumda mı kodda mı geçtiğine bakmak için ortak işleve çıkarıldı (kural aynı).
+ * prompt 218 C'de `.mygort/` yolunun yorumda mı kodda mı geçtiğine bakmak için ortak işleve çıkarıldı (kural aynı).
  */
 export function commentStartsBefore(prefix: string): boolean {
   // `#` ve `--` yalnız satır başında ya da boşluktan sonra (`this.#alan`, `"#fff"`, `i--` yorum değil); `//` önünde `:`
@@ -122,7 +122,7 @@ export const SECURITY_TECH_DEBT_CATEGORIES: ReadonlySet<string> = new Set(["hard
 
 /**
  * FIX D (YZLLM 2026-07-01): kabul-anahtarı — (dosya + kategori + normalize snippet). Kullanıcı bir bulguyu
- * KALICI kabul edince bu anahtar `.mycl/accepted-findings.jsonl`'e yazılır; scanTechDebt eşleşen anahtarı ATLAR.
+ * KALICI kabul edince bu anahtar `.mygort/accepted-findings.jsonl`'e yazılır; scanTechDebt eşleşen anahtarı ATLAR.
  * NORMALİZASYON: path ayraçları `/`, snippet lower-case + boşluk sadeleştirme → ufak biçim farkları eşleşmeyi
  * bozmaz. İdempotent (tekrar normalize güvenli). FARKLI snippet → farklı anahtar → güvenlik korunur (yeni parola işaretlenir).
  */
@@ -223,7 +223,7 @@ export function scanTechDebt(
  * FIX D: son (kabul-edilebilir) tech-debt bulguları — projeRoot → dosya bazlı mevcut bulgular. `tdd-tech-debt-detected`
  * audit event'i kısaltılmış satır metni taşıdığından KALICI kabul yazarken tam snippet'e buradan erişilir. Faz 8 kapısı
  * her değerlendirmede depoyu sıfırlayıp kendi taramasıyla doldurur (2026-11-28; tek kaynak kapı anındaki tarama).
- * Bellek-içi (döngü tek-oturum) — kalıcılık `.mycl/accepted-findings.jsonl`'de.
+ * Bellek-içi (döngü tek-oturum) — kalıcılık `.mygort/accepted-findings.jsonl`'de.
  */
 const _lastTechDebtFindings = new Map<string, { file: string; category: string; excerpt: string }[]>();
 

@@ -5,7 +5,7 @@
 // mock'lu (gerçek spawn / API çağrısı YOK) — saf yönlendirme + tag-strip testi.
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import type { MyclConfig, AgentBackend } from "../src/config.js";
+import type { MyGortConfig, AgentBackend } from "../src/config.js";
 
 const runClaudeCliMock = vi.fn();
 vi.mock("../src/cli-run.js", () => ({
@@ -35,13 +35,11 @@ vi.mock("../src/logger.js", () => ({
 }));
 
 import { translate } from "../src/translator.js";
-import { selectModelForTask } from "../src/model-catalog.js";
+import { MAGNITUDE_TEAM_MODELS } from "../src/magnitude.js";
 
-// Prompt 214 (bilinçli davranış değişikliği): çevirmen sabit düşük sınıf modeli yerine iş tablosunun çeviri satırından çözülen
-// modeli (dengeli sınıf) kullanır; config'teki çevirmen alanı ("claude-sonnet-4-6") yine yok sayılır.
-const TRANSLATION_MODEL = selectModelForTask("translation", undefined).modelId;
+// Ümit 2026-12-19: çevirmen modeli Ayarlar'dan seçilebilir; config'teki çevirmen alanı ("claude-sonnet-4-6") kullanılır.
 
-function makeConfig(translatorBackend: AgentBackend): MyclConfig {
+function makeConfig(translatorBackend: AgentBackend): MyGortConfig {
   return {
     api_keys: { translator: "sk-test", main: "sk-test" },
     selected_models: { translator: "claude-sonnet-4-6", main: "claude-opus-4-8" },
@@ -53,7 +51,7 @@ function makeConfig(translatorBackend: AgentBackend): MyclConfig {
       claude_subprocess_spawn: 10_000,
       claude_first_event: 60_000,
     },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 }
 
 // SDK content yardımcısı — Anthropic.messages.create dönüşü.
@@ -80,12 +78,12 @@ describe("translate — backend yönlendirme", () => {
     const res = await translate(makeConfig("cli"), "Hello world", "en-to-tr");
 
     expect(res.text).toBe("Merhaba dünya");
-    expect(res.model).toBe(TRANSLATION_MODEL); // dengeli sınıfın modeli (config.selected_models.translator yok sayılır)
+    expect(res.model).toBe("claude-sonnet-4-6"); // Ayarlar'daki çevirmen seçimi (Ümit 2026-12-19)
     expect(runClaudeCliMock).toHaveBeenCalledTimes(1);
     expect(sdkCreateMock).not.toHaveBeenCalled();
 
     const opts = runClaudeCliMock.mock.calls[0][0];
-    expect(opts.modelId).toBe(TRANSLATION_MODEL); // dengeli sınıfın modeli
+    expect(opts.modelId).toBe("claude-sonnet-4-6"); // Ayarlar'daki çevirmen seçimi
     expect(opts.userMessage).toContain("Hello world");
     expect(opts.userMessage).toContain("<text_to_translate>");
     expect(typeof opts.systemPrompt).toBe("string");
@@ -178,10 +176,9 @@ describe("translate — backend yönlendirme", () => {
   });
 });
 
-// Prompt 214 (Ümit'in kararı): çevirmen dengeli sınıfın modeliyle koşar; kayıtlı çevirmen değeri (eski dosyalarda düşük sınıf
-// modeli) hiçbir çağrının modelini belirlemez.
-describe("translate — model dengeli sınıftan (prompt 214)", () => {
-  it("dengeli sınıf seçiliyse o modelle koşar; kayıtlı claude-haiku-4-5 okunmaz", async () => {
+// Ümit 2026-12-19: çevirmen (Tercüman) modeli Ayarlar'dan seçilebilir.
+describe("translate — model Ayarlar'daki çevirmen seçimi (Ümit 2026-12-19)", () => {
+  it("kayıtlı çevirmen seçimiyle koşar; dengeli sınıf seçimi onu değiştirmez", async () => {
     runClaudeCliMock.mockResolvedValue({ ok: true, text: "Merhaba", toolUses: [], turns: 1 });
     const cfg = makeConfig("cli");
     cfg.selected_models = {
@@ -190,7 +187,29 @@ describe("translate — model dengeli sınıftan (prompt 214)", () => {
       model_tiers: { balanced: "claude-sonnet-4-6" },
     };
     const res = await translate(cfg, "Hello", "en-to-tr");
-    expect(res.model).toBe("claude-sonnet-4-6");
-    expect(runClaudeCliMock.mock.calls[0][0].modelId).toBe("claude-sonnet-4-6");
+    expect(res.model).toBe("claude-haiku-4-5");
+    expect(runClaudeCliMock.mock.calls[0][0].modelId).toBe("claude-haiku-4-5");
+  });
+
+  it("çevirmen seçimi boşsa varsayılan gemma 4 E4B ile Magnitude (SDK) yolundan koşar; CLI denenmez", async () => {
+    sdkCreateMock.mockResolvedValue(sdkText("Merhaba"));
+    const cfg = makeConfig("cli");
+    cfg.selected_models = { ...cfg.selected_models, translator: "" };
+    const res = await translate(cfg, "Hello", "en-to-tr");
+    expect(res.model).toBe(MAGNITUDE_TEAM_MODELS.E4B);
+    expect(sdkCreateMock).toHaveBeenCalledTimes(1);
+    expect(sdkCreateMock.mock.calls[0][0].model).toBe(MAGNITUDE_TEAM_MODELS.E4B);
+    expect(runClaudeCliMock).not.toHaveBeenCalled();
+  });
+
+  it("Magnitude lokal çevirmen + auto backend → Magnitude (SDK) yolu; claude CLI yoksa bile hata vermez", async () => {
+    claudeAvailable = false;
+    sdkCreateMock.mockResolvedValue(sdkText("Merhaba"));
+    const cfg = makeConfig("auto");
+    cfg.selected_models = { ...cfg.selected_models, translator: MAGNITUDE_TEAM_MODELS.E4B };
+    const res = await translate(cfg, "Hello", "en-to-tr");
+    expect(res.text).toBe("Merhaba");
+    expect(res.model).toBe(MAGNITUDE_TEAM_MODELS.E4B);
+    expect(runClaudeCliMock).not.toHaveBeenCalled();
   });
 });

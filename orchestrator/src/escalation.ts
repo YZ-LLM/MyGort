@@ -9,7 +9,7 @@
 
 import { describeModel, MODEL_CATALOG, selectModelForTask, selectEffortForTask, type ModelTier, type TaskKind } from "./model-catalog.js";
 import type { State } from "./types.js";
-import { effortBaseForModel, type MyclConfig } from "./config.js";
+import { effortBaseForModel, resolvePhaseModel, type MyGortConfig } from "./config.js";
 
 /**
  * Faz domain'i → iş türü (TaskKind). Sınıf iş türünden gelir (`TASK_RELEVANCE`, prompt 211): planlayan ve denetleyen fazlar
@@ -29,6 +29,18 @@ const DOMAIN_TO_TASK: Record<string, TaskKind> = {
 };
 const UNKNOWN_DOMAIN_TASK: TaskKind = "review";
 
+const DOMAIN_TO_PHASE: Record<string, number> = {
+  intent: 1,
+  audit: 2,
+  briefing: 3,
+  spec: 4,
+  "ui-codegen": 5,
+  "db-design": 7,
+  "tdd-codegen": 8,
+  "tdd-fix": 8,
+  "risk-review": 9,
+};
+
 /**
  * Bir fazın (domain'in) model+eforu — İŞ TÜRÜNE göre çözülür (YZLLM 2026-06-16, merdiven KALDIRILDI). Tırmanma yok: her faz
  * kendi iş türüne uygun model+eforla TEK seferde çalışır. config KRAL: sınıf→model config'ten (`model_tiers`), efor
@@ -37,21 +49,24 @@ const UNKNOWN_DOMAIN_TASK: TaskKind = "review";
  */
 export function escalatedModelEffort(
   _state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   domain: string,
 ): { modelId: string; modelLabel: string; effort: string } {
   const task: TaskKind = DOMAIN_TO_TASK[domain] ?? UNKNOWN_DOMAIN_TASK;
   const m = selectModelForTask(task, config.selected_models.model_tiers);
+  const phaseId = DOMAIN_TO_PHASE[domain];
+  const resolvedId = phaseId !== undefined ? resolvePhaseModel(config, phaseId, m.modelId) : m.modelId;
+  const resolvedLabel = resolvedId === m.modelId ? m.label : describeModel(resolvedId, m.tier).label;
   // Prompt 213: taban, işlevin döndürdüğü sınıf modelinden (sınıf eforu seçiliyse o, değilse genel efor); iş türü kuralı üstüne.
-  const effort = selectEffortForTask(task, effortBaseForModel(config, m.modelId));
+  const effort = selectEffortForTask(task, effortBaseForModel(config, resolvedId));
   // NOT: `m.fromCatalog` BİLEREK taşınmıyor. Katalog dışı model uyarısı config yüklenirken ve ayar
   // kaydedilirken TEK yerden basılıyor (emitUnknownModelWarning); buradan da taşımak, hiçbir fazın
   // okumadığı ölü bir alan olurdu (mahkeme: yarım bağlanmış boru). Gerekirse tek satırla geri gelir.
-  return { modelId: m.modelId, modelLabel: m.label, effort };
+  return { modelId: resolvedId, modelLabel: resolvedLabel, effort };
 }
 
 // ───────── Prompt 160 (Ümit'in isteği): Faz 9 denetçisi kodu yazan Faz 8 modelinden FARKLI ─────────
-// "farklı aileden seçeriz ya da farklı model seçeriz. hiç bişey yapamazsa bi alt ya da üst versiyon numarasını seçer mycl."
+// "farklı aileden seçeriz ya da farklı model seçeriz. hiç bişey yapamazsa bi alt ya da üst versiyon numarasını seçer mygort."
 // Kendi kendini denetleme denetim değildir. Yeni modül yok: var olan seçim hattında saf bir kural. Efor değişmez.
 
 /**
@@ -102,7 +117,7 @@ export function distinctReviewerModel(
 
 /** Denetçi adayı havuzu: kullanıcının iş seviyesi modelleri → statik katalog → bu oturumda keşfedilenler (tekrar yok). */
 export function reviewerPool(
-  config: MyclConfig,
+  config: MyGortConfig,
   discovered: ReadonlyArray<{ id: string; tier?: ModelTier }> = [],
 ): PoolModel[] {
   const out: PoolModel[] = [];
@@ -126,7 +141,7 @@ export function reviewerPool(
  */
 export function resolveRiskReviewer(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   discovered: ReadonlyArray<{ id: string; tier?: ModelTier }> = [],
   /** Faz 8'in GERÇEKTEN kullandığı model (`phase-8-writer-model` olayı); yoksa `tdd-codegen` çözümü. */
   writerOverride?: string,

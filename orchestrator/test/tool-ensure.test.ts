@@ -13,14 +13,14 @@ import {
 beforeEach(() => _resetSecurityToolInstallState());
 
 describe("securityToolForCommand — komutun kurulabilir aracı", () => {
-  it("tarifteki araçlar ve MyCL'in osv sarmalayıcısı", () => {
+  it("tarifteki araçlar ve MyGort'in osv sarmalayıcısı", () => {
     expect(securityToolForCommand("semgrep --config auto . --error")).toBe("semgrep");
     expect(securityToolForCommand("gitleaks detect --source src/")).toBe("gitleaks");
-    expect(securityToolForCommand('node "/opt/mycl/osv-scan.mjs" .')).toBe("osv-scanner");
+    expect(securityToolForCommand('node "/opt/mygort/osv-scan.mjs" .')).toBe("osv-scanner");
     expect(securityToolForCommand("nuclei -u http://localhost")).toBe("nuclei");
   });
   it("tarifte olmayan araç → null (kurucu çağrılmaz)", () => {
-    expect(securityToolForCommand('node "/opt/mycl/csp-check.mjs"')).toBeNull();
+    expect(securityToolForCommand('node "/opt/mygort/csp-check.mjs"')).toBeNull();
     expect(securityToolForCommand("npm run lint")).toBeNull();
     expect(securityToolForCommand("snyk test")).toBeNull();
   });

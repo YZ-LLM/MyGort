@@ -13,7 +13,7 @@ import {
   setPlanMode,
   type PlanProposal,
 } from "../src/plan-mode.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import { selectModelForTask } from "../src/model-catalog.js";
 
 const VALID_RAW = [
@@ -75,13 +75,13 @@ describe("formatPlanTR", () => {
 describe("persistPlan", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-plan-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-plan-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("onaylanan plan .mycl/plans/<ts>.md olarak yazılır", async () => {
+  it("onaylanan plan .mygort/plans/<ts>.md olarak yazılır", async () => {
     const p = await persistPlan(root, {
       title_tr: "Kalıcı İz",
       summary_tr: "Özet.",
@@ -107,7 +107,7 @@ describe("plan modu singleton", () => {
 
 // YZLLM 2026-08-04: "plan moduna aldığımda planı Fable 5 yapsın."
 describe("resolvePlanModel — planı hangi model yazar", () => {
-  const cfg = (planModel?: string, tiers?: Record<string, string>): MyclConfig =>
+  const cfg = (planModel?: string, tiers?: Record<string, string>): MyGortConfig =>
     ({
       selected_models: {
         translator: "claude-haiku-4-5",
@@ -116,7 +116,7 @@ describe("resolvePlanModel — planı hangi model yazar", () => {
         ...(tiers ? { model_tiers: tiers } : {}),
       },
       claude_code_flags: { effort: "max" },
-    }) as unknown as MyclConfig;
+    }) as unknown as MyGortConfig;
 
   it("plan_model BOŞSA bugünkü davranış birebir korunur (dengeli katman + orkestrasyon eforu)", () => {
     const r = resolvePlanModel(cfg(undefined, { balanced: "claude-sonnet-5", strong: "claude-opus-5" }));

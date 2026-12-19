@@ -1,6 +1,6 @@
-# MyCL İterasyon Pipeline'ı — 17 Fazın Her Biri Ne İş Yapar
+# MyGort İterasyon Pipeline'ı — 17 Fazın Her Biri Ne İş Yapar
 
-> Bu doküman, MyCL orkestratörünün bir geliştirme iterasyonunda koştuğu **17 fazın** her birinin
+> Bu doküman, MyGort orkestratörünün bir geliştirme iterasyonunda koştuğu **17 fazın** her birinin
 > gerçek koddan (controller + `phase-registry.ts` + şablon + gate) çıkarılmış eksiksiz açıklamasıdır.
 > Kaynak: `orchestrator/src/phase-*.ts`, `orchestrator/src/phase-registry.ts` (`PHASE_SPECS`),
 > `orchestrator/src/base/*`, `assets/templates/phase-*.md`, `assets/profiles|security-rules/*`.
@@ -16,7 +16,7 @@ bir gate hatası takibinde içeriden tetiklenir; kullanıcı bug raporları Faz 
 | Sınıf | Ne yapar | Örnek fazlar |
 |---|---|---|
 | `qa` | Soru sorar / onay alır (askq); LLM soru-cevap | 1, 2, 6, 9 |
-| `production` | Bir artefakt üretir (`.mycl/*.md`) + onay ister | 3, 4, 7 |
+| `production` | Bir artefakt üretir (`.mygort/*.md`) + onay ister | 3, 4, 7 |
 | `codegen` | Gerçek kod yazar (Read/Edit/Write/Bash döngüsü) | 0, 5, 8 |
 | `mechanical` | Yerel komut koşar (lint/test/build…), **LLM kullanmaz** | 10–17 |
 
@@ -73,7 +73,7 @@ okunur; `npm`/`Next` hiçbir yere hardcode edilmez; profilde anahtar yoksa **gö
 
 ## Faz 1 — Niyet Toplama (Intent Gathering) · qa · zorunlu
 
-**Amaç.** Kullanıcının bu MyCL penceresine bağlı proje için ne yapmak/değiştirmek istediğini netleştirir.
+**Amaç.** Kullanıcının bu MyGort penceresine bağlı proje için ne yapmak/değiştirmek istediğini netleştirir.
 Türkçe ham niyeti çevirmenle İngilizceye çevirir; şablona **deterministik kodbase snapshot** + alakalı
 proje bağlamı + konuşma bağlamını enjekte eder; sonra qa-askq base controller'ını koşar. Ajan yalnız
 "inşa edileni DEĞİŞTİRECEK" belirsizlikleri sorar (hedef ≤3, sert tavan 4 soru), gerisini muhafazakâr
@@ -135,11 +135,11 @@ Ayrıca `classifyProjectType` (çevirmen rolünün seçili modeli) ile proje tip
 **Amaç.** Faz 2'nin zenginleştirilmiş niyetini yapısal bir mühendislik brifine çevirir: başlık, özet,
 kanonik etiketler (`auth`, `crud`, `ui:web`, `database:*`, `dev_workflow:*`…), paydaşlar, kısıtlar. Ayrıca
 bu iterasyonun **kapsamını** belirler — `write_brief` enum'u [5,6,7,8]'i değerlendirir, **ama** kullanıcının
-kapsam onayı gerçekte yalnız **Faz 5 (UI) ve Faz 7 (DB)'yi** düşürebilir; Faz 6 (UI varsa) ve Faz 8 zorunludur. `write_brief` ile bir kez yazar → `.mycl/brief.md`, sonra `request_brief_approval`
+kapsam onayı gerçekte yalnız **Faz 5 (UI) ve Faz 7 (DB)'yi** düşürebilir; Faz 6 (UI varsa) ve Faz 8 zorunludur. `write_brief` ile bir kez yazar → `.mygort/brief.md`, sonra `request_brief_approval`
 ile onay ister.
 
 - **Girdi:** `state.intent_summary` (yoksa fail); `phase-03-brief.md` şablonu; konuşma bağlamı.
-- **Çıktı:** `.mycl/brief.md`; `statePatch.needed_phases_proposed = computeNeededPhases(…)` (zorunlular +
+- **Çıktı:** `.mygort/brief.md`; `statePatch.needed_phases_proposed = computeNeededPhases(…)` (zorunlular +
   geçerli opsiyoneller). Audit: `phase-3-brief-approve`, `phase-3-complete`. ADR karar-kaydı (`appendDecision`).
 - **Kapı & denetim:** production-schema base controller'ın Approve/Revise/Cancel askq'si. `gate_module_path`
   registry'de yazar ama **dosya yok** — tamamlanma controller'ın `complete` dönüşü + `recordPhaseComplete(3)`.
@@ -185,13 +185,13 @@ varsayımlar. `write_spec` ile bir kez yazılır, `request_spec_approval` ile on
 
 **Amaç.** Spec'teki arayüzü sıfırdan yazar veya var olanı genişletir: UI bileşenleri/sayfaları + **tam bir
 `package.json`** (import edilen her kütüphane dependencies'e) üretir; ajan kurulum/build/dev-server
-**ÇALIŞTIRMAZ** — yalnız dosya yazar. Ajan durunca **MyCL bağımlılıkları kendisi senkron kurar** (profilden),
+**ÇALIŞTIRMAZ** — yalnız dosya yazar. Ajan durunca **MyGort bağımlılıkları kendisi senkron kurar** (profilden),
 dev server'ı arka planda başlatıp tarayıcıyı açar (Faz 6 için ayakta olmalı). Ürettiği kod **%100 CSP-uyumlu**
 olmalı (unsafe-* yok). İki mod: normal (sıfırdan/genişletme) ve **tweak** (Faz 6 revize talebiyle minimal değişiklik).
 
 - **Girdi:** Faz 4 spec'i; prototip-cache (`applyPrototype` golden baseline); `pending_ui_tweak`;
   `state.stack` (install/build); `ui_complexity` + `design_workflow` flag.
-- **Çıktı:** UI dosyaları + `package.json`; opsiyonel `.mycl/design.md`. Emit edilen audit'ler: `ui-file-write`,
+- **Çıktı:** UI dosyaları + `package.json`; opsiyonel `.mygort/design.md`. Emit edilen audit'ler: `ui-file-write`,
   `ui-dev-server-spawn`, `phase-5-complete` + CSP/kurulum/dev-server durum event'leri. `dev_server_pid`.
   (Registry'deki `required_audits`=ui-file-write/**ui-ready**/phase-5-complete'te "ui-ready" **vestigial** — kodda
   emit edilmez; codegen fazında gate'i sürmez, tamamlanma çıktı-tabanlıdır.)
@@ -212,7 +212,7 @@ olmalı (unsafe-* yok). İki mod: normal (sıfırdan/genişletme) ve **tweak** (
   - **no-change-needed:** ajan hiç dosya yazmazsa "kod zaten spec'i karşılıyor" → temiz geç (loop fix).
   - Dış dev server tespiti: portta 2xx varsa yeniden başlatmaz (dev-ortam ≠ proje sorunu).
   - `snapshotBeforeAutofix` → ajanın sildiği geri alınabilir; başarıda `disarmRollback`.
-  - **Tasarım fan-out** (design_workflow): architect/ux/security/data paralel → sentez → `.mycl/design.md`.
+  - **Tasarım fan-out** (design_workflow): architect/ux/security/data paralel → sentez → `.mygort/design.md`.
   - Atlama YALNIZ yapısal `skip_ui_phases` (library/cli/api/ml/game) + spec'te UI işareti yok (regex tek
     başına skip vermez — yıkıcı yanlış-skip önlemi).
 - **Anahtar dosyalar:** `phase-5.ts`, `phase-registry.ts:176-201`, `base/codegen-controller.ts`,
@@ -249,13 +249,13 @@ Kullanıcının bir sonraki mesajı `approve_ui` / `revise_ui` / `cancel_pipelin
 
 **Amaç.** Spec'in ima ettiği veri modelini yapısal DB şemasına + migration planına çevirir: tablolar/alanlar/
 PK/FK/index'ler + sıralı **çalıştırılabilir DDL/DML SQL** migration'ları. `write_db_schema` (title+tables+
-migrations zorunlu) → `request_db_approval`. Onayla `.mycl/db-schema.md` render edilir VE her migration
-`.mycl/migrations/NNN-<slug>.sql`'e yazılır (Faz 8 uygular). `pending_db_fix` set ise **hedefli-fix** modu
+migrations zorunlu) → `request_db_approval`. Onayla `.mygort/db-schema.md` render edilir VE her migration
+`.mygort/migrations/NNN-<slug>.sql`'e yazılır (Faz 8 uygular). `pending_db_fix` set ise **hedefli-fix** modu
 (tüm şemayı yeniden tasarlamaz).
 
 - **Girdi:** `state.intent_summary`; `phase-07-db.md`; `buildRelevantEngineeringBrief`; `pending_db_fix`;
   `state.stack` (Postgres/SQLite/MySQL SQL hedefi).
-- **Çıktı:** `.mycl/db-schema.md` + `.mycl/migrations/*.sql`. `statePatch.pending_migrations`. Audit:
+- **Çıktı:** `.mygort/db-schema.md` + `.mygort/migrations/*.sql`. `statePatch.pending_migrations`. Audit:
   `phase-7-db-approve`, `phase-7-complete`. ADR kaydı.
 - **Kapı & denetim:** `approved` + migration dosyaları başarıyla yazıldı. **Migration yazımı başarısızsa →
   `fail`** (eskiden sessizce `complete` dönüp Faz 8'e gidiyordu — FROZEN-GOAL fix).
@@ -275,8 +275,8 @@ migrations zorunlu) → `request_db_approval`. Onayla `.mycl/db-schema.md` rende
 **Amaç.** Faz 4 spec'ini **davranış-önce çift döngüyle** koda döker: önce her yeni/değişen AC için insan-okur
 `features/*.feature` Gherkin dosyası (**dış döngü**, çalıştırılmaz — parser/runner yok, stack-bağımsız), sonra
 smoke-first + integration-first **TDD** (kırmızı-yeşil-refactor, **iç döngü**). Ajan test yazar, prod kod yazar,
-test koşar; MyCL her Write/Edit'i observer ile izler (`tdd-test-write`/`tdd-prod-write`/`tdd-green`/`tdd-red`).
-Faz sonunda **MyCL profil tam-suite'ini KENDİ koşar** (bütünlük çapası) — ajanın "yeşil" raporuna körü körüne
+test koşar; MyGort her Write/Edit'i observer ile izler (`tdd-test-write`/`tdd-prod-write`/`tdd-green`/`tdd-red`).
+Faz sonunda **MyGort profil tam-suite'ini KENDİ koşar** (bütünlük çapası) — ajanın "yeşil" raporuna körü körüne
 güvenmez, gerçek exit-code otoriter olur. Sıfır teknik borç zorlanır; gerçek-yeşil suite'te **mutasyon probu +
 bağımsız düşman-test yazarı** ile sahte-yeşil avlanır.
 
@@ -284,7 +284,7 @@ bağımsız düşman-test yazarı** ile sahte-yeşil avlanır.
   fix routing); `pending_behavior_consent_note`; iterasyon sınırı; profil test komutu (bütünlük çapası).
 - **Çıktı:** `features/*.feature` + prod/test kodu. Audit: `tdd-test-write`, `tdd-prod-write`,
   `bdd-scenario-write`, `tdd-green/red`, `tdd-tech-debt-detected/clean`, `tdd-tests-weak`, `tdd-unverified`,
-  `phase-8-complete`, `behavior-consent-violation`. `.mycl/handoffs.jsonl`. `tdd_compliance_score`.
+  `phase-8-complete`, `behavior-consent-violation`. `.mygort/handoffs.jsonl`. `tdd_compliance_score`.
 - **Kapı & denetim (hepsi gerekir):** yeşil ölçüsü (`decideTddGate`: düzeltme kipi dışında ölçüt adı taşıyan akışta
   ölçüt kapsaması; öteki durumlarda yeşil sonuç OLAYI sayısı `greens ≥ minGreens`, AC'ye orantılı) VE son event `tdd-green` VE
   `techDebtCount===0` VE bütünlük çapası son 10 event'te tdd-green VE (fix modunda) **repro kırmızı-önce-yeşil**
@@ -294,7 +294,7 @@ bağımsız düşman-test yazarı** ile sahte-yeşil avlanır.
 - **Stack-bağımsızlık:** test komutu `profile_key:test`'ten (13 runner tanınır); yok/ayrıştırılamaz →
   baseline null + `tdd-unverified` görünür. `.feature` bilerek stack-bağımsız (ayrı BDD çerçevesi kurma).
 - **Dikkat çeken davranışlar:**
-  - **Bütünlük çapası** (`runIntegrityAnchor`): tam-suite'i MyCL koşar → yanlış-green + regresyon elenir.
+  - **Bütünlük çapası** (`runIntegrityAnchor`): tam-suite'i MyGort koşar → yanlış-green + regresyon elenir.
   - **Sahte-yeşil panzehiri:** `runMutationProbe` (değişen dosyayı boz, test kırmızıya dönmeli) +
     `runAdversarialTester` (bağımsız kod-kıran ajan).
   - **Regresyon-farkında verdict:** fix öncesi baseline; yalnız önceden-kırık testler kalırsa geçer, yeni
@@ -410,7 +410,7 @@ data-sanitization + web-security (custom YAML), gitleaks. En riskli faz olduğu 
   - BLOCKING: `index.ts` `next===13` özel dalı; MEDIUM dahil bloklar.
   - semgrep `tool_error_codes=[2]`: crash/bozuk-kural exit 2 → bulgu değil → skip; gerçek bulgu exit 1 blocking.
   - gitleaks kurulu değil → skip; leak → exit 1 blocking (`--source src/`).
-  - `isMyclToolBroken`: csp/headers `.mjs` module-not-found → **PROJE hatası değil** → skip (güvenlik açığı değil).
+  - `isMyGortToolBroken`: csp/headers `.mjs` module-not-found → **PROJE hatası değil** → skip (güvenlik açığı değil).
 - **Anahtar dosyalar:** `phase-registry.ts:344-440`, `index.ts:4799-5027`, `base/mechanical-runner.ts:332-491`,
   `csp-check.mjs`, `headers-check.mjs`, `assets/security-rules/*.yml`.
 

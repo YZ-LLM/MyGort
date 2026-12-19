@@ -5,7 +5,7 @@
 // bunu çağırır. Her emit ayrıca debug log'a tee edilir.
 //
 // Persistence (Feature 3, 2026-05-20): emitChatMessage/emitTranslation/
-// emitClaudeStream her birinin aktif proje varsa `<project>/.mycl/history.log`
+// emitClaudeStream her birinin aktif proje varsa `<project>/.mygort/history.log`
 // dosyasına append eder. setHistoryRoot ile aktif proje yolu set edilir
 // (handleOpenProject'te). Full fidelity — skip-persist guard yok.
 
@@ -100,7 +100,7 @@ export function emitChatMessage(
     modelRole?: ChatModelRole;
   },
 ): void {
-  // Kullanıcı talebi (2026-05-23): MyCL chat'te assistant cümleleri tek satıra.
+  // Kullanıcı talebi (2026-05-23): MyGort chat'te assistant cümleleri tek satıra.
   // Bir satırda 2 cümle olmayacak şekilde sentence boundary'lerde newline.
   // Sadece assistant role'üne uygulanır — user/system/error mesajlar dokunulmaz
   // (system mesajları çoğu tek cümle veya yapılandırılmış emoji + label).
@@ -355,7 +355,7 @@ interface PhaseCostBucket {
   /**
    * YZLLM 2026-06-17: Faz-içi toplam askq-bekleme süresi (ms). Her askq emit→cevap
    * aralığı buraya eklenir. Faz süresinden (duration_ms) çıkarılır — kullanıcının
-   * soruya cevap verme beklemesi MyCL çalışması DEĞİL (Faz 1 niyet "27dk" görünüyordu
+   * soruya cevap verme beklemesi MyGort çalışması DEĞİL (Faz 1 niyet "27dk" görünüyordu
    * ama çoğu cevap-bekleme). Oto-cevaplanan askq'lerde ~0 (sorun değil).
    */
   askqWaitMs: number;
@@ -518,7 +518,7 @@ export function emitIterationIntent(text: string | null | undefined): void {
 
 /**
  * Sticky loading bar — uzun-running operasyonlar (Phase 6 fix turn, Hata Ara
- * scan, Phase 0 D1/D3) sırasında MyCL ana chat panelinde gösterilir. Caller
+ * scan, Phase 0 D1/D3) sırasında MyGort ana chat panelinde gösterilir. Caller
  * try/finally ile emitPhaseIdle eşleştirmek ZORUNDA — eşleşmezse banner
  * kalıcı görünür kalır.
  */
@@ -726,15 +726,15 @@ export function emitAgentEvent(opts: {
 }): void {
   const payload = { ...opts, ts: opts.ts ?? Date.now(), ev_id: ++_agentEvId };
   emit("agent_event", payload);
-  // Kalıcı iz (kör nokta kalmasın): UI'ya ephemeral gösterilen her olay .mycl/traces/agents.jsonl'a da yazılır.
+  // Kalıcı iz (kör nokta kalmasın): UI'ya ephemeral gösterilen her olay .mygort/traces/agents.jsonl'a da yazılır.
   void traceAgentEvent(payload);
 }
 
-// NOT (2026-08-03): `emitUserGuide` KALDIRILDI — MyCL arayüzündeki "Kılavuz" butonu kaldırıldığından
+// NOT (2026-08-03): `emitUserGuide` KALDIRILDI — MyGort arayüzündeki "Kılavuz" butonu kaldırıldığından
 // (kılavuz artık HEDEF projenin içinde: /kilavuz sayfası + "?" penceresi) ön yüz bu olayı zaten
 // yok sayıyordu. Ölü olay yolu temizlendi; teknik doküman push'u (aşağıda) kullanımda kalıyor.
 
-/** YZLLM 2026-06-14: TR teknik dökümanı (.mycl/tech-doc.md) MyCL penceresine push. */
+/** YZLLM 2026-06-14: TR teknik dökümanı (.mygort/tech-doc.md) MyGort penceresine push. */
 export function emitTechDoc(content: string): void {
   emit("tech_doc", { content });
 }

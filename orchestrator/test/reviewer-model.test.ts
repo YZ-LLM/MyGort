@@ -1,9 +1,9 @@
 // Prompt 160 (Ümit'in isteği): Faz 9 risk incelemesi kodu yazan Faz 8 modelinden FARKLI bir modelle koşar. "farklı aileden
-// seçeriz ya da farklı model seçeriz. hiç bişey yapamazsa bi alt ya da üst versiyon numarasını seçer mycl."
+// seçeriz ya da farklı model seçeriz. hiç bişey yapamazsa bi alt ya da üst versiyon numarasını seçer mygort."
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import {
   distinctReviewerModel,
   escalatedModelEffort,
@@ -53,7 +53,7 @@ describe("distinctReviewerModel — tablo", () => {
 
 describe("havuz ve çözüm", () => {
   const cfg = (tiers: Record<string, string> = {}) =>
-    ({ selected_models: { model_tiers: tiers }, claude_code_flags: { effort: "max" } }) as unknown as MyclConfig;
+    ({ selected_models: { model_tiers: tiers }, claude_code_flags: { effort: "max" } }) as unknown as MyGortConfig;
   it("havuz sırası: kullanıcının iş seviyesi modelleri → katalog → keşif; tekrar yok", () => {
     const pool = reviewerPool(cfg({ strong: "claude-opus-4-8" }), [{ id: "claude-mythos-1", tier: "strong" }, { id: "claude-opus-5" }]);
     expect(pool[0]).toEqual({ id: "claude-opus-4-8", tier: "strong" });
@@ -105,7 +105,7 @@ describe("yazar Faz 8'in gerçekten kullandığı model (düzeltme kipi dahil)",
   });
   // Prompt 211: Faz 3 planı kalktı; durumdaki eski plan yok sayılır, yazar yine olaydan ya da tablodan gelir.
   it("yazar verilirse (Faz 8'in olayı) tablo çözümü yerine o kullanılır; eski plan yok sayılır", () => {
-    const c = { selected_models: { model_tiers: {} }, claude_code_flags: { effort: "max" } } as unknown as MyclConfig;
+    const c = { selected_models: { model_tiers: {} }, claude_code_flags: { effort: "max" } } as unknown as MyGortConfig;
     const st = {
       iteration_count: 1,
       iteration_started_at: 5,

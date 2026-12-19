@@ -13,7 +13,7 @@ const NO_DEV = {
 describe("runMaintenance — bölüm izolasyonu + görünür atlama", () => {
   it("unknown stack: outdated/update GÖRÜNÜR atlanır; taramalar + Full Test yine koşar", async () => {
     const state = {
-      project_root: "/tmp/nonexistent-mycl-maintenance",
+      project_root: "/tmp/nonexistent-mygort-maintenance",
       stack: "unknown",
       project_type: "web",
     } as unknown as State;

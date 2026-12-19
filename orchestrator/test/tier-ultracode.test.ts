@@ -6,7 +6,7 @@
 //
 // Gerçek `claude` süreci başlatılmaz, model çağrılmaz: argv üreten saf işlevler, saf yardımcılar ve kaynak metni. Kum havuzu
 // politikası "off" yapılır ki ayar üretimi ev dizinini listelemesin (`--settings` değeri yine üretilir). Ayar dosyası testleri
-// MYCL_HOME ile geçici dizine yazar — kullanıcının ~/.mycl dosyasına dokunmaz.
+// MYGORT_HOME ile geçici dizine yazar — kullanıcının ~/.mygort dosyasına dokunmaz.
 
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
@@ -23,7 +23,7 @@ import {
   readClaudeCodeFlags,
   tierUltracodeForModel,
   tierUltracodeNotice,
-  type MyclConfig,
+  type MyGortConfig,
 } from "../src/config.js";
 import {
   cliUltracodeAndEffort,
@@ -38,11 +38,11 @@ const STRONG = "claude-opus-4-8";
 const BALANCED = "claude-sonnet-5-5";
 const OTHER = "claude-katalog-disi-test"; // hiçbir sınıfta olmayan model
 const TIERS = { strong: STRONG, balanced: BALANCED };
-const cfg = (byTier?: Record<string, unknown>, effort?: string, tiers: Record<string, string> = TIERS): MyclConfig =>
+const cfg = (byTier?: Record<string, unknown>, effort?: string, tiers: Record<string, string> = TIERS): MyGortConfig =>
   ({
     selected_models: { model_tiers: tiers },
     claude_code_flags: { effort, ...(byTier ? { ultracode_by_tier: byTier } : {}) },
-  }) as unknown as MyclConfig;
+  }) as unknown as MyGortConfig;
 const src = (rel: string) => oneLine(codeText(readFileSync(new URL(rel, import.meta.url), "utf-8")));
 
 /** Faz 3 (brief), Faz 4 (spec) ve Faz 7 (veritabanı tasarımı) ajanının politikası (`base/production-schema-cli-backend.ts`). */
@@ -57,14 +57,14 @@ const POLICIES: Array<[string, string[]]> = [
 const EFFORTS = [undefined, "low", "medium", "high", "xhigh", "max", "ultracode"] as const;
 const TIER_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
-const runBase = { systemPrompt: "s", userMessage: "u", modelId: "m", cwd: "/tmp/mycl-sinif-ultracode" };
+const runBase = { systemPrompt: "s", userMessage: "u", modelId: "m", cwd: "/tmp/mygort-sinif-ultracode" };
 const sessionBase = {
   sessionId: "00000000-0000-4000-8000-000000000000",
   resume: false,
   userMessage: "u",
   systemPrompt: "s",
   modelId: "m",
-  cwd: "/tmp/mycl-sinif-ultracode",
+  cwd: "/tmp/mygort-sinif-ultracode",
 };
 const runArgs = (o: Record<string, unknown>) => buildCliRunArgs({ ...runBase, ...o } as unknown as CliRunOpts, null);
 const sessionArgs = (o: Record<string, unknown>) =>
@@ -132,7 +132,7 @@ describe("(a) anahtar açıkken: --settings içinde ultracode, --effort korunur;
         effort_by_tier: { strong: "max", balanced: "high" },
         ultracode_by_tier: { strong: true, balanced: true },
       },
-    } as unknown as MyclConfig;
+    } as unknown as MyGortConfig;
     for (const [model, want] of [[STRONG, "max"], [BALANCED, "high"]] as const) {
       const a = sessionArgs({
         modelId: model,
@@ -231,13 +231,13 @@ describe("(c) ayar: birleştirme, kayıt ve geri bildirim", () => {
     let dir = "";
     let prevHome: string | undefined;
     beforeEach(async () => {
-      dir = await mkdtemp(join(tmpdir(), "mycl-tier-ultracode-"));
-      prevHome = process.env.MYCL_HOME;
-      process.env.MYCL_HOME = dir;
+      dir = await mkdtemp(join(tmpdir(), "mygort-tier-ultracode-"));
+      prevHome = process.env.MYGORT_HOME;
+      process.env.MYGORT_HOME = dir;
     });
     afterEach(async () => {
-      if (prevHome === undefined) delete process.env.MYCL_HOME;
-      else process.env.MYCL_HOME = prevHome;
+      if (prevHome === undefined) delete process.env.MYGORT_HOME;
+      else process.env.MYGORT_HOME = prevHome;
       await rm(dir, { recursive: true, force: true });
     });
 

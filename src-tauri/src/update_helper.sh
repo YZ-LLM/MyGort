@@ -1,5 +1,5 @@
 #!/bin/bash
-# MyCL Studio — full-update helper. Tauri-spawned, detached.
+# MyGort Studio — full-update helper. Tauri-spawned, detached.
 # Args: $1 = current .app bundle path
 #       $2 = parent (Tauri) PID
 #       $3 = source root (Rust env!("CARGO_MANIFEST_DIR")/.. ile geçirilir)
@@ -8,7 +8,7 @@
 # 3) Parent process'in ölmesini bekle (max 30 sn)
 # 4) Eski .app'i sil, yenisini source'tan kopyala
 # 5) Open .app — kullanıcı yeniden açılmış sürümü görür
-# Hata → /tmp/mycl-update.log + Console.app'te göster, exit 1
+# Hata → /tmp/mygort-update.log + Console.app'te göster, exit 1
 set -e
 
 # .app Finder'dan launched ise PATH minimal (`/usr/bin:/bin:/usr/sbin:/sbin`).
@@ -19,7 +19,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:/usr/bin:/bin:${P
 APP_PATH="$1"
 PARENT_PID="$2"
 SRC="$3"
-LOG=/tmp/mycl-update.log
+LOG=/tmp/mygort-update.log
 
 if [ -z "$SRC" ] || [ ! -d "$SRC" ]; then
   echo "ERROR: SRC argümanı eksik veya geçersiz dizin: '$SRC'" >>"$LOG"
@@ -27,10 +27,10 @@ if [ -z "$SRC" ] || [ ! -d "$SRC" ]; then
   exit 1
 fi
 
-NEW_APP="$SRC/src-tauri/target/release/bundle/macos/MyCL Studio.app"
-NEW_BIN="$NEW_APP/Contents/MacOS/mycl-v14"
+NEW_APP="$SRC/src-tauri/target/release/bundle/macos/MyGort Studio.app"
+NEW_BIN="$NEW_APP/Contents/MacOS/mygort-v14"
 
-echo "=== mycl update $(date) ===" >"$LOG"
+echo "=== mygort update $(date) ===" >"$LOG"
 echo "APP_PATH=$APP_PATH" >>"$LOG"
 echo "PARENT_PID=$PARENT_PID" >>"$LOG"
 echo "SRC=$SRC" >>"$LOG"
@@ -63,6 +63,6 @@ while kill -0 "$PARENT_PID" 2>/dev/null; do
 done
 
 rm -rf "$APP_PATH"
-cp -R "$SRC/src-tauri/target/release/bundle/macos/MyCL Studio.app" "$APP_PATH"
+cp -R "$SRC/src-tauri/target/release/bundle/macos/MyGort Studio.app" "$APP_PATH"
 open "$APP_PATH"
 echo "=== update OK $(date) ===" >>"$LOG"

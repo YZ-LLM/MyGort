@@ -96,9 +96,9 @@ export function predictPipelineCost(
 
 // ───────── Faz başına süre tahmini ve karşılaştırma (prompt 149) ─────────
 // Ümit'in isteği: "faz 3 ya da faz 4 de yapılacak işin her adımının zaman maliyetini de söylese harika olurdu … faz 17 bitince
-// de zaman maliyetleri tuttu mu ona bakarız. böylece zamanla hangi işi ne kadar zamanda yaptığını daha iyi bilir mycl." Model
-// tahmin ETMEZ; MyCL kayıttan hesaplar. Kaynak sırası: (a) bu projenin `cost.jsonl`'ı (aynı iş türü), (b) ortak kayıt
-// (`~/.mycl/phase-durations.jsonl`; yığın + iş türü anahtarlı), (c) `phase-budget.ts` tablosundan başlangıç değeri (bütçenin üçte
+// de zaman maliyetleri tuttu mu ona bakarız. böylece zamanla hangi işi ne kadar zamanda yaptığını daha iyi bilir mygort." Model
+// tahmin ETMEZ; MyGort kayıttan hesaplar. Kaynak sırası: (a) bu projenin `cost.jsonl`'ı (aynı iş türü), (b) ortak kayıt
+// (`~/.mygort/phase-durations.jsonl`; yığın + iş türü anahtarlı), (c) `phase-budget.ts` tablosundan başlangıç değeri (bütçenin üçte
 // biri; tablo tek kaynak). Faz 6 tahmine girmez (kullanıcı bekler); atlanacak faz 0.
 
 
@@ -132,7 +132,7 @@ export interface PhaseEstimate {
 /** Tahmine giren fazlar: 1-17, Faz 6 hariç (kullanıcının incelemesini bekler). */
 export const ESTIMATE_PHASES: readonly number[] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
-/** Prompt 280: bu MyCL sürecinin başlangıcı. Sürdürülen işte (önceki süreç kesildi) süre tablosu yalnız bu koşuyu sayar. */
+/** Prompt 280: bu MyGort sürecinin başlangıcı. Sürdürülen işte (önceki süreç kesildi) süre tablosu yalnız bu koşuyu sayar. */
 export const PROCESS_STARTED_AT = Date.now();
 
 /** SAF: bir yinelemedeki faz süreleri (aynı fazın birden çok girişi toplanır); prompt 280: `sinceTs` verilirse yalnız o andan sonra yazılan kayıtlar. */
@@ -248,7 +248,7 @@ export async function recordRealAppVerifyDuration(projectRoot: string, windowSta
     ts: now,
     phase: 16,
     event: REALAPP_VERIFY_TIMING_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `ms=${Math.max(0, now - windowStart)}`,
   }).catch((e: unknown) => log.warn("cost-forecast", "doğrulama süresi denetim kaydına yazılamadı", e));
   return now;
@@ -379,7 +379,7 @@ export function sharedRecordsForRun(input: {
   return out;
 }
 
-/** Ortak kaydın yolu (`~/.mycl/phase-durations.jsonl`). */
+/** Ortak kaydın yolu (`~/.mygort/phase-durations.jsonl`). */
 export function sharedDurationsPath(): string {
   return pathJoin(globalConfigDir(), "phase-durations.jsonl");
 }

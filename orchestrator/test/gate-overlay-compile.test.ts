@@ -315,7 +315,7 @@ describe("dosya sistemine dokunan bölüm", () => {
       const hash = await persistOverlay(root, overlay);
       const raw = await readFile(overlayCurrentPath(root), "utf-8");
       expect(createHash("sha256").update(raw).digest("hex")).toBe(hash);
-      const entries = await readdir(join(root, ".mycl", "overlays"));
+      const entries = await readdir(join(root, ".mygort", "overlays"));
       expect(entries.filter((e) => e.endsWith(".tmp"))).toHaveLength(0);
       expect(await readActiveOverlay(root)).toEqual(overlay);
     });
@@ -344,13 +344,13 @@ describe("dosya sistemine dokunan bölüm", () => {
     });
 
     it("bozuk JSON → THROW (AD-8: 'okunamıyor' ile 'kısıt yok' aynı şey değil)", async () => {
-      await mkdir(join(root, ".mycl", "overlays"), { recursive: true });
+      await mkdir(join(root, ".mygort", "overlays"), { recursive: true });
       await writeFile(overlayCurrentPath(root), "{ bu json değil", "utf-8");
       await expect(readActiveOverlay(root)).rejects.toThrow(/overlay gecersiz/);
     });
 
     it("yapısı bozuk overlay → THROW", async () => {
-      await mkdir(join(root, ".mycl", "overlays"), { recursive: true });
+      await mkdir(join(root, ".mygort", "overlays"), { recursive: true });
       await writeFile(
         overlayCurrentPath(root),
         JSON.stringify({ overlay_version: 1, pool_version: 1, iteration_key: "x", compiled_at: 1, selections: "hepsi", baselines: {} }),
@@ -364,12 +364,12 @@ describe("dosya sistemine dokunan bölüm", () => {
     it("türetilmiş dizinler her derinlikte elenir, kalanlar bağlama girer", async () => {
       await mkdir(join(root, "src", "components"), { recursive: true });
       await mkdir(join(root, "packages", "web", "node_modules", "x"), { recursive: true });
-      await mkdir(join(root, ".mycl"), { recursive: true });
+      await mkdir(join(root, ".mygort"), { recursive: true });
       await writeFile(join(root, "package.json"), "{}", "utf-8");
       await writeFile(join(root, "src", "app.ts"), "x", "utf-8");
       await writeFile(join(root, "src", "components", "Btn.tsx"), "x", "utf-8");
       await writeFile(join(root, "packages", "web", "node_modules", "x", "index.js"), "x", "utf-8");
-      await writeFile(join(root, ".mycl", "state.json"), "{}", "utf-8");
+      await writeFile(join(root, ".mygort", "state.json"), "{}", "utf-8");
 
       const inv = await buildOverlayInventory(root);
       expect(inv.truncated).toBe(false);
@@ -420,15 +420,15 @@ describe("mahkeme: bütünlük kaydı ve doğrulanmış geri yükleme", () => {
   let proot = "";
 
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "mycl-home-"));
-    prevHome = process.env.MYCL_HOME;
-    process.env.MYCL_HOME = home; // kayıt GERÇEK ~/.mycl'e değil geçici eve yazılsın
-    proot = await mkdtemp(join(tmpdir(), "mycl-ov-int-"));
+    home = await mkdtemp(join(tmpdir(), "mygort-home-"));
+    prevHome = process.env.MYGORT_HOME;
+    process.env.MYGORT_HOME = home; // kayıt GERÇEK ~/.mygort'e değil geçici eve yazılsın
+    proot = await mkdtemp(join(tmpdir(), "mygort-ov-int-"));
   });
 
   afterEach(async () => {
-    if (prevHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = prevHome;
     await rm(home, { recursive: true, force: true });
     await rm(proot, { recursive: true, force: true });
   });
@@ -477,7 +477,7 @@ describe("mahkeme: bütünlük kaydı ve doğrulanmış geri yükleme", () => {
     expect(r.status === "ok" ? r.overlay.selections : null).toEqual([{ gate_id: "file_immutable", params: { path: "a.ts" } }]);
   });
 
-  it("KURCALAMA: dosya sonradan değiştirilirse yükleme INVALID (ajan .mycl'e yazabilir — kayda güvenilir)", async () => {
+  it("KURCALAMA: dosya sonradan değiştirilirse yükleme INVALID (ajan .mygort'e yazabilir — kayda güvenilir)", async () => {
     await persistOverlay(proot, ov("iter1-100") as never);
     const cur = overlayCurrentPath(proot);
     const body = JSON.parse(await readFile(cur, "utf-8"));

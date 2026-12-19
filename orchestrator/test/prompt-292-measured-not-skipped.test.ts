@@ -26,7 +26,7 @@ const runner = (phase: number, extraCmd: string) =>
     },
     pass_event: "perf-pass",
   });
-const audit = () => readFile(join(root, ".mycl/audit.log"), "utf-8");
+const audit = () => readFile(join(root, ".mygort/audit.log"), "utf-8");
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "p292-"));
@@ -46,8 +46,8 @@ describe("saf yardımcılar", () => {
   it("bilgi kuralı yalnız Faz 11 ve 12 (Faz 10 lint ve Faz 13 güvenlik bugünkü gibi atlama)", () => {
     expect([10, 11, 12, 13].map(mainSkipIsInfoWhenCovered)).toEqual([false, true, true, false]);
   });
-  it("işletim sisteminin engellediği araç ve MyCL'in bozuk aracı bilgiye çevrilmez (hükümde KISMİ korunur)", () => {
-    expect([...MAIN_SKIP_STAYS_VISIBLE].sort()).toEqual(["killed_at_start", "mycl_tool_broken"]);
+  it("işletim sisteminin engellediği araç ve MyGort'in bozuk aracı bilgiye çevrilmez (hükümde KISMİ korunur)", () => {
+    expect([...MAIN_SKIP_STAYS_VISIBLE].sort()).toEqual(["killed_at_start", "mygort_tool_broken"]);
   });
 });
 
@@ -80,7 +80,7 @@ describe("ana komut atlaması", () => {
 
 describe("hüküm", () => {
   const ev = (phase: number, event: string, detail?: string): AuditEvent =>
-    ({ ts: 1, phase, event, caller: "mycl-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
+    ({ ts: 1, phase, event, caller: "mygort-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
   it("bilgi olayı hükümde atlama gibi okunur (eski sırayla aynı sonuç)", () => {
     const old = [ev(12, "perf-fail"), ev(12, "phase-12-skipped", "missing_command"), ev(12, "phase-12-complete")];
     const now = [ev(12, "perf-fail"), ev(12, "phase-12-main-not-run", "missing_command measured_by=x"), ev(12, "phase-12-complete")];

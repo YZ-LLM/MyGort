@@ -40,7 +40,7 @@ function captureInChunks(text: string, size = 97): string {
 }
 
 async function mkProject(pkg: object): Promise<string> {
-  const dir = await fs.mkdtemp(join(tmpdir(), "mycl-dev-out-"));
+  const dir = await fs.mkdtemp(join(tmpdir(), "mygort-dev-out-"));
   await fs.writeFile(join(dir, "package.json"), JSON.stringify(pkg));
   return dir;
 }

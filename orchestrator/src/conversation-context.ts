@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "./claude-api.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { isSubscriptionMode } from "./subscription-mode.js";
 import { runClaudeCli } from "./cli-run.js";
 import { loadMessages } from "./history-loader.js";
@@ -62,7 +62,7 @@ function hashMessages(messages: string[]): string {
 
 // Özet sistem promptu — SDK ve CLI yolları aynı talimatı kullanır (drift yok).
 const SUMMARY_SYSTEM =
-  "You summarize a conversation between a user (developer, Turkish-speaking) and an AI assistant (MyCL Studio, an AI development IDE). Output 1-2 SHORT English sentences capturing what the user has been asking about. No preamble, no quotes, no 'The user...' prefix — just the topic in plain English. Example: 'User is debugging a survey creation page; reported it doesn't work, then asked for clarification of the issue.'";
+  "You summarize a conversation between a user (developer, Turkish-speaking) and an AI assistant (MyGort Studio, an AI development IDE). Output 1-2 SHORT English sentences capturing what the user has been asking about. No preamble, no quotes, no 'The user...' prefix — just the topic in plain English. Example: 'User is debugging a survey creation page; reported it doesn't work, then asked for clarification of the issue.'";
 
 function summaryUserMessage(olderMessages: string[]): string {
   const numbered = olderMessages.map((m, i) => `${i + 1}. ${m}`).join("\n");
@@ -88,7 +88,7 @@ export function cliSummaryUserMessage(olderMessages: string[]): string {
 }
 
 async function generateSummary(
-  config: MyclConfig,
+  config: MyGortConfig,
   olderMessages: string[],
 ): Promise<string> {
   // Tek factory (kod-analiz): SDK 0.102 timeout regresyonu burada da açıktı; özet hang ederse
@@ -120,7 +120,7 @@ async function generateSummary(
  * atlanıyordu; artık CLI ile üretilir (bağlam-zenginleştirme paritesi).
  */
 async function generateSummaryViaCli(
-  config: MyclConfig,
+  config: MyGortConfig,
   olderMessages: string[],
 ): Promise<string> {
   const res = await runClaudeCli({
@@ -139,7 +139,7 @@ async function generateSummaryViaCli(
 }
 
 export async function buildConversationContext(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   opts?: { recentLanguage?: "raw" | "en" },
 ): Promise<ConversationContext> {

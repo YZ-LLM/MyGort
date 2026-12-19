@@ -5,7 +5,7 @@
 // parseAgentDecision GERÇEK (validation paritesi).
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import type { MyclConfig } from "../../src/config.js";
+import type { MyGortConfig } from "../../src/config.js";
 import type { State } from "../../src/types.js";
 
 const runClaudeCliMock = vi.fn();
@@ -83,7 +83,7 @@ describe("extractDecisionJson", () => {
 
 // --- CliOrchestratorBackend.respond ---
 
-function makeConfig(): MyclConfig {
+function makeConfig(): MyGortConfig {
   return {
     selected_models: { translator: "claude-sonnet-4-6", main: "claude-opus-4-8", orchestrator: "claude-opus-4-8" },
     api_keys: { translator: "k", main: "k" },
@@ -91,7 +91,7 @@ function makeConfig(): MyclConfig {
     agent_backends: { orchestrator: "cli", translator: "api", main: "api" },
     features: {},
     timeouts_ms: { translator: 30000, claude_subprocess_spawn: 10000, claude_first_event: 60000 },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 }
 
 const state = { project_root: "/tmp/proj", current_phase: 1 } as unknown as State;

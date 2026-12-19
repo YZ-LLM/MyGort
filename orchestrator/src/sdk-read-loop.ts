@@ -14,7 +14,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { runTurn, type ApiMessage } from "./claude-api.js";
 import { executeTool, TOOLS_CODEGEN, type ToolContext } from "./tool-handlers.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { log } from "./logger.js";
 
 /** assistant content'ten düz metni çıkar. SAF. */
@@ -92,7 +92,7 @@ async function beforeDeadline<T>(p: Promise<T>, deadlineAt: number | undefined):
  * Fail-closed: hata/tavan aşımı → `ok:false` (çağıran görünür şekilde ele alır, sessiz "başarılı" yok).
  */
 export async function runReadOnlySdkLoop(
-  config: MyclConfig,
+  config: MyGortConfig,
   apiKey: string,
   opts: SdkReadLoopOpts,
 ): Promise<SdkReadLoopResult> {

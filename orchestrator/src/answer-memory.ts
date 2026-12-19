@@ -1,7 +1,7 @@
 // answer-memory — kullanıcının TEKRARLAYAN sorulara verdiği cevabı KALICI hatırlar (append-only NDJSON).
 //
-// Yer: <project_root>/.mycl/answer-memory.jsonl
-// Amaç (YZLLM 2026-07-03): aynı soru (aynı hata-imzası / faz-kapsamı) yeniden gelince MyCL baştan
+// Yer: <project_root>/.mygort/answer-memory.jsonl
+// Amaç (YZLLM 2026-07-03): aynı soru (aynı hata-imzası / faz-kapsamı) yeniden gelince MyGort baştan
 // sormak yerine önceki cevabı hatırlar → "aynı cevabı kullanayım mı?" 3 kademeli merdiven:
 //   Kademe 1 (ilk kez)      → tam soru sorulur, cevap buraya yazılır (reuseApproved=false).
 //   Kademe 2 (yine)         → "geçen sefer X demiştin, aynısını kullanayım mı?" — Evet → şimdi uygula + reuseApproved=true.
@@ -13,7 +13,7 @@
 //
 // audit.ts append-only desenini birebir yansıtır: O_APPEND atomic satır yazımı; okuma bozuk satırı atlar,
 // dosya yoksa []. SON SATIR KAZANIR: aynı key için en son yazılan kayıt geçerlidir (güncelleme = yeni satır
-// eklemek; eski satır kalabilir). Manuel sıfırlama: `.mycl/answer-memory.jsonl` ilgili satır(lar)ı sil
+// eklemek; eski satır kalabilir). Manuel sıfırlama: `.mygort/answer-memory.jsonl` ilgili satır(lar)ı sil
 // (accepted-findings.jsonl ile aynı operatör alışkanlığı — geri alınabilir).
 
 import { promises as fs } from "node:fs";
@@ -28,7 +28,7 @@ import {
   OPT_SOLVE,
 } from "./error-analysis.js";
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const ANSWER_MEMORY_FILE = "answer-memory.jsonl";
 
 // Kademe 2 onay askq'sının sabit etiketleri (index.ts handleAskqAnswer BİREBİR bunlarla eşleşir → tek kaynak).
@@ -73,7 +73,7 @@ export function classifyAnswer(answer: string): AnswerKind {
 }
 
 function memoryPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, ANSWER_MEMORY_FILE);
+  return join(projectRoot, MYGORT_DIR, ANSWER_MEMORY_FILE);
 }
 
 /** Tek kayıt append eder (O_APPEND atomic; audit deseni). */

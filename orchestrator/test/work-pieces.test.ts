@@ -158,7 +158,7 @@ describe("splitParentOutcome — üst iş bütün parçaları bitince biter", ()
 describe("kuyruk deposu — parçalar tek yazımda, bağ ve sıra kalıcı", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-work-pieces-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-work-pieces-"));
     runCliMock.mockReset();
   });
   afterEach(async () => {
@@ -170,7 +170,7 @@ describe("kuyruk deposu — parçalar tek yazımda, bağ ve sıra kalıcı", () 
     let n = 0;
     const pieces = piecesToTasks(PARENT, TWO, { now: 5000, newId: () => `p${++n}`, requestedLanguage: "python" });
     await appendWorkPieces(root, PARENT.id, pieces);
-    const raw = (await readFile(join(root, ".mycl", "task-queue.jsonl"), "utf-8")).trim().split("\n");
+    const raw = (await readFile(join(root, ".mygort", "task-queue.jsonl"), "utf-8")).trim().split("\n");
     expect(raw).toHaveLength(4); // üst iş + 2 parça + üst işin yaması
     const items = await readTasks(root);
     const parent = items.find((t) => t.id === PARENT.id)!;

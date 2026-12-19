@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import type { MyclConfig } from "../../src/config.js";
+import type { MyGortConfig } from "../../src/config.js";
 import type { State } from "../../src/types.js";
 
 const runClaudeCliMock = vi.fn();
@@ -40,7 +40,7 @@ const NUDGE_MARK = "ÖNCEKİ ÇIKTIDA GEÇERLİ JSON KARAR BULUNAMADI";
 const STRONG = "claude-fable-5-2";
 const BALANCED = "claude-opus-5-5";
 
-function makeConfig(tiers: { strong?: string; balanced?: string }): MyclConfig {
+function makeConfig(tiers: { strong?: string; balanced?: string }): MyGortConfig {
   return {
     selected_models: { translator: "x", main: "claude-opus-4-8", orchestrator: "claude-opus-4-8", model_tiers: tiers },
     api_keys: {},
@@ -49,7 +49,7 @@ function makeConfig(tiers: { strong?: string; balanced?: string }): MyclConfig {
     agent_backends: { orchestrator: "cli", translator: "cli", main: "cli" },
     features: {},
     timeouts_ms: { translator: 30000, claude_subprocess_spawn: 10000, claude_first_event: 60000 },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 }
 
 const state = { project_root: "/tmp/proj", current_phase: 9 } as unknown as State;
@@ -164,7 +164,7 @@ describe("CliOrchestratorBackend — güvenlik süzgeci reddinde dengeli sınıf
       const config = {
         ...base,
         claude_code_flags: { ...base.claude_code_flags, ultracode_by_tier: byTier },
-      } as unknown as MyclConfig;
+      } as unknown as MyGortConfig;
       await new CliOrchestratorBackend(config, state).respond("selam");
       const c = runClaudeCliMock.mock.calls.map((x) => x[0] as { modelId: string; effort: string; tierUltracode?: boolean });
       expect(c.map((x) => x.modelId), JSON.stringify(byTier)).toEqual([STRONG, BALANCED]);

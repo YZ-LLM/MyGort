@@ -1,6 +1,6 @@
-// Faz 8 şablonunun "Error catalog" bölümü (prompt 67). Koşu 54-58'in beşinde de Faz 9, MyCL'in zorunlu tuttuğu hata kaydı
+// Faz 8 şablonunun "Error catalog" bölümü (prompt 67). Koşu 54-58'in beşinde de Faz 9, MyGort'in zorunlu tuttuğu hata kaydı
 // uçlarından düzeltme bulgusu çıkardı (boyut sınırı yok, büyüme tavanı yok, yanıtta yığın izi, asıl hatayı yutan kayıt).
-// Şablon güvenli biçimi baştan tarif eder; şema ve uç yolları aynen kalır (MyCL'in taraması şemaya bağlı).
+// Şablon güvenli biçimi baştan tarif eder; şema ve uç yolları aynen kalır (MyGort'in taraması şemaya bağlı).
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -37,7 +37,7 @@ describe("Faz 8 şablonu — hata kaydı uçlarının güvenli varsayılanları"
     expect(tmpl).toContain("`description_tr` is a generic Turkish message");
     expect(tmpl).toContain("NEVER the raw `err.message` or a stack");
   });
-  it("şema ve uç yolları aynen (MyCL'in taraması bağlı)", () => {
+  it("şema ve uç yolları aynen (MyGort'in taraması bağlı)", () => {
     expect(tmpl).toContain("CREATE TABLE IF NOT EXISTS errors (");
     expect(tmpl).toContain("  stack TEXT,");
     expect(tmpl).toContain("`POST /api/log-error`");

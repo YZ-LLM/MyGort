@@ -1,5 +1,5 @@
 // Prompt 152 (Ümit'in kararı: "11 ve 17 koşullu olsun. proje yaşı 6 ay olduğunda devreye girsinler."): Faz 11 (Sadeleştirme) ve
-// Faz 17 (Sızma Testi) proje MyCL'deki ilk kaydından 6 takvim ayı geçince koşar. Yaş kaynağı denetim kaydının ilk olayı.
+// Faz 17 (Sızma Testi) proje MyGort'deki ilk kaydından 6 takvim ayı geçince koşar. Yaş kaynağı denetim kaydının ilk olayı.
 // Prompt 265: Faz 11 yaş kuralından çıktı (ilk istekten koşar); Faz 17 kuralda kalır.
 
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -72,27 +72,27 @@ describe("projectAgeDecision — 6 takvim ayı sınırı", () => {
   });
 });
 
-describe("readFirstAuditTimestamp — projenin MyCL'deki ilk kaydı", () => {
+describe("readFirstAuditTimestamp — projenin MyGort'deki ilk kaydı", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-age-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-age-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
   it("kayıt yoksa undefined; bozuk satır atlanır, ilk geçerli olayın zamanı döner", async () => {
     expect(await readFirstAuditTimestamp(root)).toBeUndefined();
-    await mkdir(join(root, ".mycl"), { recursive: true });
+    await mkdir(join(root, ".mygort"), { recursive: true });
     await writeFile(
-      join(root, ".mycl", "audit.log"),
+      join(root, ".mygort", "audit.log"),
       `bozuk satır\n${JSON.stringify({ ts: first, phase: 1, event: "a" })}\n${JSON.stringify({ ts: first + DAY, phase: 1, event: "b" })}\n`,
     );
     expect(await readFirstAuditTimestamp(root)).toBe(first);
   });
   it("64 KB'tan uzun ilk satır yaşı \"bilinmiyor\" yapmaz (parça parça okunur)", async () => {
-    await mkdir(join(root, ".mycl"), { recursive: true });
+    await mkdir(join(root, ".mygort"), { recursive: true });
     const long = JSON.stringify({ ts: first, phase: 1, event: "a", detail: "ş".repeat(80_000) });
-    await writeFile(join(root, ".mycl", "audit.log"), `${long}\n`);
+    await writeFile(join(root, ".mygort", "audit.log"), `${long}\n`);
     expect(await readFirstAuditTimestamp(root)).toBe(first);
   });
 });
@@ -152,24 +152,24 @@ describe("akış kablolaması", () => {
 });
 
 // Prompt 245 (Ümit, 2026-12-13: "tüm fazlar koşsun."): yalnız deneme için yaş kuralını kaldıran süreç anahtarı.
-describe("deneme anahtarı MYCL_TRIAL_RUN_AGE_GATED — yaş kuralı denemede uygulanmaz", () => {
+describe("deneme anahtarı MYGORT_TRIAL_RUN_AGE_GATED — yaş kuralı denemede uygulanmaz", () => {
   const young = first + 1 * DAY;
   it("anahtar açık ve genç proje → koşar (görünür işaretle); anahtar kapalı ve genç proje → atlanır (bugünkü gibi)", () => {
-    expect(TRIAL_RUN_AGE_GATED_ENV).toBe("MYCL_TRIAL_RUN_AGE_GATED");
-    expect(ageGateDecision(first, young, { MYCL_TRIAL_RUN_AGE_GATED: "1" })).toEqual({ run: true, ageDays: 1, trialBypass: true });
+    expect(TRIAL_RUN_AGE_GATED_ENV).toBe("MYGORT_TRIAL_RUN_AGE_GATED");
+    expect(ageGateDecision(first, young, { MYGORT_TRIAL_RUN_AGE_GATED: "1" })).toEqual({ run: true, ageDays: 1, trialBypass: true });
     expect(ageGateDecision(first, young, {})).toEqual({ run: false, ageDays: 1, trialBypass: false });
     // yaş bilinmiyorsa da anahtar koşturur; olgun projede anahtar bir şey değiştirmez (işaret yok)
-    expect(ageGateDecision(undefined, young, { MYCL_TRIAL_RUN_AGE_GATED: "1" })).toEqual({ run: true, ageDays: undefined, trialBypass: true });
-    expect(ageGateDecision(first, first + 400 * DAY, { MYCL_TRIAL_RUN_AGE_GATED: "1" }).trialBypass).toBe(false);
+    expect(ageGateDecision(undefined, young, { MYGORT_TRIAL_RUN_AGE_GATED: "1" })).toEqual({ run: true, ageDays: undefined, trialBypass: true });
+    expect(ageGateDecision(first, first + 400 * DAY, { MYGORT_TRIAL_RUN_AGE_GATED: "1" }).trialBypass).toBe(false);
   });
   it("yalnız tam \"1\" açar", () => {
-    expect(trialRunsAgeGated({ MYCL_TRIAL_RUN_AGE_GATED: "1" })).toBe(true);
-    for (const v of [undefined, "", "0", "true", "yes", " 1"]) expect(trialRunsAgeGated({ MYCL_TRIAL_RUN_AGE_GATED: v }), String(v)).toBe(false);
+    expect(trialRunsAgeGated({ MYGORT_TRIAL_RUN_AGE_GATED: "1" })).toBe(true);
+    for (const v of [undefined, "", "0", "true", "yes", " 1"]) expect(trialRunsAgeGated({ MYGORT_TRIAL_RUN_AGE_GATED: v }), String(v)).toBe(false);
   });
   it("görünür satır: denetim ayrıntısı ve sohbet iletisi anahtarın adını taşır", () => {
     const t = trialAgeBypassText(17, 1);
-    expect(t.detail).toBe("phase=17 age=1 trial_switch MYCL_TRIAL_RUN_AGE_GATED=1");
-    expect(t.message).toContain("Deneme anahtarı: yaş kuralı uygulanmıyor (MYCL_TRIAL_RUN_AGE_GATED=1)");
+    expect(t.detail).toBe("phase=17 age=1 trial_switch MYGORT_TRIAL_RUN_AGE_GATED=1");
+    expect(t.message).toContain("Deneme anahtarı: yaş kuralı uygulanmıyor (MYGORT_TRIAL_RUN_AGE_GATED=1)");
     // prompt 265: anahtar yalnız Faz 17'yi anar
     expect(t.message).toContain("Faz 17 proje genç olsa da");
     expect(t.message).not.toContain("Faz 11");

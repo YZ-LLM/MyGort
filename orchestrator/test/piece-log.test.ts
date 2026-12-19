@@ -1,5 +1,5 @@
-// Prompt 194, ikinci kısım (Ümit'in isteği, 2026-12-07): "mycl faz 3 te her bir iş parçası başına süre tahmini versin" ve
-// "…2 csv dosyası tutarak loglayabilir. … önemli olan herşeyin düzgün loglanması." İki dosya `.mycl/` altında:
+// Prompt 194, ikinci kısım (Ümit'in isteği, 2026-12-07): "mygort faz 3 te her bir iş parçası başına süre tahmini versin" ve
+// "…2 csv dosyası tutarak loglayabilir. … önemli olan herşeyin düzgün loglanması." İki dosya `.mygort/` altında:
 // `is-parcalari.csv` (iş başına bir satır) ve `is-parcasi-fazlari.csv` (iş × faz geçişi başına bir satır). Faz satırının sonucu
 // hükmün kendi hesabından (`lastOutcomeByPhase`) çıkar; Faz 3 tahmini işin adıyla yazılır, kayıt yetersizse açıkça söylenir.
 
@@ -33,7 +33,7 @@ import { MAX_TASK_AUTO_RETRIES, type TaskQueueItem } from "../src/task-queue/typ
 import { codeText } from "./helpers/source-text.js";
 
 const ev = (phase: number, event: string, ts: number, detail?: string): AuditEvent =>
-  ({ ts, phase, event, caller: "mycl-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
+  ({ ts, phase, event, caller: "mygort-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
 
 /** Yerel saatle tam saniye (dosyadaki saat biçimi saniye hassasiyetinde). */
 const T0 = new Date(2026, 11, 7, 10, 0, 0).getTime();
@@ -249,17 +249,17 @@ describe("piece-log: iş tablosu", () => {
 describe("piece-log: dosyaya yazım (geçici proje klasörü)", () => {
   let root = "";
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-piece-log-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-piece-log-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
 
   const audit = async (...events: AuditEvent[]): Promise<void> => {
-    await mkdir(join(root, ".mycl"), { recursive: true });
-    await appendFile(join(root, ".mycl", "audit.log"), events.map((e) => JSON.stringify(e) + "\n").join(""), "utf-8");
+    await mkdir(join(root, ".mygort"), { recursive: true });
+    await appendFile(join(root, ".mygort", "audit.log"), events.map((e) => JSON.stringify(e) + "\n").join(""), "utf-8");
   };
-  const csvOf = async (name: string): Promise<string[][]> => parseCsv(await readFile(join(root, ".mycl", name), "utf-8"));
+  const csvOf = async (name: string): Promise<string[][]> => parseCsv(await readFile(join(root, ".mygort", name), "utf-8"));
 
   const piece: TaskQueueItem = {
     id: "p1",
@@ -336,7 +336,7 @@ describe("piece-log: dosyaya yazım (geçici proje klasörü)", () => {
 
   it("yazılamazsa ya da okunamazsa dosya adıyla hata verir (sessiz atlama yok); sonraki yazım satırları kaybetmez", async () => {
     await startPhaseRow(root, { taskId: "p1", phase: 3, now: T0, askqNow: 0, items: [piece] });
-    const blocker = join(root, ".mycl", `${PIECE_PHASES_CSV}.${process.pid}.tmp`);
+    const blocker = join(root, ".mygort", `${PIECE_PHASES_CSV}.${process.pid}.tmp`);
     await mkdir(blocker);
     await expect(startPhaseRow(root, { taskId: "p1", phase: 4, now: T0 + 60_000, askqNow: 0, items: [piece] })).rejects.toThrow(
       /is-parcasi-fazlari\.csv yazılamadı/,
@@ -347,9 +347,9 @@ describe("piece-log: dosyaya yazım (geçici proje klasörü)", () => {
       ["3", "kesildi"],
       ["4", "sürüyor"],
     ]);
-    const other = await mkdtemp(join(tmpdir(), "mycl-piece-log-bad-"));
+    const other = await mkdtemp(join(tmpdir(), "mygort-piece-log-bad-"));
     try {
-      await mkdir(join(other, ".mycl", PIECE_PHASES_CSV), { recursive: true });
+      await mkdir(join(other, ".mygort", PIECE_PHASES_CSV), { recursive: true });
       await expect(writeTaskLogs(other, [piece])).rejects.toThrow(/is-parcasi-fazlari\.csv okunamadı/);
     } finally {
       await rm(other, { recursive: true, force: true });

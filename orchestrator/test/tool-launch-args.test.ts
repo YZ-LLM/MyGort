@@ -1,7 +1,7 @@
-// tool-launch-args — prompt 222: MyCL'in `claude` ile başlattığı her ajan yalnız politikasının listelediği yerleşik araçları
+// tool-launch-args — prompt 222: MyGort'in `claude` ile başlattığı her ajan yalnız politikasının listelediği yerleşik araçları
 // görür; kullanıcının kendi MCP sunucuları ve claude.ai bağlayıcıları hiçbir ajana yüklenmez.
 //
-// KANIT (deneme 230, `~/mycl-deneme/veteriner-230`, yapı 6bb1bc4): Faz 1 oturum ajanı `ListAgents` çağırdı; ret listesinde
+// KANIT (deneme 230, `~/mygort-deneme/veteriner-230`, yapı 6bb1bc4): Faz 1 oturum ajanı `ListAgents` çağırdı; ret listesinde
 // yoktu, reddedilmedi. 112 projenin izinde başıboş çağrılar: ToolSearch 56, ReportFindings 52, ScheduleWakeup 4, TaskStop 1,
 // ListAgents 1. Ret listesi yalnız adını bildiği araçları kapatır; izin listesi (`--tools`) ve yalnız açıkça verilen MCP
 // sunucuları (`--strict-mcp-config`) önceden yalnız sıfır araç politikasındaydı, artık her politikada.
@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-// Kod yazan ajanın MyCL MCP sunucuları (codebase memory, cognee): test her iki durumu da kurar.
+// Kod yazan ajanın MyGort MCP sunucuları (codebase memory, cognee): test her iki durumu da kurar.
 const mcp = vi.hoisted(() => ({ cbm: null as string | null, cognee: null as string | null }));
 vi.mock("../src/codebase-memory-setup.js", async (orig) => ({
   ...(await orig<typeof import("../src/codebase-memory-setup.js")>()),
@@ -78,21 +78,21 @@ function denyList(args: string[]): string[] {
 
 const count = (args: string[], flag: string) => args.filter((a) => a === flag).length;
 
-const runBase = { systemPrompt: "s", userMessage: "u", modelId: "m", cwd: "/tmp/mycl-arac-listesi" };
+const runBase = { systemPrompt: "s", userMessage: "u", modelId: "m", cwd: "/tmp/mygort-arac-listesi" };
 const sessionBase = {
   sessionId: "00000000-0000-4000-8000-000000000000",
   resume: false,
   userMessage: "u",
   systemPrompt: "s",
   modelId: "m",
-  cwd: "/tmp/mycl-arac-listesi",
+  cwd: "/tmp/mygort-arac-listesi",
 };
 
 /** Kod yazan ajanın GERÇEK argv'si (özel `buildArgs`; süreç başlatılmaz). */
 function codegenArgs(tag: string): string[] {
   const backend = new CliCodegenBackend({
     tag,
-    state: { project_root: "/tmp/mycl-arac-listesi", current_phase: 5 },
+    state: { project_root: "/tmp/mygort-arac-listesi", current_phase: 5 },
     config: { features: {} },
     systemPrompt: "s",
     initialUserMessage: "u",
@@ -187,7 +187,7 @@ describe("başlatıcıların argv'si — tek kaynaktan", () => {
     expect(valueAfter(args, "--tools")).toBe(launchToolNames(READ_ONLY_DISALLOWED_TOOLS).join(","));
   });
 
-  it("kod yazan ajan, MyCL sunucusu KAPALI: `--strict-mcp-config` yine var, `--mcp-config` yok", () => {
+  it("kod yazan ajan, MyGort sunucusu KAPALI: `--strict-mcp-config` yine var, `--mcp-config` yok", () => {
     mcp.cbm = null;
     mcp.cognee = null;
     for (const tag of ["phase-5", "gate-autofix"]) {
@@ -202,7 +202,7 @@ describe("başlatıcıların argv'si — tek kaynaktan", () => {
     }
   });
 
-  it("kod yazan ajan, MyCL sunucusu AÇIK: `--mcp-config <yollar>` aynen, `--strict-mcp-config` tek kez", () => {
+  it("kod yazan ajan, MyGort sunucusu AÇIK: `--mcp-config <yollar>` aynen, `--strict-mcp-config` tek kez", () => {
     mcp.cbm = "/p/cbm.json";
     mcp.cognee = "/p/cognee.json";
     try {

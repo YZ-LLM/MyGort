@@ -18,7 +18,7 @@ import { formatA11yReport, runAccessibilityScan } from "./accessibility-scan.js"
 import { blankScreenDetail, captureAndCompare, formatVisualReport } from "./visual-regression.js";
 import { join } from "node:path";
 import { appendAudit } from "./audit.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import { selectRecentRuntimeErrors } from "./errors-db.js";
@@ -48,7 +48,7 @@ async function buildVisualReport(
       ts: Date.now(),
       phase: 6,
       event: result.ran ? "visual-diff" : "visual-diff-skipped",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: result.ran
         ? `baseline=${result.baselineExisted} routes=${result.diffs.length} changed=${result.diffs.filter((d) => d.status !== "unchanged").length} page_errors=${result.diffs.reduce((n, d) => n + (d.pageErrorCount ?? 0), 0)}`
         : (result.skippedReason ?? "").slice(0, 120),
@@ -86,7 +86,7 @@ async function buildA11yReport(state: State, port: number | undefined): Promise<
       ts: Date.now(),
       phase: 6,
       event: result.ran ? "a11y-scan" : "a11y-scan-skipped",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: result.ran
         ? `${result.violations.length} violation(s)`
         : (result.skippedReason ?? "").slice(0, 120),
@@ -104,7 +104,7 @@ export class Phase6Controller {
   public lastFailReason?: string;
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   constructor(deps: PhaseDeps) {
     this.state = deps.state;
     // config — dev server canlı değilse yeniden başlatmak için gerekli.
@@ -144,7 +144,7 @@ export class Phase6Controller {
         ts: Date.now(),
         phase: 6,
         event: "phase-6-app-not-open",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `dev_server_restart_failed${dev.firstError ? ` | ${dev.firstError.slice(0, 200)}` : ""}`,
       });
       return "app-not-open";
@@ -180,7 +180,7 @@ export class Phase6Controller {
     let runtimeHata = 0;
     try {
       const rows = await selectRecentRuntimeErrors(
-        join(this.state.project_root, "error_folder", "mycl_errors.db"),
+        join(this.state.project_root, "error_folder", "mygort_errors.db"),
         RUNTIME_ERROR_WINDOW_MS,
       );
       runtimeHata = rows.length;
@@ -198,7 +198,7 @@ export class Phase6Controller {
       ts: Date.now(),
       phase: 6,
       event: "phase-6-deferred",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: visual.blankDetail,
     });
 
@@ -208,7 +208,7 @@ export class Phase6Controller {
 
 /**
  * Prompt 140 (koşu 129; 128, 124, 120, 107): Faz 6 iletisi kullanıcıya onay için BİREBİR şu üç komutu yazdırır. Park
- * varken bu komutlardan biri birebir yazılınca onay orkestratör modeline sorulmadan işlenir — niyet tahmini değil, MyCL'in
+ * varken bu komutlardan biri birebir yazılınca onay orkestratör modeline sorulmadan işlenir — niyet tahmini değil, MyGort'in
  * kendi yazdırdığı komutun karşılığı. Kullanıcıya yazdırılmayan sözcük (ör. "ok", "devam") EKLENMEZ.
  */
 export const PHASE6_APPROVE_COMMANDS: readonly string[] = ["tamam", "devam et", "onayla"];

@@ -1,6 +1,6 @@
 // experience-layer — çapraz-koşu DERS deposu (kendi-yeterlilik mekanizması AŞAMA 3 TEMELİ).
 //
-// Vizyon (project_self_sufficiency_roadmap): MyCL geçmiş sorunlardan tecrübe biriktirsin —
+// Vizyon (project_self_sufficiency_roadmap): MyGort geçmiş sorunlardan tecrübe biriktirsin —
 // problem → KANITLI çözüm → ilke. Benzer sorunda recall + uygula. KRİTİK ilkeler (kullanıcı):
 //   - Ders = İDDİA (kanıtla çürütülebilir), HAKİKAT değil → recall'da YİNE DOĞRULA, auto-uygula YOK.
 //   - Geri-alınabilir/zırhlı: yanlış ders yakalanınca retract (tecrübe-katmanı zehirlenmesin).
@@ -32,10 +32,10 @@ export interface Lesson {
 }
 
 // SIZDIRMASIZLIK (YZLLM 2026-07-16: "hiç bir veri sızıntısı olmaması lazım projeler arasında"): HAM ders
-// (problem/çözüm metni proje içeriği taşır) artık PROJE-YERELDİR — global ~/.mycl/lessons.jsonl KALDIRILDI.
+// (problem/çözüm metni proje içeriği taşır) artık PROJE-YERELDİR — global ~/.mygort/lessons.jsonl KALDIRILDI.
 // Projeler arası yalnız damıtılmış + sızıntı-kapılı ilke taşınır (lesson-distill.ts).
 function lessonsPath(projectRoot: string): string {
-  return join(projectRoot, ".mycl", "lessons.jsonl");
+  return join(projectRoot, ".mygort", "lessons.jsonl");
 }
 
 /** İmza normalize (recall eşleşmesi): küçük harf, noktalama→boşluk, fazla boşluk sadeleştir. */

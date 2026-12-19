@@ -159,7 +159,7 @@ import {
   TRIAL_SKIP_PHASE_9_REASON,
 } from "../../src/resume-decision.js";
 import { translate } from "../../src/translator.js";
-import type { MyclConfig } from "../../src/config.js";
+import type { MyGortConfig } from "../../src/config.js";
 import type { AuditEvent } from "../../src/types.js";
 
 const usage = { input_tokens: 120, output_tokens: 60 };
@@ -243,16 +243,16 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
   // edilir ki trailing yazımlar (cost flush / pipeline-end summary) `rm` ile
   // yarışıp ENOTEMPTY vermesin.
   let advancePromise: Promise<unknown> | null = null;
-  // Prototip-cache (item 4): pipeline-end snapshotPrototype global ~/.mycl/prototypes'a
-  // yazar → testte MYCL_HOME'u temp'e izole et ki GERÇEK ~/.mycl KİRLENMESİN.
-  let myclHome: string;
-  const origMyclHome = process.env.MYCL_HOME;
+  // Prototip-cache (item 4): pipeline-end snapshotPrototype global ~/.mygort/prototypes'a
+  // yazar → testte MYGORT_HOME'u temp'e izole et ki GERÇEK ~/.mygort KİRLENMESİN.
+  let mygortHome: string;
+  const origMyGortHome = process.env.MYGORT_HOME;
 
   beforeEach(async () => {
     advancePromise = null;
-    myclHome = await mkdtemp(join(tmpdir(), "mycl-home-"));
-    process.env.MYCL_HOME = myclHome;
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-e2e-"));
+    mygortHome = await mkdtemp(join(tmpdir(), "mygort-home-"));
+    process.env.MYGORT_HOME = mygortHome;
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-e2e-"));
     await writeFile(
       join(projectRoot, "package.json"),
       JSON.stringify({ name: "tmp", scripts: { dev: "vite", test: "exit 0", lint: "exit 0" } }),
@@ -287,10 +287,10 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
     } catch (err) {
       console.warn(`[e2e teardown] rm best-effort başarısız (yok sayıldı): ${String(err)}`);
     }
-    // MYCL_HOME'u eski haline döndür + izole cache'i temizle (gerçek ~/.mycl korunur).
-    if (origMyclHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = origMyclHome;
-    await rm(myclHome, { recursive: true, force: true }).catch(() => {});
+    // MYGORT_HOME'u eski haline döndür + izole cache'i temizle (gerçek ~/.mygort korunur).
+    if (origMyGortHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = origMyGortHome;
+    await rm(mygortHome, { recursive: true, force: true }).catch(() => {});
     // Kanca bütçesi içindeki beklemelerle tutarlı (varsayılan 10 sn, yukarıdaki üst sınırlardan kısaydı).
   }, 40_000);
 
@@ -301,7 +301,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
     state.current_phase = 1;
     state.intent_summary = "Build a small backend utility function.";
     await saveState(state);
-    await appendAudit(projectRoot, { ts: Date.now(), phase: 1, event: "phase-1-complete", caller: "mycl-orchestrator" });
+    await appendAudit(projectRoot, { ts: Date.now(), phase: 1, event: "phase-1-complete", caller: "mygort-orchestrator" });
 
     const config = {
       selected_models: { translator: "m", main: "m", orchestrator: "m", relevance: "m" },
@@ -309,7 +309,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
       claude_code_flags: { betas: [], effort: "high" },
       agent_backends: { orchestrator: "api", translator: "api", main: "api" },
       features: { claude_code_cli_enabled: false },
-    } as unknown as MyclConfig;
+    } as unknown as MyGortConfig;
 
     __initRuntimeForTest(state, config);
     // Gerçek-zaman pump (fsync'li yazımlar setImmediate'tan yavaş; setTimeout + deadline).
@@ -370,7 +370,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
   // onu terminal hata sayıp YENİ projenin niyetini sildi → Faz 4 "intent_summary missing". Burada aynı durum kararlı
   // kurulur. İlk sırada: önceki senaryonun arka plan akışı uzlaştırmayı meşgul gösteremesin.
   it("prompt 70: önceki projenin yarım işi açık projenin niyetini silmez, kendi kuyruğuna geri konur", async () => {
-    const oldRoot = await mkdtemp(join(tmpdir(), "mycl-e2e-old-"));
+    const oldRoot = await mkdtemp(join(tmpdir(), "mygort-e2e-old-"));
     try {
       await appendTask(oldRoot, { id: "old-task", ts: Date.now(), text: "eski projenin işi", status: "running" });
       const state = await loadOrInit(projectRoot);
@@ -383,7 +383,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
         claude_code_flags: { betas: [], effort: "high" },
         agent_backends: { orchestrator: "api", translator: "api", main: "api" },
         features: { claude_code_cli_enabled: false },
-      } as unknown as MyclConfig);
+      } as unknown as MyGortConfig);
       __setCurrentTaskForTest("old-task", oldRoot);
       await __reconcileForTest();
       const after = await loadOrInit(projectRoot);
@@ -401,7 +401,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
 
   // Prompt 220 (deneme 228): kod yazan ajan dosyaları kabukla yazınca yazma olayı düşmüyor, biten iş "hiçbir dosya değişmedi"
   // diye kuyruğa dönüp Faz 1'den yeniden koşuyordu. Çağıran yer artık istek tabanından beri değişen proje dosyalarını var olan
-  // ölçümle alır (MyCL'in kendi çıktıları elenir). Geçici git deposu; dosyalar araçsız (fs) yazılır, hiçbir yazma olayı yok.
+  // ölçümle alır (MyGort'in kendi çıktıları elenir). Geçici git deposu; dosyalar araçsız (fs) yazılır, hiçbir yazma olayı yok.
   describe("prompt 220: iş damgası dosya durumundan", () => {
     const cfg220 = {
       selected_models: { translator: "m", main: "m", orchestrator: "m", relevance: "m" },
@@ -409,11 +409,11 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
       claude_code_flags: { betas: [], effort: "high" },
       agent_backends: { orchestrator: "api", translator: "api", main: "api" },
       features: { claude_code_cli_enabled: false },
-    } as unknown as MyclConfig;
+    } as unknown as MyGortConfig;
     const endOfFlow = async () => {
-      // MyCL'in kendi akış sonu olayları (kanıt sayılmaz) ve akışın bittiği
-      await appendAudit(projectRoot, { ts: Date.now(), phase: 17, event: "living-docs-update", caller: "mycl-orchestrator" });
-      await appendAudit(projectRoot, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mycl-orchestrator" });
+      // MyGort'in kendi akış sonu olayları (kanıt sayılmaz) ve akışın bittiği
+      await appendAudit(projectRoot, { ts: Date.now(), phase: 17, event: "living-docs-update", caller: "mygort-orchestrator" });
+      await appendAudit(projectRoot, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" });
     };
     async function setup220(): Promise<void> {
       const g = (...a: string[]) =>
@@ -423,7 +423,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
       expect(g("commit", "-q", "-m", "baseline").status).toBe(0);
       const startedAt = Date.now() - 60_000;
       // Pencere tam: isteğin başından önceki bir kayıt (gerçek akışta önceki olaylar vardır).
-      await appendAudit(projectRoot, { ts: startedAt - 10, phase: 0, event: "work-piece-start", caller: "mycl-orchestrator", detail: "t220" });
+      await appendAudit(projectRoot, { ts: startedAt - 10, phase: 0, event: "work-piece-start", caller: "mygort-orchestrator", detail: "t220" });
       const base = await recordIterationBase(projectRoot, startedAt);
       expect(base.ok).toBe(true);
       if (!base.ok) return;
@@ -455,7 +455,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
       }
     }, 20_000); // birkaç git çağrısı; yüklü CI'da varsayılan 5 sn dar kalabilir
 
-    it("kural 14: yalnız MyCL'in kendi çıktıları değişmişse iş bugünkü gibi kuyruğa döner (R4)", async () => {
+    it("kural 14: yalnız MyGort'in kendi çıktıları değişmişse iş bugünkü gibi kuyruğa döner (R4)", async () => {
       await setup220();
       try {
         await mkdir(join(projectRoot, "devs", "2026-12-10"), { recursive: true });
@@ -477,16 +477,16 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
       }
     }, 20_000); // birkaç git çağrısı; yüklü CI'da varsayılan 5 sn dar kalabilir
 
-    // Prompt 221: MyCL'in projeye tek seferlik yazdıkları (Playwright ayarı ve E2E klasörü, imzalı duman testi başka bir test
+    // Prompt 221: MyGort'in projeye tek seferlik yazdıkları (Playwright ayarı ve E2E klasörü, imzalı duman testi başka bir test
     // klasöründe, E2E bağımlılığı ve kilit dosyası, kapı ayarı, vite eki, .gitignore satırı, CSP meta etiketi) ajanın işi sayılmaz.
-    it("prompt 221: yalnız MyCL'in kurulum yazımları değişmişse iş kuyruğa döner (var olan projede R4 delinmez)", async () => {
+    it("prompt 221: yalnız MyGort'in kurulum yazımları değişmişse iş kuyruğa döner (var olan projede R4 delinmez)", async () => {
       await setup220();
       try {
-        await writeFile(join(projectRoot, "playwright.config.ts"), "// MyCL scaffold v16.1\nexport default {};\n");
-        await mkdir(join(projectRoot, "mycl-e2e"), { recursive: true });
-        await writeFile(join(projectRoot, "mycl-e2e", "smoke.e2e.ts"), "// MyCL scaffold v16.1\nexport {};\n");
+        await writeFile(join(projectRoot, "playwright.config.ts"), "// MyGort scaffold v16.1\nexport default {};\n");
+        await mkdir(join(projectRoot, "mygort-e2e"), { recursive: true });
+        await writeFile(join(projectRoot, "mygort-e2e", "smoke.e2e.ts"), "// MyGort scaffold v16.1\nexport {};\n");
         await mkdir(join(projectRoot, "tests"), { recursive: true });
-        await writeFile(join(projectRoot, "tests", "smoke.spec.ts"), "// MyCL scaffold v16.1\nexport {};\n");
+        await writeFile(join(projectRoot, "tests", "smoke.spec.ts"), "// MyGort scaffold v16.1\nexport {};\n");
         await writeFile(join(projectRoot, "package.json"), '{ "devDependencies": { "@playwright/test": "1" } }\n');
         await writeFile(join(projectRoot, "package-lock.json"), "{}\n");
         await writeFile(join(projectRoot, ".ts-prunerc.json"), "{}\n");
@@ -590,7 +590,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
 
   // Prompt 217: süreç deneme anahtarıyla başlatıldıysa Faz 9 bu süreçte koşmaz — denetleyici kurulmaz, görünür kayıt ve ileti,
   // akış Faz 10'dan sürer, hüküm KISMİ (incelemesiz geçiş tam geçişle karışmaz). Anahtar kapalıyken omurga senaryosu ölçer.
-  it("prompt 217: MYCL_TRIAL_SKIP_PHASE_9=1 → Faz 9 kurulmaz, atlama kaydı ve ileti, akış Faz 10'dan sürer", async () => {
+  it("prompt 217: MYGORT_TRIAL_SKIP_PHASE_9=1 → Faz 9 kurulmaz, atlama kaydı ve ileti, akış Faz 10'dan sürer", async () => {
     const before = process.env[TRIAL_SKIP_PHASE_9_ENV];
     process.env[TRIAL_SKIP_PHASE_9_ENV] = "1";
     try {
@@ -618,7 +618,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
       // Akış atlamadan sonra Faz 10'dan sürdü.
       expect(events.some((e) => e.phase === 10 && e.ts >= skipped[0]!.ts), "atlamadan sonra Faz 10").toBe(true);
       // Görünür ileti (sohbet geçmişine de yazılır).
-      const history = await readFile(join(projectRoot, ".mycl", "history.log"), "utf-8");
+      const history = await readFile(join(projectRoot, ".mygort", "history.log"), "utf-8");
       expect(history).toContain(`${TRIAL_SKIP_PHASE_9_ENV}=1 deneme anahtarı açık`);
       // Hüküm: incelemesiz geçiş tam geçiş değil.
       const v = computeVerdict(events);
@@ -641,7 +641,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
       claude_code_flags: { betas: [], effort: "high" },
       agent_backends: { orchestrator: "api", translator: "api", main: "api" },
       features: { claude_code_cli_enabled: false },
-    }) as unknown as MyclConfig;
+    }) as unknown as MyGortConfig;
 
   it("F1: 'İş listesine kaydet' → task kuyruğa yazılır + pending temizlenir", async () => {
     const state = await loadOrInit(projectRoot);
@@ -799,7 +799,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
       ).toBe(true);
       expect((await readAuditLog(projectRoot)).some((e) => e.event === FIX_ROUTE_REFUSED_EVENT)).toBe(true);
       const tasks = await readTasks(projectRoot);
-      expect(tasks.some((t) => t.text.includes("Fix request: Arka ucu düzelt") && t.text.includes("MyCL AUTOMATED FIX"))).toBe(true);
+      expect(tasks.some((t) => t.text.includes("Fix request: Arka ucu düzelt") && t.text.includes("MyGort AUTOMATED FIX"))).toBe(true);
       expect(tasks.some((t) => t.text.includes("niyet tekrar açıklanacak"))).toBe(false);
     } finally {
       tr.mockImplementation(passThroughTranslate);

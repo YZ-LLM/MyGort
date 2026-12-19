@@ -1,4 +1,4 @@
-// searchPrototypeModules — çapraz-prototip modül araması. MYCL_PROTOTYPES_DIR ile izole (gerçek prototypes/ kirletilmez).
+// searchPrototypeModules — çapraz-prototip modül araması. MYGORT_PROTOTYPES_DIR ile izole (gerçek prototypes/ kirletilmez).
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,8 +9,8 @@ describe("searchPrototypeModules (çapraz-prototip modül araması)", () => {
   let dir: string; let prev: string | undefined;
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "proto-search-"));
-    prev = process.env.MYCL_PROTOTYPES_DIR;
-    process.env.MYCL_PROTOTYPES_DIR = dir;
+    prev = process.env.MYGORT_PROTOTYPES_DIR;
+    process.env.MYGORT_PROTOTYPES_DIR = dir;
     await writeFile(join(dir, "node-npm_react_next.meta.json"), JSON.stringify({
       stack: "node-npm_react_next", createdAt: 0, nodeVersion: "x", fileCount: 10, full: true,
       modules: [{ name: "login sayfası", path: "app/login/page.js", kind: "page" }, { name: "urunler sayfası", path: "app/urunler/page.js", kind: "page" }],
@@ -21,7 +21,7 @@ describe("searchPrototypeModules (çapraz-prototip modül araması)", () => {
     }));
   });
   afterEach(async () => {
-    if (prev === undefined) delete process.env.MYCL_PROTOTYPES_DIR; else process.env.MYCL_PROTOTYPES_DIR = prev;
+    if (prev === undefined) delete process.env.MYGORT_PROTOTYPES_DIR; else process.env.MYGORT_PROTOTYPES_DIR = prev;
     await rm(dir, { recursive: true, force: true });
   });
 

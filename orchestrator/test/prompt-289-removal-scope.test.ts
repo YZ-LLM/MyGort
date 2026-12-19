@@ -31,7 +31,7 @@ describe("A — kaldırılan ya da değişen özelliğin metinleri ve testleri s
   it("Faz 2 uyum boyutu: bağlı yardım, kılavuz, yaşayan belge, eski test ve doğrulama dosyası engel sayılmaz", () => {
     const p2 = tpl("phase-02-precision.md");
     expect(p2).toContain("NOT a handicap (never ask about it, never mark it \"out of scope\" or \"left with a known contradiction\")");
-    expect(p2).toContain("is part of THIS request's scope and is updated or removed together with the feature, without asking (living docs and help pages are refreshed by MyCL itself");
+    expect(p2).toContain("is part of THIS request's scope and is updated or removed together with the feature, without asking (living docs and help pages are refreshed by MyGort itself");
     expect(p2).toContain("Only a break of ANOTHER behavior the request does not mention is a concern.");
   });
   it("Faz 2 sorusunun iki seçeneği sorunun dilinde (Türkçe: Devam et, Vazgeç); sabit İngilizce seçenek kalmadı", () => {
@@ -79,7 +79,7 @@ describe("B — kaldırılan ölçüt sonraki isteklerin var olan davranış har
     expect(supersededOf(null)).toEqual([]);
   });
   it("istek _pending'de kalsa da kaldırma kayıtlı: etki kararı 'devam' olunca _pending/<ts>/meta.json yazılır", async () => {
-    const root = await mkdtemp(join(tmpdir(), "mycl-289-sup-"));
+    const root = await mkdtemp(join(tmpdir(), "mygort-289-sup-"));
     try {
       const ts = 1797442113433;
       const impact = {
@@ -174,10 +174,10 @@ describe("C — kök sayfanın yardımı atılmaz; atılan rota görünür; eksi
   });
 });
 
-describe("D — MyCL'in yazdığı yeni test ve doğrulama dosyaları Faz 10 kalite kuralından da yazıldığı adımda geçer", () => {
+describe("D — MyGort'in yazdığı yeni test ve doğrulama dosyaları Faz 10 kalite kuralından da yazıldığı adımda geçer", () => {
   it("yeni test taraması Faz 10 ve 13'ün dosyaya daraltılabilen semgrep taramalarını koşar (kalite kuralı dahil)", async () => {
     expect(NEW_TEST_SCAN_PHASES).toEqual([10, 13]);
-    const dir = await mkdtemp(join(tmpdir(), "mycl-289-"));
+    const dir = await mkdtemp(join(tmpdir(), "mygort-289-"));
     try {
       const cmds: string[] = [];
       await scanFilesForSecurity(

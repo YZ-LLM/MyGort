@@ -12,7 +12,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "./claude-api.js";
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { isSubscriptionMode } from "./subscription-mode.js";
 import { log } from "./logger.js";
 import { globalConfigDir } from "./paths.js";
@@ -180,7 +180,7 @@ function parseUiComplexity(raw: unknown): UiComplexity | undefined {
  * extractKindBlock ile parse eder; geçersiz/başarısızsa "unknown" (fail-soft).
  */
 async function classifyViaCli(
-  config: MyclConfig,
+  config: MyGortConfig,
   summary: string,
   userRequest?: string,
 ): Promise<ProjectClassification> {
@@ -248,7 +248,7 @@ async function classifyViaCli(
  * text-JSON CLI yoluna (classifyViaCli) düşer.
  */
 export async function classifyProjectType(
-  config: MyclConfig,
+  config: MyGortConfig,
   summary: string,
   /** Prompt 98: kullanıcının kendi metni (yinelemenin Faz 1 girdisi); yoksa yalnız özet. */
   userRequest?: string,

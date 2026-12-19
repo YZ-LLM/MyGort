@@ -1,5 +1,5 @@
 // Prompt 255 (deneme 277): Faz 13'ün güvenlik onarımı kapıyı geçirdi ama önceden geçen iki testi kırdı (`regression-guard-fail`);
-// onarım geri alınmadı, çözümleme okunamadı ve MyCL kapıyı kendiliğinden kabul etti. Artık gerileme yaratan kapı onarımı geri
+// onarım geri alınmadı, çözümleme okunamadı ve MyGort kapıyı kendiliğinden kabul etti. Artık gerileme yaratan kapı onarımı geri
 // alınır, aynı onarıma kırık testlerin çıktısıyla en çok 3 kez dönülür, sonra sorulur; okunamayan çözümleme kapıyı kabul ettirmez.
 // Sahte geri alma, sahte onarım ve sahte takım koşusu; gerçek model yok.
 

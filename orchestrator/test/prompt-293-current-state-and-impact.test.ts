@@ -16,7 +16,7 @@ import {
   renderCurrentFeatures,
 } from "../src/relevance/injectors.js";
 import { renderExistingMapForAgent, renderMapWithCurrentFeatures, type ExistingMap } from "../src/phase-3.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
@@ -32,17 +32,17 @@ afterEach(async () => rm(root, { recursive: true, force: true }));
 describe("güncel özellik listesi seçimsiz ve kesmeden", () => {
   it("dosya yoksa null; varsa tamamı (500 karakterden sonraki 'removed' satırı dahil)", async () => {
     expect(await readCurrentFeatures(root)).toBeNull();
-    await mkdir(join(root, ".mycl"), { recursive: true });
-    await writeFile(join(root, ".mycl", "features.md"), LONG, "utf-8");
+    await mkdir(join(root, ".mygort"), { recursive: true });
+    await writeFile(join(root, ".mygort", "features.md"), LONG, "utf-8");
     const f = await readCurrentFeatures(root);
     expect(f).toContain("No overdue marker (removed).");
     expect(renderCurrentFeatures(f!)).toContain("AUTHORITATIVE current state");
   });
   it("Faz 2 özeti tam listeyi verir; dosya yoksa eski nöbetçi metin", async () => {
-    const cfg = {} as MyclConfig;
+    const cfg = {} as MyGortConfig;
     expect(await buildRelevantFeatureDigest(cfg, state(), "x")).toBe("(no documented features yet)");
-    await mkdir(join(root, ".mycl"), { recursive: true });
-    await writeFile(join(root, ".mycl", "features.md"), LONG, "utf-8");
+    await mkdir(join(root, ".mygort"), { recursive: true });
+    await writeFile(join(root, ".mygort", "features.md"), LONG, "utf-8");
     expect(await buildRelevantFeatureDigest(cfg, state(), "x")).toContain("No overdue marker (removed).");
   });
   it("geçmiş istek metni taşıyan kayıt olayları ayıklanır, ötekiler kalır", () => {

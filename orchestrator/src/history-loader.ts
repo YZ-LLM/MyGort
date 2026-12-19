@@ -1,6 +1,6 @@
 // history-loader — UI event persistence + lazy-load reader.
 //
-// `<project>/.mycl/history.log` NDJSON dosyasını yönetir. Her satır
+// `<project>/.mygort/history.log` NDJSON dosyasını yönetir. Her satır
 // `{ ts, kind, data }` formatında; uygulama kapanıp açıldığında 3 panel
 // (chat / translator / claude_stream) geçmişle yüklenebilir.
 //
@@ -21,7 +21,7 @@ import { open as openSync } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { enrichRecord } from "./record-context.js";
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const HISTORY_FILE = "history.log";
 
 export interface HistoryEntry {
@@ -47,7 +47,7 @@ export interface LoadResult {
 }
 
 function historyPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, HISTORY_FILE);
+  return join(projectRoot, MYGORT_DIR, HISTORY_FILE);
 }
 
 /**

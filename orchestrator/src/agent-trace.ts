@@ -1,15 +1,15 @@
 // agent-trace — ajanların TAM aktivite izi (kör nokta kalmasın). Orkestratör + paralel worker'lar + (gerçek)
-// Agent Teams müzakeresi. `emitAgentEvent` UI'ya EPHEMERAL gösterir; burası KALICI ize yazar (.mycl/traces/
+// Agent Teams müzakeresi. `emitAgentEvent` UI'ya EPHEMERAL gösterir; burası KALICI ize yazar (.mygort/traces/
 // agents.jsonl) → oturum sonrası tam inceleme. Non-blocking (iz yazımı asla akışı durdurmaz). O_APPEND atomik →
 // eşzamanlı worker yazımları satır-seviyesinde karışmaz.
-// Prompt 196: model çağrılarının girdisi ve düşünceleri ise genel iz kaydına (`.mycl/trace.log`) yazılır (modelCallLog).
+// Prompt 196: model çağrılarının girdisi ve düşünceleri ise genel iz kaydına (`.mygort/trace.log`) yazılır (modelCallLog).
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { currentAgentRun } from "./agent-cost-context.js";
 import { log } from "./logger.js";
 
-const TRACE_REL = ".mycl/traces/agents.jsonl";
+const TRACE_REL = ".mygort/traces/agents.jsonl";
 
 // Aktif proje kökü (open_project'te set edilir). Worker'lar/ipc projeRoot taşımadan iz yazabilsin diye modül-state.
 let traceRoot: string | null = null;
@@ -88,8 +88,8 @@ let modelCallSeq = 0;
 export const CLI_THINKING_DISPLAY_ARGS: readonly string[] = ["--thinking-display", "summarized"];
 
 /**
- * Prompt 196 (Ümit: "mycl yaptığı herşeyi ve kullandığı LLM lerin düşüncelerini bile loglasın"): model çağrısının
- * girdisi (sistem istemi, kullanıcı iletisi, model, efor) ve modelin düşünceleri genel iz kaydına (`.mycl/trace.log`,
+ * Prompt 196 (Ümit: "mygort yaptığı herşeyi ve kullandığı LLM lerin düşüncelerini bile loglasın"): model çağrısının
+ * girdisi (sistem istemi, kullanıcı iletisi, model, efor) ve modelin düşünceleri genel iz kaydına (`.mygort/trace.log`,
  * modül `model-call`) yazılır; yeni kayıt dosyası yok. CLI'ın üç çalıştırıcısı ve SDK turu bu TEK işlevi çağırır →
  * iki arka ucun kaydı aynı biçimde. Aynı çağrının satırları aynı `call` numarasını, paralel ajanda `agent` etiketini
  * taşır. Sağlayıcı düşünce metnini vermediyse çağrı sonunda bu da nedeniyle yazılır (sessiz eksik yok). Gizli bilgi

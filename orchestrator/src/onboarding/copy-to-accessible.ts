@@ -1,9 +1,9 @@
-// copy-to-accessible — MyCL bir projeyi ajan-sandbox'ı yüzünden OKUYAMADIĞINDA (no-access; tipik: ev ~ altındaki
+// copy-to-accessible — MyGort bir projeyi ajan-sandbox'ı yüzünden OKUYAMADIĞINDA (no-access; tipik: ev ~ altındaki
 // proje, macOS Seatbelt nested-profile sorunu), projeyi EV-DIŞI erişilebilir bir klasöre kopyalar → orada
-// onboarding/geliştirme YAPILABİLİR. YZLLM kararı (cave5): "erişemediği projeleri 'MyCL Projeler'e kopyalasın".
+// onboarding/geliştirme YAPILABİLİR. YZLLM kararı (cave5): "erişemediği projeleri 'MyGort Projeler'e kopyalasın".
 //
-// KONUM ev-DIŞI olmalı (içi olursa aynı sandbox engeli): macOS → /Users/Shared/MyCL Projeler (world-writable,
-// ev-dışı, kalıcı); linux → /var/tmp/MyCL Projeler; diğer → os.tmpdir(). Sandbox denyRead=[home] bunları
+// KONUM ev-DIŞI olmalı (içi olursa aynı sandbox engeli): macOS → /Users/Shared/MyGort Projeler (world-writable,
+// ev-dışı, kalıcı); linux → /var/tmp/MyGort Projeler; diğer → os.tmpdir(). Sandbox denyRead=[home] bunları
 // kapsamaz → ajan okur. ORİJİNAL DOKUNULMAZ (yalnız kopya).
 
 import { promises as fs } from "node:fs";
@@ -14,21 +14,21 @@ import { log } from "../logger.js";
 
 /** Kopyalanmayan (gereksiz/türetilmiş) dizinler — kaynak anlamak için gerekmez, kopyayı küçük tutar. */
 const EXCLUDED = new Set([
-  "node_modules", ".mycl", "dist", "build", "out", ".next", ".cache", ".turbo",
+  "node_modules", ".mygort", "dist", "build", "out", ".next", ".cache", ".turbo",
   "coverage", ".DS_Store", ".venv", "venv", "__pycache__", "target",
 ]);
 
-/** Ev-DIŞI, erişilebilir, kalıcı "MyCL Projeler" kök dizini (platforma göre). */
-export function myclProjelerDir(): string {
+/** Ev-DIŞI, erişilebilir, kalıcı "MyGort Projeler" kök dizini (platforma göre). */
+export function mygortProjelerDir(): string {
   const p = osPlatform();
-  if (p === "darwin") return "/Users/Shared/MyCL Projeler";
-  if (p === "linux") return "/var/tmp/MyCL Projeler";
-  return join(tmpdir(), "MyCL Projeler");
+  if (p === "darwin") return "/Users/Shared/MyGort Projeler";
+  if (p === "linux") return "/var/tmp/MyGort Projeler";
+  return join(tmpdir(), "MyGort Projeler");
 }
 
-/** Bir yol "MyCL Projeler" altında mı? Sonsuz kopya-döngüsünü önlemek için (kopyanın kopyası alınmasın). */
-export function isUnderMyclProjeler(root: string): boolean {
-  const base = myclProjelerDir();
+/** Bir yol "MyGort Projeler" altında mı? Sonsuz kopya-döngüsünü önlemek için (kopyanın kopyası alınmasın). */
+export function isUnderMyGortProjeler(root: string): boolean {
+  const base = mygortProjelerDir();
   return root === base || root.startsWith(`${base}/`);
 }
 
@@ -53,7 +53,7 @@ export function copyPathForGeneration(srcRoot: string, generation: number, baseD
   const src = srcRoot.replace(/\/+$/, "");
   const name = basename(src) || "proje";
   const suffix = generation <= 1 ? "" : `-r${generation}`;
-  return join(baseDir ?? myclProjelerDir(), `${name}-${copyHashFor(src)}${suffix}`);
+  return join(baseDir ?? mygortProjelerDir(), `${name}-${copyHashFor(src)}${suffix}`);
 }
 
 /** Bir kaynağın VARSAYILAN (1. kuşak) kopya yolu — bugünkü `copyProjectToAccessible` hedefi. SAF. */
@@ -77,14 +77,14 @@ export function parseCopyDirName(
  * Projeyi ev-DIŞI erişilebilir konuma kopyalar; HEDEF yolu döner. ORİJİNAL DOKUNULMAZ.
  *  - Hedef ZATEN VARSA (önceki kopya, kullanıcı orada geliştirmiş olabilir) → RE-COPY ETMEZ (işini ezmesin);
  *    sadece mevcut kopyanın yolunu döner.
- *  - Yoksa: node_modules/.mycl/build vb. HARİÇ özyinelemeli kopyalar (kaynak + .git korunur → git-arka-plan çalışır).
+ *  - Yoksa: node_modules/.mygort/build vb. HARİÇ özyinelemeli kopyalar (kaynak + .git korunur → git-arka-plan çalışır).
  * Fail → throw (çağıran no-access escalate'e düşer; sessiz değil).
  */
 export async function copyProjectToAccessible(
   srcRoot: string,
   opts?: { fresh?: boolean; baseDir?: string },
 ): Promise<string> {
-  const baseDir = opts?.baseDir ?? myclProjelerDir();
+  const baseDir = opts?.baseDir ?? mygortProjelerDir();
   const src = srcRoot.replace(/\/+$/, "");
   // Hedef adını KAYNAK YOLUNUN hash'iyle benzersizle (mahkeme medium): aynı klasör-adlı farklı projeler
   // (ör. ~/dev/app + ~/work/app) ÇAKIŞMAZ — aksi halde "hedef var → re-copy yok" yanlış kopyayı açardı.
@@ -132,10 +132,10 @@ export async function copyProjectToAccessible(
   });
   // Kopyanın bağlamı: orijinal yolu işaretle → runOnboarding "bu okunamayan bir projenin kopyası" diyebilsin (UX;
   // re-open'da chat sıfırlandığı için pre-reopen mesajları kaybolur — bu işaret KALICI bağlam verir).
-  await fs.mkdir(join(dest, ".mycl"), { recursive: true }).catch(() => {});
+  await fs.mkdir(join(dest, ".mygort"), { recursive: true }).catch(() => {});
   await fs
     .writeFile(
-      join(dest, ".mycl", "copied-from.json"),
+      join(dest, ".mygort", "copied-from.json"),
       // `generation`/`previous_copy`/`fresh_start` GERİYE UYUMLU eklendi: mevcut okuyucu yalnız `origin`
       // alanına bakıyor, eski dosyalarda bu alanlar yok → iki yön de sorunsuz.
       JSON.stringify(

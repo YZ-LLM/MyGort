@@ -6,7 +6,7 @@ import { computeVerdict, lastOutcomeByPhase, REGRESSION_GUARD_GREEN_DETAIL } fro
 import type { AuditEvent } from "../src/types.js";
 
 const ev = (phase: number, event: string, detail?: string): AuditEvent =>
-  ({ ts: 1, phase, event, caller: "mycl-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
+  ({ ts: 1, phase, event, caller: "mygort-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
 
 // Koşu 133'ün olay dizisi (audit.log 11:19-11:28, kısaltılmış).
 const run133 = (): AuditEvent[] => [

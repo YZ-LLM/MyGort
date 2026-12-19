@@ -152,7 +152,7 @@ export const PHASE_SPECS: Partial<Record<PhaseId, PhaseSpec>> = {
       write_tool_name: "write_brief",
       approval_tool_name: "request_brief_approval",
       approval_suffix_key: "generic",
-      output_artifact_path: ".mycl/brief.md",
+      output_artifact_path: ".mygort/brief.md",
       // Prompt 269 (Ümit, 2026-12-16): brif onaya sunulmaz, sohbete bilgi satırı olarak düşer; düzeltme yeri Faz 4.
       auto_conclude: true,
     },
@@ -170,7 +170,7 @@ export const PHASE_SPECS: Partial<Record<PhaseId, PhaseSpec>> = {
       write_tool_name: "write_spec",
       approval_tool_name: "request_spec_approval",
       approval_suffix_key: "spec",
-      output_artifact_path: ".mycl/spec.md",
+      output_artifact_path: ".mygort/spec.md",
       artifact_audit_event: "spec-block",
     },
   },
@@ -238,7 +238,7 @@ export const PHASE_SPECS: Partial<Record<PhaseId, PhaseSpec>> = {
       write_tool_name: "write_db_schema",
       approval_tool_name: "request_db_approval",
       approval_suffix_key: "generic",
-      output_artifact_path: ".mycl/db-schema.md",
+      output_artifact_path: ".mygort/db-schema.md",
     },
   },
   8: {
@@ -285,7 +285,7 @@ export const PHASE_SPECS: Partial<Record<PhaseId, PhaseSpec>> = {
       max_rescans: 1,
       skip_unless: "always",
       // Prompt 117 (deneme 91): işletim sistemi ruff'ı başlar başlamaz öldürünce (killed_at_start) Faz 10'un tek olayı
-      // atlamaydı; MyCL'in kendi kod kalitesi, mimari ve giriş zinciri denetimleri hiç koşmadı ve bunu söyleyen olay yoktu.
+      // atlamaydı; MyGort'in kendi kod kalitesi, mimari ve giriş zinciri denetimleri hiç koşmadı ve bunu söyleyen olay yoktu.
       // Üçü de stack'ten BAĞIMSIZ; ana lint aracının yokluğu ya da engellenmesi onları geçersiz kılmaz (Faz 11-13 ile aynı
       // gerekçe). Ana atlama olayı ve iletisi aynen; ek kontroller koşarsa `phase-10-covered-by-extras` yazılır.
       run_extras_when_main_skipped: true,
@@ -299,7 +299,7 @@ export const PHASE_SPECS: Partial<Record<PhaseId, PhaseSpec>> = {
       // SADECE kaynak taranır (semgrep .next'i default'ta ELEMEZ; node_modules'u eler).
       extra_scans: [
         {
-          // GİRİŞ ZİNCİRİ BÜTÜNLÜĞÜ (2026-09-17, canlı kanıt: cüzdan projesi). MyCL 27 dosyalık bir
+          // GİRİŞ ZİNCİRİ BÜTÜNLÜĞÜ (2026-09-17, canlı kanıt: cüzdan projesi). MyGort 27 dosyalık bir
           // uygulama yazdı ama `index.html`'in çağırdığı giriş dosyası hiç yazılmamıştı; React
           // hiçbir yere bağlanmadı, ekran bomboş kaldı ve HİÇBİR kapı bunu görmedi — "teslim
           // edilebilir var mı?" ölçütü klasörde görünür bir şey arıyor, içeriğe bakmıyor.
@@ -596,7 +596,7 @@ export const PHASE_SPECS: Partial<Record<PhaseId, PhaseSpec>> = {
 };
 
 /**
- * Sonraki faz haritası — ARDIŞIK, atlamasız. N → N+1. MyCL pipeline 17 faz,
+ * Sonraki faz haritası — ARDIŞIK, atlamasız. N → N+1. MyGort pipeline 17 faz,
  * deterministik: her faz mutlaka ziyaret edilir. Controller'ı olmayan fazlar
  * (PHASE_SPECS'te yok) otomatik skip stub ile geçer.
  */

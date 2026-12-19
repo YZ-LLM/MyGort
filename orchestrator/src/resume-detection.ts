@@ -312,7 +312,7 @@ export function bootRealAppGateStep(
  * "Niyet bekleniyor — ne yapmak istersin?"` matris kuralını seçip kullanıcıdan İKİNCİ kez niyet istiyordu
  * (redundant + yanıltıcı: iş metni niyeti zaten belli ediyor). Kuyruk = tek sürücü + tek narrator.
  *
- * YZLLM 2026-07-06 ("iş kuyruğundan işi aldı, ne istediğimiz kabak gibi ortada — MyCL akıllı olmalı").
+ * YZLLM 2026-07-06 ("iş kuyruğundan işi aldı, ne istediğimiz kabak gibi ortada — MyGort akıllı olmalı").
  *
  * Kurallar: (1) greenfield/temiz açılış (yeni proje, henüz niyet yok) → boot-check YOK. (2) kuyrukta
  * bekleyen/koşan iş VAR → boot-check YOK (kuyruk sürücüsü anlatır). (3) aksi + yarıda/devam eden iş

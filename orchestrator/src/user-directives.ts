@@ -1,11 +1,11 @@
-// user-directives — kullanıcının orkestra ajanına verdiği KALICI YÖNERGELER (~/.mycl/directives.md).
+// user-directives — kullanıcının orkestra ajanına verdiği KALICI YÖNERGELER (~/.mygort/directives.md).
 //
 // YZLLM 2026-06-26 (req 4): Orkestra panelinin altındaki composer "iş" değil, "işin NASIL yapılacağı"na dair
 // genel/kalıcı bir ÇAPA verir — örn. "projelerde her zaman versiyonlama yapalım". Orkestratör değerlendirip
 // itirazı varsa söyler, yoksa benimser. Benimsenen yönerge buraya eklenir + sonraki TÜM orkestratör prompt'larına
 // "## KULLANICI KALICI YÖNERGELERİ" olarak enjekte edilir (context-builder) → çapraz-proje uygulanır.
 //
-// GLOBAL (~/.mycl) — "projelerde her zaman" çapraz-proje anlamına gelir (proje-içi .mycl DEĞİL). Küçük metin →
+// GLOBAL (~/.mygort) — "projelerde her zaman" çapraz-proje anlamına gelir (proje-içi .mygort DEĞİL). Küçük metin →
 // cap yok, düz markdown bullet listesi. Dedup: aynı yönerge iki kez eklenmez.
 
 import { promises as fs } from "node:fs";
@@ -35,7 +35,7 @@ export function normalizeForDedup(s: string): string {
     .replace(/[.!?;,\s]+$/u, ""); // sondaki noktalama/boşluk soy
 }
 
-/** Kalıcı kullanıcı yönergesini ~/.mycl/directives.md'ye ekle. Döner: true=eklendi, false=zaten vardı (dedup).
+/** Kalıcı kullanıcı yönergesini ~/.mygort/directives.md'ye ekle. Döner: true=eklendi, false=zaten vardı (dedup).
  *  Mahkeme #8: dönüş değeri çağırana "gerçekten yazdım mı?" der → sahte "kaydettim" iddiası önlenir. */
 export async function appendUserDirective(text: string): Promise<boolean> {
   const t = text.trim();
@@ -98,7 +98,7 @@ export function parseDirectiveVerdict(raw: string): {
   return { verdict, message: message || text };
 }
 
-/** ~/.mycl/directives.md içeriğini oku (yoksa boş string — enjeksiyon "yönerge yok"a düşer). */
+/** ~/.mygort/directives.md içeriğini oku (yoksa boş string — enjeksiyon "yönerge yok"a düşer). */
 export async function readUserDirectives(): Promise<string> {
   try {
     return (await fs.readFile(directivesPath(), "utf-8")).trim();

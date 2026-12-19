@@ -14,7 +14,7 @@ import { appendAudit } from "../audit.js";
 import { resolveLlmClient } from "../claude-api.js";
 import { extractKindBlock } from "../cli-json.js";
 import { runClaudeCli } from "../cli-run.js";
-import { backendForRole, effortBaseForModel, type MyclConfig } from "../config.js";
+import { backendForRole, effortBaseForModel, type MyGortConfig } from "../config.js";
 import { emitChatMessage, emitClaudeStream, withClaudeStreamBanner } from "../ipc.js";
 import { log } from "../logger.js";
 import { selectEffortForTask, selectModelForTask } from "../model-catalog.js";
@@ -34,7 +34,7 @@ export interface SplitTask {
   already_queued?: boolean;
 }
 
-export const SPLIT_PROMPT = `Sen MyCL'in iş-ayrıştırma yardımcısısın. Kullanıcı tek mesajda BİR ya da BİRDEN FAZLA sorun/talep yazmış olabilir. Görevin:
+export const SPLIT_PROMPT = `Sen MyGort'in iş-ayrıştırma yardımcısısın. Kullanıcı tek mesajda BİR ya da BİRDEN FAZLA sorun/talep yazmış olabilir. Görevin:
 
 1. Mesajı AYRI AYRI ele alınabilecek, BAĞIMSIZ işlere böl. İki şey ancak gerçekten bağımsız ele alınabiliyorsa ayrı iştir; aynı sorunun parçaları (örn. "kayıt olunca hem e-posta gitmiyor hem de yönlendirme yanlış" gibi tek kök-nedene bağlı olabilenler) TEK iştir. TEK bir şey İNŞA ETME talebi de TEK iştir — bir uygulamanın/projenin MODÜLLERİ, KATMANLARI, SAYFALARI ayrı iş DEĞİL: "admin panel: yönetici girişi (auth) + ürün CRUD" → TEK iş; "login + dashboard + ayarlar" → TEK iş; "frontend + backend" → TEK iş (birlikte tek ürün; biri diğerini kapsar/korur). Bölme YALNIZCA gerçekten ayrı, bağımsız talepler için (örn. "şu bug'ı düzelt VE ayrıca yeni bir X özelliği ekle"). CANLI BUG 2026-06-17: "auth + ürün CRUD tek MVP" 2 işe bölündü → ürün modülü düştü, sadece auth kaldı.
    KISIT İŞ DEĞİLDİR: yalnız kısıt, koşul ya da tercih bildiren cümle (teknoloji, çerçeve, veritabanı, kapı/port numarası, yasak, platform, biçim, dil) tek başına iş OLAMAZ; uygulandığı işin metnine eklenir. GERÇEK HATA (deneme 286): "Küçük bir ekip görev takip uygulaması yap: kullanıcı e-posta ve parola ile kayıt olup giriş yapar. Her kullanıcı yalnız kendi görevlerini ekler, düzenler ve tamamlandı işaretler; başkasının görevini göremez, değiştiremez. "yönetici" rolündeki kullanıcı tüm görevleri listeleyebilir ama düzenleyemez. Tarayıcıdan kullanılan arayüz ve sunucuda SQLite olsun. Uygulama 3210 portunda çalışsın, 3001 kullanılmasın." iki işe bölündü; ikinci "iş" yalnız "Tarayıcıdan kullanılan arayüz olsun, sunucuda SQLite kullanılsın. Uygulama 3210 portunda çalışsın, 3001 kullanılmasın." idi → ilk iş bu kısıtları görmeden bitti. DOĞRUSU: TEK iş, kısıtlar onun metninde ("…; tarayıcı arayüzü, sunucuda SQLite; uygulama 3210 portunda, 3001 kullanılmaz").
@@ -89,7 +89,7 @@ export function parseSplitBlock(raw: string): SplitTask[] | null {
 
 /** Backend'e göre (cli/api) bölme ajanını çalıştır; çıktıyı parse et. Hata → null. */
 async function splitTasks(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   rawText: string,
   pendingTexts: string[],
@@ -109,7 +109,7 @@ async function splitTasks(
  * API hatası fırlatılır (çağıranın fail-soft'u yakalar).
  */
 export async function runSplitModel(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   call: { systemPrompt: string; userMessage: string; bannerText: string; cliFailLog: string },
 ): Promise<string | null> {
@@ -166,7 +166,7 @@ export async function runSplitModel(
  * öncelik-bağımsız ekleme sırasında döndürür (drain öncelik sırasıyla işler).
  */
 export async function intakeAndEnqueue(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   rawText: string,
   // prompt 97: Faz 6 bileşik mesajda (onay + yeni iş) mesajın kendisi yalnız yeni işi anlatmaz → source_text yazılmaz.
@@ -186,7 +186,7 @@ export interface IntakeResult {
  * `driveWorkQueue` iletideki işlerin hepsi var olan işlerle eşleşince de kuyruğu sürer).
  */
 export async function intakeTasks(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   rawText: string,
   opts: { keepSourceText?: boolean } = {},
@@ -352,7 +352,7 @@ async function auditMessageSplit(projectRoot: string, detail: string): Promise<v
     ts: Date.now(),
     phase: 1,
     event: "work-split",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: detail.slice(0, 300),
   }).catch((e) => log.warn("task-intake", "work-split denetim kaydı yazılamadı", e));
 }

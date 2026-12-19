@@ -3,7 +3,7 @@
 // KANITLI BOŞLUK: Faz 8 codegen mevcut proje bilgisinin HİÇBİRİNİ almıyordu (yalnız PROJECT_ROOT + SPEC_PATH,
 // phase-8.ts:432) → ajan var olan kodu her iterasyonda sıfırdan keşfediyor, mevcut davranışı bilmeden değiştirip
 // kırabiliyor. EDD Faz 1 mevcut davranışı birim-birim belgeledi; bu modül o haritayı codegen'e İKİ kanalla verir:
-//   (a) TAM harita on-demand → `.mycl/edd-analysis.md` (codegen dokunacağı birimin sözleşmesini okur; her boyuta ölçeklenir),
+//   (a) TAM harita on-demand → `.mygort/edd-analysis.md` (codegen dokunacağı birimin sözleşmesini okur; her boyuta ölçeklenir),
 //   (b) ANAHTAR birimlerin sözleşmesi INLINE → anında zemin (dosyayı okumasa bile yük-taşıyan invariant'lar bağlamda).
 //
 // ÇERÇEVE (mahkeme öncelik-uzlaşması): bu BAĞLAM'dır, kısıt değil. Spec bir davranışı değiştirmek istiyorsa SPEC KAZANIR
@@ -26,7 +26,7 @@ const INLINE_TOP_UNITS = 8;
 /** Inline birim başına invariant/side-effect satır tavanı (nota gürültü basmasın; kırpma GÖRÜNÜR "+N more" ile). */
 const MAX_ITEMS_PER_UNIT = 6;
 
-const ANALYSIS_MD = ".mycl/edd-analysis.md";
+const ANALYSIS_MD = ".mygort/edd-analysis.md";
 
 /** Bir liste alanını (invariants/side_effects) formatla; MAX_ITEMS üstü GÖRÜNÜR "+N more" ile kırpılır (sessiz değil). */
 function formatList(label: string, items: string[], analysisExists: boolean): string[] {
@@ -64,7 +64,7 @@ function formatUnitContract(rec: EddUnitRecord, stale: boolean, analysisExists: 
 /**
  * Foreign projede Faz 8 codegen'e enjekte edilecek EDD bağlam notunu üret. Belgelenmiş (done) birim yoksa undefined
  * (no-op; EDD henüz koşmadı/ilk batch bitmedi → not basma, sessiz-atlama değil: yoksa yok). ≤N anahtar birimin
- * sözleşmesi inline + tam haritaya (.mycl/edd-analysis.md) on-demand işaret (VARSA) + kısmi-kapsam dürüstlüğü.
+ * sözleşmesi inline + tam haritaya (.mygort/edd-analysis.md) on-demand işaret (VARSA) + kısmi-kapsam dürüstlüğü.
  *
  * INLINE SEÇİMİ: readEddProgress Map'i taban-kayıt append sırasında (= EDD analiz anındaki enumerate merkezi-önce
  * sırası) kurar → ilk done birimler ilk-taramada merkezi olanlardır. SINIRLAMA (mahkeme minor, KABUL EDİLDİ, tam
@@ -86,7 +86,7 @@ export async function buildEddCodegenNote(root: string): Promise<string | undefi
   // edd-analysis.md render'ı throttle'lı (engine: her ~25 batch veya son) → done>0 olsa da büyük projede henüz
   // yazılmamış olabilir. VAR ise on-demand tam-harita işareti ver; YOKSA codegen'i var olmayan dosyaya yollama (KATI#4).
   const analysisExists = await fs
-    .access(join(root, ".mycl", "edd-analysis.md"))
+    .access(join(root, ".mygort", "edd-analysis.md"))
     .then(() => true)
     .catch(() => false);
 
@@ -116,7 +116,7 @@ export async function buildEddCodegenNote(root: string): Promise<string | undefi
 
   return (
     "\n\n---\n## EXISTING project behavior (EDD — Integration-Driven Define)\n" +
-    "This is an EXISTING codebase that MyCL is extending. Its current behavior has been analyzed unit-by-unit " +
+    "This is an EXISTING codebase that MyGort is extending. Its current behavior has been analyzed unit-by-unit " +
     `(${coverage})` +
     (analysisExists ? ` and documented in \`${ANALYSIS_MD}\`.\n\n` : ".\n\n") +
     "RULE — this is CONTEXT, not a constraint: preserve the existing behavior/invariants/side-effects UNLESS this " +
@@ -131,7 +131,7 @@ export async function buildEddCodegenNote(root: string): Promise<string | undefi
 
 /**
  * Foreign köken + EDD analizi varsa `state.pending_edd_context_note`'u kur (Faz 8 codegen KURULMADAN önce, consent
- * kapısından hemen sonra çağrılır). MyCL kökeninde EDD koşmaz → no-op (alan undefined kalır). Best-effort: not
+ * kapısından hemen sonra çağrılır). MyGort kökeninde EDD koşmaz → no-op (alan undefined kalır). Best-effort: not
  * üretilemezse alan undefined (bloke ETMEZ — mevcut davranış aynen; KATI#4 dürüst: hata loglanır, sessiz-yutma yok).
  * Her koşuda taze üretilir → önceki iterasyonun notu sızmaz (consent-note deseni).
  */

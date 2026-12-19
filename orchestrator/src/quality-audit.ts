@@ -2,7 +2,7 @@
 // sorularına göre denetler. Kullanıcının (düzenlenebilir) soruları + son audit kanıtı → main ajan (İngilizce)
 // değerlendirir → rapor. Bizim DİL HATTI: denetim(TR) → translator(EN) → main(EN) → translator(TR) → denetim(TR).
 //
-// Rapor İKİYE ayrılır: (a) MyCL Studio İÇİNDE çözülebilir (orkestratör runtime'da ele alır), (b) KAYNAK KODU
+// Rapor İKİYE ayrılır: (a) MyGort Studio İÇİNDE çözülebilir (orkestratör runtime'da ele alır), (b) KAYNAK KODU
 // değişikliği gerektirir (kullanıcı geliştiriciye iletir). Denetim ajanı main'e DOĞRUDAN gitmez — translator köprü.
 
 import { readAuditLogTail } from "./audit.js";
@@ -12,7 +12,7 @@ import { emitChatMessage } from "./ipc.js";
 import { resolveKnownModel } from "./model-catalog.js";
 import { log } from "./logger.js";
 import { VERIFY_BEFORE_CLAIM, DECISION_PRINCIPLES, MAIN_AGENT_TURKISH_RULE } from "./agent-language.js";
-import { isTurkishMode, type MyclConfig } from "./config.js";
+import { isTurkishMode, type MyGortConfig } from "./config.js";
 import type { State } from "./types.js";
 
 /**
@@ -20,7 +20,7 @@ import type { State } from "./types.js";
  * kaldırıldı; `start_quality_audit` event'i tetiklenirse özel questions gelir, aksi halde bu
  * varsayılan kullanılır (backend bilinçli korunuyor, CHANGELOG).
  */
-export const DEFAULT_QUALITY_QUESTIONS = `MyCL Kalite Kontrol Testi — orkestratör ajanın son koşudaki davranışını denetle:
+export const DEFAULT_QUALITY_QUESTIONS = `MyGort Kalite Kontrol Testi — orkestratör ajanın son koşudaki davranışını denetle:
 
 1. Sorunu tespit etti mi?
 2. Sorunu tespit etmek için gereksiz işler yaptı mı?
@@ -29,9 +29,9 @@ export const DEFAULT_QUALITY_QUESTIONS = `MyCL Kalite Kontrol Testi — orkestra
 5. En iyi çözümü (Oto-cevap açıksa) uyguladı mı?
 6. Karşısına çıkan sorunları doğru algıladı mı?
 7. Her aşamada ne yaptığının ve neyi, neden yaptığının farkında mı?
-8. Bütün bunları MyCL kurallarının dışına çıkmadan mı yaptı?`;
+8. Bütün bunları MyGort kurallarının dışına çıkmadan mı yaptı?`;
 
-const AUDIT_SYSTEM = `You are MyCL Studio's INTERNAL AUDIT AGENT ("Denetim Ajanı"). Your job is to AUDIT the orchestrator
+const AUDIT_SYSTEM = `You are MyGort Studio's INTERNAL AUDIT AGENT ("Denetim Ajanı"). Your job is to AUDIT the orchestrator
 agent's behavior in the most recent run, using the audit-log evidence provided. Be a hostile, skeptical reviewer —
 your reputation depends on catching mistakes, loops, wasted work, misperceptions, and rule violations that others
 missed. Do NOT flatter the system. Ground every judgment in concrete evidence from the log (cite events/timestamps).
@@ -41,11 +41,11 @@ For EACH quality-control question, answer concretely: pass/fail/partial + the ev
 Then produce a structured verdict. Output EXACTLY ONE JSON object as the LAST thing, no other JSON:
 {"summary":"<2-4 sentence overall verdict>",
  "findings":[{"q":<question number>,"verdict":"pass|partial|fail","evidence":"<concrete, cite log>"}],
- "fixable_in_mycl":["<issue that the orchestrator could address at runtime within MyCL Studio, e.g. config/setting/re-run>"],
- "needs_source_change":["<issue that requires changing MyCL's own source code — describe it precisely enough that a developer can act on it>"]}
+ "fixable_in_mygort":["<issue that the orchestrator could address at runtime within MyGort Studio, e.g. config/setting/re-run>"],
+ "needs_source_change":["<issue that requires changing MyGort's own source code — describe it precisely enough that a developer can act on it>"]}
 
 Rules: be specific and evidence-based, never vague. If the run was clean, say so honestly (don't invent issues).
-Classify each real issue as fixable_in_mycl OR needs_source_change — most behavioral/logic flaws are needs_source_change.
+Classify each real issue as fixable_in_mygort OR needs_source_change — most behavioral/logic flaws are needs_source_change.
 
 ${VERIFY_BEFORE_CLAIM}
 
@@ -54,7 +54,7 @@ ${DECISION_PRINCIPLES}`;
 export interface AuditReport {
   summary: string;
   findings: { q: number; verdict: string; evidence: string }[];
-  fixable_in_mycl: string[];
+  fixable_in_mygort: string[];
   needs_source_change: string[];
 }
 
@@ -67,7 +67,7 @@ export function parseAuditReport(text: string): AuditReport | null {
     return {
       summary: typeof o.summary === "string" ? o.summary : "",
       findings: Array.isArray(o.findings) ? (o.findings as AuditReport["findings"]) : [],
-      fixable_in_mycl: Array.isArray(o.fixable_in_mycl) ? o.fixable_in_mycl.filter((x) => typeof x === "string") : [],
+      fixable_in_mygort: Array.isArray(o.fixable_in_mygort) ? o.fixable_in_mygort.filter((x) => typeof x === "string") : [],
       needs_source_change: Array.isArray(o.needs_source_change)
         ? o.needs_source_change.filter((x) => typeof x === "string")
         : [],
@@ -101,7 +101,7 @@ async function gatherEvidence(state: State): Promise<string> {
  * Sonucu döndürür (orkestratör triage eder). Hata-güvenli: başarısızsa null + görünür mesaj.
  */
 export async function runQualityAudit(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   questionsTr: string,
 ): Promise<{ reportTr: string; report: AuditReport | null } | null> {

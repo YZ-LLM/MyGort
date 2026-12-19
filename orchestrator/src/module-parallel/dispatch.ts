@@ -56,7 +56,7 @@ async function integrateWorktrees(
   const claimed = new Map<string, string>(); // dosya → modül id
   const toCopy: Array<{ file: string; from: string }> = [];
   for (const w of wts) {
-    const changed = await getChangedFiles(w.path); // göreli, .mycl/error_folder hariç
+    const changed = await getChangedFiles(w.path); // göreli, .mygort/error_folder hariç
     for (const f of changed) {
       if (!w.module.scope_paths.some((p) => pathWithin(f, p))) {
         return { ok: false, files: [], reason: `kapsam-dışı yazım: "${w.module.id}" → ${f}`, conflicts: [f] };

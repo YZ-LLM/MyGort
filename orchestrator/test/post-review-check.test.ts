@@ -23,7 +23,7 @@ import type { AuditEvent, State } from "../src/types.js";
 import { codeText } from "./helpers/source-text.js";
 
 const ev = (phase: number, event: string, detail?: string): AuditEvent =>
-  ({ ts: 1, phase, event, caller: "mycl-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
+  ({ ts: 1, phase, event, caller: "mygort-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
 const base = (): AuditEvent => ev(9, RISK_REVIEW_BASE_EVENT, "ref=abcdef012345 files=3 rounds=0");
 const check = (detail: string): AuditEvent => ev(9, POST_REVIEW_CHECK_EVENT, detail);
 const done = ev(17, "phase-17-complete");
@@ -126,7 +126,7 @@ describe("geçici git deposu: risk incelemesinin ağacından sonraki fark", () =
   const git = (...a: string[]) =>
     spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-post-review-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-post-review-"));
     git("init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
     await writeFile(join(dir, "src", "a.ts"), "export const a = 1;\nexport const b = 2;\nexport const c = 3;\n");

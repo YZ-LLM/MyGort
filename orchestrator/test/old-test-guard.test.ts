@@ -73,7 +73,7 @@ import { registerPhaseBudgetGuard } from "../src/phase-budget.js";
 import { recordIterationBase } from "../src/git.js";
 import { computeVerdict } from "../src/harness-verdict.js";
 import { decideRevertOrKeep } from "../src/revert-decision.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { PhaseId, State } from "../src/types.js";
 import { codeText } from "./helpers/source-text.js";
 
@@ -213,7 +213,7 @@ describe("birim test kapısında kısıtlı eski test denemesi: saf işlevler (p
     expect(oldTestFixStage(2)).toBe("stop");
     expect(oldTestFixStage(5)).toBe("stop");
   });
-  it("kayıttan retler: yalnız bu faz ve başlangıçtan sonrası; faz temiz tamamlanınca sıfırlanır; MyCL'in öneki ve eki ayıklanır", () => {
+  it("kayıttan retler: yalnız bu faz ve başlangıçtan sonrası; faz temiz tamamlanınca sıfırlanır; MyGort'in öneki ve eki ayıklanır", () => {
     const ev = (ts: number, phase: number, event: string, detail?: string) => ({
       ts,
       phase: phase as PhaseId,
@@ -313,7 +313,7 @@ describe("geri alma kararı (prompt 174 B)", () => {
 describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () => {
   let dir: string;
   let state: State;
-  const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyclConfig;
+  const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyGortConfig;
   const OLD = "import { x } from '../src/x';\ntest('x', () => {\n  expect(x()).toBe(1);\n  expect(typeof x).toBe('function');\n});\n";
   const editOld = async (root: string) => writeFile(join(root, "tests", "x.test.ts"), OLD.replace("toBe(1)", "toBe(2)"));
   const editOther = async (root: string) => writeFile(join(root, "tests", "x.test.ts"), OLD.replace("toBe(1)", "toBe(2)").replace("'function'", "'object'"));
@@ -325,16 +325,16 @@ describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () =>
   const fixProd = async (root: string) => writeFile(join(root, "src", "x.ts"), "export const x = () => 1;\n");
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-oldtest-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-oldtest-"));
     git(dir, "init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
     await mkdir(join(dir, "tests"), { recursive: true });
-    await writeFile(join(dir, ".gitignore"), ".mycl/\n");
+    await writeFile(join(dir, ".gitignore"), ".mygort/\n");
     await writeFile(join(dir, "src", "x.ts"), "export const x = () => 2;\n");
     await writeFile(join(dir, "tests", "x.test.ts"), OLD);
     git(dir, "add", "-A");
     git(dir, "commit", "-q", "-m", "base");
-    // Temiz ağaç → düzeltme yedeği git noktasıdır (gerçek ~/.mycl/backups kopyasına düşmez).
+    // Temiz ağaç → düzeltme yedeği git noktasıdır (gerçek ~/.mygort/backups kopyasına düşmez).
     expect(git(dir, "status", "--porcelain").stdout).toBe("");
     const base = await recordIterationBase(dir, 1000);
     if (!base.ok) throw new Error(base.reason);
@@ -499,7 +499,7 @@ describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () =>
   // testi değiştirmeye yöneltti; dört deneme de reddedildi ve faz süre bütçesi bu döngüde bitti.
   const COURT = "COURT-SAYS: the old test selector is wrong, change the test";
   const refusal = (phase: number, detail: string) =>
-    appendAudit(dir, { ts: Date.now(), phase: phase as PhaseId, event: OLD_TEST_REFUSED_EVENT, caller: "mycl-orchestrator", detail });
+    appendAudit(dir, { ts: Date.now(), phase: phase as PhaseId, event: OLD_TEST_REFUSED_EVENT, caller: "mygort-orchestrator", detail });
   it("Faz 14, ret yok: bugünkü gibi tek deneme, mahkemenin gerekçesi istemde", async () => {
     h.attempts = [fixProd];
     const r = await runGateAutofix(state, config, 14, "Faz 14", "1 failed", COURT, { courtEscalated: true });
@@ -578,7 +578,7 @@ describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () =>
   it("Faz 14 temiz tamamlanınca sayım sıfırlanır: yeni kırmızı bugünkü gibi başlar", async () => {
     await refusal(14, "retry | a");
     await refusal(14, "final | a");
-    await appendAudit(dir, { ts: Date.now(), phase: 14, event: "phase-14-complete", caller: "mycl-orchestrator" });
+    await appendAudit(dir, { ts: Date.now(), phase: 14, event: "phase-14-complete", caller: "mygort-orchestrator" });
     h.attempts = [fixProd];
     const r = await runGateAutofix(state, config, 14, "Faz 14", "1 failed", COURT, { courtEscalated: true });
     expect(h.prompts).toHaveLength(1);
@@ -605,7 +605,7 @@ describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () =>
     const events = await readAuditLog(dir);
     const fail = events.find((e) => e.event === OLD_TEST_GUARD_FAIL_EVENT);
     expect(fail?.detail).toBe("files=1 tests/x.test.ts");
-    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mycl-orchestrator" as const };
+    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mygort-orchestrator" as const };
     expect(computeVerdict([complete]).verdict).toBe("PASS");
     const verdict = computeVerdict([complete, fail!]);
     expect(verdict.verdict).toBe("PARTIAL");
@@ -659,14 +659,14 @@ describe("kapı düzeltmesi ve akış sonu emniyeti (geçici git deposu)", () =>
     await rec("old-test:t/a.test.ts", "no", undefined);
     expect((await approvedOldTestLosses(state)).get("t/a.test.ts")).toEqual([]);
   });
-  it("akış sonu: MyCL iskele dosyası ve kayıpsız taşınan test eski test değişikliği sayılmaz", async () => {
-    await mkdir(join(dir, "mycl-e2e"), { recursive: true });
-    await writeFile(join(dir, "mycl-e2e", "smoke.e2e.ts"), "// MyCL scaffold v1.0 — bu dosya MyCL Studio tarafından oluşturuldu.\ntest('s', () => {});\n");
+  it("akış sonu: MyGort iskele dosyası ve kayıpsız taşınan test eski test değişikliği sayılmaz", async () => {
+    await mkdir(join(dir, "mygort-e2e"), { recursive: true });
+    await writeFile(join(dir, "mygort-e2e", "smoke.e2e.ts"), "// MyGort scaffold v1.0 — bu dosya MyGort Studio tarafından oluşturuldu.\ntest('s', () => {});\n");
     commitNow();
     const base = await recordIterationBase(dir, 2000);
     if (!base.ok) throw new Error(base.reason);
     const s2 = { ...state, iteration_started_at: 2000, iteration_base_ts: 2000, iteration_base_ref: base.ref } as State;
-    await writeFile(join(dir, "mycl-e2e", "smoke.e2e.ts"), "// MyCL scaffold v9.9 — yenilendi\ntest('s2', () => {});\n");
+    await writeFile(join(dir, "mygort-e2e", "smoke.e2e.ts"), "// MyGort scaffold v9.9 — yenilendi\ntest('s2', () => {});\n");
     await mkdir(join(dir, "tests", "moved"), { recursive: true });
     await writeFile(join(dir, "tests", "moved", "x.test.ts"), OLD);
     await unlink(join(dir, "tests", "x.test.ts"));

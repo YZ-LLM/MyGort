@@ -1,4 +1,4 @@
-// foreign-write-consent — MyCL, ENTEGRE (foreign) bir projede YABANCI kodu OTONOM olarak değiştirmeden önce
+// foreign-write-consent — MyGort, ENTEGRE (foreign) bir projede YABANCI kodu OTONOM olarak değiştirmeden önce
 // (Faz 9 risk-fix dispatch gibi kullanıcının doğrudan istemediği yazımlar) kullanıcıdan onay ister. YZLLM 2026-07-08.
 //
 // NEDEN (keşif bulgusu): `dispatchRiskFixes` oto-cevaptan BAĞIMSIZ çalışıyor + `behavior-consent-gate` foreign'de
@@ -10,11 +10,11 @@
 //
 // ANTİ-FALSE-SAFE (en kritik kural): "EDD kaydı yok = güvenli" ÇIKARIMI YASAK — birim henüz analiz edilmemiş olabilir.
 // unknown/pending/unanalyzable GÖRÜNÜR yapılır + yine de açık onay istenir; hiçbir eksik-veri sessiz oto-onaya dönmez.
-// origin!=="foreign" → tüm giriş no-op (items değiştirilmeden döner) → MyCL projelerde byte-aynı davranış.
+// origin!=="foreign" → tüm giriş no-op (items değiştirilmeden döner) → MyGort projelerde byte-aynı davranış.
 
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join, relative, sep } from "node:path";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import type { State } from "./types.js";
 import { emitAskq, emitChatMessage } from "./ipc.js";
 import { translate } from "./translator.js";
@@ -32,7 +32,7 @@ const ITEM_SKIP = "Atla";
 const MAX_INVARIANTS = 4;
 const MAX_DOC_UNITS = 6;
 
-/** MyCL'in otonom olarak yabancı kodu değiştireceği tek bir iş (ör. bir risk-fix). */
+/** MyGort'in otonom olarak yabancı kodu değiştireceği tek bir iş (ör. bir risk-fix). */
 export interface ForeignWriteItem {
   /** kararı denetim/loglama + onaylı alt-küme eşlemesi için sabit kimlik. */
   key: string;
@@ -78,7 +78,7 @@ export function isForeignWriteConsentAskqId(id: string): boolean {
   return id.startsWith(CONSENT_ID_PREFIX);
 }
 
-async function trText(config: MyclConfig, en: string): Promise<string> {
+async function trText(config: MyGortConfig, en: string): Promise<string> {
   if (!en.trim()) return en;
   try {
     return (await translate(config, en, "en-to-tr")).text;
@@ -166,11 +166,11 @@ function toRel(root: string, abs: string): string {
 // dangerous-write kategorisi foreign'de kapalı kalır. İleride "consent ile ilerlet" istenirse (B2) source genişler.
 export async function runForeignWriteConsentGate(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   items: ForeignWriteItem[],
   opts: { source: "risk-fix" },
 ): Promise<ForeignWriteItem[]> {
-  if (state.origin !== "foreign") return items; // MyCL projede kapı yok
+  if (state.origin !== "foreign") return items; // MyGort projede kapı yok
   if (items.length === 0) return items;
 
   const root = state.project_root;
@@ -206,7 +206,7 @@ export async function runForeignWriteConsentGate(
 
   void opts; // source şu an yalnız "risk-fix" (tek dal); genişlerse header burada dallanır.
   // Görünür liste (KATI#4: ne onaylayacağı net) — numaralı, dokunulan davranışla.
-  const header = `🔐 Entegre mod — MyCL ${items.length} risk düzeltmesiyle VAR OLAN kodunu değiştirmek istiyor. Onayın olmadan dokunmam. Her biri + dokunacağı mevcut davranış:`;
+  const header = `🔐 Entegre mod — MyGort ${items.length} risk düzeltmesiyle VAR OLAN kodunu değiştirmek istiyor. Onayın olmadan dokunmam. Her biri + dokunacağı mevcut davranış:`;
   const blocks = enriched.map(
     (e, i) => `**${i + 1}. ${e.labelTr}**\n${formatTouchedForConsent(e.touched, e.docWhatTr)}`,
   );
@@ -253,7 +253,7 @@ export function seedFilesFromText(root: string, text: string, extract: (t: strin
  */
 export async function describeTouchedForFiles(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   relFiles: string[],
   opts?: { light?: boolean },
 ): Promise<string | undefined> {
@@ -306,7 +306,7 @@ export async function describeTouchedForFiles(
  */
 export async function confirmForeignWriteFiles(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   relFiles: string[],
 ): Promise<boolean> {
   if (state.origin !== "foreign") return true;

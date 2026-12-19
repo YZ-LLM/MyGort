@@ -3,7 +3,7 @@
 // bu arayüzü uygular; grafik kurucu (index.ts) dil-bağımsız kalır → yeni dil
 // eklemek = yeni analyzer, grafik kodu DEĞİŞMEZ (Open/Closed).
 //
-// MyCL çok dilli proje üretir/düzeltir (node, python, go, rust, java, swift,
+// MyGort çok dilli proje üretir/düzeltir (node, python, go, rust, java, swift,
 // elixir...). Analyzer'ı olmayan dilde grafik o dosyalar için boş kalır →
 // caller kaba `plan_kind`'a graceful düşer (regresyon yok).
 

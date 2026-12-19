@@ -1,5 +1,5 @@
 // lesson-distill — sızdırmasız projeler arası öğrenme döngüsü testleri.
-// KAYIP > SIZINTI: leakGate fail-closed; LLM enjekte (CI'da LLM yok); depo MYCL_HOME izole.
+// KAYIP > SIZINTI: leakGate fail-closed; LLM enjekte (CI'da LLM yok); depo MYGORT_HOME izole.
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import {
   parseDistilledLesson,
   readGlobalLessons,
 } from "../src/lesson-distill.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
 const CLEAN =
   "Test çerçevesini dosya uzantısından değil, içerikteki imzadan tespit et; uzantı tek başına yanıltır.";
@@ -93,17 +93,17 @@ describe("parseDistilledLesson", () => {
   });
 });
 
-describe("global depo + uçtan uca damıtma (MYCL_HOME izole, LLM enjekte)", () => {
+describe("global depo + uçtan uca damıtma (MYGORT_HOME izole, LLM enjekte)", () => {
   let home: string;
-  const orig = process.env.MYCL_HOME;
-  const cfg = {} as MyclConfig; // llm enjekte edildiği için config'e dokunulmaz
+  const orig = process.env.MYGORT_HOME;
+  const cfg = {} as MyGortConfig; // llm enjekte edildiği için config'e dokunulmaz
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "mycl-glessons-"));
-    process.env.MYCL_HOME = home;
+    home = await mkdtemp(join(tmpdir(), "mygort-glessons-"));
+    process.env.MYGORT_HOME = home;
   });
   afterEach(async () => {
-    if (orig === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = orig;
+    if (orig === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = orig;
     await rm(home, { recursive: true, force: true }).catch(() => {});
   });
 

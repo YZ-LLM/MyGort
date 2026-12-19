@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { runClaudeCli } from "./cli-run.js";
 import { PURE_REASONING_DISALLOWED_TOOLS } from "./tool-policy.js";
 import { resolveLlmClient, modelSupportsAdaptive } from "./claude-api.js";
-import { backendForRole, type MyclConfig } from "./config.js";
+import { backendForRole, type MyGortConfig } from "./config.js";
 
 export interface ReasoningResult {
   ok: boolean;
@@ -22,7 +22,7 @@ export interface ReasoningResult {
  * canlı-tier uyumu). Başarısız → {ok:false} (caller fallback yapar).
  */
 export async function runReasoning(
-  config: MyclConfig,
+  config: MyGortConfig,
   opts: {
     systemPrompt: string;
     userMessage: string;

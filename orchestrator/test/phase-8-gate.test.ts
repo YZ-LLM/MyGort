@@ -2,7 +2,7 @@
 // "kırmızı önce" kararı + izi (evaluateReproFirst).
 //
 // CANLI KANIT (ekransız deneme koşusu 18, 2026-11-27; arayüzsüz Node.js CLI, 6 kabul ölçütü): ajan bütün ölçütleri
-// tek satırda bildirdi (`tdd-green | green: AC1,…,AC6`), MyCL'in kendi son koşusu yeşildi (`final suite … pass`);
+// tek satırda bildirdi (`tdd-green | green: AC1,…,AC6`), MyGort'in kendi son koşusu yeşildi (`final suite … pass`);
 // kapı `greens=2 < minGreens=3` diye "AC coverage yetersiz: 2/3 green" ile düştü. Düzeltme kipindeki ikinci denemede
 // "kırmızı önce" kuralının neden uygulandığı (hangi dosyalar değişti, liste okundu mu) hiçbir kayıtta yoktu.
 //
@@ -73,9 +73,9 @@ const ALTI = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6"];
 const SAYIM_ILETISI = /yeşil sonuç bildirimi yetersiz/;
 const REPRO_ILETISI = "repro-first ihlali: bug'ı yeniden üreten failing test (kırmızı→yeşil) yok";
 
-/** Koşu 18'in ilk denemesi: iki yeşil olay — ajanın tek satırı ve MyCL'in son koşusu. */
+/** Koşu 18'in ilk denemesi: iki yeşil olay — ajanın tek satırı ve MyGort'in son koşusu. */
 function kosu18(over: Partial<TddGateInput> = {}, ajanSatiri = "green: AC1,AC2,AC3,AC4,AC5,AC6"): TddGateInput {
-  const details = [ajanSatiri, "final suite (MyCL anchor, ajanın son test komutu): pass"];
+  const details = [ajanSatiri, "final suite (MyGort anchor, ajanın son test komutu): pass"];
   return {
     isFixMode: false,
     acIds: ALTI,
@@ -140,7 +140,7 @@ describe("decideTddGate — yeşil ölçüsü", () => {
   it("REGRESYON: son tam koşu kırmızı / teknik borç / son olay yeşil değil → kapsama tam olsa da düşer", () => {
     const kirmizi = decideTddGate(kosu18({ lastEvent: "tdd-red", reds: 1 }));
     expect(kirmizi.pass).toBe(false);
-    expect(kirmizi.reasons).toContain("final tam-suite KIRMIZI — MyCL'in kendi son test koşusu geçmedi");
+    expect(kirmizi.reasons).toContain("final tam-suite KIRMIZI — MyGort'in kendi son test koşusu geçmedi");
     // Prompt 106 (koşu 79): Python projesinde "(npm test)" yazıyordu — kapı iletisi stack'ten bağımsız.
     expect(kirmizi.reasons.join(" ")).not.toContain("npm test");
     expect(kirmizi.codeQualityFail).toBe(true);
@@ -199,11 +199,11 @@ describe("evaluateReproFirst — düzeltme kipi, kopya yedek yolu", () => {
     logInfoMock.mockClear();
   });
   const girdi = {
-    projectRoot: "/tmp/mycl-repro-testi",
+    projectRoot: "/tmp/mygort-repro-testi",
     isFixMode: true,
     pendingBackendFix: true,
     checkpointRef: null,
-    fixSnapshot: { method: "copy" as const, dir: "/tmp/mycl-repro-yedek" },
+    fixSnapshot: { method: "copy" as const, dir: "/tmp/mygort-repro-yedek" },
     events: [{ event: "tdd-green" }, { event: "tdd-green" }],
   };
   /** `gate repro` iz satırının alanları. */
@@ -219,7 +219,7 @@ describe("evaluateReproFirst — düzeltme kipi, kopya yedek yolu", () => {
     expect(r.reproRequired).toBe(false);
     expect(r.reproOk).toBe(true);
     expect(appendAuditMock).toHaveBeenCalledWith(
-      "/tmp/mycl-repro-testi",
+      "/tmp/mygort-repro-testi",
       expect.objectContaining({ event: "repro-exempt", detail: expect.stringContaining("kategori=runtime-prod-değişikliği-yok") }),
     );
     const iz = reproIzi();
@@ -260,7 +260,7 @@ describe("evaluateReproFirst — düzeltme kipi, kopya yedek yolu", () => {
     expect(r.reproOk).toBe(true);
     expect(r.exemptCategory).toBe("kapı-düzeltmesi");
     expect(appendAuditMock).toHaveBeenCalledWith(
-      "/tmp/mycl-repro-testi",
+      "/tmp/mygort-repro-testi",
       expect.objectContaining({ event: "repro-exempt", detail: expect.stringContaining("kategori=kapı-düzeltmesi düşen_faz=10") }),
     );
     expect(reproIzi().repro_source).toBe("not-required");
@@ -286,7 +286,7 @@ describe("evaluateReproFirst — düzeltme kipi, kopya yedek yolu", () => {
 // Koşu 50 (aliskanlik-sunucu-50): uygulama yalnız Faz 5'te başlatıldı; arka uç yazıldıktan sonra yeniden başlatılmadı,
 // arayüzün /api çağrıları vekil hatasıyla düştü, hiçbir kapı ölçmedi (prompt 50).
 describe("appRestartStep — Faz 8 bitince uygulama", () => {
-  it("arayüz var + MyCL süreci ayakta → yeniden başlat ve ölç", () => {
+  it("arayüz var + MyGort süreci ayakta → yeniden başlat ve ölç", () => {
     expect(appRestartStep({ uiBuiltByPipeline: true, appProcessAlive: true })).toBe("restart-and-measure");
   });
   it("süreç yok → dokunma", () => {
@@ -303,7 +303,7 @@ describe("appRestartStep — Faz 8 bitince uygulama", () => {
   });
   // Prompt 99 (koşu 76): arayüzsüz HTTP projesinde sunucu Faz 8'e kadar hiç başlatılmaz; açılmadığı ancak Faz 12'de görüldü.
   it("API (uygun) + süreç yok → başlat ve ölç; süreç ayaktaysa da", () => {
-    const eligible = realAppStepEligible({ uiBuiltByPipeline: false, origin: "mycl", projectType: "api" });
+    const eligible = realAppStepEligible({ uiBuiltByPipeline: false, origin: "mygort", projectType: "api" });
     expect(appRestartStep({ uiBuiltByPipeline: false, appEligible: eligible, appProcessAlive: false })).toBe("restart-and-measure");
     expect(appRestartStep({ uiBuiltByPipeline: false, appEligible: eligible, appProcessAlive: true })).toBe("restart-and-measure");
   });
@@ -331,9 +331,9 @@ describe("apiStartFailureText — arayüzsüz HTTP projesinde sunucu açılmadı
       installCommand: resolveCommand(profile, "install"),
     });
     expect(text).toContain("- app did not start: spawned process exited before ready");
-    expect(text).toContain("MyCL could not start the server. Make it start with: the `web:` line of a `Procfile`");
+    expect(text).toContain("MyGort could not start the server. Make it start with: the `web:` line of a `Procfile`");
     expect(text).toContain("listening on `$PORT`.");
-    expect(text).toContain(`MyCL installs dependencies with \`${resolveCommand(profile, "install")}\``);
+    expect(text).toContain(`MyGort installs dependencies with \`${resolveCommand(profile, "install")}\``);
     expect(text).toContain("declare every runtime dependency where that command reads it.");
     expect(text).not.toContain("UI's API target");
   });
@@ -425,7 +425,7 @@ describe("apiTargetsFromText + appWholeFailureText — düşüş nedeni", () => 
       apiTargets: ["http://localhost:4000 (vite.config.js)"],
     });
     expect(text).toContain("- data request /api/habits returned 500");
-    expect(text).toContain("dev command MyCL runs to open the app: npm run dev");
+    expect(text).toContain("dev command MyGort runs to open the app: npm run dev");
     expect(text).toContain("UI's API target (proxy / base address): http://localhost:4000 (vite.config.js)");
   });
 });
@@ -443,7 +443,7 @@ describe("Faz 8 şablonu — uygulama bütün hâlinde çalışır maddesi", () 
       // Prompt 238: susturma yasağı tek kaynaktan.
       RULE_SUPPRESSION_BAN,
     });
-    expect(out).toContain("The project's dev command — **`npm run dev`**, the command MyCL runs to open the app");
+    expect(out).toContain("The project's dev command — **`npm run dev`**, the command MyGort runs to open the app");
     expect(out).toContain("projenin geliştirme komutu\n  (`npm run dev`)");
     expect(out).not.toMatch(/\{\{\s*DEV_COMMAND/);
   });
@@ -453,7 +453,7 @@ describe("Faz 8 şablonu — uygulama bütün hâlinde çalışır maddesi", () 
   // Prompt 93 (koşu 73): Node dışında başlatma sözleşmesi kökteki Procfile'ın web: satırı; ajan bunu bilmeli.
   it("Node dışı bilinen stack: Procfile web: satırı, PATH ve PORT; yedek profil komutu", () => {
     expect(templateDevCommand("python-pip", ".venv/bin/python -m uvicorn main:app --reload")).toBe(
-      "the `web:` line of a `Procfile` at the project root — MyCL runs it from the project root with the dependency folder's " +
+      "the `web:` line of a `Procfile` at the project root — MyGort runs it from the project root with the dependency folder's " +
         "`bin` on PATH and the port in the `PORT` environment variable, so the server MUST listen on `$PORT` " +
         "(fallback when there is no Procfile: `.venv/bin/python -m uvicorn main:app --reload`)",
     );
@@ -560,14 +560,14 @@ describe("devOutputTail — düşüş nedenine giren süreç çıktısı", () =>
 });
 
 // Prompt 56 (koşu 48-54): "kırmızı önce" kapısı 14 kez düştü — ajanlar testleri koştu ama yalnız `green` işareti yazdı.
-// Kırmızıyı MyCL ajanın test komutunun çıktısından kendisi görür; karar `is_error`'a değil çıktıya dayanır.
-describe("observedTestRed — ajanın test çıktısında MyCL'in gördüğü kırmızı", () => {
+// Kırmızıyı MyGort ajanın test komutunun çıktısından kendisi görür; karar `is_error`'a değil çıktıya dayanır.
+describe("observedTestRed — ajanın test çıktısında MyGort'in gördüğü kırmızı", () => {
   const none = new Set<string>();
   const failing = "\n FAIL  tests/a.test.ts > x\n × a > x 3ms\n Test Files  1 failed (1)\n";
   it("boruyla biten kırık vitest çıktısı → kırmızı", () => {
     const r = observedTestRed("npx vitest run tests/a.test.ts 2>&1 | tail -40", failing, none);
     expect(r.red).toBe(true);
-    expect(r.red && r.detail).toContain("MyCL observed agent test output: 2 failing (first: tests/a.test.ts > x)");
+    expect(r.red && r.detail).toContain("MyGort observed agent test output: 2 failing (first: tests/a.test.ts > x)");
   });
   it("yalnız düzeltme öncesi temeldeki kırıkları taşıyan çıktı → değil", () => {
     expect(observedTestRed("npm test 2>&1 | tail -60", failing, new Set(["tests/a.test.ts > x", "a > x"])).red).toBe(false);
@@ -598,7 +598,7 @@ describe("reproEventsForPass — düzeltme kipinde kanıt yalnız bu geçişten"
   });
 });
 
-// Prompt 60 (koşu 55): düşman testi AC5 ihlalini kırık testlerle gösterdi; düzeltme yalnız üretim kodunu değiştirdi ve MyCL'in
+// Prompt 60 (koşu 55): düşman testi AC5 ihlalini kırık testlerle gösterdi; düzeltme yalnız üretim kodunu değiştirdi ve MyGort'in
 // kendi koşusu geçti (iki kırık test yeşile döndü) — kapı yine "önce kırmızı yok" dedi.
 describe("baselineFixedTests — temelde kırık olup yeşile dönenler", () => {
   const base = new Set(["tests/adv.test.js > AC5 a", "tests/adv.test.js > AC5 b"]);
@@ -652,7 +652,7 @@ describe("evaluateReproFirst — temelde kırık testin yeşile dönmesi kanıt�
     const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    snapDir = await mkdtemp(join(tmpdir(), "mycl-p60-snap-"));
+    snapDir = await mkdtemp(join(tmpdir(), "mygort-p60-snap-"));
     await mkdir(join(snapDir, "tests"), { recursive: true });
     await writeFile(join(snapDir, "tests", "adv.test.js"), "// düşman testi (geçişten önce vardı)\n");
   });
@@ -661,7 +661,7 @@ describe("evaluateReproFirst — temelde kırık testin yeşile dönmesi kanıt�
     await rm(snapDir, { recursive: true, force: true });
   });
   const girdi = () => ({
-    projectRoot: "/tmp/mycl-p60-proje",
+    projectRoot: "/tmp/mygort-p60-proje",
     isFixMode: true,
     pendingBackendFix: true,
     checkpointRef: null,
@@ -703,8 +703,8 @@ describe("evaluateReproFirst — temelde kırık testin yeşile dönmesi kanıt�
   });
 });
 
-// Prompt 68 (koşu 58): düşman testi "ihlal yok" dedi ama yazdığı dört test kırmızıydı; MyCL takımı ondan sonra koşmuyordu.
-describe("adversarialSuiteVerdict — beyan × MyCL'in takım koşusu", () => {
+// Prompt 68 (koşu 58): düşman testi "ihlal yok" dedi ama yazdığı dört test kırmızıydı; MyGort takımı ondan sonra koşmuyordu.
+describe("adversarialSuiteVerdict — beyan × MyGort'in takım koşusu", () => {
   const fails = ["tests/adv.test.js > AC1 adversarial: preserves leading whitespace", "tests/adv.test.js > AC2 b"];
   it("ihlal yok × yeşil → bugünkü gibi; ihlal var × yeşil → bugünkü gibi", () => {
     expect(adversarialSuiteVerdict({ claimedBroke: false, suiteCode: 0, failures: [] }).kind).toBe("green");
@@ -715,7 +715,7 @@ describe("adversarialSuiteVerdict — beyan × MyCL'in takım koşusu", () => {
     expect(v.kind).toBe("contradiction");
     if (v.kind !== "contradiction") return;
     expect(v.parsed).toBe(true);
-    expect(v.detail).toContain("MyCL observed after adversarial tester: suite red, 2 failing");
+    expect(v.detail).toContain("MyGort observed after adversarial tester: suite red, 2 failing");
     expect(v.detail).toContain("agent claimed broke=false");
     expect(v.message).toContain('Düşman testi "ihlal yok" dedi ama yazdığı testlerden 2 tanesi kırmızı');
     expect(v.message).toContain("Faz 9 ele alacak.");

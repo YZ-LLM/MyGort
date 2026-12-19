@@ -18,7 +18,7 @@ import { codeText } from "./helpers/source-text.js";
 // Prompt 172 (koşu 151): "Test timeout of 30000ms exceeded" düşüşünde hangi adımda beklendiği kayıtta yoktu; yeniden deneme
 // yalnız 120 karakterlik bir cümle görüyordu.
 const FRAME_OUT = [
-  "  1) [chromium] › mycl-e2e/bug.spec.ts:12:3 › toplamlar doğru hesaplanır",
+  "  1) [chromium] › mygort-e2e/bug.spec.ts:12:3 › toplamlar doğru hesaplanır",
   "    Test timeout of 30000ms exceeded.",
   "    Error: locator.click: Test timeout of 30000ms exceeded.",
   "    Call log:",
@@ -68,7 +68,7 @@ describe("Error Context yolu (prompt 172)", () => {
 describe("kanıt dosyası (prompt 172)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-realapp-ev-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-realapp-ev-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -87,7 +87,7 @@ describe("kanıt dosyası (prompt 172)", () => {
         { label: "run after repair 1", output: FRAME_OUT },
       ],
     });
-    expect(r).toEqual({ path: join(".mycl", "traces", "realapp-fail-111-222-verify-toplamlar.md") });
+    expect(r).toEqual({ path: join(".mygort", "traces", "realapp-fail-111-222-verify-toplamlar.md") });
     const text = await readFile(join(root, (r as { path: string }).path), "utf-8");
     expect(text).toContain("## Output — first run");
     expect(text).toContain("FIRST OUTPUT");
@@ -116,7 +116,7 @@ describe("kanıt dosyası (prompt 172)", () => {
     expect(await readFile(join(root, (r2 as { path: string }).path), "utf-8")).toContain("rejected: outside the project root");
   });
   it("yazılamazsa hata döner (çağıran görünür not yazar)", async () => {
-    await writeFile(join(root, ".mycl"), "dosya, klasör değil");
+    await writeFile(join(root, ".mygort"), "dosya, klasör değil");
     const r = await writeRealAppFailEvidence({ projectRoot: root, requestTs: 1, slug: "c", now: 5, runs: [{ label: "run", output: "x" }] });
     expect(r).toHaveProperty("error");
   });
@@ -124,8 +124,8 @@ describe("kanıt dosyası (prompt 172)", () => {
 
 describe("sonraki denemenin notu (prompt 172)", () => {
   it("özet + bekleyen adım + kanıt yolu", () => {
-    const n = realAppFailNote({ failSnippet: "Test timeout of 30000ms exceeded.", waitingStep: "> 41 | click()", evidencePath: ".mycl/traces/f.md" });
-    expect(n).toBe("Test timeout of 30000ms exceeded. | bekleyen adım: > 41 | click() | kanıt dosyası (Read ile okunabilir): .mycl/traces/f.md");
+    const n = realAppFailNote({ failSnippet: "Test timeout of 30000ms exceeded.", waitingStep: "> 41 | click()", evidencePath: ".mygort/traces/f.md" });
+    expect(n).toBe("Test timeout of 30000ms exceeded. | bekleyen adım: > 41 | click() | kanıt dosyası (Read ile okunabilir): .mygort/traces/f.md");
   });
   it("bekleyen adım yoksa açıkça yazılır; kanıt yazılamadıysa nedeni", () => {
     const n = realAppFailNote({ failSnippet: "1 failed", evidenceError: "EACCES" });

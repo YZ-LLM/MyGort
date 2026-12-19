@@ -18,9 +18,9 @@ import {
   parseErrorAnalysisBlock,
 } from "../src/error-analysis.js";
 import { translate } from "../src/translator.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
-const CFG = {} as MyclConfig;
+const CFG = {} as MyGortConfig;
 
 describe("buildErrorAnalysisPrompt — çıktı İngilizce istenir", () => {
   const prompt = buildErrorAnalysisPrompt(
@@ -56,15 +56,15 @@ describe("buildErrorAnalysisPrompt — Türkçe kipte çıktı Türkçe istenir 
   });
 });
 
-describe("selfRepairAllowed — kendi projesinde onarımı MyCL seçer (prompt 271)", () => {
-  it("Oto-cevap kapalı + kendi projesi → MyCL kendisi çözer", () => {
+describe("selfRepairAllowed — kendi projesinde onarımı MyGort seçer (prompt 271)", () => {
+  it("Oto-cevap kapalı + kendi projesi → MyGort kendisi çözer", () => {
     expect(selfRepairAllowed(false, "greenfield")).toBe(true);
     expect(selfRepairAllowed(false, undefined)).toBe(true);
   });
   it("Oto-cevap kapalı + yabancı proje → bugünkü gibi kullanıcıya sorulur", () => {
     expect(selfRepairAllowed(false, "foreign")).toBe(false);
   });
-  it("Oto-cevap açık → her projede MyCL çözer (eski davranış)", () => {
+  it("Oto-cevap açık → her projede MyGort çözer (eski davranış)", () => {
     expect(selfRepairAllowed(true, "foreign")).toBe(true);
     expect(selfRepairAllowed(true, "greenfield")).toBe(true);
   });

@@ -13,7 +13,7 @@
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { runTurn, type ApiMessage, type ToolDef } from "../claude-api.js";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import { localizeOptionLabels, t } from "../i18n.js";
 import { appendHistory } from "../history-loader.js";
 import { recordClarify } from "../clarify-log.js";
@@ -36,7 +36,7 @@ export interface QaAskqRunOpts {
   /** Çağırıcının log etiketi (örn. "phase-1"). */
   tag: string;
   state: State;
-  config: MyclConfig;
+  config: MyGortConfig;
   systemPrompt: string;
   modelId: string;
   /** Escalation efor override (YZLLM 2026-06-11): set ise config eforu YERİNE bu. */
@@ -52,7 +52,7 @@ export interface QaAskqRunOpts {
 
 export type QaAskqOutcome =
   /**
-   * Prompt 270: `autoConcluded` — onay sorulmadan geçildi (`auto_conclude`); karar MyCL'indir. Faz denetim kaydı bunu
+   * Prompt 270: `autoConcluded` — onay sorulmadan geçildi (`auto_conclude`); karar MyGort'indir. Faz denetim kaydı bunu
    * `caller` alanına yazar (kullanıcı gerçekten onayladıysa alan yoktur).
    */
   | { kind: "approved"; approvalInput: Record<string, unknown>; autoConcluded?: true }
@@ -523,7 +523,7 @@ If the user's answer is a delegation or non-answer ("sen tespit et", "sen karar 
           }
         }
         // "→ Claude'a: <EN>" mesajı kullanıcı için anlamsız (EN cevap çevirisi);
-        // Claude Code panelinde zaten görünür. MyCL panelini sade tut.
+        // Claude Code panelinde zaten görünür. MyGort panelini sade tut.
 
         if (isApproval) {
           if (/^approve$/i.test(selected_en.trim())) {

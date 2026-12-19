@@ -13,7 +13,7 @@ import { readAuditLog } from "./audit.js";
 import { eventsSince } from "./harness-verdict.js";
 import { runReasoning } from "./llm-reasoning.js";
 import { selectModelForTask } from "./model-catalog.js";
-import { type MyclConfig } from "./config.js";
+import { type MyGortConfig } from "./config.js";
 import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import type { State } from "./types.js";
@@ -75,7 +75,7 @@ export function formatContributionReport(phases: PhaseContrib[]): string {
  * (tek runReasoning) katkı-% + gerekçe verir → Türkçe rapor chat'e. Flag KAPALI / sinyal yok / LLM
  * fail → no-op. ASLA throw etmez (pipeline'ı bozmaz).
  */
-export async function runPhaseContributionReport(state: State, config: MyclConfig): Promise<void> {
+export async function runPhaseContributionReport(state: State, config: MyGortConfig): Promise<void> {
   try {
     if (!config.features.phase_contribution_report) return;
     const events = eventsSince(await readAuditLog(state.project_root), state.iteration_started_at ?? 0);

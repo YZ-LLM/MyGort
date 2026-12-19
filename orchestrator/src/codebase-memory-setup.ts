@@ -21,7 +21,7 @@ import { promisify } from "node:util";
 import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import { globalConfigDir } from "./paths.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -103,7 +103,7 @@ export async function ensureCodebaseMemoryMcp(): Promise<"present" | "installed"
  * → `--mcp-config`'e verilir. Flag KAPALI / binary yok / config yok → null (--mcp-config EKLENMEZ; ajan grep'e düşer;
  * görünür uyarı ensure aşamasında verildi). SAF (yalnız varlık kontrolü + flag okuma).
  */
-export function resolveCodebaseMemoryMcpConfig(config: MyclConfig): string | null {
+export function resolveCodebaseMemoryMcpConfig(config: MyGortConfig): string | null {
   if (!config.features.codebase_memory_mcp) return null;
   if (!resolveCodebaseMemoryBinary()) return null;
   const p = mcpConfigPath();

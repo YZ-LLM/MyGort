@@ -39,7 +39,7 @@ describe("codegenWallClockMs", () => {
 describe("parseTestResultMarkers", () => {
   it("green + red marker'ları çıkarır (substring, regex yok)", () => {
     const out = parseTestResultMarkers(
-      "bazı log\nMYCL_TEST_RESULT: green: AC1\ndaha fazla log\nMYCL_TEST_RESULT: red: AC2 kırık\n",
+      "bazı log\nMYGORT_TEST_RESULT: green: AC1\ndaha fazla log\nMYGORT_TEST_RESULT: red: AC2 kırık\n",
     );
     expect(out).toEqual([
       { green: true, detail: "green: AC1" },
@@ -50,7 +50,7 @@ describe("parseTestResultMarkers", () => {
     expect(parseTestResultMarkers("hiç marker yok\nsadece text")).toEqual([]);
   });
   it("green/red dışı marker değeri yok sayılır", () => {
-    expect(parseTestResultMarkers("MYCL_TEST_RESULT: maybe\n")).toEqual([]);
+    expect(parseTestResultMarkers("MYGORT_TEST_RESULT: maybe\n")).toEqual([]);
   });
 });
 

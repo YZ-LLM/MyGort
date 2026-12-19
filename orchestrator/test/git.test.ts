@@ -35,7 +35,7 @@ function gitCommit(dir: string, msg: string) {
 describe("git · worktree (paralel codegen izolasyonu)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-git-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-git-"));
     gitInit(dir);
     gitCommit(dir, "init"); // worktree add HEAD bir commit gerektirir
   });
@@ -52,7 +52,7 @@ describe("git · worktree (paralel codegen izolasyonu)", () => {
   });
 
   it("git olmayan dizinde null döner (fail-closed)", async () => {
-    const nodir = await mkdtemp(join(tmpdir(), "mycl-nogit-"));
+    const nodir = await mkdtemp(join(tmpdir(), "mygort-nogit-"));
     try {
       expect(await createWorktree(nodir, "x")).toBeNull();
     } finally {
@@ -64,7 +64,7 @@ describe("git · worktree (paralel codegen izolasyonu)", () => {
 describe("git · isGitRepo", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-git-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-git-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -83,7 +83,7 @@ describe("git · isGitRepo", () => {
 describe("git · getRecentCommits", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-git-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-git-"));
     gitInit(dir);
   });
   afterEach(async () => {
@@ -116,7 +116,7 @@ describe("git · getRecentCommits", () => {
 describe("git · getCommitStats + parseStatOutput", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-git-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-git-"));
     gitInit(dir);
   });
   afterEach(async () => {
@@ -203,7 +203,7 @@ describe("git · parseBlamePorcelain", () => {
 describe("git · getBlameForLines", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-git-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-git-"));
     gitInit(dir);
   });
   afterEach(async () => {
@@ -236,7 +236,7 @@ describe("git · getBlameForLines", () => {
 describe("git · checkpoint / rollback", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-git-cp-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-git-cp-"));
     gitInit(dir);
   });
   afterEach(async () => {
@@ -263,7 +263,7 @@ describe("git · checkpoint / rollback", () => {
   });
 
   it("git deposu değil → ok:false", async () => {
-    const plain = await mkdtemp(join(tmpdir(), "mycl-nogit-"));
+    const plain = await mkdtemp(join(tmpdir(), "mygort-nogit-"));
     try {
       const cp = await createCheckpoint(plain);
       expect(cp.ok).toBe(false);
@@ -273,7 +273,7 @@ describe("git · checkpoint / rollback", () => {
     }
   });
 
-  it("rollback: tracked değişiklik geri alınır + untracked silinir; .mycl + error_folder KORUNUR", async () => {
+  it("rollback: tracked değişiklik geri alınır + untracked silinir; .mygort + error_folder KORUNUR", async () => {
     await writeFile(join(dir, "foo.ts"), "original\n");
     spawnSync("git", ["add", "foo.ts"], { cwd: dir, stdio: "ignore" });
     spawnSync("git", ["commit", "-m", "seed"], { cwd: dir, stdio: "ignore" });
@@ -281,13 +281,13 @@ describe("git · checkpoint / rollback", () => {
     const cp = await createCheckpoint(dir);
     expect(cp.ok).toBe(true);
 
-    // Fix simülasyonu: tracked'i değiştir, yeni untracked ekle, MyCL state yaz.
+    // Fix simülasyonu: tracked'i değiştir, yeni untracked ekle, MyGort state yaz.
     await writeFile(join(dir, "foo.ts"), "BROKEN by fix\n");
     await writeFile(join(dir, "new-from-fix.ts"), "x\n");
-    await mkdirP(join(dir, ".mycl"), { recursive: true });
-    await writeFile(join(dir, ".mycl", "state.json"), '{"keep":true}\n');
+    await mkdirP(join(dir, ".mygort"), { recursive: true });
+    await writeFile(join(dir, ".mygort", "state.json"), '{"keep":true}\n');
     await mkdirP(join(dir, "error_folder"), { recursive: true });
-    await writeFile(join(dir, "error_folder", "mycl_errors.db"), "KEEP\n");
+    await writeFile(join(dir, "error_folder", "mygort_errors.db"), "KEEP\n");
 
     const ok = await restoreCheckpoint(dir, cp.ref!);
     expect(ok).toBe(true);
@@ -296,10 +296,10 @@ describe("git · checkpoint / rollback", () => {
     expect(await readFile(join(dir, "foo.ts"), "utf-8")).toBe("original\n");
     // fix'in untracked dosyası silindi
     expect(existsSync(join(dir, "new-from-fix.ts"))).toBe(false);
-    // MyCL state + hata kataloğu KORUNDU
-    expect(existsSync(join(dir, ".mycl", "state.json"))).toBe(true);
-    expect(await readFile(join(dir, ".mycl", "state.json"), "utf-8")).toContain("keep");
-    expect(existsSync(join(dir, "error_folder", "mycl_errors.db"))).toBe(true);
+    // MyGort state + hata kataloğu KORUNDU
+    expect(existsSync(join(dir, ".mygort", "state.json"))).toBe(true);
+    expect(await readFile(join(dir, ".mygort", "state.json"), "utf-8")).toContain("keep");
+    expect(existsSync(join(dir, "error_folder", "mygort_errors.db"))).toBe(true);
   });
 
   it("isWorkingTreeClean: temiz→true, değişiklik sonrası→false", async () => {
@@ -319,7 +319,7 @@ describe("git · checkpoint / rollback", () => {
 describe("git · getChangedFiles", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-git-ch-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-git-ch-"));
     gitInit(dir);
     await writeFile(join(dir, "foo.ts"), "original\n");
     spawnSync("git", ["add", "foo.ts"], { cwd: dir, stdio: "ignore" });
@@ -329,17 +329,17 @@ describe("git · getChangedFiles", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("modified tracked + untracked dosyaları döner; .mycl + error_folder hariç", async () => {
+  it("modified tracked + untracked dosyaları döner; .mygort + error_folder hariç", async () => {
     await writeFile(join(dir, "foo.ts"), "changed\n"); // modified tracked
     await writeFile(join(dir, "bar.ts"), "new\n"); // untracked
-    await mkdirP(join(dir, ".mycl"), { recursive: true });
-    await writeFile(join(dir, ".mycl", "state.json"), "{}\n"); // hariç
+    await mkdirP(join(dir, ".mygort"), { recursive: true });
+    await writeFile(join(dir, ".mygort", "state.json"), "{}\n"); // hariç
     await mkdirP(join(dir, "error_folder"), { recursive: true });
-    await writeFile(join(dir, "error_folder", "mycl_errors.db"), "x\n"); // hariç
+    await writeFile(join(dir, "error_folder", "mygort_errors.db"), "x\n"); // hariç
 
     const changed = await getChangedFiles(dir);
     expect(changed.sort()).toEqual(["bar.ts", "foo.ts"]);
-    expect(changed.some((f) => f.includes(".mycl"))).toBe(false);
+    expect(changed.some((f) => f.includes(".mygort"))).toBe(false);
     expect(changed.some((f) => f.includes("error_folder"))).toBe(false);
   });
 
@@ -356,7 +356,7 @@ describe("git · getChangedFiles", () => {
   });
 
   it("git deposu değil → boş (graceful)", async () => {
-    const plain = await mkdtemp(join(tmpdir(), "mycl-nogit-ch-"));
+    const plain = await mkdtemp(join(tmpdir(), "mygort-nogit-ch-"));
     try {
       expect(await getChangedFiles(plain)).toEqual([]);
     } finally {
@@ -369,7 +369,7 @@ describe("git · getDiffSinceRef paths filtresi (Faz 8 runtime-prod'a daraltılm
   let dir: string;
   let head: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-git-diff-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-git-diff-"));
     gitInit(dir);
     await writeFile(join(dir, "prod.ts"), "export type A = 1;\n");
     await writeFile(join(dir, "other.ts"), "export const x = 1;\n");

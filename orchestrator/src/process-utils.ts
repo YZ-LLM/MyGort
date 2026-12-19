@@ -84,10 +84,10 @@ export function isProcessAliveSync(pid: number): boolean {
 }
 
 
-// ───────── MyCL'in yönettiği uygulama (2026-11-29, prompt 52) ─────────
+// ───────── MyGort'in yönettiği uygulama (2026-11-29, prompt 52) ─────────
 // Uygulamayı başlatan yerler (Faz 5, `smoke-test.ts restartDevServerSimple`, gerçek uygulama doğrulaması) adresi buraya
 // yazar; `dev-server-launcher.ts stopActiveDevServer` siler. Ajan yönergeleri (`tool-policy.ts withReadOnlyProject`,
-// `gate-autofix.ts`) "uygulamayı MyCL yönetir, şu adreste" cümlesini buradan kurar. Bağımlılıksız modülde durur ki araç
+// `gate-autofix.ts`) "uygulamayı MyGort yönetir, şu adreste" cümlesini buradan kurar. Bağımlılıksız modülde durur ki araç
 // politikası döngüsel içe aktarma yaratmadan okuyabilsin.
 let managedApp: { pid: number; url: string; recentOutput?: () => string } | null = null;
 

@@ -1,7 +1,7 @@
 #!/bin/zsh -f
-# MyCL ısı bekçisi (yalnız macOS). Isı "ağır" (düzey 2 ve üstü) olunca Düşük Güç Modu'nu açar, "normal" (0) olunca kapatır;
-# 3 saniyede bir bakar; durunca modu kapalı bırakır. Yönetici hakkı ister: kullanıcı terminalde sudo ile başlatır, MyCL
-# başlatmaz, şifre istemez. Kök sahipli bir yola kopyalanıp oradan çalıştırılır (MyCL Ayarlar'ı komutu gösterir).
+# MyGort ısı bekçisi (yalnız macOS). Isı "ağır" (düzey 2 ve üstü) olunca Düşük Güç Modu'nu açar, "normal" (0) olunca kapatır;
+# 3 saniyede bir bakar; durunca modu kapalı bırakır. Yönetici hakkı ister: kullanıcı terminalde sudo ile başlatır, MyGort
+# başlatmaz, şifre istemez. Kök sahipli bir yola kopyalanıp oradan çalıştırılır (MyGort Ayarlar'ı komutu gösterir).
 # Dar tutulur: -f ile başlangıç dosyaları okunmaz, PATH sabit, araçlar tam yolla; dosya, ağ, başka program yok.
 emulate -R zsh
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin

@@ -121,13 +121,13 @@ describe("kapı düzelticisinin satırları (prompt 210)", () => {
     expect(open).toContain(sec.trim());
     expect(open).toContain("PROHIBITION: do NOT revert app code to the OLD form");
     expect(open).toContain("SOLE EXCEPTION");
-    expect(open).toContain("MYCL_OLD_TEST_OBSOLETE: <file> :: <old expectation> :: <new behavior>");
+    expect(open).toContain("MYGORT_OLD_TEST_OBSOLETE: <file> :: <old expectation> :: <new behavior>");
     const tight = requestedChangesFixLines(sec, true).join("\n");
     expect(tight).toContain(sec.trim());
     expect(tight).toContain("PROHIBITION: do NOT revert app code to the OLD form");
     expect(tight).toContain("stop without changing files");
     expect(tight).not.toContain("SOLE EXCEPTION");
-    expect(tight).not.toContain("MYCL_OLD_TEST_OBSOLETE");
+    expect(tight).not.toContain("MYGORT_OLD_TEST_OBSOLETE");
   });
 });
 

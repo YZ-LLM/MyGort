@@ -1,5 +1,5 @@
 // Prompt 85 (koşu 69): Faz 5'in atlandığı komut satırı projesinde stack Faz 8 boyunca `unknown` kaldı; çapa profil test
-// komutu bulamadı, harita kaydı alınamadı. Ajan önce bildirim dosyasını yazar; MyCL çapadan önce stack'i yeniden tespit eder
+// komutu bulamadı, harita kaydı alınamadı. Ajan önce bildirim dosyasını yazar; MyGort çapadan önce stack'i yeniden tespit eder
 // (tek yer: `redetectStackIfUnknown`, faz geçişi de kullanır).
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -23,7 +23,7 @@ import { defaultStackForLanguage } from "../src/types.js";
 describe("redetectStackIfUnknown — stack yeniden tespiti (tek yer)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-stack-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-stack-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -84,14 +84,14 @@ describe("dil sözleşmesi — Faz 8 ilk adım (prompt 100)", () => {
   it("python + HTTP projesi: requirements.txt, test ve lint asıl komutları, Procfile sözleşmesi, kurulum cümlesi", async () => {
     const profile = await loadProfile("python-pip");
     const s = projectContractSection({ language: "python", stackId: "python-pip", profile, httpProject: true });
-    expect(s).toContain("## PROJECT CONTRACT — FIRST STEP (this project is python; MyCL uses the python-pip profile)");
+    expect(s).toContain("## PROJECT CONTRACT — FIRST STEP (this project is python; MyGort uses the python-pip profile)");
     expect(s).toContain("create `requirements.txt` at the project root BEFORE any source file");
     expect(s).toContain("(it prepares `.venv` and installs `requirements.txt` into it)");
     expect(s).toContain("runs the tests with `.venv/bin/python -m pytest`");
     expect(s).toContain("lints with `.venv/bin/ruff check .`");
     expect(s).toContain("the `web:` line of a `Procfile`");
-    expect(s).toContain("Declare every runtime dependency there BEFORE you install it; to run your tests you may install the declared dependencies with MyCL's install command");
-    expect(s).toContain("Never install a package that is not declared — MyCL rebuilds the environment from that file only, so an undeclared package does not exist for MyCL.");
+    expect(s).toContain("Declare every runtime dependency there BEFORE you install it; to run your tests you may install the declared dependencies with MyGort's install command");
+    expect(s).toContain("Never install a package that is not declared — MyGort rebuilds the environment from that file only, so an undeclared package does not exist for MyGort.");
     expect(s).not.toContain("exit 127");
     expect(s).not.toContain("python3 -m venv");
   });
@@ -108,12 +108,12 @@ describe("dil sözleşmesi — Faz 8 ilk adım (prompt 100)", () => {
   it("entegrasyon testi satırı (prompt 110, 112): profilin integration çekirdeği; komut ya da profil yoksa satır yok", async () => {
     const py = integrationTestsLine(await loadProfile("python-pip"));
     expect(py).toBe(
-      "\n\nMyCL runs the integration tests with `.venv/bin/python -m pytest tests/integration/` in Phase 15 — put the end-to-end " +
+      "\n\nMyGort runs the integration tests with `.venv/bin/python -m pytest tests/integration/` in Phase 15 — put the end-to-end " +
         "tests (for an HTTP project: request → response → database state) where that command finds them; without them Phase 15 is skipped.",
     );
     expect(py).not.toContain("rc=$?");
     expect(integrationTestsLine(await loadProfile("node-npm"))).toContain(
-      "MyCL runs the integration tests with `npm run --silent test:integration` in Phase 15",
+      "MyGort runs the integration tests with `npm run --silent test:integration` in Phase 15",
     );
     const base = await loadProfile("python-pip");
     expect(integrationTestsLine({ ...base!, commands: { ...base!.commands, integration: undefined } })).toBe("");
@@ -127,7 +127,7 @@ describe("dil sözleşmesi — Faz 8 ilk adım (prompt 100)", () => {
   it("Faz 8 proje bölümleri (prompt 112): satır harita yerleştirmesinden sonra da, dil sözleşmesiyle birlikte de bir kez; düzeltme kipinde yok", async () => {
     const py = await loadProfile("python-pip");
     const line = integrationTestsLine(py);
-    const count = (t: string) => t.split("MyCL runs the integration tests with").length - 1;
+    const count = (t: string) => t.split("MyGort runs the integration tests with").length - 1;
     const contract = projectContractSection({ language: "python", stackId: "python-pip", profile: py, httpProject: true });
     // Harita requirements.txt yerleştirdi → stack python-pip tespit ediliyor: sözleşme yok, satır var.
     const placed = phase8ProjectSections({ freshStack: "python-pip", isFixMode: false, languageContract: contract, integrationLine: line });

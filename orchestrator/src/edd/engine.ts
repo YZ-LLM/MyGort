@@ -10,7 +10,7 @@
 
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import type { State } from "../types.js";
 import { listIgnoredUntrackedFiles } from "../git.js";
 import { emitChatMessage } from "../ipc.js";
@@ -114,7 +114,7 @@ async function markDone(
  * Recursion derinliği 1 (batch → bireyler → unanalyzable) — sonsuz döngü yok.
  */
 async function processBatch(
-  config: MyclConfig,
+  config: MyGortConfig,
   root: string,
   batch: { unit: string }[],
   absOf: Map<string, string>,
@@ -154,9 +154,9 @@ async function processBatch(
 
 /**
  * EDD tam analizi (foreign). Resumable + idempotent: done birimler atlanır, pending'ler analiz edilir. İlerleme +
- * sonuç kullanıcıya GÖRÜNÜR (KATI#4). Tüm çıktı .mycl/ içinde (yabancı kaynağa dokunmaz). maybeRunEdd üzerinden çağrılır.
+ * sonuç kullanıcıya GÖRÜNÜR (KATI#4). Tüm çıktı .mygort/ içinde (yabancı kaynağa dokunmaz). maybeRunEdd üzerinden çağrılır.
  */
-async function runEdd(config: MyclConfig, state: State): Promise<void> {
+async function runEdd(config: MyGortConfig, state: State): Promise<void> {
   const root = state.project_root;
   const units = await enumerateSourceUnits(root);
   const absOf = new Map(units.map((u) => [u.unit, u.abs] as const));
@@ -234,7 +234,7 @@ async function runEdd(config: MyclConfig, state: State): Promise<void> {
   const unanalyzed = [...final.values()].filter((r) => r.status === "unanalyzable");
   emitChatMessage(
     "system",
-    `✅ EDD tamamlandı: ${s.done}/${s.total} birim belgelendi (.mycl/edd-analysis.md)` +
+    `✅ EDD tamamlandı: ${s.done}/${s.total} birim belgelendi (.mygort/edd-analysis.md)` +
       (s.unanalyzable > 0
         ? `; ${s.unanalyzable} analiz-dışı (${unanalyzed.slice(0, 5).map((r) => `${r.unit}:${r.reason}`).join(", ")}${s.unanalyzable > 5 ? "…" : ""})`
         : "") +
@@ -344,7 +344,7 @@ const RECONCILE_COOLDOWN_MS = 60_000;
  * (hiç koşmadı VEYA pending var) → runEdd (resume). handleOpenProject (HER foreign açılış) + runOnboarding (ilk kez)
  * bunu çağırır → EDD one-time onboarding'e HAPSOLMAZ; kesintide bir sonraki açılışta gerçekten devam eder.
  */
-export async function maybeRunEdd(config: MyclConfig, state: State): Promise<void> {
+export async function maybeRunEdd(config: MyGortConfig, state: State): Promise<void> {
   const root = state.project_root;
   // ATOMİK guard (mahkeme minor — TOCTOU): has-check + add SENKRON (await'ten ÖNCE) → iki eşzamanlı çağrı çift-koşamaz.
   if (_eddRunning.has(root)) return;
@@ -378,7 +378,7 @@ export async function maybeRunEdd(config: MyclConfig, state: State): Promise<voi
     log.warn("edd/engine", "runEdd hata (fail-soft — sonraki açılışta devam)", { error: String(e) });
     emitChatMessage(
       "system",
-      "⚠️ EDD analizi kesintiye uğradı — bir sonraki açılışta kaldığı yerden devam eder (`.mycl/edd-progress.jsonl`).",
+      "⚠️ EDD analizi kesintiye uğradı — bir sonraki açılışta kaldığı yerden devam eder (`.mygort/edd-progress.jsonl`).",
     );
   } finally {
     _eddRunning.delete(root);
@@ -396,7 +396,7 @@ async function renderEddAnalysis(root: string, progress: Map<string, EddUnitReco
     `> Otomatik üretildi (EDD, entegrasyon-tanımlama). ${done.length}/${recs.length} birim belgelendi` +
       (unanalyzable.length ? `, ${unanalyzable.length} analiz-dışı` : "") +
       (pending.length ? `, ${pending.length} bekliyor` : "") +
-      `. Tek doğruluk kaynağı: .mycl/edd-progress.jsonl.`,
+      `. Tek doğruluk kaynağı: .mygort/edd-progress.jsonl.`,
     "",
     // Öncelik çerçevesi DOSYADA da sabit (mahkeme Major): ajan notu görmeden dosyayı doğrudan açsa bile "spec kazanır"
     // kaybolmasın — "must preserve" buyurgan başlıkları bu kuralın altında okunur.
@@ -425,6 +425,6 @@ async function renderEddAnalysis(root: string, progress: Map<string, EddUnitReco
     for (const r of unanalyzable) lines.push(`- ${r.unit} — ${r.reason ?? "?"}`);
     lines.push("");
   }
-  await fs.mkdir(join(root, ".mycl"), { recursive: true });
-  await fs.writeFile(join(root, ".mycl", "edd-analysis.md"), lines.join("\n") + "\n", "utf-8");
+  await fs.mkdir(join(root, ".mygort"), { recursive: true });
+  await fs.writeFile(join(root, ".mygort", "edd-analysis.md"), lines.join("\n") + "\n", "utf-8");
 }

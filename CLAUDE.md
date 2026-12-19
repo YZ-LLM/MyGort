@@ -1,11 +1,11 @@
-# MyCL Studio — proje talimatları
+# MyGort Studio — proje talimatları
 
 ## Değişmez katı kurallar (her zaman sağlam ilerle)
 
 Bu kurallar her oturumda, her işte geçerlidir — koddan ve aşağıdaki gate'ten önce gelir.
 Yeni bir katı kural konuşulduğunda buraya ekle (tek doğruluk kaynağı budur).
 
-1. **Stack-bağımsızlık.** Güvenlik taraması butonu dahil MyCL'deki HER süreç stack-bağımsızdır.
+1. **Stack-bağımsızlık.** Güvenlik taraması butonu dahil MyGort'deki HER süreç stack-bağımsızdır.
    Stack'e bağlı her komut (lint/test/build/security/perf/e2e) [stack profilinden](assets/profiles/)
    okunur; `npm`/`Next.js`/tek bir framework hiçbir yere hardcode EDİLMEZ. Framework-spesifik
    mantık (örn. dosya→route eşlemesi) agnostik olmalı VEYA güvenli fallback'e düşmeli (kuşkuda full).
@@ -16,11 +16,11 @@ Yeni bir katı kural konuşulduğunda buraya ekle (tek doğruluk kaynağı budur
    kanıtınla doğrula.
 4. **Sessiz fallback yok.** Hiçbir şey sessizce bozulmasın/atlanmasın → görünür hata + dur.
    Güvenlik aracı eksikse atlamak YOK: ya kur ya görünür hata ver.
-5. **MyCL-kodu vs proje-spesifik.** MyCL'in tekrar-takıldığı / loop / yanlış-teşhis = MyCL kodunda
-   BEN çözerim; proje-spesifik sorun = MyCL'in runtime işi. İkisini karıştırma.
+5. **MyGort-kodu vs proje-spesifik.** MyGort'in tekrar-takıldığı / loop / yanlış-teşhis = MyGort kodunda
+   BEN çözerim; proje-spesifik sorun = MyGort'in runtime işi. İkisini karıştırma.
 6. **Kapının yakaladığına karar verme.** Daha önce bir kapının yakaladığı şey için ayrıca karar ya da kural yazma; kapı onu yine yakalar.
 7. **Çapraz-platform = macOS + Linux.** Windows kapsam dışı; araç eksikse görünür + fail-closed.
-8. **Faz 5 sonrası uygulama AÇILIR.** UI kurulduktan sonra MyCL uygulamayı ÇALIŞTIRIR (dev server +
+8. **Faz 5 sonrası uygulama AÇILIR.** UI kurulduktan sonra MyGort uygulamayı ÇALIŞTIRIR (dev server +
    tarayıcı) — inceleme/kullanıcı için ayakta olmalı; sessizce geçmez.
 9. **Faz 6 HER ZAMAN kullanıcıdan inceleme ister.** UI'lı projede
    (skip_ui_phases=false) Faz 6 ASLA atlanmaz/oto-geçilmez; uygulamayı açıp kullanıcı UI'yi inceleyip
@@ -39,28 +39,28 @@ Yeni bir katı kural konuşulduğunda buraya ekle (tek doğruluk kaynağı budur
     turlarında atlanır; kuşkuda kur. Mahkemeye kullanıcının GERÇEK ilke metni (bu dosyadaki katı kurallar +
     `~/.claude/CLAUDE.md` tasarım/iletişim ilkeleri + ilgili bellek) SABİT girdi olarak verilir — hangi ilkeyi
     göstereceğini SEN seçip ÖZETLEME; seçim/özet kendi kör-noktanı geri sızdırır (mahkemenin amacı o filtreden kaçmak).
-13. **Hedef projeye YALNIZ MyCL dokunur; BEN yalnız MyCL koduna dokunurum.** Kullanıcının hedef projelerine
-    (cave, cave5, arcelik… — MyCL'in geliştirdiği/koştuğu projeler) BEN müdahale ETMEM: onları çalıştırmam,
-    komut koşmam, dosyalarını değiştirmem, `node_modules`/deps'lerini elle kurup incelemem. Bir MyCL bug'ını
-    teşhis ederken hedef projeyi BEN koşup gözlemlemem — MyCL'in KENDİ yakaladığı kanıttan (audit/log/
-    `attempt.output`/`.mycl/`) muhakeme ederim; eksik bilgi varsa MyCL'i o bilgiyi YAKALAYACAK/YÜZEYE
+13. **Hedef projeye YALNIZ MyGort dokunur; BEN yalnız MyGort koduna dokunurum.** Kullanıcının hedef projelerine
+    (cave, cave5, arcelik… — MyGort'in geliştirdiği/koştuğu projeler) BEN müdahale ETMEM: onları çalıştırmam,
+    komut koşmam, dosyalarını değiştirmem, `node_modules`/deps'lerini elle kurup incelemem. Bir MyGort bug'ını
+    teşhis ederken hedef projeyi BEN koşup gözlemlemem — MyGort'in KENDİ yakaladığı kanıttan (audit/log/
+    `attempt.output`/`.mygort/`) muhakeme ederim; eksik bilgi varsa MyGort'i o bilgiyi YAKALAYACAK/YÜZEYE
     ÇIKARACAK şekilde düzeltirim. "Projeyi çalıştırmak/incelemek üzereyim" = SERT DUR noktası → dur, yeniden
-    yönlen. Fix'lerimi hedef projeye karşı DEĞİL, birim testleriyle (tmpdir/mock) doğrularım. (Ben MyCL
-    kaynağını geliştiririm; projeyle etkileşim MyCL'in runtime işidir — bu #5'in dokunma-sınırı hâli.)
+    yönlen. Fix'lerimi hedef projeye karşı DEĞİL, birim testleriyle (tmpdir/mock) doğrularım. (Ben MyGort
+    kaynağını geliştiririm; projeyle etkileşim MyGort'in runtime işidir — bu #5'in dokunma-sınırı hâli.)
 14. **Davranış regresyonu kontrolü — kullanıcı bundan nefret ediyor (2026-07-17).** Her değişiklikten
     sonra ÖNCEKİ davranışların korunduğunu AÇIKÇA kontrol et: kaldırdığın/yeniden yazdığın her dalın eski
     davranışını listele ve "yeni akışta bu durumda ne oluyor?" sorusuna KANITLA cevap ver; bir davranışı
     bilerek değiştiriyorsan yerine geçen mekanizmayı AYNI işte kur (boş bırakma). Mahkemeye her zaman
     "davranış regresyonu" merceği ver. Canlı ders: z.ai söküldü, üçüncü halkanın örttüğü "iki kanal da
-    kapalı" durumuna otomatik devam konmadı → MyCL 2 saat dondu.
-15. **Mechanism freeze (2026-11-26, consultant review of MyCL's breadth).** When working on MyCL's own source,
+    kapalı" durumuna otomatik devam konmadı → MyGort 2 saat dondu.
+15. **Mechanism freeze (2026-11-26, consultant review of MyGort's breadth).** When working on MyGort's own source,
     do NOT add a new mechanism — a new LLM reviewer / judge / inspector role, a new memory or learning store, a
     new gate type, a second implementation of something that already exists on the other backend, or a new stack
     profile — unless the developer asks for that specific mechanism in the current conversation. When a problem
-    shows up in MyCL, first fix or tighten an EXISTING deterministic gate (exit code, file state, a pure check);
-    prefer deleting or merging over adding. A change to MyCL's source that still needs a new module must state
+    shows up in MyGort, first fix or tighten an EXISTING deterministic gate (exit code, file state, a pure check);
+    prefer deleting or merging over adding. A change to MyGort's source that still needs a new module must state
     in its CHANGELOG entry which existing module it replaces, or why no existing module can carry it.
-    <!-- loc: TR: Mekanizma dondurması. MyCL'in kendi kaynağında çalışırken yeni mekanizma (yeni model tabanlı denetçi, yeni hafıza ya da öğrenme deposu, yeni kapı türü, öteki arka uçta zaten var olanın ikinci uygulaması, yeni stack profili) EKLEME; geliştirici o mekanizmayı o konuşmada açıkça isterse ekle. MyCL'de bir sorun çıkınca önce VAR OLAN kesin kapıyı düzelt ya da sıkılaştır; eklemek yerine silmeyi ve birleştirmeyi seç. Yine de yeni modül gerekiyorsa CHANGELOG girdisinde hangi modülün yerine geçtiğini ya da neden var olanın taşıyamadığını yaz. -->
+    <!-- loc: TR: Mekanizma dondurması. MyGort'in kendi kaynağında çalışırken yeni mekanizma (yeni model tabanlı denetçi, yeni hafıza ya da öğrenme deposu, yeni kapı türü, öteki arka uçta zaten var olanın ikinci uygulaması, yeni stack profili) EKLEME; geliştirici o mekanizmayı o konuşmada açıkça isterse ekle. MyGort'de bir sorun çıkınca önce VAR OLAN kesin kapıyı düzelt ya da sıkılaştır; eklemek yerine silmeyi ve birleştirmeyi seç. Yine de yeni modül gerekiyorsa CHANGELOG girdisinde hangi modülün yerine geçtiğini ya da neden var olanın taşıyamadığını yaz. -->
 
 ## Geliştirme sonrası gate (DEĞİŞMEZ KURAL)
 

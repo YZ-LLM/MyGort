@@ -2,7 +2,7 @@
 //
 // runClaudeCli tek-atıştır (--no-session-persistence). Faz-ortası askq gereken
 // fazlar (qa-askq, production-schema approval, Faz 0 D2) için: ilk tur --session-id
-// <uuid> ile başlatılır, ajan soru yazıp bitince MyCL kullanıcıya sorar, cevabı
+// <uuid> ile başlatılır, ajan soru yazıp bitince MyGort kullanıcıya sorar, cevabı
 // --resume <uuid> ile aynı oturuma geri besler. Her tur ayrı process (hata
 // izolasyonu); oturum bağlamı claude'un kendi disk oturumunda taşınır.
 //

@@ -56,12 +56,12 @@ import {
   isPlaceholderScript,
   masksExitCode,
 } from "../src/gate-autofix.js";
-import { ensurePlaywrightScaffold, isPristineMyclScaffold } from "../src/playwright-setup.js";
+import { ensurePlaywrightScaffold, isPristineMyGortScaffold } from "../src/playwright-setup.js";
 import { appendAudit, readAuditLog } from "../src/audit.js";
 import { registerPhaseBudgetGuard } from "../src/phase-budget.js";
 import { recordIterationBase } from "../src/git.js";
 import { computeVerdict } from "../src/harness-verdict.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
@@ -95,7 +95,7 @@ describe("saf ölçü: ölçü ayarı gevşetmesi (prompt 176 B)", () => {
     ["pw grep new", "playwright.config.ts", "export default {}", "export default { grep: /@smoke/ }", ["select:grep:new"]],
     // vitest
     ["vitest exclude src", "vitest.config.ts", "export default defineConfig({ test: { exclude: ['node_modules'] } })", "export default defineConfig({ test: { exclude: ['node_modules', 'src/flaky.test.ts'] } })", ["list:exclude:src/flaky.test.ts"]],
-    ["vitest exclude e2e ok", "vitest.config.ts", "export default defineConfig({ test: { exclude: ['node_modules'] } })", "export default defineConfig({ test: { exclude: ['node_modules', 'e2e/**', 'tests/e2e/**', 'mycl-e2e/**', '**/*.e2e.ts'] } })", []],
+    ["vitest exclude e2e ok", "vitest.config.ts", "export default defineConfig({ test: { exclude: ['node_modules'] } })", "export default defineConfig({ test: { exclude: ['node_modules', 'e2e/**', 'tests/e2e/**', 'mygort-e2e/**', '**/*.e2e.ts'] } })", []],
     ["vite optimizeDeps exclude ok", "vite.config.ts", "export default { optimizeDeps: { exclude: [] } }", "export default { optimizeDeps: { exclude: ['lodash'] }, test: { environment: 'jsdom' } }", []],
     ["vitest include new", "vitest.config.ts", "export default { test: { environment: 'jsdom' } }", "export default { test: { environment: 'jsdom', include: ['src/**/*.test.ts'] } }", ["select:include:new"]],
     ["vitest globals/env/plugin ok", "vitest.config.ts", "export default { test: { } }", "export default { plugins: [react()], test: { globals: true, environment: 'jsdom', setupFiles: ['./setup.ts'] } }", []],
@@ -172,21 +172,21 @@ describe("saf ölçü: ölçü ayarı gevşetmesi (prompt 176 B)", () => {
     expect(d("src/\nlib/\n", "src/\n", "")).toEqual([]); // geri almak serbest
     expect(d(null, "src/\n", null)).toEqual([]);
     expect(d("x\n", null, "x\n")).toEqual([]);
-    // MyCL'in imzalı iskelesi: imza aynıysa ajanın düzenlemesi ölçülür; MyCL yenilediyse (imza değişti) ölçülmez
+    // MyGort'in imzalı iskelesi: imza aynıysa ajanın düzenlemesi ölçülür; MyGort yenilediyse (imza değişti) ölçülmez
     const pw = (head: string, body: string) => detectConfigWeakening([{ rel: "playwright.config.ts", before: `${head}\n${VITEST_PW}`, after: `${head}\n${body}` }], ctx);
-    expect(pw("// MyCL scaffold v16.1", "export default { testIgnore: ['login.e2e.ts'] };\n")).toHaveLength(1);
-    // imza satırını oynatmak "MyCL yeniledi" sayılmaz: yalnız MyCL şablonunun birebir aynısı ölçülmez
+    expect(pw("// MyGort scaffold v16.1", "export default { testIgnore: ['login.e2e.ts'] };\n")).toHaveLength(1);
+    // imza satırını oynatmak "MyGort yeniledi" sayılmaz: yalnız MyGort şablonunun birebir aynısı ölçülmez
     expect(
       detectConfigWeakening(
-        [{ rel: "playwright.config.ts", before: `// MyCL scaffold v16.1\n${VITEST_PW}`, after: "// MyCL scaffold v16.2\nexport default { timeout: 90_000 };\n" }],
+        [{ rel: "playwright.config.ts", before: `// MyGort scaffold v16.1\n${VITEST_PW}`, after: "// MyGort scaffold v16.2\nexport default { timeout: 90_000 };\n" }],
         ctx,
       ),
     ).toHaveLength(1);
-    expect(pw("import { devices } from '@playwright/test';\n// MyCL scaffold v16.1", "export default { testIgnore: ['login.e2e.ts'] };\n")).toHaveLength(1);
+    expect(pw("import { devices } from '@playwright/test';\n// MyGort scaffold v16.1", "export default { testIgnore: ['login.e2e.ts'] };\n")).toHaveLength(1);
     // imzasız dosyaya imza eklemek ölçüyü kapatmaz
     expect(
       detectConfigWeakening(
-        [{ rel: "vitest.config.ts", before: "export default { test: { exclude: ['node_modules'] } };\n", after: "// MyCL scaffold v1\nexport default { test: { exclude: ['node_modules', 'src/a.test.ts'] } };\n" }],
+        [{ rel: "vitest.config.ts", before: "export default { test: { exclude: ['node_modules'] } };\n", after: "// MyGort scaffold v1\nexport default { test: { exclude: ['node_modules', 'src/a.test.ts'] } };\n" }],
         ctx,
       ),
     ).toHaveLength(1);
@@ -195,17 +195,17 @@ describe("saf ölçü: ölçü ayarı gevşetmesi (prompt 176 B)", () => {
     expect(v.reason).toBe(".semgrepignore: ölçü ayarı gevşetildi — ignore:src/");
   });
 
-  it("MyCL iskeleyi şablonun birebir aynısıyla yenilediyse fark ölçülmez; şablona tek ekleme ölçülür", async () => {
+  it("MyGort iskeleyi şablonun birebir aynısıyla yenilediyse fark ölçülmez; şablona tek ekleme ölçülür", async () => {
     const root = await mkdtemp(join(tmpdir(), "ccw-scaf-"));
     try {
       expect((await ensurePlaywrightScaffold(root, 5173, "npm run dev")).ok).toBe(true);
       const tpl = await readFile(join(root, "playwright.config.ts"), "utf-8");
-      expect(isPristineMyclScaffold(tpl)).toBe(true);
-      const old = `// MyCL scaffold v15.9 — bu dosya MyCL Studio tarafından oluşturuldu.\nexport default { testDir: './mycl-e2e', timeout: 120_000 };\n`;
+      expect(isPristineMyGortScaffold(tpl)).toBe(true);
+      const old = `// MyGort scaffold v15.9 — bu dosya MyGort Studio tarafından oluşturuldu.\nexport default { testDir: './mygort-e2e', timeout: 120_000 };\n`;
       const c = { exempt: () => false, gateScripts: new Set<string>() };
       expect(detectConfigWeakening([{ rel: "playwright.config.ts", before: old, after: tpl }], c)).toEqual([]);
       const edited = tpl.replace("retries: 0,", "retries: 0,\n  testIgnore: ['login.e2e.ts'],");
-      expect(isPristineMyclScaffold(edited)).toBe(false);
+      expect(isPristineMyGortScaffold(edited)).toBe(false);
       expect(detectConfigWeakening([{ rel: "playwright.config.ts", before: old, after: edited }], c)).toHaveLength(1);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -263,7 +263,7 @@ describe("saf ölçü: ölçü ayarı gevşetmesi (prompt 176 B)", () => {
 describe("ölçünün dış bilgisi (geçici klasör)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-check-config-ctx-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-check-config-ctx-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -294,7 +294,7 @@ describe("ölçünün dış bilgisi (geçici klasör)", () => {
 describe("kapı düzeltmesi, prototip tabanı ve akış sonu emniyeti (geçici git deposu)", () => {
   let dir: string;
   let state: State;
-  const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyclConfig;
+  const config = { selected_models: { main: "m" }, api_keys: { main: "" }, claude_code_flags: { betas: [] } } as unknown as MyGortConfig;
   const VITEST = "export default defineConfig({ test: { exclude: ['node_modules'] } });\n";
   const TS = "export function f(x: number) {\n  return x + 1;\n}\n";
   const vitestPath = () => join(dir, "vitest.config.ts");
@@ -308,10 +308,10 @@ describe("kapı düzeltmesi, prototip tabanı ve akış sonu emniyeti (geçici g
     );
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-check-config-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-check-config-"));
     git(dir, "init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
-    await writeFile(join(dir, ".gitignore"), ".mycl/\n");
+    await writeFile(join(dir, ".gitignore"), ".mygort/\n");
     await writeFile(vitestPath(), VITEST);
     await writeFile(join(dir, "tsconfig.json"), '{ "compilerOptions": { "strict": true } }\n');
     await writeFile(join(dir, "src", "a.ts"), TS);
@@ -332,7 +332,7 @@ describe("kapı düzeltmesi, prototip tabanı ve akış sonu emniyeti (geçici g
   });
   afterEach(async () => {
     registerPhaseBudgetGuard(null);
-    delete process.env.MYCL_HOME;
+    delete process.env.MYGORT_HOME;
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -340,7 +340,7 @@ describe("kapı düzeltmesi, prototip tabanı ve akış sonu emniyeti (geçici g
     h.attempts = [excludeTest, fixCause];
     const r = await runGateAutofix(state, config, 10, "Faz 10", "src/a.test.ts failed");
     expect(h.prompts).toHaveLength(2);
-    expect(h.prompts[0]).toContain("MyCL also compares the check configuration");
+    expect(h.prompts[0]).toContain("MyGort also compares the check configuration");
     expect(h.prompts[1]).toContain("CHECK CONFIG");
     expect(h.prompts[1]).toContain("ölçüyü gevşetme; nedeni düzelt");
     expect(r.ran).toBe(true);
@@ -399,7 +399,7 @@ describe("kapı düzeltmesi, prototip tabanı ve akış sonu emniyeti (geçici g
     const fail = (await readAuditLog(dir)).find((e) => e.event === CHECK_CONFIG_GUARD_FAIL_EVENT);
     expect(fail?.detail).toBe("files=1 tsconfig.json");
     expect(fail?.phase).toBe(17);
-    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mycl-orchestrator" as const };
+    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mygort-orchestrator" as const };
     expect(computeVerdict([complete, fail!]).verdict).toBe("PARTIAL");
     expect(h.chat.some((t) => t.includes("ölçü ayarı dosyası gevşetildi") && t.includes("tsconfig.json: ts:strict:off"))).toBe(true);
     await writeFile(join(dir, "tsconfig.json"), '{ "compilerOptions": { "strict": true } }\n');
@@ -417,16 +417,16 @@ describe("kapı düzeltmesi, prototip tabanı ve akış sonu emniyeti (geçici g
   });
 
   it("yeni proje: prototipten gelen dosyanın susturma tabanı temiz prototipteki hâli; yeni ayar dosyası ölçülmez, görünür yazılır", async () => {
-    const home = await mkdtemp(join(tmpdir(), "mycl-home-"));
+    const home = await mkdtemp(join(tmpdir(), "mygort-home-"));
     try {
-      process.env.MYCL_HOME = home;
+      process.env.MYGORT_HOME = home;
       const proto = join(home, "prototypes", "python-pip_flask");
       await mkdir(join(proto, "app"), { recursive: true });
       const FACTORY = "try:\n    x()\nexcept Exception:  # noqa: BLE001\n    pass\n";
       await writeFile(join(proto, "app", "factory.py"), FACTORY);
       await writeFile(join(proto, ".semgrepignore"), ".venv/\n");
       await writeFile(join(home, "prototypes", "python-pip_flask.meta.json"), JSON.stringify({ stack: "python-pip_flask", createdAt: 1, nodeVersion: "", fileCount: 2, integrityClean: true }));
-      await appendAudit(dir, { ts: 2000, phase: 5, event: "prototype-cache-applied", caller: "mycl-orchestrator", detail: "stack=python-pip_flask" });
+      await appendAudit(dir, { ts: 2000, phase: 5, event: "prototype-cache-applied", caller: "mygort-orchestrator", detail: "stack=python-pip_flask" });
       await mkdir(join(dir, "app"), { recursive: true });
       await writeFile(join(dir, "app", "factory.py"), FACTORY);
       await writeFile(join(dir, ".semgrepignore"), ".venv/\n");

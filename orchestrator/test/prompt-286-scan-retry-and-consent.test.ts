@@ -38,13 +38,13 @@ import {
   valueChangeUnits,
 } from "../src/gate-autofix.js";
 import { oldTestChanges } from "../src/pipeline-end-summary.js";
-import type { MyclConfig, State } from "../src/types.js";
+import type { MyGortConfig, State } from "../src/types.js";
 
 const src = (f: string) => oneLine(codeText(readFileSync(join(__dirname, "..", "src", f), "utf-8")));
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "mycl-286-"));
+  dir = mkdtempSync(join(tmpdir(), "mygort-286-"));
   vi.mocked(emitAskq).mockReset();
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -81,7 +81,7 @@ describe("dışarıdan kesilen güvenlik taraması yeniden denenir", () => {
     expect(res.ok).toBe(false);
     expect(res.error).toBe("killed_by_signal");
     expect(res.summary_tr).toContain("3 kez denendi");
-    expect(res.summary_tr).toContain("MyCL'in ya da projenin hatası değil");
+    expect(res.summary_tr).toContain("MyGort'in ya da projenin hatası değil");
     expect(res.summary_tr).toContain("sonuç temiz DEĞİL");
     expect(res.summary_tr).toContain("🛡️ Güvenlik Taraması");
     expect(await events()).toHaveLength(2);
@@ -220,8 +220,8 @@ describe("eski test kaybından değer değişikliğiyle birebir dönüşen satı
     expect(learnedValueChanges(BASE, after, REL, [approvedLine]).size).toBe(0);
   });
   it("ölçüde: onaylı satırlar ihlalden düşer, kalan için ihlal kalır; olay içerik başına bir kez", async () => {
-    mkdirSync(join(dir, ".mycl"), { recursive: true });
-    writeFileSync(join(dir, ".mycl", "approved-spec.md"), SPEC);
+    mkdirSync(join(dir, ".mygort"), { recursive: true });
+    writeFileSync(join(dir, ".mygort", "approved-spec.md"), SPEC);
     const state = { project_root: dir, current_phase: 8, spec_hash: createHash("sha256").update(SPEC).digest("hex") } as unknown as State;
     const lost = lostExpectations(BASE, AFTER, REL);
     const v = { kind: "old-test-expectation" as const, file: REL, reason: "r", lost };
@@ -257,7 +257,7 @@ describe("eski test kaybından değer değişikliğiyle birebir dönüşen satı
 describe("aynı karar için tek soru", () => {
   it("iki dosya tek soruda; karar dosya başına kayda yazılır", async () => {
     const state = { project_root: dir, iteration_count: 1 } as unknown as State;
-    const p = askOldTestChangesConsent(state, {} as MyclConfig, [
+    const p = askOldTestChangesConsent(state, {} as MyGortConfig, [
       { file: "tests/a.test.js", oldExpectation: "due is today+14", newBehavior: "due is today+21", approvedLoss: ["a"] },
       { file: "tests/b.test.js", oldExpectation: "14 days", newBehavior: "21 days", approvedLoss: ["b"] },
     ]);
@@ -281,7 +281,7 @@ describe("aynı karar için tek soru", () => {
   });
   it("tek dosyada soru metni eskisiyle aynı", async () => {
     const state = { project_root: dir, iteration_count: 1 } as unknown as State;
-    const p = askOldTestChangesConsent(state, {} as MyclConfig, [{ file: "tests/a.test.js", oldExpectation: "x", newBehavior: "y", approvedLoss: [] }]);
+    const p = askOldTestChangesConsent(state, {} as MyGortConfig, [{ file: "tests/a.test.js", oldExpectation: "x", newBehavior: "y", approvedLoss: [] }]);
     await vi.waitFor(() => expect(vi.mocked(emitAskq)).toHaveBeenCalledTimes(1));
     const q = vi.mocked(emitAskq).mock.calls[0]![0] as { id: string; question: string };
     expect(q.question).toBe("Bu istekten önce var olan bir testin beklentisi değişmek üzere (`tests/a.test.js`):\n\n• Eski beklenti: x\n• Yeni davranış: y\n\nVar olan davranış değişsin mi?");

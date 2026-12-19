@@ -22,7 +22,7 @@ async function write(root: string, rel: string, content: string) {
 describe("fix/scope · computeChangedScope", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-scope-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-scope-"));
     gitInit(root);
     // hub.ts <- a.ts (a, hub'ı import eder)
     await write(root, "src/hub.ts", "export const h = 1;\n");
@@ -62,7 +62,7 @@ describe("fix/scope · computeChangedScope", () => {
   // YZLLM 2026-06-12 "yalnız değişen dosyaları denetle": NON-GIT projede git diff boş → audit write-event'lerinden
   // değişen-dosya türetilmeli (yoksa scoped hiç uygulanmaz → full → alakasız flag). iteration_started_at zaman sınırı.
   it("non-git proje: git diff boş → audit write-event'lerinden scope + blast-radius türetir", async () => {
-    const ng = await mkdtemp(join(tmpdir(), "mycl-scope-ng-")); // git init YOK
+    const ng = await mkdtemp(join(tmpdir(), "mygort-scope-ng-")); // git init YOK
     try {
       await write(ng, "src/hub.ts", "export const h = 1;\n");
       await write(ng, "src/a.ts", "import { h } from './hub';\nexport const a = h;\n");
@@ -75,7 +75,7 @@ describe("fix/scope · computeChangedScope", () => {
       ]
         .map((e) => JSON.stringify(e))
         .join("\n");
-      await write(ng, ".mycl/audit.log", auditLines + "\n");
+      await write(ng, ".mygort/audit.log", auditLines + "\n");
       const scope = await computeChangedScope(ng, undefined, 500); // sinceTs=500
       expect(scope.available).toBe(true);
       // hub (audit'ten) + a (blast-radius: hub'ı import eder); eski.ts (sinceTs öncesi) DAHİL DEĞİL.
@@ -88,7 +88,7 @@ describe("fix/scope · computeChangedScope", () => {
   // Under-scope açığı: Faz-5 tweak Edit'i `ui-tweak-applied` üretir (tdd/code-edit DEĞİL). Eskiden listede yoktu →
   // tweak'lenmiş güvenlik-dosyası scope DIŞI → Faz 13 onu atlardı (false-green). Artık kapsamda olmalı.
   it("non-git: ui-tweak-applied (Faz-5 tweak Edit) da kapsama girer (eksik-kapsam tehlikeli)", async () => {
-    const ng = await mkdtemp(join(tmpdir(), "mycl-scope-tw-"));
+    const ng = await mkdtemp(join(tmpdir(), "mygort-scope-tw-"));
     try {
       await write(ng, "src/widget.ts", "export const w = 1;\n");
       const line = JSON.stringify({
@@ -98,7 +98,7 @@ describe("fix/scope · computeChangedScope", () => {
         caller: "x",
         detail: join(ng, "src/widget.ts"),
       });
-      await write(ng, ".mycl/audit.log", line + "\n");
+      await write(ng, ".mygort/audit.log", line + "\n");
       const scope = await computeChangedScope(ng, undefined, 500);
       expect(scope.available).toBe(true);
       expect(scope.files).toContain("src/widget.ts");
@@ -108,7 +108,7 @@ describe("fix/scope · computeChangedScope", () => {
   });
 
   it("non-git + iterationStartTs verilmezse → eski davranış (full fallback, available false)", async () => {
-    const ng = await mkdtemp(join(tmpdir(), "mycl-scope-ng2-"));
+    const ng = await mkdtemp(join(tmpdir(), "mygort-scope-ng2-"));
     try {
       await write(ng, "src/x.ts", "export const x = 1;\n");
       const scope = await computeChangedScope(ng); // iterationStartTs YOK

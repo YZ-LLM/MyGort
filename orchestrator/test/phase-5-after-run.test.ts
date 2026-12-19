@@ -8,7 +8,7 @@ import { phase5AfterRun } from "../src/phase-5.js";
 import { codeText } from "./helpers/source-text.js";
 
 const RUN_159_WORDS =
-  "Bu kapsamlı bir iş; önce keşif yapıp `.mycl/design.md` ve mevcut dosyaları okuyarak bir UI fazı inşa edeceğim, bu birkaç dakika sürecek. Onay verirsen başlıyorum.";
+  "Bu kapsamlı bir iş; önce keşif yapıp `.mygort/design.md` ve mevcut dosyaları okuyarak bir UI fazı inşa edeceğim, bu birkaç dakika sürecek. Onay verirsen başlıyorum.";
 
 /** index.ts `failSignature` ile aynı normalleştirme (nedenin ilk 160 karakteri; kablolama testi aşağıda). */
 const signature = (reason: string) => reason.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").slice(0, 160);

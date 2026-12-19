@@ -1,4 +1,4 @@
-# MyCL Custom Security Rules
+# MyGort Custom Security Rules
 
 v15.7 (2026-05-27, Batch A3) — Production-readiness madde 13 için yer-tutucu.
 

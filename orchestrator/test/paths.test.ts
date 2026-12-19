@@ -9,41 +9,41 @@ describe("paths · resolveConfigDir", () => {
   const linuxHome = "/home/umit";
   const winHome = "C:\\Users\\umit";
 
-  describe("MYCL_HOME override (en yüksek öncelik)", () => {
-    it("MYCL_HOME her platformda her şeyin önünde", () => {
+  describe("MYGORT_HOME override (en yüksek öncelik)", () => {
+    it("MYGORT_HOME her platformda her şeyin önünde", () => {
       expect(
         resolveConfigDir({
           platform: "darwin",
-          env: { MYCL_HOME: "/custom/mycl" },
+          env: { MYGORT_HOME: "/custom/mygort" },
           home: macHome,
           legacyExists: true, // legacy var ama override kazanır
         }),
-      ).toBe("/custom/mycl");
+      ).toBe("/custom/mygort");
       expect(
         resolveConfigDir({
           platform: "win32",
-          env: { MYCL_HOME: "D:\\mycl", APPDATA: "C:\\AppData" },
+          env: { MYGORT_HOME: "D:\\mygort", APPDATA: "C:\\AppData" },
           home: winHome,
           legacyExists: false,
         }),
-      ).toBe("D:\\mycl");
+      ).toBe("D:\\mygort");
     });
 
-    it("boş/whitespace MYCL_HOME yok sayılır", () => {
+    it("boş/whitespace MYGORT_HOME yok sayılır", () => {
       expect(
         resolveConfigDir({
           platform: "linux",
-          env: { MYCL_HOME: "   " },
+          env: { MYGORT_HOME: "   " },
           home: linuxHome,
           legacyExists: false,
         }),
-      ).toBe("/home/umit/.config/mycl");
+      ).toBe("/home/umit/.config/mygort");
     });
   });
 
-  describe("migration guard (eski ~/.mycl varsa)", () => {
-    it("legacy ~/.mycl varsa platform-bağımsız onu kullan (orphan etme)", () => {
-      // Linux'ta normalde ~/.config/mycl olurdu ama legacy varsa ~/.mycl
+  describe("migration guard (eski ~/.mygort varsa)", () => {
+    it("legacy ~/.mygort varsa platform-bağımsız onu kullan (orphan etme)", () => {
+      // Linux'ta normalde ~/.config/mygort olurdu ama legacy varsa ~/.mygort
       expect(
         resolveConfigDir({
           platform: "linux",
@@ -51,8 +51,8 @@ describe("paths · resolveConfigDir", () => {
           home: linuxHome,
           legacyExists: true,
         }),
-      ).toBe("/home/umit/.mycl");
-      // Windows'ta normalde %APPDATA%\MyCL ama legacy varsa ~/.mycl
+      ).toBe("/home/umit/.mygort");
+      // Windows'ta normalde %APPDATA%\MyGort ama legacy varsa ~/.mygort
       expect(
         resolveConfigDir({
           platform: "win32",
@@ -60,12 +60,12 @@ describe("paths · resolveConfigDir", () => {
           home: winHome,
           legacyExists: true,
         }),
-      ).toBe("C:\\Users\\umit\\.mycl");
+      ).toBe("C:\\Users\\umit\\.mygort");
     });
   });
 
   describe("platform varsayılanı (fresh kurulum, legacy yok)", () => {
-    it("macOS → ~/.mycl", () => {
+    it("macOS → ~/.mygort", () => {
       expect(
         resolveConfigDir({
           platform: "darwin",
@@ -73,10 +73,10 @@ describe("paths · resolveConfigDir", () => {
           home: macHome,
           legacyExists: false,
         }),
-      ).toBe("/Users/umit/.mycl");
+      ).toBe("/Users/umit/.mygort");
     });
 
-    it("Windows → %APPDATA%\\MyCL", () => {
+    it("Windows → %APPDATA%\\MyGort", () => {
       expect(
         resolveConfigDir({
           platform: "win32",
@@ -84,10 +84,10 @@ describe("paths · resolveConfigDir", () => {
           home: winHome,
           legacyExists: false,
         }),
-      ).toBe("C:\\Users\\umit\\AppData\\Roaming\\MyCL");
+      ).toBe("C:\\Users\\umit\\AppData\\Roaming\\MyGort");
     });
 
-    it("Windows + APPDATA yoksa → ~/.mycl fallback", () => {
+    it("Windows + APPDATA yoksa → ~/.mygort fallback", () => {
       expect(
         resolveConfigDir({
           platform: "win32",
@@ -95,10 +95,10 @@ describe("paths · resolveConfigDir", () => {
           home: winHome,
           legacyExists: false,
         }),
-      ).toBe("C:\\Users\\umit\\.mycl");
+      ).toBe("C:\\Users\\umit\\.mygort");
     });
 
-    it("Linux + XDG_CONFIG_HOME → $XDG/mycl", () => {
+    it("Linux + XDG_CONFIG_HOME → $XDG/mygort", () => {
       expect(
         resolveConfigDir({
           platform: "linux",
@@ -106,10 +106,10 @@ describe("paths · resolveConfigDir", () => {
           home: linuxHome,
           legacyExists: false,
         }),
-      ).toBe("/home/umit/.xdgconfig/mycl");
+      ).toBe("/home/umit/.xdgconfig/mygort");
     });
 
-    it("Linux + XDG yoksa → ~/.config/mycl", () => {
+    it("Linux + XDG yoksa → ~/.config/mygort", () => {
       expect(
         resolveConfigDir({
           platform: "linux",
@@ -117,10 +117,10 @@ describe("paths · resolveConfigDir", () => {
           home: linuxHome,
           legacyExists: false,
         }),
-      ).toBe("/home/umit/.config/mycl");
+      ).toBe("/home/umit/.config/mygort");
     });
 
-    it("bilinmeyen POSIX platform (freebsd) → ~/.config/mycl", () => {
+    it("bilinmeyen POSIX platform (freebsd) → ~/.config/mygort", () => {
       expect(
         resolveConfigDir({
           platform: "freebsd" as NodeJS.Platform,
@@ -128,7 +128,7 @@ describe("paths · resolveConfigDir", () => {
           home: linuxHome,
           legacyExists: false,
         }),
-      ).toBe("/home/umit/.config/mycl");
+      ).toBe("/home/umit/.config/mygort");
     });
   });
 });

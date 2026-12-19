@@ -3,8 +3,8 @@
 // Hedef: orchestrator içinde olan biten her şey kalıcı kayda geçsin ki
 // kullanıcı screenshot atmadan log paylaşabilsin.
 //
-// - Open_project'ten önce: ~/.mycl/trace.log (boot + config + setup)
-// - Open_project sonrası: <projectRoot>/.mycl/trace.log (per-proje)
+// - Open_project'ten önce: ~/.mygort/trace.log (boot + config + setup)
+// - Open_project sonrası: <projectRoot>/.mygort/trace.log (per-proje)
 // - API key, "sk-ant-..." secrets, Authorization headers OTOMATIK REDACTED.
 // - Async append (await yok — fire-and-forget). Tek yazıcı (orchestrator) →
 //   race yok. fs.appendFile synchronous-ish gibi davranır POSIX'te.
@@ -78,9 +78,9 @@ class Logger {
   private sink: string | null = null;
   private bootBuffer: string[] = [];
   // MVP aşamasında debug her zaman açık — sorunlar çözüldükçe env'e bağlanacak.
-  private debugEnabled = process.env.MYCL_DEBUG !== "0";
+  private debugEnabled = process.env.MYGORT_DEBUG !== "0";
 
-  /** Erken sink: process boot'ta ~/.mycl/trace.log */
+  /** Erken sink: process boot'ta ~/.mygort/trace.log */
   async setSinkHome(): Promise<void> {
     const dir = globalConfigDir();
     await mkdir(dir, { recursive: true });
@@ -88,9 +88,9 @@ class Logger {
     await this.flushBoot();
   }
 
-  /** Proje açıldığında <projectRoot>/.mycl/trace.log'a rotate. */
+  /** Proje açıldığında <projectRoot>/.mygort/trace.log'a rotate. */
   async rotateForProject(projectRoot: string): Promise<void> {
-    const dir = join(projectRoot, ".mycl");
+    const dir = join(projectRoot, ".mygort");
     await mkdir(dir, { recursive: true });
     this.sink = join(dir, "trace.log");
     this.info("logger", "rotated to project trace.log", { path: this.sink });

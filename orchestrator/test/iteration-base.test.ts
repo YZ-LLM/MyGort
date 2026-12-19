@@ -1,4 +1,4 @@
-// Prompt 165: "bu istekte değişenler" tabanı HEAD değil, isteğin başladığı andaki durum. MyCL projeye yalnız bir kez commit
+// Prompt 165: "bu istekte değişenler" tabanı HEAD değil, isteğin başladığı andaki durum. MyGort projeye yalnız bir kez commit
 // atıyordu → sonraki her istekte bütün proje "değişmiş" görünüyordu. Testler geçici git depolarında; kullanıcının deposuna
 // (HEAD, indeks, çalışma ağacı, stash) dokunulmadığı da kanıtlanır.
 
@@ -21,13 +21,13 @@ const out = (dir: string, ...args: string[]) => git(dir, ...args).stdout;
 describe("istek tabanı (geçici git deposu)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-base-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-base-"));
     git(dir, "init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
     await writeFile(join(dir, "src", "first.ts"), "export const a = 1;\n");
     git(dir, "add", "-A");
-    git(dir, "commit", "-q", "-m", "MyCL baseline");
-    // ilk commit'ten SONRA yazılmış eski işler (MyCL bir daha commit atmıyor)
+    git(dir, "commit", "-q", "-m", "MyGort baseline");
+    // ilk commit'ten SONRA yazılmış eski işler (MyGort bir daha commit atmıyor)
     await writeFile(join(dir, "src", "old.ts"), "export const o = 1;\nexport const p = 2;\n");
     await writeFile(join(dir, "src", "gone.ts"), "export const g = 1;\n");
     await writeFile(join(dir, ".gitignore"), "ignored.log\n");
@@ -73,11 +73,11 @@ describe("istek tabanı (geçici git deposu)", () => {
     }).toEqual(before);
   });
 
-  it("(d) sırlar, MyCL dosyaları, hata klasörü, bağımlılıklar ve yok sayılanlar ağaçta yok (kullanıcı .env'i izliyor olsa bile)", async () => {
+  it("(d) sırlar, MyGort dosyaları, hata klasörü, bağımlılıklar ve yok sayılanlar ağaçta yok (kullanıcı .env'i izliyor olsa bile)", async () => {
     await writeFile(join(dir, ".env"), "SECRET=1\n");
     await writeFile(join(dir, ".env.local"), "SECRET=2\n");
-    await mkdir(join(dir, ".mycl"), { recursive: true });
-    await writeFile(join(dir, ".mycl", "state.json"), "{}\n");
+    await mkdir(join(dir, ".mygort"), { recursive: true });
+    await writeFile(join(dir, ".mygort", "state.json"), "{}\n");
     await mkdir(join(dir, "error_folder"), { recursive: true });
     await writeFile(join(dir, "error_folder", "e.txt"), "x\n");
     await mkdir(join(dir, "node_modules", "p"), { recursive: true });
@@ -88,7 +88,7 @@ describe("istek tabanı (geçici git deposu)", () => {
     expect(base.ok).toBe(true);
     if (!base.ok) return;
     const tree = out(dir, "ls-tree", "-r", "--name-only", base.ref).split("\n").filter(Boolean);
-    for (const bad of [".env", ".env.local", ".mycl/state.json", "error_folder/e.txt", "node_modules/p/i.js", "ignored.log"]) {
+    for (const bad of [".env", ".env.local", ".mygort/state.json", "error_folder/e.txt", "node_modules/p/i.js", "ignored.log"]) {
       expect(tree, bad).not.toContain(bad);
     }
     expect(tree).toContain("src/old.ts");
@@ -100,7 +100,7 @@ describe("istek tabanı (geçici git deposu)", () => {
     const noBase = await workChangedFiles(st);
     expect(noBase.base.kind).toBe("head");
     expect(noBase.files).toContain("src/old.ts"); // eski yol: HEAD'e göre izlenmeyen eski iş de "değişmiş"
-    const audit = await readFile(join(dir, ".mycl", "audit.log"), "utf-8");
+    const audit = await readFile(join(dir, ".mygort", "audit.log"), "utf-8");
     expect(audit).toContain('"event":"iteration-base-missing"');
     expect(audit).toContain("neden=istek tabanı kaydedilmemiş");
 
@@ -142,7 +142,7 @@ describe("istek tabanı (geçici git deposu)", () => {
   });
 
   it("(f) git deposu değil → eski yol (neden döner)", async () => {
-    const plain = await mkdtemp(join(tmpdir(), "mycl-nogit-"));
+    const plain = await mkdtemp(join(tmpdir(), "mygort-nogit-"));
     try {
       expect(await recordIterationBase(plain, 1)).toEqual({ ok: false, reason: "git deposu değil" });
     } finally {

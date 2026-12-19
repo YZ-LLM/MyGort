@@ -10,7 +10,7 @@
 import { runReasoning } from "./llm-reasoning.js";
 import { selectModelForTask } from "./model-catalog.js";
 import { translate } from "./translator.js";
-import { isTurkishMode, type MyclConfig } from "./config.js";
+import { isTurkishMode, type MyGortConfig } from "./config.js";
 import type { PhaseId } from "./types.js";
 import { log } from "./logger.js";
 
@@ -50,7 +50,7 @@ export interface ComprehensionQuestion {
  * çağıran AC-sayısı yeterli değilse kapıyı atlar).
  */
 async function generateDistractors(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   specMd: string,
   realAcs: string[],
@@ -98,7 +98,7 @@ async function generateDistractors(
   }
 }
 
-const TR = async (config: MyclConfig, en: string): Promise<string> => {
+const TR = async (config: MyGortConfig, en: string): Promise<string> => {
   try {
     return (await translate(config, en, "en-to-tr")).text || en;
   } catch {
@@ -112,7 +112,7 @@ const TR = async (config: MyclConfig, en: string): Promise<string> => {
  * İZOLASYON: dönen nesne dışında hiçbir kalıcılık yok.
  */
 export async function buildComprehensionQuestion(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   specMd: string,
   nonce: number,
@@ -153,7 +153,7 @@ export type AskOnce = (question_tr: string, options_tr: string[], allowOther: bo
  * sorusu YOK). İZOLASYON: çeldiriciler yalnız askq seçeneklerinde; hiçbir kalıcı yere yazılmaz.
  */
 export async function runComprehensionGate(
-  _config: MyclConfig,
+  _config: MyGortConfig,
   _projectRoot: string,
   _phaseId: PhaseId,
   _askOnce: AskOnce,

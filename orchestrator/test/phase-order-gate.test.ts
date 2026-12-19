@@ -120,10 +120,10 @@ describe("kablolama (kaynak metni)", () => {
     expect(refused.indexOf("fixPayload, ); return; }", asNew)).toBeLessThan(refused.indexOf('await startPhase(routeGate.rerun as PhaseId, "fix-route-refused");'));
     expect(idx.indexOf("const fixPayload = `Fix request: ${selected.label}", kind)).toBeLessThan(gate + 200);
     const full = fnBody("openFixAsNewRequest");
-    expect(full).toContain("[MyCL AUTOMATED FIX — NOT a user feature request.");
+    expect(full).toContain("[MyGort AUTOMATED FIX — NOT a user feature request.");
     expect(full).toContain("pending_diagnostic: undefined, fix_return: undefined,");
     expect(full).toContain('await executeAgentDecision({ action: "develop_new_or_iter", reason, topic_slug: "debug-full-stack-fix" }, autoFixIntent);');
-    expect(idx).toContain("await openFixAsNewRequest( `🔧 Kapsamlı düzeltme (MyCL — pipeline hatasını gidermek için): **${selected.label}**");
+    expect(idx).toContain("await openFixAsNewRequest( `🔧 Kapsamlı düzeltme (MyGort — pipeline hatasını gidermek için): **${selected.label}**");
   });
 
   it("tohumlanan iş Faz 1/2'yi sırayla atlama kaydıyla kapatır, göstergeyi ileri yazmaz; Faz 3 sırası gelince koşar", () => {

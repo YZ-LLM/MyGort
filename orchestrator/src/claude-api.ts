@@ -13,7 +13,8 @@
 // kendi tool set'i, system prompt'u, gate logic'iyle bu wrapper'ı çağırır.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { effortBaseForModel, type AgentRole, type MyclConfig } from "./config.js";
+import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
+import { isMagnitudeModel, magnitudeManager, makeMagnitudeAnthropicClient } from "./magnitude.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
 import { log } from "./logger.js";
 import { modelCallLog } from "./agent-trace.js";
@@ -67,7 +68,7 @@ export function humanizeAnthropicError(err: unknown): string {
 }
 
 /**
- * HESAP/ORTAM hatası mı? (YZLLM 2026-06-11: kredi bitti → MyCL Faz 8 başarısızlığı sanıp modeli opus·max'a tırmandırdı
+ * HESAP/ORTAM hatası mı? (YZLLM 2026-06-11: kredi bitti → MyGort Faz 8 başarısızlığı sanıp modeli opus·max'a tırmandırdı
  * + analiz denedi, ikisi de daha fazla API çağrısı = aynı hata.) Kredi/bakiye yetersiz, fatura, auth/permission,
  * kota — bunlar PROJE hatası DEĞİL, model zayıflığı DEĞİL. Her API çağrısı bu hatayı verir → escalation/analiz
  * ANLAMSIZ. Caller: dur + net söyle ("kredi yükle"), tırmanma/analiz/fix YAPMA. SAF.
@@ -117,7 +118,7 @@ const HARD_ENV_RE =
 
 // Gate-komutu TIMEOUT/asılma imzası (mechanical-runner.ts:762 `[ENV] command timed out / process killed`). Bu SERT ortam
 // DEĞİL — belirsiz "sonsuz döngü / dev-server boot-fail / yavaş" sınıfı; teşhis edilir, kör-STOP edilmez (bkz. isTimeoutHangOnly).
-// Prompt 108 (koşu 81): MyCL zaman aşımı olmadan dışarıdan sinyalle öldürülen komut (`[ENV] killed by signal …`) da
+// Prompt 108 (koşu 81): MyGort zaman aşımı olmadan dışarıdan sinyalle öldürülen komut (`[ENV] killed by signal …`) da
 // aynı teşhis sınıfında: kod düzeltmesi değil. Başlar başlamaz öldürülen araç bu metne ulaşmadan atlanır.
 const TIMEOUT_HANG_RE = /\[ENV\] command timed out|command timed out \/ process killed|\[ENV\] killed by signal/i;
 
@@ -161,7 +162,7 @@ export function environmentErrorAdvice(text: string, phase?: number): string {
     return `İşletim sistemi \`${blocked.program}\` programını başlar başlamaz durdurdu (${blocked.signal}) — proje hatası DEĞİL; bir güvenlik yazılımı (ör. Santa) bu programı engelliyor olabilir. Düzeltme ya da yeniden deneme YAPMADIM (engeli yalnız sen kaldırabilirsin). ${osBlockedNextStep(phase)}`;
   }
   if (/E2BIG|argument list too long/i.test(text)) {
-    return "Ortam değişkenleri (env) çok büyük → işlem başlatılamadı (E2BIG). Bu bir PROJE hatası DEĞİL. MyCL'i yeni bir terminal/oturumda yeniden açın (env'i küçültür), sonra 'Çalıştır' ile devam edin.";
+    return "Ortam değişkenleri (env) çok büyük → işlem başlatılamadı (E2BIG). Bu bir PROJE hatası DEĞİL. MyGort'i yeni bir terminal/oturumda yeniden açın (env'i küçültür), sonra 'Çalıştır' ile devam edin.";
   }
   if (/EADDRINUSE|address already in use|port \d+.*(in use|busy|kullan)/i.test(text)) {
     return "Port dolu (başka bir süreç kullanıyor) — proje hatası DEĞİL. Portu tutan süreci kapatın (ya da dev sunucusu otomatik boş port seçecek), sonra 'Çalıştır' ile devam edin.";
@@ -188,7 +189,7 @@ export function environmentErrorAdvice(text: string, phase?: number): string {
     return "Sembolik bağlantı döngüsü (ELOOP) — proje hatası DEĞİL. Bozuk symlink'i düzeltin, sonra 'Çalıştır' ile devam edin.";
   }
   if (/\[ENV\] killed by signal/i.test(text)) {
-    return "Gate komutu çalışırken MyCL dışından bir sinyalle durduruldu (MyCL zaman aşımı değil). Bu genelde ORTAM sorunudur (bellek baskısı, bir güvenlik yazılımı ya da başka bir süreç) — kod kurcalayarak çözülmez. Nedeni giderip 'Çalıştır' ile devam edin.";
+    return "Gate komutu çalışırken MyGort dışından bir sinyalle durduruldu (MyGort zaman aşımı değil). Bu genelde ORTAM sorunudur (bellek baskısı, bir güvenlik yazılımı ya da başka bir süreç) — kod kurcalayarak çözülmez. Nedeni giderip 'Çalıştır' ile devam edin.";
   }
   if (/\[ENV\] command timed out|command timed out \/ process killed/i.test(text)) {
     return "Gate komutu zaman aşımına uğradı / süreç asıldı (çıkış kodu yok). Bu genelde ORTAM sorunudur (yavaş makine / ağır yük / asılan araç) — ama asılan bir test PROJE kaynaklı sonsuz döngü de olabilir. Kör otomatik düzeltme YAPMADIM (asılmayı çözmez, sahte-yeşile kaydırabilir). Yükü azaltıp tekrar deneyin; sürerse asılan komutu elle inceleyin.";
@@ -258,12 +259,19 @@ export function makeAnthropicClient(
  * İmza korunur (8 tüketici) — dönen `model`'i `messages.create({ model })`'a geçir.
  */
 export function resolveLlmClient(
-  _config: MyclConfig,
+  config: MyGortConfig,
   _role: AgentRole,
   apiKey: string,
   model: string,
   opts?: { timeoutMs?: number; maxRetries?: number; betas?: readonly string[] },
 ): { client: Anthropic; model: string } {
+  if (isMagnitudeModel(model)) {
+    const client = makeMagnitudeAnthropicClient(model, config.magnitude, {
+      timeoutMs: opts?.timeoutMs,
+      maxRetries: opts?.maxRetries,
+    });
+    return { client, model };
+  }
   const client = makeAnthropicClient(apiKey, {
     timeoutMs: opts?.timeoutMs,
     maxRetries: opts?.maxRetries,
@@ -477,18 +485,21 @@ export function thinkingConfigFor(
  */
 // Tek-tur. runTurn (aşağıda) retry/hata çevirisiyle sarar.
 async function runTurnOnce(
-  config: MyclConfig,
+  config: MyGortConfig,
   apiKey: string,
   opts: RunTurnOptions,
   onEvent: StreamHandler,
 ): Promise<TurnResult> {
+  const isLocalMagnitude = isMagnitudeModel(opts.model);
   // Dış retry loop (MAX_RETRY_ATTEMPTS, isTransientError) zaten var → SDK kendi retry'ını
   // KAPAT (maxRetries:0) ki çift-retry olmasın; timeout uzun Opus/ultracode turları için cömert.
-  const client = makeAnthropicClient(apiKey, {
-    timeoutMs: 600_000,
-    maxRetries: 0,
-    betas: opts.betas,
-  });
+  const client = isLocalMagnitude
+    ? makeMagnitudeAnthropicClient(opts.model, config.magnitude, { timeoutMs: 600_000, maxRetries: 0 })
+    : makeAnthropicClient(apiKey, {
+        timeoutMs: 600_000,
+        maxRetries: 0,
+        betas: opts.betas,
+      });
 
   log.info("claude-api", "runTurn", {
     model: opts.model,
@@ -569,7 +580,7 @@ async function runTurnOnce(
   // Retry loop: transient hatalar (overloaded, rate_limit, api_error, network)
   // exponential backoff ile yeniden denenir. Translator pattern'ı (translator.ts
   // attempts:1 log'da görünür) ile tutarlı. Relevance call'ları için kritik:
-  // "MyCL unutmaz" iddiası fail-safe sentinel'e düşürülmemeli.
+  // "MyGort unutmaz" iddiası fail-safe sentinel'e düşürülmemeli.
   for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
     // State her attempt'te temiz başlar — önceki attempt'in kısmi sonuçları
     // taşınmaz (stream yarıda kesilmiş olabilir).
@@ -731,10 +742,15 @@ async function runTurnOnce(
  * auth — YUKARI fırlatılır; caller görünür hata verir + dürüst durur. Sessiz yutma yok.)
  */
 export async function runTurn(
-  config: MyclConfig,
+  config: MyGortConfig,
   apiKey: string,
   opts: RunTurnOptions,
   onEvent: StreamHandler,
 ): Promise<TurnResult> {
+  if (isMagnitudeModel(opts.model)) {
+    return magnitudeManager.withModel(opts.model, config.magnitude, () =>
+      runTurnOnce(config, apiKey, opts, onEvent),
+    );
+  }
   return runTurnOnce(config, apiKey, opts, onEvent);
 }

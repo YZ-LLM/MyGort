@@ -107,8 +107,8 @@ describe("answer-memory disk (append/read/recall/record/markReuseApproved)", () 
   });
 
   it("bozuk satır atlanır, geçerli satırlar okunur", async () => {
-    const p = join(root, ".mycl", "answer-memory.jsonl");
-    await fs.mkdir(join(root, ".mycl"), { recursive: true });
+    const p = join(root, ".mygort", "answer-memory.jsonl");
+    await fs.mkdir(join(root, ".mygort"), { recursive: true });
     await fs.writeFile(p, `{"bad json\n${JSON.stringify(rec({ key: "8:ok", answer: "OK" }))}\n`);
     const all = await readAnswerMemory(root);
     expect(all).toHaveLength(1);

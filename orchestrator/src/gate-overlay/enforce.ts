@@ -45,7 +45,7 @@ export interface OverlayInjection {
 
 /** İşaret dosyalarının durduğu dizin. */
 export function overlayAckDir(projectRoot: string): string {
-  return join(projectRoot, ".mycl", "overlays", "ack");
+  return join(projectRoot, ".mygort", "overlays", "ack");
 }
 
 /** Süreç içi sayaç — aynı milisaniyede iki spawn olsa da adlar çakışmaz (Math.random YOK). */
@@ -150,7 +150,7 @@ export async function verifyOverlayCanary(inj: OverlayInjection): Promise<string
     ts: Date.now(),
     phase: inj.phase,
     event: "overlay-canary-fail",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: reason,
   }).catch((e) => log.warn("gate-overlay", "kanarya denetim kaydi yazilamadi", e));
   emitChatMessage(

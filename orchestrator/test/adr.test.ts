@@ -71,7 +71,7 @@ describe("writeAdrs", () => {
     const root = await mkTmp();
     await writeAdrs(root, [D()], "2026-06-24");
     await writeAdrs(root, [D()], "2026-06-30"); // aynı içerik, farklı 'bugün'
-    const md = await fs.readFile(join(root, ".mycl", "decisions", "ADR-0001-auth-strategy.md"), "utf-8");
+    const md = await fs.readFile(join(root, ".mygort", "decisions", "ADR-0001-auth-strategy.md"), "utf-8");
     expect(md).toContain("- Date: 2026-06-24"); // eski tarih korundu
   });
 
@@ -79,7 +79,7 @@ describe("writeAdrs", () => {
     const root = await mkTmp();
     await writeAdrs(root, [D()], "2026-06-24");
     await writeAdrs(root, [D({ decision: "session cookies" })], "2026-06-30");
-    const md = await fs.readFile(join(root, ".mycl", "decisions", "ADR-0001-auth-strategy.md"), "utf-8");
+    const md = await fs.readFile(join(root, ".mygort", "decisions", "ADR-0001-auth-strategy.md"), "utf-8");
     expect(md).toContain("- Date: 2026-06-30");
     expect(md).toContain("# ADR-0001:"); // numara değişmedi
   });
@@ -88,7 +88,7 @@ describe("writeAdrs", () => {
     const root = await mkTmp();
     await writeAdrs(root, [D()], "2026-06-24");
     await writeAdrs(root, [D({ slug: "data-store", title: "DB", decision: "Postgres" })], "2026-06-30");
-    const files = (await fs.readdir(join(root, ".mycl", "decisions"))).sort();
+    const files = (await fs.readdir(join(root, ".mygort", "decisions"))).sort();
     expect(files).toEqual(["ADR-0001-auth-strategy.md", "ADR-0002-data-store.md"]);
   });
 

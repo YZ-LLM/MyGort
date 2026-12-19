@@ -48,7 +48,7 @@ describe("kablolama (kaynak metni)", () => {
 // Prompt 255 (deneme 277): Faz 13 otomatik kabulle geçildi (`security_accepted_auto`), hüküm PARTIAL ama iş "tamamlandı" idi.
 describe("hüküm PASS değilse iş durur (prompt 255, saf)", () => {
   const ev = (phase: number, event: string, detail?: string) => ({ phase, event, ts: 1, ...(detail !== undefined ? { detail } : {}) });
-  it("277: semgrep düştü, onarım gerileme yarattı, MyCL kendiliğinden kabul etti → iş durur, neden kapıyı söyler", () => {
+  it("277: semgrep düştü, onarım gerileme yarattı, MyGort kendiliğinden kabul etti → iş durur, neden kapıyı söyler", () => {
     const events = [
       ev(13, "semgrep-fail", "2 Code Findings"),
       ev(13, "phase-13-complete", "gate_autofix_resolved"),

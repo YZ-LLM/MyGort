@@ -20,7 +20,7 @@
 import { allBlindspotLensTasks } from "./task-queue/system-task.js";
 import { lastOutcomeByPhase, type GateFailure } from "./harness-verdict.js";
 import type { AuditEvent } from "./types.js";
-import { hasSourceExt, isBuildConfigFile, isTestPath, MYCL_E2E_DIR } from "./file-classify.js";
+import { hasSourceExt, isBuildConfigFile, isTestPath, MYGORT_E2E_DIR } from "./file-classify.js";
 import { DENY_SEGMENTS } from "./prototype-cache.js";
 import { isAbsolute, relative } from "node:path";
 
@@ -56,7 +56,7 @@ export interface CompletionInput {
   /** hasDeliverable(projectRoot) — proje boş mu (bugünkü boş build kilidi). */
   deliverableExists: boolean;
   /**
-   * Ajan kaynaklı değişen dosyalar (MyCL'in kendi çıktıları elenmiş). Prompt 220: çağıran, yazma olayı yoksa bu isteğin
+   * Ajan kaynaklı değişen dosyalar (MyGort'in kendi çıktıları elenmiş). Prompt 220: çağıran, yazma olayı yoksa bu isteğin
    * tabanından beri eklenen ve değişen proje dosyalarını var olan ölçümle (`changedSinceIterationBase` + `filterAgentAuthored`)
    * verir; taban yoksa vermez (bugünkü yol).
    */
@@ -111,7 +111,7 @@ export const NON_EVIDENCE_EVENTS: ReadonlySet<string> = new Set([
   "runtime-error-recorded",
 ]);
 
-/** R2'nin olay kanıtı: penceredeki dosya yazma olayları (MyCL'in kendi akış sonu olayları hariç), tekilleştirilmiş. */
+/** R2'nin olay kanıtı: penceredeki dosya yazma olayları (MyGort'in kendi akış sonu olayları hariç), tekilleştirilmiş. */
 function writeEvidenceEvents(inp: Pick<CompletionInput, "events" | "writeEvents">): string[] {
   const writes = inp.events
     .map((e) => e.event ?? "")
@@ -192,7 +192,7 @@ export function decideTaskCompletion(inp: CompletionInput): CompletionDecision {
     allBlindspotLensTasks([{ dedup_key: inp.dedupKey }]) &&
     inp.events.some((e) => e.event === "phase-17-complete") &&
     !inp.events.some((e) => e.event === "mahkeme-escalate-accept-continue") &&
-    lastOutcomeByPhase(inp.events.map((e) => ({ ts: e.ts ?? 0, phase: e.phase ?? -1, event: e.event ?? "", caller: "mycl-orchestrator", detail: e.detail }) as AuditEvent))
+    lastOutcomeByPhase(inp.events.map((e) => ({ ts: e.ts ?? 0, phase: e.phase ?? -1, event: e.event ?? "", caller: "mygort-orchestrator", detail: e.detail }) as AuditEvent))
       .gateFailures.length === 0
   ) {
     return {
@@ -211,7 +211,7 @@ export function decideTaskCompletion(inp: CompletionInput): CompletionDecision {
 }
 
 /**
- * SAF: değişen dosya listesinden MyCL'in KENDİ pipeline sonu çıktılarını ele.
+ * SAF: değişen dosya listesinden MyGort'in KENDİ pipeline sonu çıktılarını ele.
  * Gerekçe: living-docs (.md), kılavuz ekran görüntüleri (.png) ve devs/ kayıtları `onTaskMaybeComplete`
  * ÇAĞRILMADAN ÖNCE yazılıyor → git değişen dosya listesi her koşuda dolu görünür, kanıt değeri sıfırdır.
  */
@@ -219,9 +219,9 @@ export function filterAgentAuthored(files: readonly string[]): string[] {
   const out: string[] = [];
   for (const f of files) {
     const p = f.replace(/\\/g, "/");
-    if (p.startsWith(".mycl/") || p.includes("/.mycl/")) continue;
+    if (p.startsWith(".mygort/") || p.includes("/.mygort/")) continue;
     if (p.startsWith("devs/") || p.includes("/devs/")) continue;
-    // 2026-08-03: kılavuz artık projenin İÇİNE de yazılıyor (docs/ + <statik>/docs/). Bunlar MyCL'in
+    // 2026-08-03: kılavuz artık projenin İÇİNE de yazılıyor (docs/ + <statik>/docs/). Bunlar MyGort'in
     // KENDİ pipeline sonu çıktısı — "ajan iş yaptı" kanıtı SAYILMAZ, yoksa hiçbir iş yapılmayan bir tur
     // bile kılavuz tazelendiği için "tamamlandı" damgası alırdı (tam da kapattığımız sahte yeşil).
     // .json uzantısı aşağıdaki uzantı filtresine takılmadığı için yol bazlı elemek ŞART.
@@ -237,8 +237,8 @@ export function filterAgentAuthored(files: readonly string[]): string[] {
 
 /**
  * SAF (prompt 221): dosya durumu kanıtına (prompt 220) giren dosyalar — `filterAgentAuthored` ve yalnız kaynak kapsamı: kaynak
- * uzantılı, kök derleme ya da test ayarı değil (`isBuildConfigFile`), MyCL'in E2E klasöründe ya da test çıktısı klasöründe değil.
- * MyCL'in projeye tek seferlik yazdıkları (Playwright ayarı ve E2E klasörü, E2E bağımlılığı ve kilit dosyası, kapı ayarları, vite
+ * uzantılı, kök derleme ya da test ayarı değil (`isBuildConfigFile`), MyGort'in E2E klasöründe ya da test çıktısı klasöründe değil.
+ * MyGort'in projeye tek seferlik yazdıkları (Playwright ayarı ve E2E klasörü, E2E bağımlılığı ve kilit dosyası, kapı ayarları, vite
  * eki, `.gitignore` satırları, CSP meta etiketi) böylece ajanın işi sayılmaz; yoksa var olan projede R4 delinir. Kaynak dosyası
  * olmayan değişiklik (yalnız stil, şablon, ayar) dosya durumundan kanıt olmaz: tamamlanma bugünkü olay kanıtına kalır.
  */
@@ -246,7 +246,7 @@ export function fileStateEvidenceFiles(files: readonly string[]): string[] {
   return filterAgentAuthored(files).filter((f) => {
     const p = f.replace(/\\/g, "/");
     const segs = p.split("/");
-    return hasSourceExt(p) && !isBuildConfigFile(p) && !segs.includes(MYCL_E2E_DIR) && !segs.some((s) => DENY_SEGMENTS.has(s));
+    return hasSourceExt(p) && !isBuildConfigFile(p) && !segs.includes(MYGORT_E2E_DIR) && !segs.some((s) => DENY_SEGMENTS.has(s));
   });
 }
 
@@ -256,7 +256,7 @@ export function fileStateEvidenceFiles(files: readonly string[]): string[] {
  * sessizce geri alabiliyordu: 106'da Faz 13 `package.json`'a override ekledi, Faz 16'nın düzeltmesi onu SİLDİ (açık geri
  * geldi, Faz 13 yeniden koşmadı); 103'te Faz 16'nın düzeltmesi CSP'ye `'unsafe-inline'` ekledi (Faz 13'ün CSP denetimi yeniden
  * koşmadı).
- * - Faz < 11 ya da değişen dosyaların HEPSİ test dosyası / MyCL'in kendi çıktısı → `none` (bugünkü davranış).
+ * - Faz < 11 ya da değişen dosyaların HEPSİ test dosyası / MyGort'in kendi çıktısı → `none` (bugünkü davranış).
  * - Ürün dosyası değişti, bu yinelemede dönüş yapılmadı → `recheck` (Faz 10'dan o faza kesin kapılar yeniden koşar).
  * - Ürün dosyası değişti, dönüş zaten yapıldı → `refuse` (kapı içi kabul edilmez; normal hata yolu kapıları yeniden koşar).
  */
@@ -318,7 +318,7 @@ export function oldTestGuardStopReason(files: readonly string[]): string {
   );
 }
 
-/** Kullanıcının soruya cevap vererek bilerek kabul ettiği bulgu (tamamlanma ayrıntısı); MyCL'in kendi kabulü bunlardan değildir. */
+/** Kullanıcının soruya cevap vererek bilerek kabul ettiği bulgu (tamamlanma ayrıntısı); MyGort'in kendi kabulü bunlardan değildir. */
 function userAcceptedDetail(detail: string | undefined): boolean {
   const d = String(detail ?? "");
   return d === "security_accepted_by_user" || d.startsWith("finding_accepted_permanently");

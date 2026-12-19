@@ -37,7 +37,7 @@ describe("clarify-log", () => {
 
   it("bozuk satır atlanır (fail-soft)", async () => {
     recordClarify(root, { ts: 1, iteration: 1, phase: 1, question: "iyi", answer: "cevap" });
-    await fs.appendFile(join(root, ".mycl", "clarify-log.jsonl"), "{bozuk json\n", "utf8");
+    await fs.appendFile(join(root, ".mygort", "clarify-log.jsonl"), "{bozuk json\n", "utf8");
     recordClarify(root, { ts: 2, iteration: 1, phase: 1, question: "iyi2", answer: "cevap2" });
     expect((await readClarifyForIteration(root, 1)).map((r) => r.answer)).toEqual(["cevap", "cevap2"]);
   });

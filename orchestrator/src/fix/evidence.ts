@@ -1,10 +1,10 @@
-// fix/evidence — D1 (kök neden) için DETERMİNİSTİK kanıt toplar: mycl_errors.db'deki
+// fix/evidence — D1 (kök neden) için DETERMİNİSTİK kanıt toplar: mygort_errors.db'deki
 // son runtime hataları + çözülmemiş bulgular, suç satırlarının git blame'i, ve
 // son commit penceresi. LLM YOK — saf okuma. Çıktı markdown blok; phase-0 runD1
 // initial message'a (Playwright probe çıktısının yanına) enjekte edilir. Amaç:
 // model tahmin etmesin — kanıta atıfla YORUMLASIN (pasted konuşma prensip 3).
 //
-// Tüm alt-kaynaklar fail-safe: mycl_errors.db CLI yoksa / git repo değilse / dosya
+// Tüm alt-kaynaklar fail-safe: mygort_errors.db CLI yoksa / git repo değilse / dosya
 // untracked ise o bölüm sessizce atlanır (kanıt opsiyonel zenginleştirme).
 
 import {
@@ -23,7 +23,7 @@ const RECENT_COMMITS = 8;
 
 export interface FixEvidenceOpts {
   projectRoot: string;
-  /** ensureErrorCatalog'dan dönen mutlak mycl_errors.db yolu. */
+  /** ensureErrorCatalog'dan dönen mutlak mygort_errors.db yolu. */
   dbPath: string;
   /** Bug raporu + probe çıktısı — blame seed'i için file:line kaynağı. */
   extraText?: string;
@@ -91,7 +91,7 @@ function parseToken(tok: string): { file: string; line: number } | null {
 }
 
 /**
- * Serbest metinden (stack trace, mycl_errors.db location/stack) `file:line`
+ * Serbest metinden (stack trace, mygort_errors.db location/stack) `file:line`
  * konumlarını çıkarır. Dosya başına ilk satırı tutar, sırayı korur. Pure,
  * export — unit-testlenebilir.
  */
@@ -141,7 +141,7 @@ function formatErrorsBlock(rows: RuntimeErrorRow[]): string | null {
     const stack = r.stack ? ` — stack: ${r.stack.split("\n")[0].slice(0, 160)}` : "";
     return `- [${r.error_code}] ${r.location} (${when}): ${r.description_tr}${stack}`;
   });
-  return `### mycl_errors.db — kayıtlı hatalar (çözülmemiş / son 24s runtime)\n${lines.join("\n")}`;
+  return `### mygort_errors.db — kayıtlı hatalar (çözülmemiş / son 24s runtime)\n${lines.join("\n")}`;
 }
 
 async function formatBlameBlock(
@@ -190,7 +190,7 @@ async function formatRecentCommitsBlock(
 export async function buildFixEvidence(opts: FixEvidenceOpts): Promise<string> {
   const sections: string[] = [];
 
-  // 1) mycl_errors.db — çözülmemiş + son runtime hataları (id'ye göre tekille).
+  // 1) mygort_errors.db — çözülmemiş + son runtime hataları (id'ye göre tekille).
   try {
     const recent = await selectRecentRuntimeErrors(opts.dbPath, RUNTIME_LOOKBACK_MS);
     const unresolved = await selectUnresolvedFindings(opts.dbPath);
@@ -199,7 +199,7 @@ export async function buildFixEvidence(opts: FixEvidenceOpts): Promise<string> {
     const block = formatErrorsBlock([...byId.values()].sort((a, b) => b.ts - a.ts));
     if (block) sections.push(block);
   } catch (err) {
-    log.warn("fix/evidence", "mycl_errors.db read failed (skip)", err);
+    log.warn("fix/evidence", "mygort_errors.db read failed (skip)", err);
   }
 
   // git tabanlı kanıt yalnız repo ise.
@@ -210,13 +210,13 @@ export async function buildFixEvidence(opts: FixEvidenceOpts): Promise<string> {
     inRepo = false;
   }
   if (inRepo) {
-    // 2) git blame — mycl_errors.db location/stack + bug raporu + probe stack seed'i.
+    // 2) git blame — mygort_errors.db location/stack + bug raporu + probe stack seed'i.
     let seed = opts.extraText ?? "";
     try {
       const recent = await selectRecentRuntimeErrors(opts.dbPath, RUNTIME_LOOKBACK_MS);
       for (const r of recent) seed += `\n${r.location}\n${r.stack ?? ""}`;
     } catch {
-      /* mycl_errors.db zaten yukarıda denendi; seed best-effort */
+      /* mygort_errors.db zaten yukarıda denendi; seed best-effort */
     }
     const blameBlock = await formatBlameBlock(opts.projectRoot, seed);
     if (blameBlock) sections.push(blameBlock);
@@ -228,7 +228,7 @@ export async function buildFixEvidence(opts: FixEvidenceOpts): Promise<string> {
 
   if (sections.length === 0) return "";
   return [
-    "## DETERMİNİSTİK KANIT (MyCL topladı — UYDURMA, bu olgulara atıfla YORUMLA)",
+    "## DETERMİNİSTİK KANIT (MyGort topladı — UYDURMA, bu olgulara atıfla YORUMLA)",
     ...sections,
   ].join("\n\n");
 }

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
-// YZLLM 2026-06-13: paketlenmiş .app, MyCL'in KENDİ .mjs tarama araçlarını (arch-check/csp-check/
+// YZLLM 2026-06-13: paketlenmiş .app, MyGort'in KENDİ .mjs tarama araçlarını (arch-check/csp-check/
 // headers-check) ve semgrep kural dizinlerini (security-rules/quality-rules) bundle'a koymadığı için
 // Faz 10/13 kapıları çalışma anında "Cannot find module" / exit-7 alıp ATLIYORDU (sahte-yeşil değil ama
 // kontrol hiç koşmuyordu). Bu test, kodun okuduğu öz-araç/kural yollarının resources'ta kaldığını GARANTİ
@@ -17,7 +17,7 @@ const conf = JSON.parse(readFileSync(resolve(repoRoot, "src-tauri", "tauri.conf.
 };
 const resources = conf.bundle.resources;
 
-describe("tauri bundle resources — MyCL öz-araçları + kural dosyaları paketlenmeli", () => {
+describe("tauri bundle resources — MyGort öz-araçları + kural dosyaları paketlenmeli", () => {
   it("orchestrator kökündeki .mjs öz-araçlar resources globunda", () => {
     // tsc .mjs derlemez → dist'e girmez → resources globu olmadan .app'e KOPYALANMAZ.
     const mjs = readdirSync(orchRoot).filter((f) => f.endsWith(".mjs"));

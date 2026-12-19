@@ -8,7 +8,7 @@ import { reconcileEddStaleness } from "./engine.js";
 import { appendEddUnit, readEddProgress } from "./progress.js";
 
 // EDD kapsamı = güvenlik tarama kapsamı: gitignore'lu dosya (semgrep de atlar) EDD analiz etmemeli — böylece
-// standart-olmayan adlı gitignore'lu sır dosyasının içeriği .mycl notuna sızmaz.
+// standart-olmayan adlı gitignore'lu sır dosyasının içeriği .mygort notuna sızmaz.
 describe("EDD gitignore-farkındalık", () => {
   it("gitignore'lu dosyalar analyzable:false (görünür sebep); tracked dosyalar analyzable:true", async () => {
     const dir = await fs.mkdtemp(join(tmpdir(), "edd-gi-"));

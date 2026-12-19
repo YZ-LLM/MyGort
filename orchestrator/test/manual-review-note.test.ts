@@ -1,4 +1,4 @@
-// Prompt 235: MyCL'in kendi yazdığı "elle incele" notu kuyrukta görünür kalır ama kendiliğinden başlamaz; döngü kırıcı kuyruk
+// Prompt 235: MyGort'in kendi yazdığı "elle incele" notu kuyrukta görünür kalır ama kendiliğinden başlamaz; döngü kırıcı kuyruk
 // işi varken ayrı not açmaz (neden işin `last_fail` alanına), iletisi kuyruğun gerçekte yapacağını söyler; kullanıcı "dur —
 // elle inceleyeceğim" deyince o anki iş kendiliğinden yeniden başlamaz (var olan noAutoRetry).
 
@@ -13,7 +13,7 @@ import { MAX_TASK_AUTO_RETRIES, type TaskQueueItem } from "../src/task-queue/typ
 
 let root = "";
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-note-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-note-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });

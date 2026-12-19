@@ -14,7 +14,7 @@
 
 import { runReasoningTurn } from "./design-fanout.js";
 import { extractKindBlock } from "./cli-json.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { log } from "./logger.js";
 
 export type LensSeverity = "low" | "medium" | "high";
@@ -90,7 +90,7 @@ export function isLensClean(raw: Record<string, unknown> | null, blindspots: Bli
  * Hata → fail-safe LensResult (error dolu; komit bloklanmaz).
  */
 export async function runBlindspotLens(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   kind: LensArtifactKind,
   artifactText: string,

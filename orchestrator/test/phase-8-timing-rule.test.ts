@@ -1,7 +1,7 @@
 // Prompt 231 (denemeler 248 ve 250; proje e-cuzdan-236): Faz 9 bulgusunun düzeltme turunda yazılan test "200 bin satırlık geçmişte
-// yükleme 60 ms altında biter" diye duvar saatine iddia yazdı (`const MAX_TOPUP_MS = 60`). Tek başına geçti; sonraki istekte MyCL'in
+// yükleme 60 ms altında biter" diye duvar saatine iddia yazdı (`const MAX_TOPUP_MS = 60`). Tek başına geçti; sonraki istekte MyGort'in
 // tam koşusu paralel çalışırken düştü ve Faz 8 üç kez düştü. Ajanın geçerli hamlesi yoktu (üretim kodu zaten tek toplama sorgusu,
-// ayarla ayırmak ölçü gevşetmesi, eski testi değiştirmek bildirimsiz yasak) ve düşen testin adı MyCL'in hiçbir kaydında yoktu.
+// ayarla ayırmak ölçü gevşetmesi, eski testi değiştirmek bildirimsiz yasak) ve düşen testin adı MyGort'in hiçbir kaydında yoktu.
 // Üç bağımsız değişiklik: (1) yeni testler süre eşiğine dayanmaz, (2) eski testteki süre eşiği için bildirim satırı kullanılabilir
 // (kullanıcıya bugünkü gibi sorulur), (3) düz kırmızı tam koşuda düşen testin adı kayda, iletiye ve düşüş nedenine girer.
 
@@ -93,12 +93,12 @@ describe("prompt 231 · 2. eski testteki süre eşiği için bildirim satırı",
   it("birinci izin durumu ve ek denemenin öteki satırları söz olarak aynen", () => {
     expect(OLD_TEST_FIX_NOTE).toContain(
       "ONLY if this fix genuinely invalidates an old expectation (the old test asserted the buggy behavior), you may update it, and " +
-        `you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior> — MyCL then asks the user.`,
+        `you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior> — MyGort then asks the user.`,
     );
     expect(rules).toContain("The old test's expectation is assumed CORRECT. Fix the PRODUCTION code so the old expectation holds — or, if the reported");
     expect(rules).toContain("ONLY if you conclude the old expectation is genuinely invalidated by the change THIS request intends, you may update it,");
     expect(rules).toContain(`and you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior>`);
-    expect(rules).toContain("MyCL will then ask the user whether the existing behavior may change. Without that line the edit is rejected again.");
+    expect(rules).toContain("MyGort will then ask the user whether the existing behavior may change. Without that line the edit is rejected again.");
   });
 
   it("ikinci durum yalnız süre eşiği yüzünden yük altında düşen eski test için; bildirim satırı zorunlu; yasaklar sayılı", () => {
@@ -108,7 +108,7 @@ describe("prompt 231 · 2. eski testteki süre eşiği için bildirim satırı",
     );
     expect(OLD_TEST_TIMING_CASE).toContain("proves the SAME property with a measure that does not depend on machine load");
     expect(OLD_TEST_TIMING_CASE).toContain(
-      `you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior> — MyCL then asks the user.`,
+      `you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior> — MyGort then asks the user.`,
     );
     for (const p of ["raise the threshold", "add retries", "skip the test", "exclude it", "move it to another run configuration"]) {
       expect(OLD_TEST_TIMING_CASE).toContain(p);
@@ -149,7 +149,7 @@ describe("prompt 231 · 3. düz kırmızı tam koşuda düşen testin adı", () 
     "",
     " Test Files  1 failed | 41 passed (42)",
   ].join("\n");
-  const RED_REASON = "final tam-suite KIRMIZI — MyCL'in kendi son test koşusu geçmedi";
+  const RED_REASON = "final tam-suite KIRMIZI — MyGort'in kendi son test koşusu geçmedi";
   const base: TddGateInput = {
     isFixMode: false,
     acIds: [],
@@ -215,10 +215,10 @@ describe("prompt 231 · 3. düz kırmızı tam koşuda düşen testin adı", () 
     // Ad satırı regresyon kararından SONRA ve kayıttan ÖNCE hesaplanır; regresyon dalı ile bugünkü metinler aynen.
     expect(p8.indexOf("this.anchorFailedTests = pass ? [] : this.baseline")).toBeGreaterThan(p8.indexOf("if (!pass && this.baseline) {"));
     expect(p8.indexOf("this.anchorFailedTests = pass ? [] : this.baseline")).toBeLessThan(
-      p8.indexOf("detail: `final suite (MyCL anchor, ${source}): ${detailTail}`,"),
+      p8.indexOf("detail: `final suite (MyGort anchor, ${source}): ${detailTail}`,"),
     );
     expect(p8).toContain('let detailTail = pass ? "pass" : `FAIL — ${(res.stderr || res.stdout).slice(0, 120)}`;');
-    expect(p8).toContain(': "🔴 Faz 8 final tam-suite (MyCL doğrulaması): BAŞARISIZ — gate fail (regresyon / sessiz teknik borç önlendi).";');
+    expect(p8).toContain(': "🔴 Faz 8 final tam-suite (MyGort doğrulaması): BAŞARISIZ — gate fail (regresyon / sessiz teknik borç önlendi).";');
     expect(p8).toContain("detailTail = `REGRESYON: ${reg.regressed.slice(0, 5).join(\" | \").slice(0, 200)}`;");
     expect(p8).toContain('emitChatMessage("system", verdictMsg);');
     expect(p8).toContain("finalSuiteFailures: this.anchorFailedTests, });");

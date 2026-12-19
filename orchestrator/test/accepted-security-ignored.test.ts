@@ -1,5 +1,5 @@
 // Prompt 271 eki (Ümit: "kullanıcı güvenlik bulgusunu kabul et geç diyemez"; Danışman kararı a): güvenlik kategorisindeki
-// eski kalıcı kabuller yok sayılır — bulgu yeniden çıkar ve çözülerek geçilir. `.mycl/accepted-findings.jsonl` değişmez;
+// eski kalıcı kabuller yok sayılır — bulgu yeniden çıkar ve çözülerek geçilir. `.mygort/accepted-findings.jsonl` değişmez;
 // yok sayılan her kabul denetim kaydına yazılır. Güvenlik dışı kabul bugünkü gibi bulguyu atlatır.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -14,7 +14,7 @@ const CODE = ['const password = "supersecret123";', "// TODO: bağlantı havuzun
 
 let root: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-accepted-sec-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-accepted-sec-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -41,7 +41,7 @@ describe("eski güvenlik kabulleri yok sayılır (prompt 271 eki)", () => {
 
   it("kabul dosyası değişmez; yok sayılan kabul (kategori, anahtar) denetim kaydına yazılır", async () => {
     await acceptAll();
-    const jsonl = join(root, ".mycl", "accepted-findings.jsonl");
+    const jsonl = join(root, ".mygort", "accepted-findings.jsonl");
     const fileBefore = await readFile(jsonl, "utf-8");
     await readAcceptedTechDebtKeys(root, "phase-8");
     expect(await readFile(jsonl, "utf-8")).toBe(fileBefore);

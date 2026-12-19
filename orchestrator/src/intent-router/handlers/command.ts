@@ -1,8 +1,8 @@
 // intent-router/handlers/command — kullanıcının "çalıştır / test / build /
-// install / lint" niyetlerini MyCL kendi tetikler. Stack-agnostic: manifest
+// install / lint" niyetlerini MyGort kendi tetikler. Stack-agnostic: manifest
 // dosyalarından stack tespit edilir (Node/Python/Rust/Go/Ruby/PHP/JVM/Elixir/
 // Dart/Swift/.NET) ve doğru komut türetilir. Kullanıcı manuel terminalde
-// komut çalıştırmaz; MyCL spawn eder, çıktıyı chat'e yansıtır.
+// komut çalıştırmaz; MyGort spawn eder, çıktıyı chat'e yansıtır.
 //
 // İki yol:
 //   1. Node dev-server (npm/yarn/pnpm/bun + dev/start script) →
@@ -24,7 +24,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { appendAudit } from "../../audit.js";
-import { type MyclConfig } from "../../config.js";
+import { type MyGortConfig } from "../../config.js";
 import {
   buildDevServerFailMessage,
   openBrowser,
@@ -438,7 +438,7 @@ function detectViteConfigPort(projectRoot: string): number | null {
 
 export async function handleCommandIntent(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   _text: string,
   intent: IntentClassification,
 ): Promise<void> {
@@ -506,7 +506,7 @@ export async function handleCommandIntent(
 
 async function runDevServer(
   state: State,
-  _config: MyclConfig,
+  _config: MyGortConfig,
   cmd: string,
 ): Promise<void> {
   if (state.dev_server_pid) {
@@ -635,7 +635,7 @@ async function runDevServer(
       stdout: handle.stdout,
       stderr: handle.stderr,
       projectRoot: state.project_root,
-      dbPath: `${state.project_root}/error_folder/mycl_errors.db`,
+      dbPath: `${state.project_root}/error_folder/mygort_errors.db`,
       config: _config,
     });
     emitChatMessage(

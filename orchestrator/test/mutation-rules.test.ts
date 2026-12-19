@@ -25,7 +25,7 @@ import {
   summarizeMutationProbe,
   type LineMutation,
 } from "../src/test-validity.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
 const one = (line: string) => deterministicMutations([line])[0];
 
@@ -141,7 +141,7 @@ describe("seçim ve uygulama", () => {
 describe("çalıştırma (geçici dizin, sahte test koşucusu)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-mut-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-mut-"));
     runReasoningMock.mockReset();
   });
   afterEach(async () => {
@@ -197,7 +197,7 @@ describe("çalıştırma (geçici dizin, sahte test koşucusu)", () => {
     expect(all.untried).toBe(0);
   });
   it("kurallar aday ürettiyse model çağrılmaz; aday yoksa model önerisi yedek", async () => {
-    const cfg = { selected_models: { model_tiers: {} } } as unknown as MyclConfig;
+    const cfg = { selected_models: { model_tiers: {} } } as unknown as MyGortConfig;
     await write("a.ts", "export const on = true;\n");
     const r = await probeTestValidity({
       config: cfg, projectRoot: root, testCmd: "t", candidateFiles: ["a.ts"], changedLines: null,
@@ -266,7 +266,7 @@ describe("özet, istek ve Faz 8 akışı", () => {
     expect(strengthen.indexOf("mutations: survived,")).toBeGreaterThan(strengthen.indexOf("if (!t.held) return [...survived];"));
     // kapı penceresi son test sonucuna kadar (güven katmanı izleri yeşil çapayı itemez)
     expect(p8).toContain("const last10 = p9.slice(0, lastResultIdx + 1).slice(-10);");
-    expect(body.indexOf('await d.audit("tdd-green", `final suite (MyCL anchor) after ${t.auditName}: green`);')).toBeGreaterThan(body.indexOf("if (res.code !== 0) {"));
+    expect(body.indexOf('await d.audit("tdd-green", `final suite (MyGort anchor) after ${t.auditName}: green`);')).toBeGreaterThan(body.indexOf("if (res.code !== 0) {"));
     const probe = p8.slice(p8.indexOf("private async runMutationProbe("), p8.indexOf("private async strengthenTestsForSurvivors("));
     // Prompt 170: güçlendirme yalnız `probeStrengthenStep` izin verince; ertelenen geçiş de kayıt ve uyarıyı yazar.
     // Prompt 261 C: güçlendirmeye bu geçişin kaçanları ve yine kaçan saklananlar birlikte girer.

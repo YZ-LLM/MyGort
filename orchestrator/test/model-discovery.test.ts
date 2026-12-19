@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseDiscoveredModels, verifyModelCallable } from "../src/model-discovery.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
 describe("parseDiscoveredModels (web keşif doğrulama — hatasız liste)", () => {
   it("geçerli claude id'leri parse; claude-olmayan/boş id REDDEDİLİR", () => {
@@ -34,7 +34,7 @@ describe("verifyModelCallable (kabul-öncesi var-olma doğrulaması — biçim g
     selected_models: { main: "claude-opus-4-8" },
     agent_backends: { main: "cli" },
     api_keys: {},
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 
   it("claude-olmayan / bozuk-biçim id → çağrı YAPMADAN false", async () => {
     expect(await verifyModelCallable(cfg, "gpt-4", "/tmp")).toBe(false);

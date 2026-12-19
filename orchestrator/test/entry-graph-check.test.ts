@@ -21,7 +21,7 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "..", "entry-graph-
 
 let root = "";
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-entry-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-entry-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -122,7 +122,7 @@ describe("entry-graph-check", () => {
   });
 
   it("CANLI YANLIŞ ALARM: public/ altındaki dosya kök URL'den servis edilir — bulgu DEĞİL", async () => {
-    // 2026-09-18: MyCL `styles.css`'i public/ altına yazdı; index.html `/styles.css` çağırıyordu.
+    // 2026-09-18: MyGort `styles.css`'i public/ altına yazdı; index.html `/styles.css` çağırıyordu.
     // Statik kök klasörlerini bilmediğim için "diskte yok" dedim ve Faz 10'u düşürüp pipeline'ı
     // blokladım — tam da bu betiğin kaçınmak zorunda olduğu hata.
     await yaz("index.html", '<link rel="stylesheet" href="/styles.css"><script src="/src/main.jsx"></script>');

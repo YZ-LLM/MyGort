@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    mycl_v14_lib::run()
+    mygort_v14_lib::run()
 }

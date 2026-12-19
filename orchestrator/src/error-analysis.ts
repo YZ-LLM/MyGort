@@ -1,4 +1,4 @@
-// error-analysis — F1: bir HATA olunca MyCL analiz eder. 2026-06-10 (YZLLM: "kolayca
+// error-analysis — F1: bir HATA olunca MyGort analiz eder. 2026-06-10 (YZLLM: "kolayca
 // çözebileceği şeyi bile soruyor — kendisi en iyi çözümü bulup çözsün"): varsayılan artık
 // OTO-ÇÖZÜM — ajan best_index ile en iyi çözümü seçer, failPhase sormadan uygular (kullanıcı
 // kararı + alternatifleri chat'te görür). askq yalnız fallback: çözüm üretilemedi / oto-deneme
@@ -23,7 +23,7 @@ import { runClaudeCli } from "./cli-run.js";
 import { translate } from "./translator.js";
 import { READ_ONLY_DISALLOWED_TOOLS, withReadOnlyProject } from "./tool-policy.js";
 import { resolveLlmClient, isApiAccountError, isProviderUnreachable } from "./claude-api.js";
-import { backendForRole, isTurkishMode, orchestratorModelId, strongTierEffortOrMax, type MyclConfig } from "./config.js";
+import { backendForRole, isTurkishMode, orchestratorModelId, strongTierEffortOrMax, type MyGortConfig } from "./config.js";
 import { buildProjectFacts } from "./project-facts.js";
 import { REQUESTED_CHANGES_TRUNCATED, requestedChangesContextForAgent } from "./phase-3.js";
 import { parseAcRecords, type AcRecord } from "./behavior-consent.js";
@@ -48,7 +48,7 @@ export interface ErrorContext {
   /**
    * Güvenlik kapısı (Faz 13, Faz 17, düz yazılmış parola bulgusu). true ise blocking'e zorlanır ve bulguyu çözmeden geçiren
    * seçenek SUNULMAZ (prompt 271 eki: kabul et, kalıcı kabul, iş listesine kaydedip devam yok); analiz bulguyu gideren
-   * bütün meşru yaklaşımları tutma olasılığına göre sıralar (MyCL sırayla dener).
+   * bütün meşru yaklaşımları tutma olasılığına göre sıralar (MyGort sırayla dener).
    */
   securityGate?: boolean;
   /**
@@ -171,7 +171,7 @@ export const OPT_QUEUE = "İş listesine kaydet, çözmeden devam et";
 // Güvenlik-baseline Unit 2: blocking gate'te kullanıcı override (bulguyu kabul edip devam).
 export const OPT_ACCEPT_CONTINUE = "Kabul et, devam et";
 // FIX D (YZLLM 2026-07-01): aynı gate döngüsü tükendiğinde kullanıcı bulguyu KALICI kabul eder →
-// bir sonraki iterasyonda kapı o bulguyu ARTIK işaretlemez (.mycl/accepted-findings.jsonl). Döngü kalıcı kırılır.
+// bir sonraki iterasyonda kapı o bulguyu ARTIK işaretlemez (.mygort/accepted-findings.jsonl). Döngü kalıcı kırılır.
 export const OPT_ACCEPT_PERMANENT = "Kabul et — kalıcı, bir daha sorma";
 // FIX A: loop tükendiğinde "elle inceleyeceğim" — işi park et, aynı soruyu körü körüne tekrarlama.
 export const OPT_STOP_MANUAL = "Dur — elle inceleyeceğim";
@@ -379,7 +379,7 @@ export function parseErrorAnalysisBlock(text: string): ErrorAnalysis | null {
  * EN orijinalinde kalır (içerik kaybolmaz, yalnız dili İngilizce kalır).
  */
 export async function localizeFinding(
-  config: MyclConfig,
+  config: MyGortConfig,
   f: ErrorFinding,
   cache: Map<string, string>,
 ): Promise<boolean> {
@@ -512,7 +512,7 @@ export const REQUEST_CONTRACT_MAX_CHARS = 2500;
 export const REQUEST_CONTRACT_RULE =
   "CONTRACT RULE: the approved acceptance criteria above are BINDING and outrank every test written before this request. " +
   "If a listed pre-request test fails because it asserts behavior one of these criteria changed, that TEST is obsolete: the " +
-  "solution is to update that test's conflicting expectation to the criterion (MyCL asks the user before an old test changes). " +
+  "solution is to update that test's conflicting expectation to the criterion (MyGort asks the user before an old test changes). " +
   "NEVER propose reverting the app code to the old behavior, and never edit the spec. If the failing test asserts behavior no " +
   "criterion touches, it is a real regression: fix the app code.";
 
@@ -567,7 +567,7 @@ export function buildErrorAnalysisPrompt(
   turkish = false,
 ): string {
   const text = [
-    "You are MyCL Studio's orchestrator. A phase in the build pipeline just FAILED.",
+    "You are MyGort Studio's orchestrator. A phase in the build pipeline just FAILED.",
     canInvestigate
       ? "Inspect the codebase (Read/Grep/Glob/Bash are available) to understand the failure,"
       : "Reason from the error message and raw detail below (no tools available — use the given evidence),",
@@ -609,7 +609,7 @@ export function buildErrorAnalysisPrompt(
         ]
       : []),
     // Prompt 271 eki (Ümit: "bütün legal yaklaşımları düşünecek. en yüksek olasılığa göre sıralayacak. sıra sıra dener"):
-    // güvenlik bulgusu kabul edilemez; MyCL listeyi sırayla dener, her denemeden sonra kapı yeniden ölçülür.
+    // güvenlik bulgusu kabul edilemez; MyGort listeyi sırayla dener, her denemeden sonra kapı yeniden ölçülür.
     ...(errCtx.securityGate ? SECURITY_APPROACHES_RULE : []),
     ...(changesSection
       ? [
@@ -631,7 +631,7 @@ export function buildErrorAnalysisPrompt(
     "",
     "`code_ref` is OPTIONAL per finding: include it ONLY when the finding points to a SPECIFIC place in the",
     "project's source (so the developer can press \"Kodu göster\"). OMIT `code_ref` for findings with no single",
-    "code location (e.g. a dependency CVE from npm-audit). Do NOT include a snippet — MyCL fills it from disk.",
+    "code location (e.g. a dependency CVE from npm-audit). Do NOT include a snippet — MyGort fills it from disk.",
     "",
     ...FAULT_RULE,
     "",
@@ -640,7 +640,7 @@ export function buildErrorAnalysisPrompt(
     "summary_en = the PLAIN essence for a non-technical reader (no file:line, no code). detail_en = the technical",
     "detail (file/line/code allowed — shown only on demand); if none, use \"\". Each solution is a distinct SHORT",
     "DIRECTION (a few words — not a restatement of the error, not a full patch/step-by-step). Up to 6 solutions per finding (see solutions_en below).",
-    'Do NOT include a "queue it" / "re-analyze" option — MyCL adds those automatically.',
+    'Do NOT include a "queue it" / "re-analyze" option — MyGort adds those automatically.',
     "",
     "DIAGNOSE THE ACTUAL ERROR, not generic causes. If a 'Spawn output' / 'actual error'",
     "is provided above, the root cause is IN THAT OUTPUT — read it. Common classes:",
@@ -656,19 +656,19 @@ export function buildErrorAnalysisPrompt(
     "GATE INTEGRITY: NEVER propose a solution that makes a gate pass by WEAKENING it — no deleting/skipping",
     "tests, loosening assertions, disabling lint rules, eslint-disable, lowering thresholds, or editing the",
     "gate/lint/tsconfig config to ignore the failure. Fix the underlying CODE so the gate passes honestly.",
-    // Prompt 218 (deneme 218): analiz "karar notunu güncelle" çözümünü seçti; ajanlar `.mycl/`'e yazamadığı için düzeltme hiç uygulanamadı.
-    "MyCL's own records under `.mycl/` (decision notes, spec, audit) are NOT writable by any agent and MyCL refreshes its",
-    "decision notes itself at the end of the flow — NEVER pick a solution that edits a `.mycl/` file; if a test or check",
+    // Prompt 218 (deneme 218): analiz "karar notunu güncelle" çözümünü seçti; ajanlar `.mygort/`'e yazamadığı için düzeltme hiç uygulanamadı.
+    "MyGort's own records under `.mygort/` (decision notes, spec, audit) are NOT writable by any agent and MyGort refreshes its",
+    "decision notes itself at the end of the flow — NEVER pick a solution that edits a `.mygort/` file; if a test or check",
     "fails only because it reads one, that dependency is the defect (point it at the project's own files).",
     // Prompt 271 (Ümit: "bütün legal yaklaşımları düşünecek. en yüksek olasılığa göre sıralayacak"; "herşeye uygulanabilir").
     "solutions_en: list EVERY legitimate approach (up to 6), ordered from MOST to LEAST likely to make the gate pass",
-    "honestly. MyCL applies best_index first, then the others in list order, re-running the gate after each one, and",
+    "honestly. MyGort applies best_index first, then the others in list order, re-running the gate after each one, and",
     "never retries an approach that already failed for this problem.",
     "best_index: pick the solution YOU would apply (correctness first, then lowest",
-    "risk) — MyCL may AUTO-APPLY it without asking the user. RANK by reversibility &",
+    "risk) — MyGort may AUTO-APPLY it without asking the user. RANK by reversibility &",
     "cost: cheap reversible code/config edits FIRST; slow/destructive actions (deleting",
     "node_modules, full reinstall, wiping caches) LAST and only if the error output",
-    "clearly points to corrupted deps. Prefer fixes MyCL can execute over manual ones.",
+    "clearly points to corrupted deps. Prefer fixes MyGort can execute over manual ones.",
     "",
     VERIFY_BEFORE_CLAIM, // YZLLM 2026-06-12: kök-neden bir HİPOTEZDIR — doğrulamadan fix uygulama (yanlış-fix önle).
     "",
@@ -711,7 +711,7 @@ const ANALYSIS_LANGUAGE_RULE_TR =
   "there is NO translator in this mode; the user reads these texts directly, including the solutions shown as answer options.";
 
 /**
- * SAF (prompt 271, Ümit: "mycl in kendisi ile ilgili soru sormaması gerekiyor"): kapı düşüşünün onarım kararını MyCL kendisi
+ * SAF (prompt 271, Ümit: "mygort in kendisi ile ilgili soru sormaması gerekiyor"): kapı düşüşünün onarım kararını MyGort kendisi
  * verir mi. Kendi ürettiği projede her zaman; yabancı (entegre) projede yalnız "Oto-cevap" açıkken (kod değiştiren karar orada
  * kullanıcıda). "Oto-cevap"ın başka sorulardaki anlamı değişmez.
  */
@@ -804,7 +804,7 @@ export function isAnalysisProviderUnreachable(x: unknown): x is ErrorAnalysisPro
  */
 export async function analyzeAndAskError(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   errCtx: ErrorContext,
   opts?: {
     /**
@@ -820,7 +820,7 @@ export async function analyzeAndAskError(
       ts: Date.now(),
       phase: errCtx.phase,
       event: "error-analysis-provider-unreachable",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: detail.slice(0, 200),
     }).catch(() => {});
     return { providerUnreachable: true, detail };
@@ -832,7 +832,7 @@ export async function analyzeAndAskError(
       ts: Date.now(),
       phase: errCtx.phase,
       event: "error-analysis-failed",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: detail.slice(0, 200),
     }).catch(() => {});
     return null;
@@ -865,7 +865,7 @@ export async function analyzeAndAskError(
       ts: Date.now(),
       phase: errCtx.phase,
       event: "error-analysis-no-provider",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: provDetail.slice(0, 200),
     }).catch(() => {});
     return {
@@ -998,7 +998,7 @@ export async function analyzeAndAskError(
           ts: Date.now(),
           phase: errCtx.phase,
           event: "error-analysis-translate-failed",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: "en-to-tr gösterim çevirisi başarısız — EN gösterildi",
         }).catch(() => {});
       }
@@ -1032,13 +1032,13 @@ export async function analyzeAndAskError(
     // Prompt 271 eki: güvenlik kapısında çözüm üretilemediyse soru açılmaz; jenerik "Çöz" ile Faz 0 teşhis yolu denenir.
     const best = analysis.solutions_tr[analysis.best_index] ?? (opts?.autoResolve && errCtx.securityGate ? OPT_SOLVE : undefined);
     if (opts?.autoResolve && typeof best === "string" && best.trim() !== "") {
-      // Prompt 271: kendiliğinden seçilen onarım sohbete yazılmaz (MyCL'in kendi işi, kullanıcıya yansımaz); özet, seçilen ve
+      // Prompt 271: kendiliğinden seçilen onarım sohbete yazılmaz (MyGort'in kendi işi, kullanıcıya yansımaz); özet, seçilen ve
       // öteki çözümler denetim kaydına gider (Test Mühendisi okur). Sonucu (tuttu/tutmadı) failPhase ve faz tamamlanması yazar.
       await appendAudit(state.project_root, {
         ts: Date.now(),
         phase: errCtx.phase,
         event: "error-analysis",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: autoRepairAuditDetail({
           head: `blocking=${blocking} solutions=${analysis.solutions_tr.length} findings=${analysis.findings.length}${faultAuditTag(analysis.findings)}`,
           summary: analysis.summary_tr,
@@ -1096,7 +1096,7 @@ export async function analyzeAndAskError(
       ts: Date.now(),
       phase: errCtx.phase,
       event: "error-analysis",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `blocking=${blocking} solutions=${analysis.solutions_tr.length} findings=${analysis.findings.length}${faultAuditTag(analysis.findings)}`,
     }).catch((e) => log.error("error-analysis", "error-analysis audit yazılamadı (denetim izi eksik)", { error: String(e) }));
 
@@ -1119,7 +1119,7 @@ export async function analyzeAndAskError(
       ts: Date.now(),
       phase: errCtx.phase,
       event: "error-analysis-failed",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: String(err).slice(0, 200),
     }).catch(() => {});
     return null;

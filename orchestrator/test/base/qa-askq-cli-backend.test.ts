@@ -1,7 +1,7 @@
 // qa-askq-cli-backend — Faz 1/2/9 CLI backend (cli-session mock'lu, interaktif).
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import type { MyclConfig } from "../../src/config.js";
+import type { MyGortConfig } from "../../src/config.js";
 import type { State } from "../../src/types.js";
 import type { QaAskqRunOpts } from "../../src/base/qa-askq-controller.js";
 
@@ -85,7 +85,7 @@ function makeOpts(tag = "phase-2"): QaAskqRunOpts {
     api_keys: { translator: "k", main: "k" },
     claude_code_flags: { effort: "high", betas: [] },
     agent_backends: { orchestrator: "api", translator: "api", main: "cli" },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
   const state = { project_root: "/tmp/x" } as unknown as State;
   return {
     tag,
@@ -386,9 +386,9 @@ describe("CliQaAskqBackend auto_conclude (prompt 269)", () => {
     expect(out.kind).toBe("approved");
     expect(out.approvalInput).toEqual({ summary: "Build a notes app" });
     expect(emittedAskqs).toHaveLength(0);
-    // Prompt 270: onay sorulmadı → faz kaydı kararı MyCL'e yazar.
+    // Prompt 270: onay sorulmadı → faz kaydı kararı MyGort'e yazar.
     expect(out.autoConcluded).toBe(true);
-    expect(approvalCaller(out)).toBe("mycl-orchestrator");
+    expect(approvalCaller(out)).toBe("mygort-orchestrator");
     const { emitChatMessage } = await import("../../src/ipc.js");
     expect(vi.mocked(emitChatMessage).mock.calls.some(([, text]) => String(text).startsWith("📋 Faz 1 özeti: Build a notes app"))).toBe(true);
   });

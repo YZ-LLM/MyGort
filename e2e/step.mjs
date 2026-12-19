@@ -35,7 +35,7 @@ async function findPage(browser) {
   for (const ctx of browser.contexts()) {
     for (const p of ctx.pages()) {
       try {
-        if (p.url().includes("localhost:1420")) return p;
+        if (p.url().includes("localhost:1430")) return p;
       } catch { /* */ }
     }
   }
@@ -98,7 +98,7 @@ async function main() {
   const browser = await chromium.connectOverCDP(ws);
   const page = await findPage(browser);
   if (!page) {
-    out("HATA: MyCL sayfası bulunamadı (localhost:1420).");
+    out("HATA: MyGort sayfası bulunamadı (localhost:1430).");
     process.exit(2);
   }
 

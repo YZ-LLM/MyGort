@@ -164,9 +164,9 @@ describe("assignHelpPageDates", () => {
 });
 
 describe("isNoAccessDoc (ajan kodu okuyamadı tespiti — YZLLM cave5)", () => {
-  it("MYCL_NO_ACCESS belirteci → true (kesin sinyal)", () => {
-    expect(isNoAccessDoc({ features_md: "MYCL_NO_ACCESS", tech_doc_md: "" })).toBe(true);
-    expect(isNoAccessDoc({ features_md: "  mycl_no_access: izin yok", tech_doc_md: "" })).toBe(true);
+  it("MYGORT_NO_ACCESS belirteci → true (kesin sinyal)", () => {
+    expect(isNoAccessDoc({ features_md: "MYGORT_NO_ACCESS", tech_doc_md: "" })).toBe(true);
+    expect(isNoAccessDoc({ features_md: "  mygort_no_access: izin yok", tech_doc_md: "" })).toBe(true);
   });
 
   // CANLI REGRESYON (cave5): eski dist'in features.md'ye yazdığı GERÇEK İngilizce apology. Eski konservatif

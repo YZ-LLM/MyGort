@@ -129,16 +129,16 @@ describe("kaynağında önle: ilk yazım girdisi kuralı taşır", () => {
 
 describe("kayıt: ret, yeniden yazım ve başlangıçlar", () => {
   it("ensureAcBound reddi ve yeniden yazımın sonucu denetim kaydına düşer", async () => {
-    const root = await mkdtemp(join(tmpdir(), "mycl-284-bind-"));
+    const root = await mkdtemp(join(tmpdir(), "mygort-284-bind-"));
     try {
-      await mkdir(join(root, ".mycl"), { recursive: true });
+      await mkdir(join(root, ".mygort"), { recursive: true });
       const specAbs = join(root, "x.spec.ts");
       await writeFile(specAbs, "test('liste', async () => {\n  expect(1).toBe(1);\n});\n", "utf-8");
       const left = await ensureAcBound(root, specAbs, ACS, async () => {
         await writeFile(specAbs, "test('AC2 liste', async () => {\n  expect(1).toBe(1);\n});\n", "utf-8");
       });
       expect(left).toEqual([]);
-      const log = await readFile(join(root, ".mycl", "audit.log"), "utf-8");
+      const log = await readFile(join(root, ".mygort", "audit.log"), "utf-8");
       expect(log).toContain(VERIFY_AC_BINDING_EVENT);
       expect(log).toContain("reject n=1 rewrite | line 2: expect(1).toBe(1);");
       expect(log).toContain("rewrite bound");
@@ -148,7 +148,7 @@ describe("kayıt: ret, yeniden yazım ve başlangıçlar", () => {
   });
   it("bağımsız yazımın her denemesi ve adımın kendisi başlarken kayıt düşer; başlangıç olayı kapı sonucu önekini taşımaz", () => {
     expect(vf).toContain("const tag = `attempt=${attempt}/${VERIFY_INDEPENDENT_MAX_ATTEMPTS}`; await audit(`start ${tag}`);");
-    expect(vf).toContain("event: REALAPP_GATE_START_EVENT, caller: \"mycl-orchestrator\", detail: `synthesized=${deps.synthesized === true} max_calls=${VERIFY_STEP_MAX_CALLS}` });");
+    expect(vf).toContain("event: REALAPP_GATE_START_EVENT, caller: \"mygort-orchestrator\", detail: `synthesized=${deps.synthesized === true} max_calls=${VERIFY_STEP_MAX_CALLS}` });");
     expect(REALAPP_GATE_START_EVENT.startsWith("realapp-verify-")).toBe(false);
   });
   it("sohbet iletisinde sabit süre sözü yok", () => {
@@ -161,7 +161,7 @@ describe("adımın toplam model çağrısı sınırı", () => {
     expect(VERIFY_STEP_MAX_CALLS).toBe(5);
     expect(VERIFY_CALL_CAP_EVENT).toBe("verify-call-cap");
     expect(vf).toContain(
-      'if (deps.budget) { if (deps.budget.left <= 0) { await appendAudit(deps.state.project_root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_CALL_CAP_EVENT, caller: "mycl-orchestrator", detail: `calls=${VERIFY_STEP_MAX_CALLS} refused` }); return { kind: "failed", reason: "verify step model call cap" }; } deps.budget.left--; }',
+      'if (deps.budget) { if (deps.budget.left <= 0) { await appendAudit(deps.state.project_root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_CALL_CAP_EVENT, caller: "mygort-orchestrator", detail: `calls=${VERIFY_STEP_MAX_CALLS} refused` }); return { kind: "failed", reason: "verify step model call cap" }; } deps.budget.left--; }',
     );
     expect(vf).toContain("const budget: VerifyCallBudget = { left: VERIFY_STEP_MAX_CALLS, prior: new Map(), clean: new Map(), track: { hits: new Set(), seen: [] } }; const out = await verifyIntentCore(intentEn, deps, budget);"); // prompt 285: süpürme listesi
     // Kanıtsız düşüş yok: sınır yeni bir sonuç türü üretmez (bağımsız yazımda üretilemeyen deneme bugünkü `not_written` yolu).

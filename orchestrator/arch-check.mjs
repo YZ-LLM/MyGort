@@ -21,7 +21,7 @@
 //       (runner tool_error_codes ile skip → yanlış-blocking yapmaz); 3 = ölçülecek dosya yok.
 //
 // KAPSAM (prompt 203, deneme 190): test dosyaları ölçülmez — tarayıcıya paketlenmez. Tek ölçüt simplify-check ile aynı:
-// `dist/simplify-rules.js` `isMeasuredSourcePath` (`isTestPath` + MyCL'in uçtan uca test klasörü). Deneme 190'da bir Vitest
+// `dist/simplify-rules.js` `isMeasuredSourcePath` (`isTestPath` + MyGort'in uçtan uca test klasörü). Deneme 190'da bir Vitest
 // birim testi (ESLint'e denetlettiği örnek kodda `react` geçiyordu) `fs` import ettiği için "istemci" sayılıp kapıyı düşürdü.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -47,7 +47,7 @@ const explicitFiles = [];
 }
 
 const DENY = new Set([
-  "node_modules", "dist", "build", ".git", ".mycl", "coverage", ".next", "out", "tmp", ".venv", "venv", "__pycache__", // prompt 86
+  "node_modules", "dist", "build", ".git", ".mygort", "coverage", ".next", "out", "tmp", ".venv", "venv", "__pycache__", // prompt 86
 ]);
 const SRC_EXT = new Set([
   ".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte",
@@ -215,7 +215,7 @@ function collectFiles(dir, depth, acc) {
   }
 }
 
-// Test ölçütü derlenmiş MyCL kaynağından gelir (tek ölçüt). İçe aktarılamazsa denetim koşamaz → görünür hata, çıkış 2
+// Test ölçütü derlenmiş MyGort kaynağından gelir (tek ölçüt). İçe aktarılamazsa denetim koşamaz → görünür hata, çıkış 2
 // (koşucu "araç çalışamadı" diye görünür atlar; "ihlal yok" DENMEZ).
 let rules;
 try {

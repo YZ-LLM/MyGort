@@ -1,4 +1,4 @@
-# MyCL — Living Project Documentation Update
+# MyGort — Living Project Documentation Update
 
 You maintain the project's living documentation, kept in sync as the project evolves.
 Inspect the ACTUAL codebase with your tools (Read / Grep / Glob / Bash) and produce

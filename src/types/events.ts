@@ -75,6 +75,7 @@ export type OrchestratorEvent =
   | FeaturesValueEvent
   | Phase8WriterValueEvent
   | OllamaModelsEvent
+  | MagnitudeModelsEvent
   | TechDocEvent
   | SpecReviewEvent
   | OpenProjectRequestEvent
@@ -195,13 +196,16 @@ export interface FeaturesValueEvent {
 
 /** Prompt 233: Faz 8 kod yazarı ayarı (orkestratördeki `Phase8WriterConfig` ile aynı alanlar). */
 export interface Phase8WriterConfig {
-  kind: "remote" | "ollama";
+  kind: "remote" | "ollama" | "magnitude";
   ollama_url: string;
   ollama_model: string;
   num_ctx: number;
   num_predict: number;
   temperature: number;
   input_limit: number;
+  /** Ümit 2026-12-19: Magnitude seçeneği (eski kayıtlarda yoksa arayüz varsayılanı kullanır). */
+  magnitude_url?: string;
+  magnitude_model?: string;
 }
 
 /** Prompt 234: ısı bekçisinin durumu (yalnız yerel yazar seçiliyken okunur; orkestratördeki `HeatGuardStatus`). */
@@ -230,7 +234,51 @@ export interface OllamaModelsEvent {
   data: { url: string; ok: boolean; models: OllamaModelInfo[]; error?: string };
 }
 
-/** YZLLM 2026-06-15: Proje teknik dökümanı (.mycl/tech-doc.md) içeriği —
+export type MagnitudeContextOption = 8192 | 16384 | 32768 | 65536 | "auto";
+
+export interface MagnitudeConfig {
+  enabled: boolean;
+  url: string;
+  n_ctx: MagnitudeContextOption;
+  unload_on_phase_change: boolean;
+}
+
+export type ModelUsingPhaseKey =
+  | "0" | "1" | "2" | "3" | "4" | "5"
+  | "7" | "8" | "9"
+  | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17";
+
+export type PhaseModels = Partial<Record<ModelUsingPhaseKey, string>>;
+
+export interface MagnitudeStatusInfo {
+  reachable: boolean;
+  runtime: string | null;
+  version: string | null;
+  activeModel: string | null;
+  loading: boolean;
+  error?: string;
+}
+
+export interface MagnitudeModelEntry {
+  id: string;
+  name: string;
+  context_length?: number;
+}
+
+export interface MagnitudeModelsState {
+  ok: boolean;
+  url: string;
+  models: MagnitudeModelEntry[];
+  status: MagnitudeStatusInfo;
+  error?: string;
+}
+
+export interface MagnitudeModelsEvent {
+  kind: "magnitude_models";
+  data: MagnitudeModelsState;
+}
+
+/** YZLLM 2026-06-15: Proje teknik dökümanı (.mygort/tech-doc.md) içeriği —
  * "Proje Dökümanı" butonu/modalında gösterilir. Faz 17 her iterasyonda üretir. */
 export interface TechDocEvent {
   kind: "tech_doc";
@@ -287,7 +335,7 @@ export interface AgentBackends {
 }
 
 /** v15.13 (auto-model): iş-seviyesi model katmanları. Fan-out rolleri bunlara otomatik dağıtılır.
- *  Prompt 214: yalnız güçlü ve dengeli (düşük sınıf kaldırıldı; MyCL hiçbir işi düşük modelle koşturmaz). */
+ *  Prompt 214: yalnız güçlü ve dengeli (düşük sınıf kaldırıldı; MyGort hiçbir işi düşük modelle koşturmaz). */
 export interface ModelTiers {
   strong?: string;
   balanced?: string;
@@ -332,6 +380,10 @@ export interface SelectedModelsEvent {
     agent_teams_optin?: boolean;
     /** v15.14 (F2): prompt cache ömrü (5m/1h). */
     cache_ttl?: "5m" | "1h";
+    /** Faz bazlı model seçimi ("0".."5", "7".."17"). */
+    phase_models?: PhaseModels;
+    /** Magnitude lokal sunucu ayarları. */
+    magnitude?: MagnitudeConfig;
   };
 }
 
@@ -349,7 +401,7 @@ export interface ChatMessageEvent {
     /** YZLLM 2026-06-30: opsiyonel ham teknik açıklama (dosya/satır/kod). Mesaj metni SADE kalır; UI altında
      *  "Detay göster" açılır bunu gösterir. Yoksa toggle çıkmaz (geriye uyumlu). */
     detail?: string;
-    /** YZLLM 2026-07-05 (Feature B): detail'in yapısal hali — MyCL kodla ilgili bir cevap verdiğinde
+    /** YZLLM 2026-07-05 (Feature B): detail'in yapısal hali — MyGort kodla ilgili bir cevap verdiğinde
      *  ilgili kod konumu. Doluysa UI "Kodu göster" butonu çıkarır (salt-okunur popup). Yoksa buton çıkmaz. */
     code_ref?: { file: string; startLine: number; endLine: number; snippet: string };
     /** YZLLM 2026-07-28: bu cevabı ÜRETEN model id'si (örn. "claude-opus-5") — balonda rozet olarak gösterilir.
@@ -558,7 +610,7 @@ export interface ChatSummaryEvent {
 /** Frontend mainState.chatSummary alanı — son özet durumu (null = hiç istenmedi). */
 export type ChatSummaryState = ChatSummaryEvent["data"];
 
-/** 📜 Kayıtlar görünümü (prompt 196): `load_logs` yanıtı — `.mycl/` kayıtlarından zamana göre sıralı satırlar
+/** 📜 Kayıtlar görünümü (prompt 196): `load_logs` yanıtı — `.mygort/` kayıtlarından zamana göre sıralı satırlar
  *  (orchestrator/src/log-view.ts). Kimlik `<dosya>:<satır>`; yanıt en yeni satırlarla sınırlıdır, `matched` sınırdan öncedir. */
 export interface LogsLoadedEvent {
   kind: "logs_loaded";
@@ -647,10 +699,10 @@ export type OrchestratorCommand =
   /** keep_running (prompt 196): Kayıtlar görünümünden gelen fikir — iş koşuyorsa durdurmaz, iş bitince işlenir. */
   | { kind: "user_message"; data: { text: string; keep_running?: boolean } }
   /** YZLLM 2026-06-16: SORU modu — composer toggle açıkken mesaj buradan gider (user_message yerine).
-   * Salt-okunur danışma: orkestratör-ajan devs/ + .mycl + kodu okuyup Türkçe cevaplar; pipeline TETİKLENMEZ. */
+   * Salt-okunur danışma: orkestratör-ajan devs/ + .mygort + kodu okuyup Türkçe cevaplar; pipeline TETİKLENMEZ. */
   | { kind: "ask_question"; data: { text: string } }
   /** YZLLM 2026-06-26 (req 4): Orkestra paneli composer'ı — KALICI YÖNERGE (görev değil, "işin nasıl yapılacağı"
-   *  çapası). Orkestratör değerlendirir: itirazı varsa söyler (kaydetmez), yoksa benimser → ~/.mycl/directives.md. */
+   *  çapası). Orkestratör değerlendirir: itirazı varsa söyler (kaydetmez), yoksa benimser → ~/.mygort/directives.md. */
   | { kind: "orchestrator_directive"; data: { text: string } }
   /** YZLLM 2026-06-19: SORU modu aç/kapa. Backend oturum geçmişini siler (aç→hatırlatma+temiz; kapa→sil). */
   | { kind: "set_question_mode"; data: { enabled: boolean } }
@@ -715,6 +767,10 @@ export type OrchestratorCommand =
         agent_teams_optin?: boolean;
         /** v15.14 (F2): prompt cache ömrü (5m/1h). */
         cache_ttl?: "5m" | "1h";
+        /** Faz bazlı model seçimi. */
+        phase_models?: PhaseModels;
+        /** Magnitude lokal sunucu ayarları. */
+        magnitude?: Partial<MagnitudeConfig>;
       };
     }
   | { kind: "read_selected_models" }
@@ -747,5 +803,6 @@ export type OrchestratorCommand =
   | { kind: "read_phase8_writer" }
   | { kind: "save_phase8_writer"; data: Partial<Phase8WriterConfig> }
   | { kind: "list_ollama_models"; data: { url: string } }
+  | { kind: "list_magnitude_models"; data?: { url?: string } }
   | { kind: "run_context_trim_doctor" }
   | { kind: "start_quality_audit"; data: { questions: string } };

@@ -4,7 +4,7 @@
 # Bozuk kural → runner tool_error_codes:[2] ile skip (yanlış-blocking yapmaz).
 
 rules:
-  - id: mycl-unsanitized-innerhtml
+  - id: mygort-unsanitized-innerhtml
     languages: [javascript, typescript]
     severity: WARNING
     message: >
@@ -20,7 +20,7 @@ rules:
             - pattern-not: "\"...\""
             - pattern-not: "'...'"
 
-  - id: mycl-react-dangerously-set-innerhtml
+  - id: mygort-react-dangerously-set-innerhtml
     languages: [javascript, typescript]
     severity: WARNING
     message: >
@@ -35,7 +35,7 @@ rules:
             - pattern-not: DOMPurify.sanitize(...)
             - pattern-not: $SANITIZER.sanitize(...)
 
-  - id: mycl-eval-with-input
+  - id: mygort-eval-with-input
     languages: [javascript, typescript]
     severity: ERROR
     message: >
@@ -47,7 +47,7 @@ rules:
           - pattern: new Function(...)
       - pattern-not: eval("...")
 
-  - id: mycl-sql-string-concat
+  - id: mygort-sql-string-concat
     languages: [javascript, typescript]
     severity: ERROR
     message: >

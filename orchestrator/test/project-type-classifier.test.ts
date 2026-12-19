@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import {
   buildApiClassifyMessage,
   classifyProjectType,
@@ -27,7 +27,7 @@ describe("project-type-classifier", () => {
     const fakeConfig = {
       api_keys: { main: "fake", translator: "fake" },
       selected_models: { translator: "claude-haiku-4-5" },
-    } as unknown as MyclConfig;
+    } as unknown as MyGortConfig;
     const r = await classifyProjectType(fakeConfig, "");
     expect(r.project_type).toBe("unknown");
     expect(r.has_database).toBeUndefined();
@@ -37,7 +37,7 @@ describe("project-type-classifier", () => {
     const fakeConfig = {
       api_keys: { main: "fake", translator: "fake" },
       selected_models: { translator: "claude-haiku-4-5" },
-    } as unknown as MyclConfig;
+    } as unknown as MyGortConfig;
     const r = await classifyProjectType(fakeConfig, "ab");
     expect(r.project_type).toBe("unknown");
   });
@@ -48,7 +48,7 @@ describe("classifyProjectType (abonelik / CLI text-JSON)", () => {
   const cfg = {
     api_keys: { main: "fake", translator: "fake" },
     selected_models: { translator: "claude-haiku-4-5" },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
   const SUMMARY = "Single-page product admin panel, vanilla TypeScript, localStorage.";
 
   beforeEach(() => {
@@ -203,7 +203,7 @@ describe("classifyProjectType — requested_language (prompt 98)", () => {
   const cfg = {
     api_keys: { main: "fake", translator: "fake" },
     selected_models: { translator: "claude-haiku-4-5" },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
   const SUMMARY = "Single-user note CRUD API with SQLite.";
   const reply = (extra: string) => ({
     ok: true,

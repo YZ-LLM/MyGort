@@ -1,8 +1,8 @@
 // orchestrator-agent — main conversational shell agent (v15.5).
 //
-// User talebi: "MyCL paneli daha akıllı yapmak için orkestrator bir ajan
-// kullanmak gerekiyor. Görevi, kullanıcı ile MyCL Studio arasında doğru
-// iletişimi kurmak ve kullanıcının MyCL Studio'dan aldığı verimi artırmak.
+// User talebi: "MyGort paneli daha akıllı yapmak için orkestrator bir ajan
+// kullanmak gerekiyor. Görevi, kullanıcı ile MyGort Studio arasında doğru
+// iletişimi kurmak ve kullanıcının MyGort Studio'dan aldığı verimi artırmak.
 // Ana modelde ne seçili ise onu kullansın."
 //
 // Mimari: her kullanıcı mesajını agent yorumlar — arkasında classifier YOK.
@@ -25,7 +25,7 @@ import { runTurn, type ApiMessage } from "../claude-api.js";
 import {
   orchestratorApiKey,
   orchestratorModelId,
-  type MyclConfig,
+  type MyGortConfig,
 } from "../config.js";
 import { emitAgentEvent } from "../ipc.js";
 import { VERIFY_BEFORE_CLAIM, DECISION_PRINCIPLES } from "../agent-language.js";
@@ -63,7 +63,7 @@ const QUESTION_MODE_INSTRUCTION = `## SORU MODU (salt-okunur danışma — YZLLM
 
 Kullanıcı bir İŞ/özellik istemiyor; geçmiş çalışmadan DERS, bilgi veya genel değerlendirme
 soruyor. Görevin: \`devs/\` klasörünü (geçmiş iterasyonların iter-spec/page-spec'leri),
-\`.mycl/\` dökümanlarını ve gerekirse kodu OKUYARAK soruyu Türkçe, net ve DÜRÜST cevapla.
+\`.mygort/\` dökümanlarını ve gerekirse kodu OKUYARAK soruyu Türkçe, net ve DÜRÜST cevapla.
 
 KURALLAR (mutlak):
 - ASLA faz tetikleme / iş başlatma. \`action='chat'\` kullan; \`develop_new_or_iter\`,
@@ -74,9 +74,9 @@ KURALLAR (mutlak):
   "soru modunu kapatınca bunu yapabilirim" deme; yalnız "soru modundayım, bunu çalıştıramam" de + soruyu yanıtla.
 - Cevabını \`message_to_user\` alanına yaz (Türkçe, KANITA dayalı — okuduğun dosyalara dayan,
   uydurma; okumadıysan "elimde veri yok" de).
-- **KAYITLAR (prompt 196):** Yapılan işle ilgili soruda kayıtlara bak: \`.mycl/trace.log\` (model çağrılarının
-  girdileri ve düşünceleri — \`"module":"model-call"\` satırları — ve MyCL olayları), \`.mycl/audit.log\` (faz ve
-  kapı kararları), \`.mycl/history.log\` (sohbet). Cevabında dayandığın kayıt satırını aynen göster; kayıtta yoksa
+- **KAYITLAR (prompt 196):** Yapılan işle ilgili soruda kayıtlara bak: \`.mygort/trace.log\` (model çağrılarının
+  girdileri ve düşünceleri — \`"module":"model-call"\` satırları — ve MyGort olayları), \`.mygort/audit.log\` (faz ve
+  kapı kararları), \`.mygort/history.log\` (sohbet). Cevabında dayandığın kayıt satırını aynen göster; kayıtta yoksa
   "kayıtta yok" de, tahmin etme.
 - **ASIL İÇERİĞİ YAZ — META-cümle DEĞİL.** Kullanıcı liste/trace/özet istediyse, \`message_to_user\`
   içine LİSTENİN/TRACE'İN KENDİSİNİ yaz. "Listeledim / çıkardım / hazırladım" gibi yaptığını
@@ -96,7 +96,7 @@ KURALLAR (mutlak):
  * opts.questionMode (YZLLM 2026-06-16): SORU modu — salt-okunur danışma talimatı eklenir.
  */
 export async function buildOrchestratorSystemPrompt(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   userText: string,
   opts?: { questionMode?: boolean; hideActiveAskq?: boolean },
@@ -137,7 +137,7 @@ export async function buildOrchestratorSystemPrompt(
 }
 
 export interface OrchestratorAgentDeps {
-  config: MyclConfig;
+  config: MyGortConfig;
   state: State;
   /** YZLLM 2026-06-16: SORU modu — salt-okunur danışma (faz tetiklenmez, handler garantiler). */
   questionMode?: boolean;

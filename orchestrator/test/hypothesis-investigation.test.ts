@@ -8,12 +8,12 @@ vi.mock("../src/logger.js", () => ({
 }));
 
 import { runHypothesisInvestigations } from "../src/hypothesis-investigation.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
 const cfg = {
   selected_models: { main: "claude-main", model_tiers: { balanced: "claude-bal" } },
   claude_code_flags: { effort: "high" },
-} as unknown as MyclConfig;
+} as unknown as MyGortConfig;
 
 describe("runHypothesisInvestigations", () => {
   beforeEach(() => cliMock.mockReset());
@@ -45,7 +45,7 @@ describe("runHypothesisInvestigations", () => {
       "NotebookEdit",
       "Agent",
       "Task",
-      // prompt 52: salt okunur roller MyCL'in yönettiği süreçlere dokunamaz
+      // prompt 52: salt okunur roller MyGort'in yönettiği süreçlere dokunamaz
       "Bash(pkill *)",
       "Bash(killall *)",
       "Bash(kill *)",

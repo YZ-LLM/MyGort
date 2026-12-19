@@ -36,7 +36,7 @@ import {
 import { appendEddUnit, patchEddUnit, type EddUnitRecord } from "../src/edd/progress.js";
 import type { AffectedModule } from "../src/fix/dep-graph/index.js";
 import type { State } from "../src/types.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 gateResolve = resolveForeignWriteConsent;
 
 function rec(unit: string, r: Partial<EddUnitRecord>): [string, EddUnitRecord] {
@@ -126,7 +126,7 @@ describe("foreign-write-consent · formatTouchedForConsent", () => {
 
 describe("foreign-write-consent · runForeignWriteConsentGate (gate dalları)", () => {
   let root: string;
-  const cfg = {} as MyclConfig;
+  const cfg = {} as MyGortConfig;
   const items = (n: number): ForeignWriteItem[] =>
     Array.from({ length: n }, (_, i) => ({ key: String(i), label: `fix ${i}`, seedFiles: [] }));
 
@@ -140,7 +140,7 @@ describe("foreign-write-consent · runForeignWriteConsentGate (gate dalları)", 
   });
 
   it("origin!=='foreign' → items DEĞİŞMEDEN döner (non-foreign parite, askq YOK)", async () => {
-    const st = { origin: "mycl", project_root: root } as unknown as State;
+    const st = { origin: "mygort", project_root: root } as unknown as State;
     const out = await runForeignWriteConsentGate(st, cfg, items(2), { source: "risk-fix" });
     expect(out).toHaveLength(2);
     expect(emittedQuestions).toHaveLength(0); // hiç sorulmadı
@@ -177,7 +177,7 @@ describe("foreign-write-consent · runForeignWriteConsentGate (gate dalları)", 
 
 describe("foreign-write-consent · confirmForeignWriteFiles (B1.1 hassas onay)", () => {
   let root: string;
-  const cfg = {} as MyclConfig;
+  const cfg = {} as MyGortConfig;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "fwc-b11-"));
     answerQueue = [];
@@ -188,7 +188,7 @@ describe("foreign-write-consent · confirmForeignWriteFiles (B1.1 hassas onay)",
   });
 
   it("origin!=='foreign' → true (askq YOK)", async () => {
-    const st = { origin: "mycl", project_root: root } as unknown as State;
+    const st = { origin: "mygort", project_root: root } as unknown as State;
     expect(await confirmForeignWriteFiles(st, cfg, ["src/a.ts"])).toBe(true);
     expect(emittedQuestions).toHaveLength(0);
   });
@@ -210,7 +210,7 @@ describe("foreign-write-consent · confirmForeignWriteFiles (B1.1 hassas onay)",
 
 describe("foreign-write-consent · describeTouchedForFiles (entegre bilgilendirme, onay değil)", () => {
   let root: string;
-  const cfg = {} as MyclConfig;
+  const cfg = {} as MyGortConfig;
   async function addDoneUnit(unit: string, what: string) {
     await appendEddUnit(root, { unit, status: "pending", ts: 1 });
     await patchEddUnit(root, unit, { status: "done", behavior: { what_it_does: what, invariants: [], side_effects: [] } });
@@ -224,7 +224,7 @@ describe("foreign-write-consent · describeTouchedForFiles (entegre bilgilendirm
 
   it("non-foreign → undefined", async () => {
     await addDoneUnit("src/a.ts", "does a");
-    const st = { origin: "mycl", project_root: root } as unknown as State;
+    const st = { origin: "mygort", project_root: root } as unknown as State;
     expect(await describeTouchedForFiles(st, cfg, ["src/a.ts"])).toBeUndefined();
   });
   it("EDD henüz koşmadı (done=0) → undefined", async () => {

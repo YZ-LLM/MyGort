@@ -1,7 +1,7 @@
 // history — Faz başına Claude conversation history'sini diske JSONL olarak
 // kaydeder; resume desteği için.
 //
-// Yer: <project_root>/.mycl/phase-history-{N}.jsonl
+// Yer: <project_root>/.mygort/phase-history-{N}.jsonl
 // Format: her satır bir `ApiMessage` (rol + content). Tool_use ve tool_result
 // blokları content içinde structured (Anthropic SDK formatı).
 //
@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import type { ApiMessage } from "./claude-api.js";
 import type { PhaseId } from "./types.js";
 
-const HISTORY_DIR = ".mycl";
+const HISTORY_DIR = ".mygort";
 
 export class HistoryError extends Error {
   override readonly name = "HistoryError";

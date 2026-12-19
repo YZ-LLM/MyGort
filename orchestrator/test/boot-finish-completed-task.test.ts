@@ -19,7 +19,7 @@ function mk(o: Partial<State> = {}): St {
   } as St;
 }
 function ev(event: string, ts: number, phase = 17): AuditEvent {
-  return { ts, phase: phase as PhaseId, event, caller: "mycl-orchestrator" };
+  return { ts, phase: phase as PhaseId, event, caller: "mygort-orchestrator" };
 }
 const orphan = (started_at?: number) => [{ id: "t1", status: "running", ...(started_at !== undefined ? { started_at } : {}) }];
 

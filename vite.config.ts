@@ -4,13 +4,13 @@ import react from "@vitejs/plugin-react";
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
-// TARAYICI MODU (MYCL_BROWSER=1, `npm run dev:browser`): Tauri IPC modüllerini
+// TARAYICI MODU (MYGORT_BROWSER=1, `npm run dev:browser`): Tauri IPC modüllerini
 // browser-bridge shim'lerine alias'la → uygulama düz tarayıcıda (Playwright)
 // çalışır. SADECE bu env set'liyken aktif; Tauri build'i ETKİLENMEZ (alias yok →
 // gerçek @tauri-apps/* paketleri). Bileşen kodu hiç değişmez. macOS/Linux yol
 // (pathname); kapsam mac+linux.
 // @ts-expect-error process is a nodejs global
-const BROWSER_MODE = process.env.MYCL_BROWSER === "1";
+const BROWSER_MODE = process.env.MYGORT_BROWSER === "1";
 const shim = (f: string): string =>
   decodeURIComponent(new URL(`./src/browser-bridge/shim/${f}`, import.meta.url).pathname);
 const browserAlias: Record<string, string> = BROWSER_MODE
@@ -50,14 +50,14 @@ export default defineConfig(async () => ({
   clearScreen: false,
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
-    port: 1420,
+    port: 1430,
     strictPort: true,
     host: host || false,
     hmr: host
       ? {
           protocol: "ws",
           host,
-          port: 1421,
+          port: 1431,
         }
       : undefined,
     watch: {

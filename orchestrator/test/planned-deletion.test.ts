@@ -1,6 +1,6 @@
 // Prompt 279 (deneme 298): ajanların meşru silme yolu yoktu (kabukta `rm` kapalı); "Yardım düğmesini kaldır" işi öksüz kalan
 // HelpButton.jsx silinemediği için Faz 8'de kaldı. Tek silme yolu: plan bildirir (yapı planı `delete`, onarım planı
-// `MYCL_DELETE`), MyCL yedekten sonra ve ajandan önce, yazma sınırı ve donmuş dosya denetimiyle siler.
+// `MYGORT_DELETE`), MyGort yedekten sonra ve ajandan önce, yazma sınırı ve donmuş dosya denetimiyle siler.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,14 +40,14 @@ import { isWriteAllowedRel } from "../src/tool-handlers.js";
 const src = (rel: string) => oneLine(codeText(readFileSync(new URL(`../src/${rel}`, import.meta.url), "utf-8")));
 const open = { writable: () => true, frozen: new Set<string>() };
 
-describe("onarım planı bildirimi (MYCL_DELETE)", () => {
+describe("onarım planı bildirimi (MYGORT_DELETE)", () => {
   it("satır başında ve satır içinde okunur; ters tırnak, ./ ve sondaki noktalama atılır; tekrar atılır", () => {
-    const plan = "Plan:\n1) MYCL_DELETE: src/components/HelpButton.jsx\n- MYCL_DELETE: `./src/a.css`.\nthen MYCL_DELETE: src/x.js; MYCL_DELETE: src/components/HelpButton.jsx";
+    const plan = "Plan:\n1) MYGORT_DELETE: src/components/HelpButton.jsx\n- MYGORT_DELETE: `./src/a.css`.\nthen MYGORT_DELETE: src/x.js; MYGORT_DELETE: src/components/HelpButton.jsx";
     expect(parseDeleteMarkers(plan)).toEqual(["src/components/HelpButton.jsx", "src/a.css", "src/x.js"]);
     expect(parseDeleteMarkers("Delete the unused file src/a.jsx")).toEqual([]);
   });
   it("silen plan arayüz ince ayarına gitmez: ui-only → backend-only; öteki türler aynen", () => {
-    const plan = "Remove the orphan.\nMYCL_DELETE: src/components/HelpButton.jsx";
+    const plan = "Remove the orphan.\nMYGORT_DELETE: src/components/HelpButton.jsx";
     expect(kindForPlanWithDeletion("ui-only", plan)).toBe("backend-only");
     expect(kindForPlanWithDeletion("ui-only", "Change the button colour in src/App.css")).toBe("ui-only");
     expect(kindForPlanWithDeletion("full-stack", plan)).toBe("full-stack");
@@ -56,9 +56,9 @@ describe("onarım planı bildirimi (MYCL_DELETE)", () => {
   it("kablolama: Faz 0 türü onarım metninden düzeltir; şema satırı anlatır", () => {
     const p0 = src("phase-0.ts");
     expect(p0).toContain("planKind: kindForPlanWithDeletion(planKind, planSummary),");
-    expect(p0).toContain("To delete a file add one line per file: `MYCL_DELETE: <path relative to the project root>`");
+    expect(p0).toContain("To delete a file add one line per file: `MYGORT_DELETE: <path relative to the project root>`");
   });
-  it("düzeltme notu: MyCL siler, ajan başka yolla denemez", () => {
+  it("düzeltme notu: MyGort siler, ajan başka yolla denemez", () => {
     const n = fixDeleteNote(["src/a.jsx"]);
     expect(n).toContain("src/a.jsx");
     expect(n).toContain("sen başlamadan yedekli siler");
@@ -71,7 +71,7 @@ describe("silme denetimi (saf)", () => {
     expect(deletionRefusal("src/a.jsx", open)).toBeNull();
     expect(deletionRefusal("../x.js", open)).toContain("yol kuralı");
     expect(deletionRefusal("/etc/passwd", open)).toContain("yol kuralı");
-    expect(deletionRefusal(".mycl/state.json", open)).toContain("yol kuralı");
+    expect(deletionRefusal(".mygort/state.json", open)).toContain("yol kuralı");
     expect(deletionRefusal(".git/HEAD", open)).toContain("yol kuralı");
     expect(deletionRefusal("node_modules/a/index.js", open)).toContain("yol kuralı");
     expect(deletionRefusal("src/a.jsx", { writable: () => false, frozen: new Set() })).toContain("yazma sınırı");
@@ -88,8 +88,8 @@ describe("silme (disk, yedek, kayıt)", () => {
   let root: string;
   let backup: string;
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "mycl-279-"));
-    backup = mkdtempSync(join(tmpdir(), "mycl-279-bk-"));
+    root = mkdtempSync(join(tmpdir(), "mygort-279-"));
+    backup = mkdtempSync(join(tmpdir(), "mygort-279-bk-"));
     mkdirSync(join(root, "src", "dir"), { recursive: true });
     mkdirSync(join(backup, "src"), { recursive: true });
     writeFileSync(join(root, "src", "a.jsx"), "export default 1;\n");
@@ -168,9 +168,9 @@ describe("yapı planında delete eylemi", () => {
     expect(share.own.map((f) => f.path)).toEqual(["src/Layout.jsx"]);
     const p5 = structurePlanForAgent(plan, { iteration_started_at: 1 }, share);
     expect(p5).toContain(`- src/HelpButton.jsx${DELETE_TAG} [AC1]`);
-    expect(p5).not.toContain("Files MyCL deletes before you start");
+    expect(p5).not.toContain("Files MyGort deletes before you start");
     const p8 = structurePlanForAgent(plan, { iteration_started_at: 1 });
-    expect(p8).toContain("Files MyCL deletes before you start");
+    expect(p8).toContain("Files MyGort deletes before you start");
     expect(p8).toContain("- src/HelpButton.jsx [AC1] — the removed feature's component");
     expect(plannedDeletionLines(plan.files.filter((f) => f.action !== "delete"))).toBe("");
   });
@@ -211,17 +211,17 @@ describe("Faz 8 kablolaması", () => {
 // kipinde dört kez boşa döndü. Bulgu yazarı satırı yazar; silen bulgu Faz 8'e yönlenir; Faz 8'in var olan silme yolu siler.
 describe("Faz 9 risk düzeltmesi silme bildirir", () => {
   it("silen bulgu kod düzeltmesine (Faz 8) gider; öteki bulgular aynen", () => {
-    expect(fixPhaseForDeletion("ui", "MYCL_DELETE: src/components/HelpButton.jsx\nOrphaned component")).toBe("code");
-    expect(fixPhaseForDeletion(undefined, "MYCL_DELETE: src/a.jsx")).toBe("code");
+    expect(fixPhaseForDeletion("ui", "MYGORT_DELETE: src/components/HelpButton.jsx\nOrphaned component")).toBe("code");
+    expect(fixPhaseForDeletion(undefined, "MYGORT_DELETE: src/a.jsx")).toBe("code");
     expect(fixPhaseForDeletion("ui", "Fix by deleting the orphaned src/components/HelpButton.jsx")).toBe("ui");
     expect(fixPhaseForDeletion("db", undefined)).toBe("db");
   });
   it("kural bulgu yazarının iki yolunda da var (tartışmalı inceleme istemi, tek ajan şablonu)", () => {
-    expect(RISK_DELETE_RULE).toContain("START detail with one line per file: `MYCL_DELETE: <path relative to the project root>`");
+    expect(RISK_DELETE_RULE).toContain("START detail with one line per file: `MYGORT_DELETE: <path relative to the project root>`");
     const debate = src("phase-9-debate-review.ts");
     expect(debate).toContain("`- ${RISK_DELETE_RULE}\\n` +");
     const tpl = readFileSync(new URL("../../assets/templates/phase-09-risk.md", import.meta.url), "utf-8");
-    expect(tpl).toContain("START the decision's detail with one line per file: `MYCL_DELETE: <path relative to the project root>`");
+    expect(tpl).toContain("START the decision's detail with one line per file: `MYGORT_DELETE: <path relative to the project root>`");
   });
   it("kablolama: yönlendirme bulgunun ayrıntısına bakar; metin Faz 8 düzeltme kipine `pending_backend_fix` olarak gider", () => {
     const idx = src("index.ts");
@@ -231,8 +231,8 @@ describe("Faz 9 risk düzeltmesi silme bildirir", () => {
   });
   it("Faz 8 ajanına tutulmayan söz verilmez: raporda bildirilen silme bu geçişte yapılmaz", () => {
     const tpl = readFileSync(new URL("../../assets/templates/phase-08-tdd.md", import.meta.url), "utf-8");
-    expect(tpl).toContain("MyCL does not delete it during your pass");
-    expect(tpl).not.toContain("repair plan deletes it with a `MYCL_DELETE: <path>` line");
-    expect(fixDeleteNote(["a.js"])).toContain("MyCL o dosyayı bu geçişte silmez");
+    expect(tpl).toContain("MyGort does not delete it during your pass");
+    expect(tpl).not.toContain("repair plan deletes it with a `MYGORT_DELETE: <path>` line");
+    expect(fixDeleteNote(["a.js"])).toContain("MyGort o dosyayı bu geçişte silmez");
   });
 });

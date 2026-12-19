@@ -1,12 +1,12 @@
-// mycl-source-gap — "bunu projede çözemem, KENDİ kaynağımın geliştirilmesi gerek" boşlukları.
+// mygort-source-gap — "bunu projede çözemem, KENDİ kaynağımın geliştirilmesi gerek" boşlukları.
 //
 // NEDEN (YZLLM, 2026-09-11): adli öz denetim, Faz 11'in (sadeleştirme) 94 iterasyonda BİR KEZ bile
 // koşmadığını gösterdi. Sebep proje değil: aracı yalnız TypeScript'e bakıyor, proje JavaScript.
-// Hiçbir proje tarafı iş bunu çözemez — düzeltme MyCL'in KENDİ kaynağında. Bugün bu durum "uygulanamaz"
+// Hiçbir proje tarafı iş bunu çözemez — düzeltme MyGort'in KENDİ kaynağında. Bugün bu durum "uygulanamaz"
 // diye nötr gösteriliyor ve orada ölüyor: kullanıcı ne olduğunu görüyor ama elinde harekete geçirecek
 // bir şey olmuyor.
 //
-// YZLLM kararı: "sadece görünür kılmakla kalmasın, çözümü için MyCL'de geliştirme gerekiyorsa onun
+// YZLLM kararı: "sadece görünür kılmakla kalmasın, çözümü için MyGort'de geliştirme gerekiyorsa onun
 // promptunu da versin — ben yapıştırayım." Yani bu modülün çıktısı bir RAPOR değil, doğrudan
 // geliştiriciye (ve onun yapay zekâsına) verilebilecek, kendi kendine yeten bir İŞ TANIMI.
 //
@@ -18,16 +18,16 @@ import { promises as fs } from "node:fs";
 import { join } from "node:path";
 
 /** Bir kapı boşluğunun çözümü kimde? */
-export type GapOwner = "project" | "mycl-source" | "not-applicable";
+export type GapOwner = "project" | "mygort-source" | "not-applicable";
 
 /**
- * MyCL'in KENDİ kaynağını gerektiren atlama nedenleri:
- *  - `mycl_tool_broken`  → MyCL'in kendi tarama betiği çalışmıyor (paketleme/kod hatası).
- *  - `ts_tool_*`         → MyCL o boyut için TypeScript'e bağlı bir araç seçmiş; başka dilde boyut
+ * MyGort'in KENDİ kaynağını gerektiren atlama nedenleri:
+ *  - `mygort_tool_broken`  → MyGort'in kendi tarama betiği çalışmıyor (paketleme/kod hatası).
+ *  - `ts_tool_*`         → MyGort o boyut için TypeScript'e bağlı bir araç seçmiş; başka dilde boyut
  *                          ölçülemiyor. Boyut gerçek (ölü kod her dilde var), araç dar.
- * Bu ikisinde projede yapılacak hiçbir şey yok; düzeltme MyCL kaynağında.
+ * Bu ikisinde projede yapılacak hiçbir şey yok; düzeltme MyGort kaynağında.
  */
-const MYCL_SOURCE_REASONS = new Set(["mycl_tool_broken", "ts_tool_js_project", "ts_tool_not_applicable"]);
+const MYGORT_SOURCE_REASONS = new Set(["mygort_tool_broken", "ts_tool_js_project", "ts_tool_not_applicable"]);
 
 /** Projede çözülebilir (mevcut "aracı kur + kapıyı koştur" işi bunları zaten üstleniyor). */
 const PROJECT_REASONS = new Set(["missing_command", "stub_script", "redundant_gate_command"]);
@@ -36,7 +36,7 @@ const PROJECT_REASONS = new Set(["missing_command", "stub_script", "redundant_ga
 export function classifyGapOwner(reason: string | undefined | null): GapOwner {
   if (!reason) return "not-applicable";
   const first = String(reason).trim().split(/\s+/)[0] ?? "";
-  if (MYCL_SOURCE_REASONS.has(first)) return "mycl-source";
+  if (MYGORT_SOURCE_REASONS.has(first)) return "mygort-source";
   if (PROJECT_REASONS.has(first)) return "project";
   return "not-applicable";
 }
@@ -75,16 +75,16 @@ export function buildSourcePrompt(gap: SourceGap): string {
     ? `Bu boşluk ${gap.occurrences} iterasyondur sürüyor.`
     : "";
 
-  const teshis = reason === "mycl_tool_broken"
-    ? `MyCL'in KENDİ tarama betiği çalıştırılamıyor (paketleme ya da kod hatası). Hedef projede ` +
+  const teshis = reason === "mygort_tool_broken"
+    ? `MyGort'in KENDİ tarama betiği çalıştırılamıyor (paketleme ya da kod hatası). Hedef projede ` +
       `yapılacak hiçbir şey bunu düzeltmez.`
-    : `MyCL bu boyut için TypeScript'e bağlı bir araç seçmiş; bu projenin dili farklı olduğu için ` +
-      `kapı hiç koşamıyor. Boyutun kendisi bu dilde de geçerli — eksik olan MyCL'in araç seçimi.`;
+    : `MyGort bu boyut için TypeScript'e bağlı bir araç seçmiş; bu projenin dili farklı olduğu için ` +
+      `kapı hiç koşamıyor. Boyutun kendisi bu dilde de geçerli — eksik olan MyGort'in araç seçimi.`;
 
   // Koşullu satırlar spread ile eklenir; sabit boş satırlar BÖLÜM AYRACI olduğu için elenmemeli
   // (ilk sürümde hepsi filtreleniyordu ve prompt tek blok hâline gelip okunmaz oluyordu).
   return [
-    `MyCL Studio kaynağında bir geliştirme gerekiyor.`,
+    `MyGort Studio kaynağında bir geliştirme gerekiyor.`,
     ``,
     `## Durum`,
     `Faz ${gap.phase} (${gap.dimension}) bu projede hiç doğrulanamıyor.`,
@@ -97,11 +97,11 @@ export function buildSourcePrompt(gap: SourceGap): string {
     teshis,
     ``,
     `## Yapılması gereken`,
-    reason === "mycl_tool_broken"
-      ? `MyCL'in bu tarama aracını çalışır hale getir: neden çalışmadığını (yol çözümü, paketleme, ` +
+    reason === "mygort_tool_broken"
+      ? `MyGort'in bu tarama aracını çalışır hale getir: neden çalışmadığını (yol çözümü, paketleme, ` +
         `bağımlılık) kökünden bul ve düzelt. Aracın paketlenmiş uygulamada da bulunduğunu doğrula.`
       : `Bu boyutu bu dil için de ölçebilen bir yol kur. Stack profilinden okunan, dile uygun bir ` +
-        `araç/komut tanımla — MyCL'in her süreci stack bağımsızdır, tek bir dile bağlanamaz.`,
+        `araç/komut tanımla — MyGort'in her süreci stack bağımsızdır, tek bir dile bağlanamaz.`,
     ``,
     `## Kısıtlar`,
     `- Kapıyı gevşetme, boyutu "uygulanamaz" ilan ederek susturma. Sorun ölçememek; ölçmeyi kurmak gerekiyor.`,
@@ -115,7 +115,7 @@ export function buildSourcePrompt(gap: SourceGap): string {
   ].join("\n");
 }
 
-const GAP_DIR = join(".mycl", "mycl-source-tasks");
+const GAP_DIR = join(".mygort", "mygort-source-tasks");
 
 /**
  * Promptu projeye yazar — sohbet kaydırılıp kaybolsa da elde kalsın. Dosya adı boşluk kimliğinden

@@ -17,7 +17,7 @@ import { appendAudit } from "./audit.js";
 import { emitChatMessage, emitClaudeStream } from "./ipc.js";
 import { log } from "./logger.js";
 import { PLAIN_TEXT_MATCH_RULE } from "./playwright-setup.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { selectModelForTask } from "./model-catalog.js";
 import type { State } from "./types.js";
 
@@ -112,22 +112,22 @@ export const ADVERSARIAL_SYSTEM = [
   "## FILES — scratch stays out of the project",
   "- Keep scratch and experiment files ONLY under $TMPDIR. Write into the project ONLY test files in the project's test",
   "  folder. You cannot delete project files, so do NOT copy temporary files into the project. If you still leave one,",
-  "  MyCL removes the new files you tried to delete (`rm`) after you finish.",
+  "  MyGort removes the new files you tried to delete (`rm`) after you finish.",
   "",
-  // 2026-11-29 (prompt 68, koşu 58): ajan "ihlal yok" dedi ama yazdığı dört test kırmızı kaldı; MyCL artık takımı kendisi koşar.
+  // 2026-11-29 (prompt 68, koşu 58): ajan "ihlal yok" dedi ama yazdığı dört test kırmızı kaldı; MyGort artık takımı kendisi koşar.
   // Prompt 126 (deneme 93, 98, 100): ajan test aracını bulmak için `find /` ve `find ~` koşturdu (kullanıcının ev klasörü
   // tarandı). Komut kullanıcı iletisinde verilir; proje dışında arama yok.
   "## STAY INSIDE THE PROJECT",
   "- Do not search or list anything outside the project directory (no `find /`, no `find ~`, no listing home",
   "  directories); the test command you are given is how to run tests.",
   "",
-  // Prompt 218 (deneme 218): ajan `.mycl/decisions/` altındaki karar notunu okuyan bir test yazdı; ajanlar oraya yazamadığı
+  // Prompt 218 (deneme 218): ajan `.mygort/decisions/` altındaki karar notunu okuyan bir test yazdı; ajanlar oraya yazamadığı
   // için test hiç yeşile dönemedi, akış Faz 14'te kilitlendi.
-  "## TEST THE PRODUCT, NOT MyCL's RECORDS",
-  "- Never read, assert on or depend on anything under `.mycl/` (MyCL's own records: decision notes, spec, audit). No",
-  "  agent can write there and MyCL rewrites those files itself, so such a test can never be fixed; MyCL removes a new",
-  "  test file that reads `.mycl/`. If an AC mentions a MyCL record, skip that part. The project's own files outside",
-  "  `.mycl/` (its docs included) are fine to test.",
+  "## TEST THE PRODUCT, NOT MyGort's RECORDS",
+  "- Never read, assert on or depend on anything under `.mygort/` (MyGort's own records: decision notes, spec, audit). No",
+  "  agent can write there and MyGort rewrites those files itself, so such a test can never be fixed; MyGort removes a new",
+  "  test file that reads `.mygort/`. If an AC mentions a MyGort record, skip that part. The project's own files outside",
+  "  `.mygort/` (its docs included) are fine to test.",
   "",
   // Prompt 238 (deneme 258): ajan kendi test dosyasına `# noqa: BLE001` yazdı; susturma kapısı Faz 8'i üç kez düşürdü. Yasak ve
   // işaretsiz yazım yolları Faz 8 yazarıyla ve kapı düzeltmesiyle aynı kaynaktan.
@@ -136,22 +136,22 @@ export const ADVERSARIAL_SYSTEM = [
   ...SUPPRESSION_FIX_GUIDANCE,
   "",
   // Prompt 287 (deneme 310): ajan değişkenden `new RegExp(…)` yazdı; Faz 13 semgrep onu buldu, onarım 5,5 dk sürdü.
-  "## NO RegExp BUILT FROM A VARIABLE — MyCL security-scans every test file you write",
+  "## NO RegExp BUILT FROM A VARIABLE — MyGort security-scans every test file you write",
   `- When a test must find a value inside longer text: ${PLAIN_TEXT_MATCH_RULE}`,
   "",
   // Prompt 248 (deneme 271): ajan tam takımı iki kez koştu; korumalı alanında port açılamadığı için 33 test ortam yüzünden
-  // düştü ve 443 saniyenin 330'u bu iki koşuyla geçti. MyCL aynı takımı ajandan sonra dışarıda zaten koşuyor (3 sn, yeşil).
+  // düştü ve 443 saniyenin 330'u bu iki koşuyla geçti. MyGort aynı takımı ajandan sonra dışarıda zaten koşuyor (3 sn, yeşil).
   "## BEFORE YOU FINISH — your tests must match your verdict",
-  "- Run ONLY the test files you wrote, not the full suite: MyCL runs the full suite itself right after you, outside",
+  "- Run ONLY the test files you wrote, not the full suite: MyGort runs the full suite itself right after you, outside",
   "  your sandbox. Your sandbox may block what the real run allows (e.g. binding a network port), so a full run here is",
   "  slow and its environment failures say nothing about the code; prefer tests that do not need such access.",
   "- Every test you wrote must either PASS or demonstrate a real AC violation that you list in `failures`. If you judge",
   "  one of your own tests invalid, fix that test case or remove it (Edit) — never leave it red. A red test with",
-  "  broke=false in MyCL's full run is reported as a finding.",
+  "  broke=false in MyGort's full run is reported as a finding.",
   "",
   'After running, emit EXACTLY ONE JSON object as the LAST thing: {"broke":true|false,"failures":["<AC ref + what concretely broke>"]}.',
   "If everything holds under adversarial testing, broke=false, failures=[]. Keep tests valid and runnable.",
-  // Prompt 220: test dosyaları da dosya araçlarıyla yazılır (yazılan dosya listesi ve `.mycl` okuyan test temizliği Write/Edit
+  // Prompt 220: test dosyaları da dosya araçlarıyla yazılır (yazılan dosya listesi ve `.mygort` okuyan test temizliği Write/Edit
   // çağrılarından okunur; kabukla yazılan test bunlara görünmez).
   FILE_TOOLS_RULE,
   VERIFY_BEFORE_CLAIM,
@@ -241,7 +241,7 @@ export function parseAdversarialVerdict(text: string): { broke: boolean; failure
 }
 
 /**
- * SAF (prompt 126): düşman testi ajanının kullanıcı iletisi. `suiteCmd` MyCL'in düşman testinden sonra takımı koştuğu
+ * SAF (prompt 126): düşman testi ajanının kullanıcı iletisi. `suiteCmd` MyGort'in düşman testinden sonra takımı koştuğu
  * komuttur (`checkSuiteAfterAdversarial`); verilirse ajan testleri birebir onunla koşar ve test aracını diskte aramaz.
  * null → bugünkü genel ileti (proje dışı arama kuralı sistem isteminde yine geçerli).
  */
@@ -256,7 +256,7 @@ export function adversarialUserMessage(
       // İnceleme bulgusu: "yolu komutun sonuna ekle" go/cargo/mvn/gradle'da yanlıştı (cargo'da 0 test koşup geçer) → stack bağımsız
       // ifade. python-pip komutu ortamını kendisi kurar (venv + bildirilmiş gereksinimler): bu kurulum ajanın paket eklemesi değildir.
       "\nRun ONLY the test files you wrote, with this runner's own file or test selection syntax; do not run the full command —" +
-      " MyCL runs it unchanged right after you." +
+      " MyGort runs it unchanged right after you." +
       "\nThe command may set up its own environment (e.g. create a virtualenv or install the project's DECLARED requirements);" +
       " running it as given is allowed — the no-install rule is about YOU adding or installing packages."
     : "";
@@ -277,7 +277,7 @@ export function adversarialUserMessage(
  */
 export async function runAdversarialTester(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   suiteCmd: string | null = null,
 ): Promise<AdversarialResult> {
   let spec: string;
@@ -351,7 +351,7 @@ export async function runAdversarialTester(
     ts: Date.now(),
     phase: 8,
     event: "adversarial-test-fail",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `independent adversarial tester broke ACs: ${v.failures.join(" | ").slice(0, 200)}`,
   });
   emitChatMessage(

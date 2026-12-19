@@ -13,7 +13,7 @@ describe("abandoned-intents", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-abandoned-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-abandoned-"));
   });
 
   afterEach(async () => {
@@ -67,9 +67,9 @@ describe("abandoned-intents", () => {
   });
 
   it("corrupt JSON line throws AbandonedIntentError (no silent fallback)", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
     await writeFile(
-      join(projectRoot, ".mycl", "abandoned-intents.jsonl"),
+      join(projectRoot, ".mygort", "abandoned-intents.jsonl"),
       '{"ts":1,"iteration":1,"phase":2,"intent":"good","concerns":[],"reason":"r"}\nnot-json{{{\n',
     );
     await expect(readAbandonedIntents(projectRoot)).rejects.toThrow(

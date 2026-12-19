@@ -21,7 +21,7 @@ describe("task-queue store", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-taskq-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-taskq-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
@@ -134,7 +134,7 @@ describe("intake parseSplitBlock", () => {
 describe("düşürme yok → yeniden deneme merdiveni (YZLLM 2026-07-18: 'kuyrukta düştü işaretlemeyi kaldır, çözsün')", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-taskq-retry-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-taskq-retry-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -173,7 +173,7 @@ describe("düşürme yok → yeniden deneme merdiveni (YZLLM 2026-07-18: 'kuyruk
 describe("donuk iş canlandırma (MAHKEME 2026-07-18: yeni talimat dedup'ta yutulmasın)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-taskq-revive-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-taskq-revive-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

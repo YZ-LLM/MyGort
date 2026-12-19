@@ -185,7 +185,7 @@ export function OrchestratorPanel({
               border: "2px solid var(--fg-dim)",
               borderTopColor: "transparent",
               borderRadius: "50%",
-              animation: "mycl-spin 0.8s linear infinite",
+              animation: "mygort-spin 0.8s linear infinite",
             }}
           />
         )}
@@ -198,7 +198,7 @@ export function OrchestratorPanel({
             title={
               docAvailable
                 ? "Proje teknik dökümanını gör"
-                : "Proje dökümanı henüz üretilmedi (MyCL projeye dokundukça oluşturur)"
+                : "Proje dökümanı henüz üretilmedi (MyGort projeye dokundukça oluşturur)"
             }
             style={{ marginLeft: "auto", opacity: docAvailable ? 1 : 0.6 }}
           >
@@ -225,7 +225,7 @@ export function OrchestratorPanel({
         )}
       </div>
       {/* Alt composer (YZLLM req 4): görev değil, KALICI YÖNERGE (işin nasıl yapılacağı çapası). Orkestratör
-          değerlendirir — itirazı varsa söyler, yoksa benimser (~/.mycl/directives.md → sonraki işlere enjekte).
+          değerlendirir — itirazı varsa söyler, yoksa benimser (~/.mygort/directives.md → sonraki işlere enjekte).
           Cevap ana chat'e değil yukarıdaki log'a yazılır (YZLLM 2026-06-27). */}
       {onDirective && (
         <div className="orch-directive-composer">

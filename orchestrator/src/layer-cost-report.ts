@@ -20,7 +20,7 @@
 import { readAuditLog, readCosts } from "./audit.js";
 import { eventsSince } from "./harness-verdict.js";
 import { readAgentTrace, type AgentTraceRecord } from "./agent-trace.js";
-import { type MyclConfig } from "./config.js";
+import { type MyGortConfig } from "./config.js";
 import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import type { AuditEvent, CostRecord, State } from "./types.js";
@@ -80,7 +80,7 @@ const LAYER_INVENTORY: LayerDef[] = [
     id: "consent-observer", name: "Davranış onayı gözlemcisi", phase: 8, kind: "mekanik",
     events: ["behavior-consent-violation", "behavior-consent-stale-artifact"],
     findingEvents: ["behavior-consent-violation", "behavior-consent-stale-artifact"],
-    purpose: "onaysız dokunulmaması gereken yola yazım (MyCL projeleri)",
+    purpose: "onaysız dokunulmaması gereken yola yazım (MyGort projeleri)",
   },
   {
     id: "foreign-baseline", name: "Yabancı proje baseline regresyonu", phase: 8, kind: "mekanik",
@@ -267,7 +267,7 @@ export function formatLayerCostReport(rows: LayerCostRow[], phaseCosts: PhaseCos
  * IMPURE: pipeline-end'de çağrılır. Bu iterasyonun audit + agent-iz + cost kaynaklarını okur → deterministik
  * katman raporu chat'e. Flag KAPALI / hiç katman koşmadı → no-op. ASLA throw etmez (pipeline'ı bozmaz).
  */
-export async function runLayerCostReport(state: State, config: MyclConfig): Promise<void> {
+export async function runLayerCostReport(state: State, config: MyGortConfig): Promise<void> {
   try {
     if (!config.features.layer_cost_report) return;
     const iterStart = state.iteration_started_at ?? 0;

@@ -19,7 +19,7 @@ let proj = "";
 let outside = "";
 
 beforeEach(async () => {
-  base = realpathSync(await mkdtemp(join(tmpdir(), "mycl-home-guard-")));
+  base = realpathSync(await mkdtemp(join(tmpdir(), "mygort-home-guard-")));
   home = join(base, "ev");
   proj = join(home, "proj", "app");
   outside = join(base, "dis");

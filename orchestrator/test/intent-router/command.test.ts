@@ -50,7 +50,7 @@ describe("intent-router/command · commandFor (Node: script-tespiti; diğerleri:
     expect(await commandFor("python-poetry", "test")).toBe("poetry run pytest");
     expect(await commandFor("python-uv", "install")).toBe("uv sync");
     expect(await commandFor("python-uv", "test")).toBe("uv run pytest");
-    // Prompt 86: python-pip projenin .venv'inde koşar (MyCL ortamı ve kapı araçlarını kurar).
+    // Prompt 86: python-pip projenin .venv'inde koşar (MyGort ortamı ve kapı araçlarını kurar).
     expect(await commandFor("python-pip", "install")).toMatch(/^\{ \[ -x \.venv\/bin\/python \] \|\| python3 -m venv \.venv; \}/);
     expect(await commandFor("python-pip", "test")).toMatch(/\|\| exit 127; \.venv\/bin\/python -m pytest$/);
     expect(await commandFor("python-pip", "run")).toBe(".venv/bin/python main.py");
@@ -157,7 +157,7 @@ describe("intent-router/command · detectStack + deriveCommand (FS integration)"
   let tmpRoot: string;
 
   beforeEach(() => {
-    tmpRoot = mkdtempSync(join(tmpdir(), "mycl-cmd-test-"));
+    tmpRoot = mkdtempSync(join(tmpdir(), "mygort-cmd-test-"));
   });
   afterEach(() => {
     rmSync(tmpRoot, { recursive: true, force: true });

@@ -4,7 +4,7 @@
 // backendForRole kullanılır. Yönlendirme + SDK-fallback davranışı doğrulanır.
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import type { MyclConfig, AgentBackend } from "../../src/config.js";
+import type { MyGortConfig, AgentBackend } from "../../src/config.js";
 import type { State } from "../../src/types.js";
 import type { AgentDecision } from "../../src/orchestrator-agent/decision.js";
 
@@ -41,7 +41,7 @@ vi.mock("../../src/logger.js", () => ({
 
 import { respondAsOrchestrator } from "../../src/orchestrator-agent/respond.js";
 
-function makeConfig(orchestrator: AgentBackend): MyclConfig {
+function makeConfig(orchestrator: AgentBackend): MyGortConfig {
   return {
     selected_models: { translator: "s", main: "o", orchestrator: "o" },
     api_keys: { translator: "k", main: "k" },
@@ -49,7 +49,7 @@ function makeConfig(orchestrator: AgentBackend): MyclConfig {
     agent_backends: { orchestrator, translator: "api", main: "api" },
     features: {},
     timeouts_ms: { translator: 30000, claude_subprocess_spawn: 10000, claude_first_event: 60000 },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 }
 
 const state = { project_root: "/tmp/proj", current_phase: 1 } as unknown as State;

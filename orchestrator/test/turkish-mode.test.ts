@@ -1,5 +1,5 @@
 // Prompt 157 (Ümit'in isteği: "turkish: on olsun default. bu ayar on ise translator katmanı atlanır. bütün modellerle türkçe
-// konuşur mycl"). Açıkken çevirmen çağrılmaz, ajanlar kullanıcıya Türkçe yazar; ayrıştırılan yapılar İngilizce kalır.
+// konuşur mygort"). Açıkken çevirmen çağrılmaz, ajanlar kullanıcıya Türkçe yazar; ayrıştırılan yapılar İngilizce kalır.
 // Kapalıyken bugünkü hat aynen.
 
 import { readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ import {
 import { setSandboxPolicy } from "../src/agent-sandbox.js";
 import { acLanguage, diffBehaviors, parseAcRecords } from "../src/behavior-consent.js";
 import { buildCliSessionArgs, type CliSessionTurnOpts } from "../src/cli-session.js";
-import { isTurkishMode, type MyclConfig } from "../src/config.js";
+import { isTurkishMode, type MyGortConfig } from "../src/config.js";
 import { countAcceptanceCriteria } from "../src/phase-8.js";
 import { translate } from "../src/translator.js";
 
@@ -35,7 +35,7 @@ describe("ayar", () => {
 
 describe("çevirmen tek geçit noktasında atlanır", () => {
   it("açıkken translate model çağırmadan girdiyi aynen döner (her iki yön)", async () => {
-    const cfg = { features: { turkish: true } } as unknown as MyclConfig; // istemci kurulsa patlardı → çağrı yok kanıtı
+    const cfg = { features: { turkish: true } } as unknown as MyGortConfig; // istemci kurulsa patlardı → çağrı yok kanıtı
     for (const dir of ["tr-to-en", "en-to-tr"] as const) {
       expect(await translate(cfg, "Gönderi ekle", dir)).toEqual({ text: "Gönderi ekle", model: "", attempts: 0, elapsed_ms: 0 });
     }
@@ -86,7 +86,7 @@ describe("ajan dil kuralı", () => {
     // inceleme bulguları: Faz 0'ın SDK zorla yeniden denemesi, EDD davranış özeti (yabancı yazma onayında gösterilir)
     expect(src("../src/phase-0.ts")).toContain("system: systemPrompt + mainAgentLanguageRule(isTurkishMode(this.config)),");
     expect(src("../src/edd/analyzer.ts")).toContain('const systemPrompt = SYSTEM_PROMPT + (isTurkishMode(config) ? MAIN_AGENT_TURKISH_RULE : "");');
-    // MyCL'in kendi yedek soru/seçenekleri Türkçe kipte Türkçe gösterilir; ajana dönen yedek seçenek İngilizce kalır
+    // MyGort'in kendi yedek soru/seçenekleri Türkçe kipte Türkçe gösterilir; ajana dönen yedek seçenek İngilizce kalır
     const cg = src("../src/base/codegen-controller.ts");
     expect(cg).toContain('turkish ? "Devam etmek için bir karar gerekiyor." : "A decision is needed to proceed."');
     expect(cg).toContain('turkish && defaultOpts\n        ? ["Devam et", "Dur"]');

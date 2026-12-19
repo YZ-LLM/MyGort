@@ -22,7 +22,7 @@ use std::collections::HashMap;
 /// Multi-window pencere label prefix'i (v15.2.3 borç C1). Backend (open_new_window)
 /// ve frontend (useOrchestrator.ts isMultiWindow check) burayı referans alır.
 /// Format değişirse her iki tarafı da güncelle.
-pub const WINDOW_LABEL_PREFIX: &str = "mycl-";
+pub const WINDOW_LABEL_PREFIX: &str = "mygort-";
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -31,14 +31,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// ~/.mycl/tauri-stderr.log dosyasına satır append eder. Hata olursa
+/// ~/.mygort/tauri-stderr.log dosyasına satır append eder. Hata olursa
 /// sessiz geçer (stderr zaten terminal'e basılıyor).
 fn append_stderr_line(line: &str) {
     let home = match std::env::var_os("HOME") {
         Some(h) => PathBuf::from(h),
         None => return,
     };
-    let dir = home.join(".mycl");
+    let dir = home.join(".mygort");
     if std::fs::create_dir_all(&dir).is_err() {
         return;
     }
@@ -129,7 +129,7 @@ pub(crate) fn start_session(app: &AppHandle) -> Result<Session, String> {
 }
 
 /// v15.2.2: window-scoped event emit. Multi-window'da her pencere kendi
-/// event_name'ini dinler. `open_new_window` `mycl-orchestrator-event:<label>`
+/// event_name'ini dinler. `open_new_window` `mygort-orchestrator-event:<label>`
 /// formatında çağırır → frontend `getCurrentWindow().listen(...)` ile filtreler.
 pub(crate) fn start_session_scoped(
     app: &AppHandle,
@@ -199,7 +199,7 @@ pub(crate) fn start_session_scoped(
         let _ = app_clone.emit(&exit_evt_name, ());
     });
 
-    // stderr ayrı thread: terminal'e + ~/.mycl/tauri-stderr.log'a yansıt.
+    // stderr ayrı thread: terminal'e + ~/.mygort/tauri-stderr.log'a yansıt.
     thread::spawn(move || {
         let reader = BufReader::new(stderr);
         for line in reader.lines() {

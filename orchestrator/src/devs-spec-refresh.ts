@@ -1,7 +1,7 @@
 // devs-spec-refresh — iterasyon-SONU spec tazeleme (YZLLM 2026-06-16 tasarımı, Faz 4b).
 //
 // İKİ seviye spec:
-//   - kök `.mycl/spec.md` = projenin GENEL spec'i ("müşteri temsilcisi gibi ama gerçekleri söyleyen",
+//   - kök `.mygort/spec.md` = projenin GENEL spec'i ("müşteri temsilcisi gibi ama gerçekleri söyleyen",
 //     detaysız, ## <yetenek> başlıklı). Faz 2'den beri per-iter spec devs/_pending'e yazıldığı için kök
 //     spec bayatlıyordu → bunu canlı tutmanın eksik parçası. EXISTING_SPEC_DIGEST (Faz 2 çakışma-kontrolü)
 //     + relevance recall bunu okur → genel anlatım yapısal AC listesinden daha iyi.
@@ -9,8 +9,8 @@
 //     tüm iterasyonlarının birikimi).
 //
 // Backend: ORKESTRATÖR rolü (living-docs deseni) — ana ajana/codegen'e GİTMEZ. Abonelik/CLI modunda
-// runClaudeCli (salt-okunur Read/Grep/Glob → ajan devs/ + .mycl'i inceler). Ajan tek {"kind":"specs",...}
-// JSON döner; YAZIMI MyCL yapar (forced-tool yok; ajan dosyaya yazamaz). Approval YOK.
+// runClaudeCli (salt-okunur Read/Grep/Glob → ajan devs/ + .mygort'i inceler). Ajan tek {"kind":"specs",...}
+// JSON döner; YAZIMI MyGort yapar (forced-tool yok; ajan dosyaya yazamaz). Approval YOK.
 // pipeline-end'de finalizeDevsArtifacts'tan SONRA, FAIL-SOFT çağrılır — throw pipeline'ı KIRMAZ.
 
 import { promises as fs } from "node:fs";
@@ -21,7 +21,7 @@ import { approvedScopeAdditionsSpecNote, scopeQuestionRecords } from "./phase-9-
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
 import { READ_ONLY_DISALLOWED_TOOLS } from "./tool-policy.js";
-import { backendForRole, effortBaseForModel, type MyclConfig } from "./config.js";
+import { backendForRole, effortBaseForModel, type MyGortConfig } from "./config.js";
 import {
   emitChatMessage,
   emitClaudeStream,
@@ -34,7 +34,7 @@ import { substitute } from "./template-engine.js";
 import type { State } from "./types.js";
 import type { FinalizeOutcome } from "./devs-finalize.js";
 
-const SPEC_REL = join(".mycl", "spec.md");
+const SPEC_REL = join(".mygort", "spec.md");
 const PAGE_SPEC_NAME = "page-spec.md";
 const SENTINEL_EMPTY = "(none yet)";
 
@@ -113,7 +113,7 @@ export function parseSpecRefreshBlock(
  */
 export async function refreshDevsSpecs(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   outcome: FinalizeOutcome,
 ): Promise<void> {
   try {
@@ -183,8 +183,8 @@ export async function refreshDevsSpecs(
       userMessage: "Read the artifacts and emit the updated specs JSON block now.",
       modelId: specModel,
       cwd: state.project_root,
-      allowedTools: ["Read", "Grep", "Glob"], // salt-okunur: devs/ + .mycl incele
-      disallowedTools: READ_ONLY_DISALLOWED_TOOLS, // alt-ajan/yazma yasak; JSON döner, MyCL yazar
+      allowedTools: ["Read", "Grep", "Glob"], // salt-okunur: devs/ + .mygort incele
+      disallowedTools: READ_ONLY_DISALLOWED_TOOLS, // alt-ajan/yazma yasak; JSON döner, MyGort yazar
       effort: selectEffortForTask("verification", effortBaseForModel(config, specModel)),
       onText: (t) => emitClaudeStream({ sub: "text", text: t }),
       observer: (tu) =>
@@ -203,8 +203,8 @@ export async function refreshDevsSpecs(
       return;
     }
 
-    // Kök genel-spec (.mycl/spec.md) — EXISTING_SPEC_DIGEST + recall okur, bayatlamasın.
-    await fs.mkdir(join(state.project_root, ".mycl"), { recursive: true });
+    // Kök genel-spec (.mygort/spec.md) — EXISTING_SPEC_DIGEST + recall okur, bayatlamasın.
+    await fs.mkdir(join(state.project_root, ".mygort"), { recursive: true });
     await fs.writeFile(
       join(state.project_root, SPEC_REL),
       withTrailingNewline(parsed.root_spec_md),
@@ -224,12 +224,12 @@ export async function refreshDevsSpecs(
       ts: Date.now(),
       phase: state.current_phase ?? 0,
       event: "devs-spec-refresh",
-      caller: "mycl-bridge",
+      caller: "mygort-bridge",
       detail: `root + ${pageCount} page-spec`,
     }).catch((e) => log.error("devs-spec-refresh", "devs-spec-refresh audit yazılamadı (denetim izi eksik)", { error: String(e) }));
     emitChatMessage(
       "system",
-      `📝 Proje spec'i tazelendi (.mycl/spec.md)${pageCount ? ` + ${pageCount} sayfa-spec'i` : ""}.`,
+      `📝 Proje spec'i tazelendi (.mygort/spec.md)${pageCount ? ` + ${pageCount} sayfa-spec'i` : ""}.`,
     );
   } catch (err) {
     // spec tazeleme (sessiz-fallback denetimi): sessiz log.warn → bu turun spec'i güncellenmedi (yaşayan-dök

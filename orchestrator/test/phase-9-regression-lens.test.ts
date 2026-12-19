@@ -42,7 +42,7 @@ const git = (dir: string, ...args: string[]) =>
 describe("girdi A: bağımlı dosyalar (prompt 173)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-reg-dep-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-reg-dep-"));
     await mkdir(join(dir, "src"), { recursive: true });
     // c → a → b zinciri: b değişirse a (1. derece) ve c (2. derece) bağımlıdır.
     await writeFile(join(dir, "src", "b.ts"), "export const b = 1;\n");
@@ -95,7 +95,7 @@ describe("girdi A: bağımlı dosyalar (prompt 173)", () => {
 describe("girdi B: değişen ya da silinen eski testler (prompt 173)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-reg-old-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-reg-old-"));
     git(dir, "init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
     await mkdir(join(dir, "tests"), { recursive: true });
@@ -150,7 +150,7 @@ describe("girdi B: değişen ya da silinen eski testler (prompt 173)", () => {
     expect(renderRegressionInputs(inputs)).toContain(`${OLD_TESTS_HEADING} (they existed before this request)\n---\nhesaplanamadı`);
   });
   it("saf ayrıştırıcı: ikili dosyada sayı yok, kapsam dışı yollar elenir", () => {
-    const ns = ["M", "img/logo.png", "D", "tests/a.test.ts", "A", ".mycl/state.json", ""].join("\0");
+    const ns = ["M", "img/logo.png", "D", "tests/a.test.ts", "A", ".mygort/state.json", ""].join("\0");
     const num = ["-\t-\timg/logo.png", "0\t4\ttests/a.test.ts", ""].join("\0");
     expect(parseStatusChanges(ns, num)).toEqual([
       { path: "img/logo.png", status: "M", added: null, deleted: null },

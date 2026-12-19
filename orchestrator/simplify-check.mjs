@@ -18,11 +18,11 @@ import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const projectRoot = process.argv[2] ?? process.cwd();
-const BASELINE_REL = join(".mycl", "simplify-baseline.json");
+const BASELINE_REL = join(".mygort", "simplify-baseline.json");
 
 // Kaynak SAYILMAYAN dizinler: üretilen/dış kod kopya sayılırsa ölçü anlamını yitirir.
 const SKIP_DIRS = new Set([
-  "node_modules", ".git", ".mycl", "dist", "build", "out", ".next", ".nuxt", ".output",
+  "node_modules", ".git", ".mygort", "dist", "build", "out", ".next", ".nuxt", ".output",
   "vendor", "target", "coverage", ".venv", "venv", "__pycache__", ".cache", ".turbo",
   "Pods", "DerivedData", ".gradle", ".svelte-kit", "bower_components", "third_party",
 ]);
@@ -122,7 +122,7 @@ const outcome = rules.decideSimplify(measurement, baseline);
 // Temeli güncelle (iyileşme kalıcı olsun). Yazılamazsa akış durmaz; ölçüm yine raporlanır.
 try {
   const next = { ...rules.nextSimplifyBaseline(measurement, baseline), scope: "product" };
-  await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
+  await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
   await fs.writeFile(join(projectRoot, BASELINE_REL), JSON.stringify(next, null, 2) + "\n", "utf-8");
 } catch (e) {
   process.stderr.write(`simplify: temel yazılamadı (${String(e).slice(0, 80)})\n`);

@@ -322,15 +322,15 @@ describe("düştü, düzeltildi (2026-11-28, prompt 28)", () => {
     expect(out).not.toContain("Düştü, düzeltildi");
     expect(out).toContain("Faz 9 risk incelemesine devredildi");
   });
-  it("MyCL'in gözlediği kırmızı takım (ajan ihlal yok dedi) ayrı cümleyle anlatılır (prompt 68)", () => {
+  it("MyGort'in gözlediği kırmızı takım (ajan ihlal yok dedi) ayrı cümleyle anlatılır (prompt 68)", () => {
     const out = lines({
       verdict: verdict({
         resolvedFailures: [
-          { phase: 8, event: "adversarial-test-fail", detail: "MyCL observed ...; agent claimed broke=false" },
+          { phase: 8, event: "adversarial-test-fail", detail: "MyGort observed ...; agent claimed broke=false" },
         ],
       }),
     });
-    expect(out).toContain("Bağımsız düşman testi ihlal bildirmedi ama MyCL");
+    expect(out).toContain("Bağımsız düşman testi ihlal bildirmedi ama MyGort");
     expect(out).not.toContain("bir kabul ölçütü ihlali bildirdi");
   });
 });
@@ -375,7 +375,7 @@ import type { AuditEvent } from "../src/types.js";
 
 describe("özet ile hüküm aynı girdiden (featureVerificationGaps)", () => {
   const ev = (event: string, phase = 17, detail?: string): AuditEvent =>
-    ({ ts: 1, phase, event, caller: "mycl-orchestrator", ...(detail ? { detail } : {}) }) as AuditEvent;
+    ({ ts: 1, phase, event, caller: "mygort-orchestrator", ...(detail ? { detail } : {}) }) as AuditEvent;
   const PLACEHOLDER: Phase16Verification = { smokeKind: "placeholder", authStatus: "placeholder" };
   const run48 = [ev("phase-16-complete", 16), ev("phase-17-complete", 17)];
 

@@ -1,10 +1,10 @@
-// errors-db — proje root'unda `error_folder/mycl_errors.db` SQLite kataloğunu
-// idempotent şekilde oluşturur. Yeni MyCL pipeline'ı Phase 4 spec + Phase 8
+// errors-db — proje root'unda `error_folder/mygort_errors.db` SQLite kataloğunu
+// idempotent şekilde oluşturur. Yeni MyGort pipeline'ı Phase 4 spec + Phase 8
 // TDD ile bu klasörü zaten kuruyor; ama **eski projeler** (pipeline
 // güncellemelerinden önce üretilmiş) için Phase 0 Debug Triage başlarken
 // burada otomatik kurulum yapılır.
 //
-// Schema Phase 4/5/9 template'leriyle birebir aynı — Claude ile MyCL'in
+// Schema Phase 4/5/9 template'leriyle birebir aynı — Claude ile MyGort'in
 // yarattığı tablo çakışmaz. `CREATE TABLE IF NOT EXISTS` idempotent.
 //
 // SQLite Node dependency'si eklemek yerine sistem `sqlite3` CLI kullanılır:
@@ -18,7 +18,7 @@ import { ensureGitignoreEntry } from "./gitignore-util.js";
 import { log } from "./logger.js";
 
 const FOLDER_NAME = "error_folder";
-const DB_NAME = "mycl_errors.db";
+const DB_NAME = "mygort_errors.db";
 const SCHEMA_SQL = `CREATE TABLE IF NOT EXISTS errors (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts INTEGER NOT NULL,
@@ -63,7 +63,7 @@ export function expectedResponseLine(where: string, status: number): string {
 export interface EnsureResult {
   /** Klasör veya DB yeni oluşturuldu mu (UI mesajı bu flag'e bağlı). */
   created: boolean;
-  /** Mutlak path: `<projectRoot>/error_folder/mycl_errors.db`. */
+  /** Mutlak path: `<projectRoot>/error_folder/mygort_errors.db`. */
   dbPath: string;
   /** DB kullanılabilir mi? false → sqlite3 CLI yok (kurulum atlandı). Caller GÖRÜNÜR uyarmalı (KATI #4). */
   dbReady: boolean;

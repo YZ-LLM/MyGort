@@ -22,7 +22,7 @@ import {
 // böylece hem saf mantık hem sevk edilen tablo birlikte doğrulanır (anti-drift).
 const SERVICES = await loadKnownServices();
 
-// "MyCL eksik olanı tamamlamaya çalışmalı" — app bir servise bağlanamayıp çöktüğünde MyCL o servisi tespit edip
+// "MyGort eksik olanı tamamlamaya çalışmalı" — app bir servise bağlanamayıp çöktüğünde MyGort o servisi tespit edip
 // başlatmayı denemeli. Bu testler TESPİT mantığını kilitler (docker provision'ı entegrasyon; burada saf tespit).
 describe("detectMissingService — crash'ten eksik servisi tespit", () => {
   it("ECONNREFUSED :3306 → MySQL", () => {
@@ -204,8 +204,8 @@ describe("salientInstallError + isCorruptDepsError — cave GERÇEK npm hatası 
   const CAVE_NPM_ERR = [
     "npm error code ENOTEMPTY",
     "npm error syscall rename",
-    "npm error path /Users/Shared/MyCL Projeler/cave-7ac855d7/node_modules/fsevents",
-    "npm error dest /Users/Shared/MyCL Projeler/cave-7ac855d7/node_modules/.fsevents-iRgnoUa7",
+    "npm error path /Users/Shared/MyGort Projeler/cave-7ac855d7/node_modules/fsevents",
+    "npm error dest /Users/Shared/MyGort Projeler/cave-7ac855d7/node_modules/.fsevents-iRgnoUa7",
     "npm error errno -66",
     "npm error ENOTEMPTY: directory not empty, rename '.../node_modules/fsevents' -> '.../node_modules/.fsevents-iRgnoUa7'",
   ].join("\n");
@@ -214,7 +214,7 @@ describe("salientInstallError + isCorruptDepsError — cave GERÇEK npm hatası 
   // Eski salientInstallError yalnız "1" gösteriyordu (asıl sebep kayıp). npm debug log'undan (npm çıktısı) alındı.
   const CAVE_PUPPETEER_ERR = [
     "npm error code 1",
-    "npm error path /Users/Shared/MyCL Projeler/cave-7ac855d7/node_modules/puppeteer",
+    "npm error path /Users/Shared/MyGort Projeler/cave-7ac855d7/node_modules/puppeteer",
     "npm error command failed",
     "npm error command sh -c node install.js",
     "npm error The chromium binary is not available for arm64:",

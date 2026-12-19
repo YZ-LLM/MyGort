@@ -1,6 +1,6 @@
 // LogsPanel — 📜 Kayıtlar görünümü (prompt 196, ikinci kısım). Ümit: "ayrıca tüm logları bi yerde göstersin. ben adım adım
 // okuyabiliyim. arama yapabiliyim." ve "yanlış olduğunu düşündüğüm yer olursa metni seçip sağ tıklayıp fikir yazabiliyim.
-// enter a basınca mycl e gönderiyim o fikri".
+// enter a basınca mygort e gönderiyim o fikri".
 //
 // Sağ çekmece (SummaryPanel deseni: Esc ve dış tık kapatır). Açılınca ve her aramada orkestratörden `load_logs` ister; arama
 // kayıt dosyalarının tamamında yapılır, yanıt en yeni satırlarla sınırlıdır ve sınır burada yazılır (okuyucu:
@@ -39,11 +39,11 @@ function fmtTime(ts: number): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
 }
 
-/** Fikir iletisi (prompt 196, madde 6): seçilen metin, kaydın kimliği ve fikir. Kimlik `<dosya>:<satır>` → `.mycl/<dosya> satır N`. */
+/** Fikir iletisi (prompt 196, madde 6): seçilen metin, kaydın kimliği ve fikir. Kimlik `<dosya>:<satır>` → `.mygort/<dosya> satır N`. */
 function formatIdeaMessage(selected: string, ids: string[], idea: string): string {
   const where = ids.map((id) => {
     const i = id.lastIndexOf(":");
-    return `.mycl/${id.slice(0, i)} satır ${id.slice(i + 1)}`;
+    return `.mygort/${id.slice(0, i)} satır ${id.slice(i + 1)}`;
   });
   return [
     "💡 Kayıtlar görünümünden fikir",
@@ -217,7 +217,7 @@ export function LogsPanel({ open, view, onClose, onLoad, onIdea }: Props) {
           fontSize: 11,
         }}
       >
-        {status} Metni seçip sağ tıkla: fikir yaz, Enter ile MyCL'e gönder.
+        {status} Metni seçip sağ tıkla: fikir yaz, Enter ile MyGort'e gönder.
         {sent && <span style={{ color: "#5fb36b" }}> ✓ Fikir sohbete gönderildi.</span>}
         {view?.errors.map((m) => (
           <div key={m} style={{ color: "#d0666f" }}>
@@ -289,7 +289,7 @@ export function LogsPanel({ open, view, onClose, onLoad, onIdea }: Props) {
                 sendIdea();
               }
             }}
-            placeholder="Fikrin… Enter: MyCL'e gönder · Esc: vazgeç"
+            placeholder="Fikrin… Enter: MyGort'e gönder · Esc: vazgeç"
             aria-label="Fikir"
             style={{
               width: "100%",

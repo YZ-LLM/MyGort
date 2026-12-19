@@ -10,7 +10,7 @@ import { ensureLocalGitRepo, isGitRepo } from "../src/git.js";
 let root: string;
 beforeEach(async () => {
   // ÖNEMLİ: macOS'ta /tmp sembolik; git üst dizinlerde depo ararsa yanılmasın diye gerçek path kullan.
-  root = await mkdtemp(join(tmpdir(), "mycl-gitinit-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-gitinit-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -29,7 +29,7 @@ describe("ensureLocalGitRepo", () => {
 
     // .gitignore kritik girişleri içeriyor
     const gi = await readFile(join(root, ".gitignore"), "utf-8");
-    for (const e of ["node_modules/", ".mycl/", ".env"]) expect(gi).toContain(e);
+    for (const e of ["node_modules/", ".mygort/", ".env"]) expect(gi).toContain(e);
 
     // baseline commit var + node_modules/.env İZLENMİYOR (sızmadı)
     const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf-8" });
@@ -37,7 +37,7 @@ describe("ensureLocalGitRepo", () => {
     expect(files).not.toContain("node_modules");
     expect(files).not.toMatch(/^\.env$/m);
     const subject = execFileSync("git", ["log", "-1", "--format=%s"], { cwd: root, encoding: "utf-8" });
-    expect(subject).toContain("MyCL baseline");
+    expect(subject).toContain("MyGort baseline");
   });
 
   it("zaten git'liyse no-op ('already') — mevcut depoya dokunmaz", async () => {

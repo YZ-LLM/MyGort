@@ -80,8 +80,8 @@ describe("şablonlar: istenmeyen ne sorulur ne eklenir", () => {
 
 // Prompt 270: onay sorulmadan geçilen Faz 1, 2, 3'ün kaydı olmayan bir kullanıcı onayını göstermesin (proje kuralı 3 ve 4).
 describe("prompt 270: onay kaydını kim verdi", () => {
-  it("approvalCaller: soru sorulmadıysa MyCL, sorulup onaylandıysa kullanıcı", () => {
-    expect(approvalCaller({ autoConcluded: true })).toBe("mycl-orchestrator");
+  it("approvalCaller: soru sorulmadıysa MyGort, sorulup onaylandıysa kullanıcı", () => {
+    expect(approvalCaller({ autoConcluded: true })).toBe("mygort-orchestrator");
     expect(approvalCaller({})).toBe("user");
   });
   it("SDK qa-askq: auto_conclude dalı sonucu işaretler; sorulan onay işaretsiz", () => {

@@ -250,14 +250,14 @@ describe("iş paketi metni ve ileti kablolaması", () => {
 
 describe("ölçüm olayları (kapı değil)", () => {
   const packet: WorkPacket = { files: ["src/pages/HomePage.jsx"], old_tests: ["src/pages/HomePage.test.jsx"], indirect_units: [] };
-  it("kapsama: pakette, yeni, dışarıda; MyCL ve kaynak olmayan dizinler sayılmaz", () => {
+  it("kapsama: pakette, yeni, dışarıda; MyGort ve kaynak olmayan dizinler sayılmaz", () => {
     const c = workPacketCoverage(packet, [
       { path: "src/pages/HomePage.jsx", status: "M" },
       { path: "src/pages/HomePage.test.jsx", status: "M" },
       { path: "src/lib/new.js", status: "A" },
       { path: "src/lib/old.js", status: "M" },
       { path: "src/lib/gone.js", status: "D" },
-      { path: ".mycl/state.json", status: "M" },
+      { path: ".mygort/state.json", status: "M" },
       { path: "node_modules/x/index.js", status: "M" },
     ]);
     expect(c).toEqual({ changed: 5, in_packet: 2, new: 1, outside: ["src/lib/gone.js", "src/lib/old.js"] });
@@ -273,12 +273,12 @@ describe("ölçüm olayları (kapı değil)", () => {
     expect(workPacketCoverageEventDetail(st, null)).toBe("unmeasured | fark ölçülemedi");
   });
   it("olaylar hükmü değiştirmez", () => {
-    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mycl-orchestrator" as const };
+    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mygort-orchestrator" as const };
     const extra = ["work-packet", "work-packet-none", "work-packet-coverage"].map((event, i) => ({
       ts: 2 + i,
       phase: (event === "work-packet-coverage" ? 17 : 3) as 3 | 17,
       event,
-      caller: "mycl-orchestrator" as const,
+      caller: "mygort-orchestrator" as const,
       detail: "x",
     }));
     expect(computeVerdict([complete, ...extra]).verdict).toBe(computeVerdict([complete]).verdict);

@@ -113,7 +113,7 @@ describe("E2BIG öz-iyileştirme (dedupePathValue + trimOversizedEnv)", () => {
   });
 });
 
-// Prompt 132 (deneme 105): MyCL'in projede başlattığı komutlar (kapı komutları, test koşuları, geliştirme sunucusu, gerileme
+// Prompt 132 (deneme 105): MyGort'in projede başlattığı komutlar (kapı komutları, test koşuları, geliştirme sunucusu, gerileme
 // koruması — hepsi safeEnv) Python bayt kodu önbelleği yazmasın.
 describe("safeEnv — PYTHONDONTWRITEBYTECODE (prompt 132)", () => {
   it("(b) değer yoksa 1 eklenir; kullanıcı değeri varsa korunur", () => {

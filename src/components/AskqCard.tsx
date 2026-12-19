@@ -56,7 +56,7 @@ export function AskqCard({
       });
     };
     return (
-      <div className="askq-card msg" data-testid="askq-card" role="group" aria-label="MyCL sorusu">
+      <div className="askq-card msg" data-testid="askq-card" role="group" aria-label="MyGort sorusu">
         {/* role="alert": soru belirdiği anda ekran okuyucuya kesintili (assertive) duyurulur —
             cevap beklendiği kaçmasın (2.1.208 ekran okuyucu modu esinli). Görsel değişiklik yok. */}
         <div className="askq-question" role="alert">{question}</div>
@@ -111,7 +111,7 @@ export function AskqCard({
   }
 
   return (
-    <div className="askq-card msg" data-testid="askq-card" role="group" aria-label="MyCL sorusu">
+    <div className="askq-card msg" data-testid="askq-card" role="group" aria-label="MyGort sorusu">
       <div className="askq-question" role="alert">{question}</div>
       {suggestedOption && (
         <div className="askq-suggestion" title="Orkestra ajanının önerisi">

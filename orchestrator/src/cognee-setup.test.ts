@@ -1,5 +1,5 @@
 // cognee-setup — SAF LLM-env + gömülü-env + flag/fallback testleri (YZLLM 2026-07-13, Phase B).
-// cognee LLM'i MyCL sağlayıcısına yönlenir (LiteLLM anthropic; ayrı OpenAI key YOK); key yoksa null (fallback).
+// cognee LLM'i MyGort sağlayıcısına yönlenir (LiteLLM anthropic; ayrı OpenAI key YOK); key yoksa null (fallback).
 
 import { describe, expect, it } from "vitest";
 import {
@@ -9,9 +9,9 @@ import {
   resolveCogneeInstalled,
   resolveCogneeMcpConfig,
 } from "./cognee-setup.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 
-describe("cogneeLlmEnvFromTarget — MyCL sağlayıcısı → LiteLLM anthropic env", () => {
+describe("cogneeLlmEnvFromTarget — MyGort sağlayıcısı → LiteLLM anthropic env", () => {
   it("Claude → LLM_MODEL='anthropic/<model>' + key; LLM_ENDPOINT YOK", () => {
     const env = cogneeLlmEnvFromTarget("sk-ant-xyz", "claude-opus-4-8");
     expect(env).toEqual({ LLM_API_KEY: "sk-ant-xyz", LLM_MODEL: "anthropic/claude-opus-4-8" });
@@ -43,8 +43,8 @@ describe("cogneeEmbeddedEnv — Docker/Postgres/dış-key YOK + proje-bazlı izo
 });
 
 describe("resolveCogneeMcpConfig — flag gate + fallback (opt-in)", () => {
-  function cfg(on: boolean): MyclConfig {
-    return { features: { cognee_memory: on } } as unknown as MyclConfig;
+  function cfg(on: boolean): MyGortConfig {
+    return { features: { cognee_memory: on } } as unknown as MyGortConfig;
   }
   it("flag KAPALI → null (bağlanmaz)", () => {
     expect(resolveCogneeMcpConfig(cfg(false))).toBeNull();

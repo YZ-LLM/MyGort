@@ -28,10 +28,10 @@ describe("buildSeatbeltProfile", () => {
     }
   });
 
-  it("auth/config yollarını (~/.claude, ~/.mycl) REDDETMEZ", () => {
+  it("auth/config yollarını (~/.claude, ~/.mygort) REDDETMEZ", () => {
     const p = buildSeatbeltProfile("/Users/x");
     expect(p).not.toContain("/Users/x/.claude");
-    expect(p).not.toContain("/Users/x/.mycl");
+    expect(p).not.toContain("/Users/x/.mygort");
   });
 
   it("tccd mach-lookup'ı reddeder (framework-tabanlı TCC: Media/Photos pencereleri)", () => {

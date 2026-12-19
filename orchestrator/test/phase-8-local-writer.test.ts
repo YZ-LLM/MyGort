@@ -117,7 +117,7 @@ let testRuns = 0;
 const records: Array<{ event: string; detail: string }> = [];
 const said: string[] = [];
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-local-writer-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-local-writer-"));
   await mkdir(join(root, "src"), { recursive: true });
   await mkdir(join(root, "test"), { recursive: true });
   await writeFile(join(root, "src/app.js"), "export function run() { return 0; }\n");
@@ -382,7 +382,7 @@ describe("Faz 8 bağlantısı", () => {
       "🖥️ Faz 8 yerel yazar kullanılmıyor: düzeltme kipi (düzeltmeleri uzak yazar yapar) — kodu bugünkü uzak yazar yazıyor.",
       "🖥️ Faz 8 yerel yazar kullanılmıyor: iş parçası (iş parçalarının kodunu uzak yazar yazar) — kodu bugünkü uzak yazar yazıyor.",
     ]);
-    const audit = await readFile(join(root, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(root, ".mygort/audit.log"), "utf-8");
     expect(audit.split("\n").filter((l) => l.includes('"phase-8-local-fallback"'))).toHaveLength(3);
   });
 
@@ -402,7 +402,7 @@ describe("Faz 8 bağlantısı", () => {
     expect(p8).toContain("if (local) initialMessage += localWriterAgentSection(local.plan);");
     expect(p8).toContain('const outcome = await this.base.run(); if (!(await this.settleCodegen(outcome))) return "fail";');
     expect(p8).toContain('systemPrompt: systemPrompt.replace(LOCAL_WRITER_RULE, ""), initialUserMessage: remoteInitialMessage + remoteTakeoverSection(res),');
-    expect(p8).toContain("detail: `model=${local.writer.ollama_model}`,");
+    expect(p8).toContain("detail: `model=${phase8WriterModelName(local.writer)}`,");
     expect(p8.indexOf("const res = await this.runLocalWriting(local);")).toBeLessThan(p8.indexOf("await this.runIntegrityAnchor();"));
   });
 });

@@ -266,8 +266,8 @@ describe("(e) çağrı yerleri ortak işlevi çağırır; prompt 51'in grup kapa
     expect(session.indexOf("endAgentRun();", kill)).toBeGreaterThan(kill);
   });
   it("ajan ortamına yeni işaret eklenmedi (ortam aynen)", () => {
-    expect(backend).not.toContain("MYCL_AGENT_RUN");
-    expect(cliRun).not.toContain("MYCL_AGENT_RUN");
+    expect(backend).not.toContain("MYGORT_AGENT_RUN");
+    expect(cliRun).not.toContain("MYGORT_AGENT_RUN");
   });
 });
 
@@ -282,13 +282,13 @@ describe("inceleme bulguları", () => {
     const t = 7;
     const sweep = vi.fn(async () => []);
     const endRoot = beginAgentProcessRun("/p/ana", { now: () => t, sweep });
-    const endWt = beginAgentProcessRun("/p/ana/.mycl/worktrees/m1", { now: () => t, sweep });
+    const endWt = beginAgentProcessRun("/p/ana/.mygort/worktrees/m1", { now: () => t, sweep });
     endRoot();
     await new Promise((r) => setTimeout(r, 0));
     expect(sweep).not.toHaveBeenCalled();
     endWt();
     await vi.waitFor(() => expect(sweep).toHaveBeenCalledTimes(2));
-    expect(sweep.mock.calls.map((c) => c[0]).sort()).toEqual(["/p/ana", "/p/ana/.mycl/worktrees/m1"]);
+    expect(sweep.mock.calls.map((c) => c[0]).sort()).toEqual(["/p/ana", "/p/ana/.mygort/worktrees/m1"]);
   });
   it("sondaki '/' aynı kök sayılır", async () => {
     const sweep = vi.fn(async () => []);
@@ -313,13 +313,13 @@ describe("inceleme bulguları", () => {
     const endRoot = beginAgentProcessRun("/p/ust", { now: () => 3, sweep });
     endRoot();
     await vi.waitFor(() => expect(calls).toHaveLength(1));
-    const endWt = beginAgentProcessRun("/p/ust/.mycl/worktrees/w", { now: () => 40, sweep });
+    const endWt = beginAgentProcessRun("/p/ust/.mygort/worktrees/w", { now: () => 40, sweep });
     release();
     await vi.waitFor(() => expect(idleSeen).toEqual([false]));
     await new Promise((r) => setTimeout(r, 0));
     expect(calls).toHaveLength(1); // iç içe ajan koşarken yeniden denenmez
     endWt();
-    await vi.waitFor(() => expect(calls.map((c) => c[0]).sort()).toEqual(["/p/ust", "/p/ust", "/p/ust/.mycl/worktrees/w"]));
+    await vi.waitFor(() => expect(calls.map((c) => c[0]).sort()).toEqual(["/p/ust", "/p/ust", "/p/ust/.mygort/worktrees/w"]));
     expect(calls.filter((c) => c[0] === "/p/ust").map((c) => c[1])).toEqual([3, 3]);
   });
 });

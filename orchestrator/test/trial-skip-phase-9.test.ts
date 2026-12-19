@@ -1,5 +1,5 @@
-// Prompt 217 (Ümit, 2026-12-10: "bu şekilde çok uzun sürüyor. faz 9 u atla sen koşarken"): MyCL süreci
-// MYCL_TRIAL_SKIP_PHASE_9=1 ile başlatıldıysa Faz 9 (risk incelemesi) o süreçte koşmaz — yalnız deneme içindir, inceleme
+// Prompt 217 (Ümit, 2026-12-10: "bu şekilde çok uzun sürüyor. faz 9 u atla sen koşarken"): MyGort süreci
+// MYGORT_TRIAL_SKIP_PHASE_9=1 ile başlatıldıysa Faz 9 (risk incelemesi) o süreçte koşmaz — yalnız deneme içindir, inceleme
 // yapılmaz. Görünür kayıt ve ileti, akış Faz 10'dan sürer, hüküm KISMİ. Anahtar kapalıyken her şey bugünkü gibi.
 // Akışın kendisi (Faz 9 kurulmaz, kayıt, ileti, Faz 10) integration/pipeline-e2e.test.ts'te gerçek motorla ölçülür; burada
 // saf kurallar, hüküm, akış sonu özeti, katman raporu ve Faz 9'u başlatan bütün yolların bağlantısı (sözdizim ağacı).
@@ -16,7 +16,7 @@ import type { AuditEvent } from "../src/types.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
 const ev = (phase: number, event: string, detail?: string): AuditEvent =>
-  ({ ts: 1, phase, event, caller: "mycl-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
+  ({ ts: 1, phase, event, caller: "mygort-orchestrator", ...(detail !== undefined ? { detail } : {}) }) as AuditEvent;
 const done = ev(17, "phase-17-complete");
 // Akışın deneme atlamasında yazdığı iki damga (tek kapı: stampPhaseCompletion, kind "skipped").
 const trialSkip = (): AuditEvent[] => [
@@ -38,14 +38,14 @@ const endLines = (events: AuditEvent[]): string =>
   }).join("\n");
 
 describe("anahtar: yalnız tam \"1\" açar", () => {
-  it("(a) MYCL_TRIAL_SKIP_PHASE_9=1 → açık; atlama nedeni değişkenin adını taşır", () => {
-    expect(TRIAL_SKIP_PHASE_9_ENV).toBe("MYCL_TRIAL_SKIP_PHASE_9");
-    expect(trialSkipsPhase9({ MYCL_TRIAL_SKIP_PHASE_9: "1" })).toBe(true);
-    expect(TRIAL_SKIP_PHASE_9_REASON).toBe("trial_switch MYCL_TRIAL_SKIP_PHASE_9=1");
+  it("(a) MYGORT_TRIAL_SKIP_PHASE_9=1 → açık; atlama nedeni değişkenin adını taşır", () => {
+    expect(TRIAL_SKIP_PHASE_9_ENV).toBe("MYGORT_TRIAL_SKIP_PHASE_9");
+    expect(trialSkipsPhase9({ MYGORT_TRIAL_SKIP_PHASE_9: "1" })).toBe(true);
+    expect(TRIAL_SKIP_PHASE_9_REASON).toBe("trial_switch MYGORT_TRIAL_SKIP_PHASE_9=1");
   });
   it("(b) yok, boş, 0, true, yes → kapalı (bugünkü davranış: Faz 9 koşar)", () => {
     expect(trialSkipsPhase9({})).toBe(false);
-    for (const v of ["", "0", "true", "yes", " 1"]) expect(trialSkipsPhase9({ MYCL_TRIAL_SKIP_PHASE_9: v }), v).toBe(false);
+    for (const v of ["", "0", "true", "yes", " 1"]) expect(trialSkipsPhase9({ MYGORT_TRIAL_SKIP_PHASE_9: v }), v).toBe(false);
   });
 });
 
@@ -55,11 +55,11 @@ describe("hüküm ve akış sonu özeti: incelemesiz geçiş tam geçişle karı
     expect(v.verdict).toBe("PARTIAL");
     expect(v.exitCode).toBe(2);
     expect(v.riskReviewSkipped).toBe(TRIAL_SKIP_PHASE_9_REASON);
-    expect(v.summary).toContain("Faz 9 risk incelemesi deneme anahtarıyla atlandı (trial_switch MYCL_TRIAL_SKIP_PHASE_9=1)");
+    expect(v.summary).toContain("Faz 9 risk incelemesi deneme anahtarıyla atlandı (trial_switch MYGORT_TRIAL_SKIP_PHASE_9=1)");
     expect(v.postReviewGap).toBeUndefined(); // "Faz 9'dan sonraki düzeltmeler" anlamı burada yanlış olurdu
     const text = endLines([...trialSkip(), done]);
     expect(text).toContain(
-      "Faz 9 risk incelemesi deneme anahtarıyla atlandı (trial_switch MYCL_TRIAL_SKIP_PHASE_9=1) — inceleme ve düzeltme dağıtımı yapılmadı",
+      "Faz 9 risk incelemesi deneme anahtarıyla atlandı (trial_switch MYGORT_TRIAL_SKIP_PHASE_9=1) — inceleme ve düzeltme dağıtımı yapılmadı",
     );
     expect(text).toContain("KISMÎ");
   });
@@ -94,7 +94,7 @@ describe("hüküm ve akış sonu özeti: incelemesiz geçiş tam geçişle karı
   });
   it("deneme damgası 'atlandı' sınıfında, 'temiz' değil → düzeltme dönüşü Faz 9'u 'ana geçişte yapıldı' diye atlamaz", () => {
     const d = completionDetail({ kind: "skipped", reason: TRIAL_SKIP_PHASE_9_REASON });
-    expect(d).toBe("via=skipped reason=trial_switch MYCL_TRIAL_SKIP_PHASE_9=1");
+    expect(d).toBe("via=skipped reason=trial_switch MYGORT_TRIAL_SKIP_PHASE_9=1");
     expect(classifyCompletionDetail(9, d)).toBe("skipped");
     expect(classifyCompletionDetail(9, "debate findings=1")).toBe("clean");
   });

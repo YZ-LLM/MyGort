@@ -147,13 +147,13 @@ describe("verify-feature · buildBugGateSystemPrompt (gerçek-app doğrulama)", 
     expect(prompt).toContain("widen date range boundary");
   });
 
-  it("MOCK YASAK + hedef test yolu + '// MyCL generated E2E' ilk satır kuralı içerir", () => {
+  it("MOCK YASAK + hedef test yolu + '// MyGort generated E2E' ilk satır kuralı içerir", () => {
     expect(prompt).toMatch(/NO MOCKING/i);
     expect(prompt).toContain("page.route");
-    // 2026-11-28: varsayılan yerleşim MyCL klasörü (birim testleriyle çakışmasın).
-    expect(prompt).toContain("mycl-e2e/bug-profile-search.e2e.ts");
+    // 2026-11-28: varsayılan yerleşim MyGort klasörü (birim testleriyle çakışmasın).
+    expect(prompt).toContain("mygort-e2e/bug-profile-search.e2e.ts");
     expect(prompt).not.toContain("tests/bug-profile-search.spec.ts");
-    expect(prompt).toContain("// MyCL generated E2E");
+    expect(prompt).toContain("// MyGort generated E2E");
   });
 
   it("imzasız ayar dosyası yerleşimi verilirse test o testDir'e .spec.ts adıyla yazılır", () => {
@@ -167,10 +167,10 @@ describe("verify-feature · buildBugGateSystemPrompt (gerçek-app doğrulama)", 
     expect(prompt).toMatch(/Empty may BE the bug/i);
   });
 
-  it("auth yoksa kimlik-bilgisi yok uyarısı; auth varsa .mycl/auth.json yönergesi", () => {
+  it("auth yoksa kimlik-bilgisi yok uyarısı; auth varsa .mygort/auth.json yönergesi", () => {
     expect(prompt).toMatch(/No login credentials configured/i);
     const authed = buildBugGateSystemPrompt("bug x", "slug-x", "snap", true, {});
-    expect(authed).toContain(".mycl/auth.json");
+    expect(authed).toContain(".mygort/auth.json");
   });
 
   it("kanıtlayamıyorsa dosya YAZMAMA yönergesi (sahte-test üretme)", () => {
@@ -203,7 +203,7 @@ describe("verify-feature yönergesi yönetilen uygulamayı söyler", () => {
   it("taban yönerge korunur, yönetilen uygulama metni ve 'yanıt yoksa bulgu' cümlesi eklenir", () => {
     const t = verifyAgentSystemPrompt("BASE PROMPT", "http://localhost:5173");
     expect(t.startsWith("BASE PROMPT\n\n")).toBe(true);
-    expect(t).toContain("## THE APP IS MANAGED BY MYCL");
+    expect(t).toContain("## THE APP IS MANAGED BY MYGORT");
     expect(t).toContain("running at http://localhost:5173");
     expect(t).toContain("Do NOT start, stop or restart any server, and do NOT kill processes");
     expect(t).toContain("You MAY send HTTP requests to the running app.");
@@ -211,7 +211,7 @@ describe("verify-feature yönergesi yönetilen uygulamayı söyler", () => {
   });
   it("adres bilinmiyorsa da kural yazılır", () => {
     const t = verifyAgentSystemPrompt("B", null);
-    expect(t).toContain("MyCL manages the app");
+    expect(t).toContain("MyGort manages the app");
     expect(t).not.toContain("running at");
   });
 });
@@ -241,8 +241,8 @@ describe("verify-feature — sıkı kip seçici kuralı ve onarma girdisi", () =
 describe("verify-feature — hata özeti düşen seçiciyi ve kaynak satırını gösterir", () => {
   const timeoutOutput = [
     "Running 1 test using 1 worker",
-    "  ✘  1 [chromium] › mycl-e2e/reserve.e2e.ts:12:5 › adds a reservation (30.0s)",
-    "  1) [chromium] › mycl-e2e/reserve.e2e.ts:12:5 › adds a reservation",
+    "  ✘  1 [chromium] › mygort-e2e/reserve.e2e.ts:12:5 › adds a reservation (30.0s)",
+    "  1) [chromium] › mygort-e2e/reserve.e2e.ts:12:5 › adds a reservation",
     "    Test timeout of 30000ms exceeded.",
     "    Error: locator.fill: Test timeout of 30000ms exceeded.",
     "    Call log:",
@@ -335,12 +335,12 @@ describe("verify-feature — uçtan uca testler koşu başına tekil veri kullan
   });
   it("(c) Faz 16 kapı düzeltmesi istemi de kuralı taşır (yalnız düşen faz 16 iken)", () => {
     const p8 = readSrc128(new URL("../src/phase-8.ts", import.meta.url), "utf-8");
-    expect(p8).toContain("(gf === 16 ? `\\n- If you write or edit an end-to-end test (mycl-e2e/), follow these data rules:\\n${E2E_UNIQUE_DATA_RULES}` : \"\")");
+    expect(p8).toContain("(gf === 16 ? `\\n- If you write or edit an end-to-end test (mygort-e2e/), follow these data rules:\\n${E2E_UNIQUE_DATA_RULES}` : \"\")");
     // İnceleme bulgusu: Faz 16 kapısının oto düzeltmesi ve Faz 5 rötuşu (Faz 0 arayüz rotası) da e2e testine dokunabilir.
     const ga = readSrc128(new URL("../src/gate-autofix.ts", import.meta.url), "utf-8");
-    expect(ga).toContain("...(phaseId === 16 ? [\"END-TO-END TEST DATA (if you write or edit a test under mycl-e2e/):\", E2E_UNIQUE_DATA_RULES, \"\"] : []),");
+    expect(ga).toContain("...(phaseId === 16 ? [\"END-TO-END TEST DATA (if you write or edit a test under mygort-e2e/):\", E2E_UNIQUE_DATA_RULES, \"\"] : []),");
     const p5 = readSrc128(new URL("../src/phase-5.ts", import.meta.url), "utf-8");
-    expect(p5).toContain("const E2E_TWEAK_NOTE = `\\n\\nIf you write or edit an end-to-end test (mycl-e2e/), follow these data rules:\\n${E2E_UNIQUE_DATA_RULES}`;");
+    expect(p5).toContain("const E2E_TWEAK_NOTE = `\\n\\nIf you write or edit an end-to-end test (mygort-e2e/), follow these data rules:\\n${E2E_UNIQUE_DATA_RULES}`;");
     expect(p5).toContain("Stop when \\`${buildCmd}\\` succeeds.${E2E_TWEAK_NOTE}`");
   });
   it("davranış regresyonu: gizleme yasağı, kalıcı son durum ve seçici kuralları aynen", () => {
@@ -358,7 +358,7 @@ import { generatedTestCommand } from "../src/verify-feature.js";
 
 describe("verify-feature — yeni test iki kez koşar; veri kuralı geniş aralık ister (prompt 131)", () => {
   it("(a) koşu komutu --repeat-each=2 içerir ve iki doğrulama yolu da onu kullanır", () => {
-    expect(generatedTestCommand("mycl-e2e/x.e2e.ts")).toBe("npx --no-install playwright test mycl-e2e/x.e2e.ts --repeat-each=2 --reporter=line");
+    expect(generatedTestCommand("mygort-e2e/x.e2e.ts")).toBe("npx --no-install playwright test mygort-e2e/x.e2e.ts --repeat-each=2 --reporter=line");
     const vf = readSrc128(new URL("../src/verify-feature.ts", import.meta.url), "utf-8");
     expect(vf).toContain("      generatedTestCommand(specRelPath),");
     expect(vf).toContain("const TEST_RUN_TIMEOUT_MS = 150_000;");
@@ -432,7 +432,7 @@ describe("verify-feature — yeni test iki kez koşar; veri kuralı geniş aral�
 // Prompt 230 (deneme 249): iki isteğin özeti aynı 125 karakterle başladı; gerçek uygulama doğrulamasının ikinci testi birincinin
 // dosyasına yazıldı ve eski test koruması geçen işi KISMÎ bitirdi. Ad artık istek damgasını (`iteration_started_at`) taşır.
 import { codeText, oneLine } from "./helpers/source-text.js";
-import { e2eSpecPath, MYCL_E2E_LAYOUT } from "../src/playwright-setup.js";
+import { e2eSpecPath, MYGORT_E2E_LAYOUT } from "../src/playwright-setup.js";
 import { legacyVerifySpecSlug, resolveVerifySpecSlug, verifySpecSlug } from "../src/verify-feature.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -450,18 +450,18 @@ describe("verify-feature · verifySpecSlug (prompt 230: doğrulama testinin adı
     expect(legacyVerifySpecSlug("bug", WITHDRAW)).toBe("bug-mevcut-yerel-e-cuzdan-uygulamasina-3210-portu-");
     expect(legacyVerifySpecSlug("bug", TOPUP_CAP)).toBe(legacyVerifySpecSlug("bug", WITHDRAW));
     expect(verifySpecSlug("bug", TOPUP_CAP)).not.toBe(verifySpecSlug("bug", WITHDRAW));
-    const a = e2eSpecPath(MYCL_E2E_LAYOUT, verifySpecSlug("bug", WITHDRAW, TS_A));
-    const b = e2eSpecPath(MYCL_E2E_LAYOUT, verifySpecSlug("bug", TOPUP_CAP, TS_B));
-    expect(a).toBe("mycl-e2e/bug-1765454765000.e2e.ts"); // prompt 283: damgalı ad yalnız önek ve damga
-    expect(b).toBe("mycl-e2e/bug-1765466939000.e2e.ts");
+    const a = e2eSpecPath(MYGORT_E2E_LAYOUT, verifySpecSlug("bug", WITHDRAW, TS_A));
+    const b = e2eSpecPath(MYGORT_E2E_LAYOUT, verifySpecSlug("bug", TOPUP_CAP, TS_B));
+    expect(a).toBe("mygort-e2e/bug-1765454765000.e2e.ts"); // prompt 283: damgalı ad yalnız önek ve damga
+    expect(b).toBe("mygort-e2e/bug-1765466939000.e2e.ts");
     expect(a).not.toBe(b);
   });
 
   it("aynı istek damgası ve niyet her seferinde aynı yolu verir (yeniden deneme, düzeltme turu, sürdürme)", () => {
     // Prompt 283 (inceleme): niyet her kapı koşusunda yeniden çevrilir; aynı istekte farklı söz aynı dosyaya gider.
     expect(verifySpecSlug("bug", WITHDRAW, TS_A)).toBe(verifySpecSlug("bug", `${WITHDRAW} (reworded)`, TS_A));
-    expect(e2eSpecPath(MYCL_E2E_LAYOUT, verifySpecSlug("bug", WITHDRAW, TS_A))).toBe(
-      e2eSpecPath(MYCL_E2E_LAYOUT, verifySpecSlug("bug", WITHDRAW, TS_A)),
+    expect(e2eSpecPath(MYGORT_E2E_LAYOUT, verifySpecSlug("bug", WITHDRAW, TS_A))).toBe(
+      e2eSpecPath(MYGORT_E2E_LAYOUT, verifySpecSlug("bug", WITHDRAW, TS_A)),
     );
   });
 
@@ -495,15 +495,15 @@ describe("verify-feature · verifySpecSlug (prompt 230: doğrulama testinin adı
   });
 
   it("283 öncesi adla yazılmış dosya diskteyse o ad sürer; yoksa yeni ad (eski dosya silinmez, yanına kopya açılmaz)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "mycl-283-slug-"));
+    const root = await mkdtemp(join(tmpdir(), "mygort-283-slug-"));
     try {
       const intent = "Remove the guide page";
-      expect(await resolveVerifySpecSlug(root, MYCL_E2E_LAYOUT, "bug", intent, TS_A)).toBe(verifySpecSlug("bug", intent, TS_A));
+      expect(await resolveVerifySpecSlug(root, MYGORT_E2E_LAYOUT, "bug", intent, TS_A)).toBe(verifySpecSlug("bug", intent, TS_A));
       const legacy = legacyVerifySpecSlug("bug", intent, TS_A);
-      await mkdir(join(root, "mycl-e2e"), { recursive: true });
-      await writeFile(join(root, e2eSpecPath(MYCL_E2E_LAYOUT, legacy)), "// MyCL generated E2E\n", "utf-8");
-      expect(await resolveVerifySpecSlug(root, MYCL_E2E_LAYOUT, "bug", intent, TS_A)).toBe(legacy);
-      expect(await resolveVerifySpecSlug(root, MYCL_E2E_LAYOUT, "bug", intent, TS_B)).toBe(verifySpecSlug("bug", intent, TS_B));
+      await mkdir(join(root, "mygort-e2e"), { recursive: true });
+      await writeFile(join(root, e2eSpecPath(MYGORT_E2E_LAYOUT, legacy)), "// MyGort generated E2E\n", "utf-8");
+      expect(await resolveVerifySpecSlug(root, MYGORT_E2E_LAYOUT, "bug", intent, TS_A)).toBe(legacy);
+      expect(await resolveVerifySpecSlug(root, MYGORT_E2E_LAYOUT, "bug", intent, TS_B)).toBe(verifySpecSlug("bug", intent, TS_B));
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -512,7 +512,7 @@ describe("verify-feature · verifySpecSlug (prompt 230: doğrulama testinin adı
   it("adı kullanan öteki yerler aynı yolu üretir: ajanın sistem istemi aynı ad, kaynakta ad tek yerde", () => {
     const slug = verifySpecSlug("bug", TOPUP_CAP, TS_B);
     expect(buildBugGateSystemPrompt(TOPUP_CAP, slug, "snap", false, {})).toContain(
-      `Write the test to EXACTLY this path: ${e2eSpecPath(MYCL_E2E_LAYOUT, slug)}`,
+      `Write the test to EXACTLY this path: ${e2eSpecPath(MYGORT_E2E_LAYOUT, slug)}`,
     );
     const vf = oneLine(codeText(readSrc128(new URL("../src/verify-feature.ts", import.meta.url), "utf-8")));
     // Çekirdekte tek ad: iş metni, sistem istemi, onarım turları ve kanıt dosyası bu `slug`tan.

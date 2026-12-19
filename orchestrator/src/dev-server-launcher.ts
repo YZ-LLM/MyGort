@@ -51,7 +51,7 @@ export interface DevServerHandle {
 /**
  * Arka planda dev server komutu başlatır. Process detached; orchestrator çıksa
  * bile yaşar. stdout/stderr `pipe` — runtime-error-watcher backend log'larını
- * okur, mycl_errors.db'ye yazar. Stream'leri kimse tüketmezse OS buffer'ı dolup
+ * okur, mygort_errors.db'ye yazar. Stream'leri kimse tüketmezse OS buffer'ı dolup
  * child hang olabilir; spawn site'lerinde watcher attach edilmesi ŞART.
  *
  * Default `cmd = "npm run dev"` ve `port = 5173` — Phase 5 (Node/Vite) için
@@ -278,7 +278,7 @@ export async function waitForDevServer(
   return false;
 }
 
-// Prompt 148 (Ümit: "her projeyi kendi sekmesinde aç. chrome da bi sürü proje oldu açık. pc yoruluyor"): aynı MyCL
+// Prompt 148 (Ümit: "her projeyi kendi sekmesinde aç. chrome da bi sürü proje oldu açık. pc yoruluyor"): aynı MyGort
 // oturumunda aynı proje ve aynı adres (host:port) için tarayıcı bir kez açılır. Port değişirse (sunucu başka porta kalktı) eski
 // sekme ölü kalacağı için yeniden açılır. Bellekte işaret — yeni modül yok.
 const _openedBrowserTabs = new Set<string>();
@@ -527,7 +527,7 @@ export function devServerFailFacts(last: DevServerAttempt | undefined): string {
 }
 
 // ───────────────── SAF: port sahiplik / boş-port / komut-augment ─────────────────
-// Port false-match fix (2026-06-04): MyCL spawn ettiği sunucunun SAHİBİ olduğunu
+// Port false-match fix (2026-06-04): MyGort spawn ettiği sunucunun SAHİBİ olduğunu
 // kanıtlamalı. Kanıt = port spawn ÖNCESİ BOŞTU (connect-refused) + spawn SONRASI
 // DOLDU + child exit ETMEDİ. Başka app expected-portu tutuyorsa todo app BOŞ porta
 // zorlanır (--port flag); zorlanamazsa dürüst fail (false-match ASLA).
@@ -841,7 +841,7 @@ export async function buildDevServerFailMessage(
     /** Denemelerin yakalanan GERÇEK çıktısı (başarısız adayların `output` alanları). Verilirse ilk hata
      *  satırları iletiye yazılır ve süreç öldüyse tahmin listesinin yerini alır. */
     output?: string;
-    /** Prompt 99: MyCL'in denediği başlatma komutları, sırayla (süreç öldüyse iletide adıyla geçer; kural 1). */
+    /** Prompt 99: MyGort'in denediği başlatma komutları, sırayla (süreç öldüyse iletide adıyla geçer; kural 1). */
     commands?: readonly string[];
     /** Prompt 202: son denemenin nedeni. `port_timeout` → süreç çalışıyordu ama beklenen portta yanıt yoktu ("öldü" denmez). */
     lastReason?: DevServerAttempt["reason"];
@@ -886,7 +886,7 @@ export async function buildDevServerFailMessage(
   lines.push(
     `Process durumu: ${
       timedOut && !alive
-        ? `⚠ süreç çalışıyordu ama beklenen portta (${port}) ${Math.floor(timeoutMs / 1000)} saniyede yanıt vermedi; MyCL durdurdu`
+        ? `⚠ süreç çalışıyordu ama beklenen portta (${port}) ${Math.floor(timeoutMs / 1000)} saniyede yanıt vermedi; MyGort durdurdu`
         : alive
           ? "✓ canlı (port'ta yanıt yok — port mismatch veya cold-start yavaş)"
           : `✗ ÖLDÜ (${startCommandsNote(opts.commands)})`
@@ -900,7 +900,7 @@ export async function buildDevServerFailMessage(
   lines.push(``);
 
   // GERÇEK HATA ÖNCE (2026-11-27, deneme koşusu 11): süreç öldüyse ileti eskiden sabit bir tahmin listesi
-  // ve "elle başlatın" yazıyordu; MyCL'in yakaladığı çıktı iletiye hiç girmiyordu. Çıktı varsa ilk hata
+  // ve "elle başlatın" yazıyordu; MyGort'in yakaladığı çıktı iletiye hiç girmiyordu. Çıktı varsa ilk hata
   // satırları burada gösterilir; "elle başlatın" yalnız hiç çıktı yakalanamadıysa yazılır (aşağıda).
   const errorLines = opts.output ? extractErrorLines(opts.output) : [];
   // Çıktı var ama hata sözcüğü yok → son satırlar "hata" diye etiketlenmeden gösterilir; tahmin listesi kalır.
@@ -920,7 +920,7 @@ export async function buildDevServerFailMessage(
   // "dev script'iniz vite başlatmıyor" okudu; oysa script doğruydu, eksik olan kurulumdu.
   if (opts.depsMissing) {
     lines.push(`⚠ Bağımlılıklar kurulu değil — hiçbir script çalışamaz. Gerçek sebep bu.`);
-    lines.push(`MyCL kurulumu kendi denedi; başarısız olduysa nedeni yukarıdaki çıktıda.`);
+    lines.push(`MyGort kurulumu kendi denedi; başarısız olduysa nedeni yukarıdaki çıktıda.`);
     if (hasPackageJson) lines.push(`Elle: \`cd ${projectRoot} && npm install\``);
   } else if (!hasPackageJson) {
     // Prompt 99 (koşu 76): package.json olmayan projede (Python, Go …) npm/Vite önerileri yanıltıcı — stack'ten bağımsız
@@ -937,17 +937,17 @@ export async function buildDevServerFailMessage(
     lines.push(`Sözleşme: sunucu \`PORT\` ortam değişkenindeki portu dinlemeli; istenen port yalnız \`PORT\` yokken varsayılan olur.`);
   } else if (!devScript && startScript) {
     // Backend / start-tabanlı proje (dev script YOK ama start VAR — ör. Express `node ./bin/www`). Vite/frontend
-    // önerme ALAKASIZ. Gerçek çöküş nedeni (eksik bağımlılık / çalışmayan servis) yukarıdaki çıktıda + MyCL onu
+    // önerme ALAKASIZ. Gerçek çöküş nedeni (eksik bağımlılık / çalışmayan servis) yukarıdaki çıktıda + MyGort onu
     // otomatik tamamlamaya çalıştı (deps kurulumu / servis provision); son söz gerçek hataya yönlendirir.
     lines.push(`⚠ Bu bir backend/start-tabanlı proje (\`npm start\` → \`${startScript}\`); frontend dev sunucusu yok.`);
-    lines.push(`Çöküş nedeni yukarıdaki çıktıda. Eksik bağımlılık/servis ise MyCL tamamlamayı denedi; kalan engel (ör. app'e özel veritabanı) yukarıda bildirildi.`);
+    lines.push(`Çöküş nedeni yukarıdaki çıktıda. Eksik bağımlılık/servis ise MyGort tamamlamayı denedi; kalan engel (ör. app'e özel veritabanı) yukarıda bildirildi.`);
     lines.push(`Elle görmek için: \`cd ${projectRoot} && npm start\``);
   } else if (!devScript) {
     lines.push(`⚠ package.json'da "dev" script tanımlı değil veya okunamadı.`);
     lines.push(`Frontend dev için: \`cd ${projectRoot} && npx vite\` veya proje toolchain'ine uygun komut.`);
   } else if (!hasVite) {
     lines.push(`⚠ "npm run dev" Vite/Next/Webpack-dev-server başlatmıyor.`);
-    lines.push(`Bu script muhtemelen backend veya farklı bir process; MyCL frontend HMR'ı bekliyor.`);
+    lines.push(`Bu script muhtemelen backend veya farklı bir process; MyGort frontend HMR'ı bekliyor.`);
     lines.push(``);
     lines.push(`Çözüm A: package.json'a frontend dev script ekleyin:`);
     lines.push(`  "dev:frontend": "vite"`);
@@ -981,7 +981,7 @@ export async function buildDevServerFailMessage(
   }
 
   lines.push(``);
-  lines.push(`Sorunu çözdükten sonra MyCL'e **"devam et"** yazın — Faz 5 yeniden başlar.`);
+  lines.push(`Sorunu çözdükten sonra MyGort'e **"devam et"** yazın — Faz 5 yeniden başlar.`);
 
   return lines.join("\n");
 }
@@ -991,11 +991,11 @@ export async function buildDevServerFailMessage(
 // (`(PORT=3001 node server/index.ts &) ; sleep 1; curl …`) ve kapatmadı. Süreç koşu bittikten 2 saat sonra hâlâ `*:3001`
 // dinliyordu (PPID 1, PGID = Bash aracının kabuğu). Claude Code'un Bash aracı her komutu KENDİ oturumunda/grubunda koşturur
 // (ölçüldü: araç kabuğu `Ss`, oturum lideri) → prompt 51'in claude grubunu kapatması bu süreci kaçırır. Sonraki projede arka uç
-// 3001'e bağlanamadı, Vite vekili artığa gitti, akış 2 saat döndü. Ortam işareti (MYCL_AGENT_RUN) macOS'ta okunamıyor (ps -E
+// 3001'e bağlanamadı, Vite vekili artığa gitti, akış 2 saat döndü. Ortam işareti (MYGORT_AGENT_RUN) macOS'ta okunamıyor (ps -E
 // ve KERN_PROCARGS2 ortamı göstermiyor) → süreç ortamına bakılmaz; dar zarar sınıfı hedeflenir: projede port tutan artık.
 //
 // SEÇİM (dördü birlikte): (a) TCP'de dinliyor, (b) cwd'si proje kökü ya da altı, (c) süpürme penceresinden sonra başladı
-// (1 sn pay), (d) MyCL orkestratörünün CANLI torunu değil (yönetilen uygulama ve kapı komutları dışarıda kalır; claude
+// (1 sn pay), (d) MyGort orkestratörünün CANLI torunu değil (yönetilen uygulama ve kapı komutları dışarıda kalır; claude
 // kapanınca PPID 1'e geçen artık torun sayılmaz). İşaret taşımayan kullanıcı süreçleri (b)/(c)/(d) ile korunur.
 
 /** `lsof -nP -iTCP -sTCP:LISTEN -Fpcn` satırları → dinleyen süreçler (pid başına portlar). */
@@ -1175,7 +1175,7 @@ export async function sweepAgentLeftoverListeners(
   deps: AgentSweepDeps,
 ): Promise<AgentLeftover[] | null> {
   try {
-    // Eşleme gerçek yolla (lsof cwd'yi gerçek yol verir: /tmp → /private/tmp); bildirim ve iz kaydı MyCL'in kullandığı yazımla
+    // Eşleme gerçek yolla (lsof cwd'yi gerçek yol verir: /tmp → /private/tmp); bildirim ve iz kaydı MyGort'in kullandığı yazımla
     // (denetim kaydı defteri yol dizesiyle anahtarlı).
     const root = await deps.realpath(projectRoot).catch(() => projectRoot);
     const reportRoot = projectRoot;
@@ -1252,7 +1252,7 @@ export async function sweepAgentLeftoverListeners(
 }
 
 // Eşzamanlı ajanlar (Faz 9 dalgaları, modül paralel çalışma ağaçları): süpürme, o projede ve onunla İÇ İÇE köklerde (ör.
-// `<kök>/.mycl/worktrees/<id>`) koşan SON ajan bitince ve o kökte EN ERKEN başlayanın penceresiyle yapılır — iç içe kökte koşan
+// `<kök>/.mygort/worktrees/<id>`) koşan SON ajan bitince ve o kökte EN ERKEN başlayanın penceresiyle yapılır — iç içe kökte koşan
 // bir ajanın sunucusu da kesilmesin (süpürme kökün bütün alt ağacını kapsar).
 type SweepFn = (root: string, windowStartMs: number, stillIdle: () => boolean) => Promise<unknown>;
 type AgentRunEntry = { active: number; windowStart: number; sweeping: boolean; rerun: boolean; sweep: SweepFn };
@@ -1345,7 +1345,7 @@ function defaultSweepDeps(stillIdle: () => boolean): AgentSweepDeps {
     report: async (root, event, detail, chat) => {
       log.info("agent-sweep", event, { root, detail });
       if (chat) emitChatMessage("system", chat);
-      await appendAudit(root, { ts: Date.now(), phase: 0 as PhaseId, event, caller: "mycl-orchestrator", detail }).catch(() => {});
+      await appendAudit(root, { ts: Date.now(), phase: 0 as PhaseId, event, caller: "mygort-orchestrator", detail }).catch(() => {});
     },
   };
 }

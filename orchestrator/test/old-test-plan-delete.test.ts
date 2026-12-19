@@ -38,7 +38,7 @@ import {
 } from "../src/planned-deletion.js";
 import { renderRegressionInputs, type RegressionInputs } from "../src/phase-9-tech-debt.js";
 import { deletedImporterErrors, PHASE5_OLD_TEST_RULE, sealStructurePlan, structurePlanForAgent, phase5Share, type StructurePlan } from "../src/structure-plan.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 
 const src = (rel: string) => oneLine(codeText(readFileSync(new URL(`../src/${rel}`, import.meta.url), "utf-8")));
@@ -46,7 +46,7 @@ const git = (dir: string, ...args: string[]) => execFileSync("git", args, { cwd:
 
 let dir = "";
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "mycl-281-"));
+  dir = mkdtempSync(join(tmpdir(), "mygort-281-"));
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -141,7 +141,7 @@ describe("eski test ölçüsü plan silmesini onaylar; geri yükleme", () => {
     git(dir, "config", "user.email", "t@t");
     git(dir, "config", "user.name", "t");
     mkdirSync(join(dir, "src", "lib"), { recursive: true });
-    writeFileSync(join(dir, ".gitignore"), ".mycl/\n");
+    writeFileSync(join(dir, ".gitignore"), ".mygort/\n");
     writeFileSync(join(dir, "src", "lib", "help.js"), "export const sanitizeRoute = (r) => r;\nexport const shotUrl = () => '';\n");
     writeFileSync(join(dir, "src", "lib", "format.test.js"), FORMAT_TEST);
     mkdirSync(join(dir, "e2e"), { recursive: true });
@@ -275,7 +275,7 @@ describe("boş klasör (denetimli silme)", () => {
   const open = { writable: () => true, frozen: new Set<string>() };
   let backup = "";
   beforeEach(() => {
-    backup = mkdtempSync(join(tmpdir(), "mycl-281-bk-"));
+    backup = mkdtempSync(join(tmpdir(), "mygort-281-bk-"));
   });
   afterEach(() => rmSync(backup, { recursive: true, force: true }));
   const snap = () => ({ method: "copy" as const, dir: backup, takenAt: 1 });
@@ -331,7 +331,7 @@ describe("aynı eski beklenti bir istekte bir kez sorulur", () => {
       testFiles: ["tests/theme-removed.test.js"],
       approvedLoss: ["for ( const href of [ \"/kilavuz\" ] ) {"],
     });
-    const d = await askOldTestChangeConsent(state, {} as MyclConfig, {
+    const d = await askOldTestChangeConsent(state, {} as MyGortConfig, {
       file: "tests/theme-removed.test.js",
       oldExpectation: "menüde /kilavuz bağlantısı bulunur",
       newBehavior: "kılavuz yok",

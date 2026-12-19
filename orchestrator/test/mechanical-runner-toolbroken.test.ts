@@ -1,32 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
-  isMyclToolBroken,
+  isMyGortToolBroken,
   isMissingCommand,
-  invokesMyclTool,
+  invokesMyGortTool,
   invokesTsOnlyTool,
 } from "../src/base/mechanical-runner.js";
 
-const TOOL_DIR = "/Applications/MyCL Studio.app/Contents/Resources/_up_/orchestrator";
+const TOOL_DIR = "/Applications/MyGort Studio.app/Contents/Resources/_up_/orchestrator";
 const OWN = `node "${TOOL_DIR}/csp-check.mjs"`;
 const TSPRUNE = "npx --no-install ts-prune";
 
-// 2026-06-10 (YZLLM logları): MyCL'in kendi bozuk aracını PROJE hatası sanıp sqlite3-v6 yükseltmeye çalıştı.
-describe("isMyclToolBroken (MyCL kendi aracı bozuk → skip, proje hatası değil)", () => {
+// 2026-06-10 (YZLLM logları): MyGort'in kendi bozuk aracını PROJE hatası sanıp sqlite3-v6 yükseltmeye çalıştı.
+describe("isMyGortToolBroken (MyGort kendi aracı bozuk → skip, proje hatası değil)", () => {
   it("bundle path module-not-found → true (csp-check/headers-check çöküşü)", () => {
     expect(
-      isMyclToolBroken({
+      isMyGortToolBroken({
         code: 1,
         stdout: "",
-        stderr: "Error: Cannot find module '/Applications/MyCL Studio.app/Contents/Resources/_up_/assets/x'",
+        stderr: "Error: Cannot find module '/Applications/MyGort Studio.app/Contents/Resources/_up_/assets/x'",
       }, OWN, TOOL_DIR),
     ).toBe(true);
     expect(
-      isMyclToolBroken({ code: 1, stdout: "", stderr: "ERR_MODULE_NOT_FOUND ... /_up_/csp_evaluator" }, OWN, TOOL_DIR),
+      isMyGortToolBroken({ code: 1, stdout: "", stderr: "ERR_MODULE_NOT_FOUND ... /_up_/csp_evaluator" }, OWN, TOOL_DIR),
     ).toBe(true);
   });
   it("PROJENİN kendi 'Cannot find module'ı (bare paket/proje yolu) → false (gerçek fail kalır)", () => {
     expect(
-      isMyclToolBroken({
+      isMyGortToolBroken({
         code: 1,
         stdout: "",
         stderr: "Cannot find module 'react' from '/Users/u/adminpanel/src/App.tsx'",
@@ -34,31 +34,31 @@ describe("isMyclToolBroken (MyCL kendi aracı bozuk → skip, proje hatası değ
     ).toBe(false);
   });
   it("alakasız hata → false", () => {
-    expect(isMyclToolBroken({ code: 1, stdout: "", stderr: "ESLint found 3 errors" }, OWN, TOOL_DIR)).toBe(false);
+    expect(isMyGortToolBroken({ code: 1, stdout: "", stderr: "ESLint found 3 errors" }, OWN, TOOL_DIR)).toBe(false);
   });
-  // KAÇIŞ YOLU AVI (2026-11-26): sınıflandırma yalnız MyCL'in KENDİ aracı koşturulduysa yapılır. Projenin test
+  // KAÇIŞ YOLU AVI (2026-11-26): sınıflandırma yalnız MyGort'in KENDİ aracı koşturulduysa yapılır. Projenin test
   // komutunun çıktısında aynı metin geçmesi (iddia iletisi, günlük satırı) kapıyı atlatamaz.
   it("PROJE komutunun çıktısında aynı metin geçse de → false (kapı atlanmaz)", () => {
-    const out = "AssertionError: expected \"Cannot find module '/Applications/MyCL Studio.app/Contents/x'\" to be ''";
-    expect(isMyclToolBroken({ code: 1, stdout: out, stderr: "" }, "npm test")).toBe(false);
-    expect(isMyclToolBroken({ code: 1, stdout: out, stderr: "" }, "npx vitest run")).toBe(false);
-    expect(invokesMyclTool(OWN, TOOL_DIR)).toBe(true);
-    // Biçime değil KONUMA bakılır: projenin kendi .mjs betiği MyCL aracı değildir (~/Applications altında olsa da).
-    expect(invokesMyclTool("node scripts/check.mjs", TOOL_DIR)).toBe(false);
-    expect(invokesMyclTool('node "/Users/u/Applications/proj/scripts/check.mjs"', TOOL_DIR)).toBe(false);
-    expect(invokesMyclTool(`node "${TOOL_DIR}/alt/x.mjs"`, TOOL_DIR)).toBe(false);
+    const out = "AssertionError: expected \"Cannot find module '/Applications/MyGort Studio.app/Contents/x'\" to be ''";
+    expect(isMyGortToolBroken({ code: 1, stdout: out, stderr: "" }, "npm test")).toBe(false);
+    expect(isMyGortToolBroken({ code: 1, stdout: out, stderr: "" }, "npx vitest run")).toBe(false);
+    expect(invokesMyGortTool(OWN, TOOL_DIR)).toBe(true);
+    // Biçime değil KONUMA bakılır: projenin kendi .mjs betiği MyGort aracı değildir (~/Applications altında olsa da).
+    expect(invokesMyGortTool("node scripts/check.mjs", TOOL_DIR)).toBe(false);
+    expect(invokesMyGortTool('node "/Users/u/Applications/proj/scripts/check.mjs"', TOOL_DIR)).toBe(false);
+    expect(invokesMyGortTool(`node "${TOOL_DIR}/alt/x.mjs"`, TOOL_DIR)).toBe(false);
     expect(
-      isMyclToolBroken(
+      isMyGortToolBroken(
         { code: 1, stdout: "", stderr: 'Error: Cannot find module "/Users/u/Applications/proj/lib/x.js"' },
         "node scripts/check.mjs",
         TOOL_DIR,
       ),
     ).toBe(false);
     // Varsayılan dizin gerçek orchestrator köküdür: oradaki bir araç tanınır.
-    expect(invokesMyclTool(`node "${process.cwd()}/csp-check.mjs"`)).toBe(true);
+    expect(invokesMyGortTool(`node "${process.cwd()}/csp-check.mjs"`)).toBe(true);
   });
   it("isMissingCommand'dan ayrı (127 ≠ tool-broken)", () => {
-    expect(isMyclToolBroken({ code: 127, stdout: "", stderr: "command not found" }, OWN, TOOL_DIR)).toBe(false);
+    expect(isMyGortToolBroken({ code: 127, stdout: "", stderr: "command not found" }, OWN, TOOL_DIR)).toBe(false);
     expect(isMissingCommand({ code: 127, stdout: "", stderr: "command not found" })).toBe(true);
   });
 });

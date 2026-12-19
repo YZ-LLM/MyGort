@@ -63,7 +63,7 @@ describe("her beklenti bir ölçüte bağlı (yapıyla)", () => {
 // Deneme 301'deki çıktının kısaltılmış hâli (Playwright satır raporu).
 const OUT_301 = [
   "Running 10 tests using 1 worker",
-  "  1) [chromium] › mycl-e2e/bug-x-independent.e2e.ts:65:1 › AC6 — Diğer sayfalar ve üst çubuk aynen korunur ───────",
+  "  1) [chromium] › mygort-e2e/bug-x-independent.e2e.ts:65:1 › AC6 — Diğer sayfalar ve üst çubuk aynen korunur ───────",
   "    Error: expect(locator).toBeAttached() failed",
   "",
   "    Locator: getByRole('button', { name: 'Menü', exact: true })",
@@ -72,7 +72,7 @@ const OUT_301 = [
   "    Error: element(s) not found",
   "",
   "      71 |   await expect(page.getByRole('button', { name: 'Menü', exact: true })).toBeAttached();",
-  "  2) [chromium] › mycl-e2e/bug-x-independent.e2e.ts:65:1 › AC6 — Diğer sayfalar ve üst çubuk aynen korunur (repeat:1) ───",
+  "  2) [chromium] › mygort-e2e/bug-x-independent.e2e.ts:65:1 › AC6 — Diğer sayfalar ve üst çubuk aynen korunur (repeat:1) ───",
   "    Error: expect(locator).toBeAttached() failed",
   "    Locator: getByRole('button', { name: 'Menü', exact: true })",
   "    Error: element(s) not found",
@@ -106,7 +106,7 @@ describe("düşüş sınıflandırması: uygulama mı test mi", () => {
   });
   it("tıklamada gizli öğe (deneme 297 biçimi) test hatası", () => {
     const out = [
-      "  1) [chromium] › mycl-e2e/x.e2e.ts:10:1 › AC1 tema düğmesi yok ───",
+      "  1) [chromium] › mygort-e2e/x.e2e.ts:10:1 › AC1 tema düğmesi yok ───",
       "    Error: locator.click: Test timeout of 30000ms exceeded.",
       "    Call log:",
       "      - waiting for getByRole('button', { name: 'Menü' })",
@@ -115,7 +115,7 @@ describe("düşüş sınıflandırması: uygulama mı test mi", () => {
     expect(classifyVerifyFailure(out, ACS).kind).toBe("test");
   });
   it("başlığı onaylı ölçüt adı taşımayan düşen test test hatasıdır; düşüş bloğu okunamazsa ya da ölçüt yoksa uygulama", () => {
-    const out = "  1) [chromium] › mycl-e2e/x.e2e.ts:3:1 › menü çalışır ───\n    Error: expect(received).toBe(expected)\n";
+    const out = "  1) [chromium] › mygort-e2e/x.e2e.ts:3:1 › menü çalışır ───\n    Error: expect(received).toBe(expected)\n";
     const v = classifyVerifyFailure(out, ACS);
     expect(v.kind === "test" && v.facts[0]).toContain('The test "menü çalışır" named no approved criterion');
     expect(classifyVerifyFailure("Error: something broke", ACS)).toEqual({ kind: "app" });
@@ -162,6 +162,6 @@ describe("görünüm boyutu sabit ve ajana söylenir", () => {
   it("iskele yapılandırması görünüm boyutunu cihaz ayarından sonra açıkça verir; eski 1280x800 yok; sürüm arttı", () => {
     expect(ps).toContain("use: { ...devices['Desktop Chrome'], viewport: { width: ${E2E_VIEWPORT.width}, height: ${E2E_VIEWPORT.height} } },");
     expect(ps).not.toContain("height: 800");
-    expect(ps).toContain("const MYCL_SCAFFOLD_VERSION: readonly [number, number] = [16, 2];");
+    expect(ps).toContain("const MYGORT_SCAFFOLD_VERSION: readonly [number, number] = [16, 2];");
   });
 });

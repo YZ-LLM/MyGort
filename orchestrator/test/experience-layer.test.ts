@@ -1,5 +1,5 @@
 // experience-layer — ders deposu (AŞAMA 3 temeli). SIZDIRMASIZLIK: ham ders artık PROJE-YEREL
-// (<proje>/.mycl/lessons.jsonl) — depo testleri tmpdir'i proje kökü olarak kullanır.
+// (<proje>/.mygort/lessons.jsonl) — depo testleri tmpdir'i proje kökü olarak kullanır.
 // İlkeler: ders=iddia (recall öneri, auto-uygula yok), geri-alınabilir (retracted hariç), verified önce.
 
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
@@ -35,10 +35,10 @@ describe("experience-layer · saf imza fonksiyonları", () => {
   });
 });
 
-describe("experience-layer · depo (proje-yerel .mycl/lessons.jsonl)", () => {
+describe("experience-layer · depo (proje-yerel .mygort/lessons.jsonl)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-lessons-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-lessons-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true }).catch(() => {});

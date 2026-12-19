@@ -1,7 +1,7 @@
 // audit-anchor — denetim defterinin DIŞ ÇAPASI: kaydın sonradan değiştirilmediğinin kanıtı.
 //
-// KÖK NEDEN (adli öz denetim, 2026-09-10): MyCL'in "TAMAMLANDI / KISMİ" hükmü canlı ölçümlerden
-// değil, diskten GERİ OKUNAN `.mycl/audit.log` satırlarından hesaplanıyor. Defter hedef projenin
+// KÖK NEDEN (adli öz denetim, 2026-09-10): MyGort'in "TAMAMLANDI / KISMİ" hükmü canlı ölçümlerden
+// değil, diskten GERİ OKUNAN `.mygort/audit.log` satırlarından hesaplanıyor. Defter hedef projenin
 // içinde duruyor ve orada kod yazan ajanlar çalışıyor. Mahkeme bunu geçici bir dizinde kanıtladı:
 // yedi satır değiştirildi (`-fail` → `-complete`), satır sayısı bile aynı kaldı, hüküm KISMİ'den
 // GEÇTİ'ye döndü. Yani kapıyı geçmek gerekmiyordu; kapının KAYDINI geçmek yetiyordu.
@@ -13,8 +13,8 @@
 // N baytı şu özeti veriyordu" denir; sonradan gelen satırlar öneki değiştirmez.
 //
 // NEDEN EV DİZİNİNDE: çapa, ajanın ERİŞEMEDİĞİ tarafta durmalı — yoksa kaydı değiştiren çapayı da
-// değiştirir. Kum havuzu tüm ev dizinini okumaya kapatıyor ve `~/.mycl` geri açılan listede değil.
-// Aynı desen Gate Overlay için zaten üretimde: `~/.mycl/overlay-integrity.json` canlı kayıtlarda
+// değiştirir. Kum havuzu tüm ev dizinini okumaya kapatıyor ve `~/.mygort` geri açılan listede değil.
+// Aynı desen Gate Overlay için zaten üretimde: `~/.mygort/overlay-integrity.json` canlı kayıtlarda
 // 14 gerçek doğrulama taşıyor. Burada o kanıtlanmış desen genelleştiriliyor.
 //
 // KAPSAM: `audit.log` (hüküm buradan üretiliyor) ve `accepted-findings.jsonl` (bir bulguyu KALICI
@@ -29,8 +29,8 @@ import { log } from "./logger.js";
 
 /** Çapalanan dosyalar — proje köküne göreli. */
 export const ANCHORED_FILES = [
-  join(".mycl", "audit.log"),
-  join(".mycl", "accepted-findings.jsonl"),
+  join(".mygort", "audit.log"),
+  join(".mygort", "accepted-findings.jsonl"),
 ] as const;
 
 const ANCHOR_FILE = "audit-anchors.json";

@@ -14,7 +14,7 @@ describe("phase-1-codebase-probe · buildCodebaseSnapshot", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-probe-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-probe-"));
   });
 
   afterEach(async () => {
@@ -118,7 +118,7 @@ export function App() {
 
   it("crash etmez (FS hatası) → fallback sentinel döner", async () => {
     // Var olmayan path
-    const fakeRoot = join(tmpdir(), "mycl-nonexistent-" + Date.now());
+    const fakeRoot = join(tmpdir(), "mygort-nonexistent-" + Date.now());
     const s = await buildCodebaseSnapshot(fakeRoot);
     // readdir başarısız olur ama function throw etmemeli; ya empty ya unavailable
     expect(s).toContain("Codebase snapshot");
@@ -128,7 +128,7 @@ export function App() {
 describe("phase-1-codebase-probe · isExistingProject", () => {
   let projectRoot: string;
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-exist-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-exist-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
@@ -158,9 +158,9 @@ describe("phase-1-codebase-probe · isExistingProject", () => {
     expect(await isExistingProject(projectRoot)).toBe(true);
   });
 
-  it(".mycl/spec.md → true", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    await writeFile(join(projectRoot, ".mycl", "spec.md"), "# spec", "utf-8");
+  it(".mygort/spec.md → true", async () => {
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    await writeFile(join(projectRoot, ".mygort", "spec.md"), "# spec", "utf-8");
     expect(await isExistingProject(projectRoot)).toBe(true);
   });
 
@@ -173,7 +173,7 @@ describe("phase-1-codebase-probe · isExistingProject", () => {
 describe("phase-1-codebase-probe · classifyOpenedFolder (onboarding sınıflandırma)", () => {
   let projectRoot: string;
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-classify-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-classify-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
@@ -188,45 +188,45 @@ describe("phase-1-codebase-probe · classifyOpenedFolder (onboarding sınıfland
     expect(await classifyOpenedFolder(projectRoot)).toBe("empty");
   });
 
-  it("package.json var, .mycl yok → 'foreign' (onboarding hedefi)", async () => {
+  it("package.json var, .mygort yok → 'foreign' (onboarding hedefi)", async () => {
     await writeFile(join(projectRoot, "package.json"), '{"name":"x"}', "utf-8");
     expect(await classifyOpenedFolder(projectRoot)).toBe("foreign");
   });
 
-  it("go.mod (non-node) var, .mycl yok → 'foreign'", async () => {
+  it("go.mod (non-node) var, .mygort yok → 'foreign'", async () => {
     await writeFile(join(projectRoot, "go.mod"), "module x\n", "utf-8");
     expect(await classifyOpenedFolder(projectRoot)).toBe("foreign");
   });
 
-  it("src/ dizini var, manifest+.mycl yok → 'foreign'", async () => {
+  it("src/ dizini var, manifest+.mygort yok → 'foreign'", async () => {
     await mkdir(join(projectRoot, "src"), { recursive: true });
     expect(await classifyOpenedFolder(projectRoot)).toBe("foreign");
   });
 
-  it(".mycl/state.json → 'mycl' (zaten MyCL projesi)", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    await writeFile(join(projectRoot, ".mycl", "state.json"), "{}", "utf-8");
-    expect(await classifyOpenedFolder(projectRoot)).toBe("mycl");
+  it(".mygort/state.json → 'mygort' (zaten MyGort projesi)", async () => {
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    await writeFile(join(projectRoot, ".mygort", "state.json"), "{}", "utf-8");
+    expect(await classifyOpenedFolder(projectRoot)).toBe("mygort");
   });
 
-  it(".mycl/spec.md → 'mycl'", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    await writeFile(join(projectRoot, ".mycl", "spec.md"), "# spec", "utf-8");
-    expect(await classifyOpenedFolder(projectRoot)).toBe("mycl");
+  it(".mygort/spec.md → 'mygort'", async () => {
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    await writeFile(join(projectRoot, ".mygort", "spec.md"), "# spec", "utf-8");
+    expect(await classifyOpenedFolder(projectRoot)).toBe("mygort");
   });
 
-  // KRİTİK false-positive eleme (mahkeme Mercek-B): kod VAR + .mycl/spec.md VAR (kısmi/üretilen MyCL
-  // projesi) → 'mycl' olmalı, 'foreign' DEĞİL. classifyOpenedFolder isExistingProject'i naif çağırsaydı
-  // (o .mycl/spec.md'yi "kod" sayıyor ama manifesti de görür) yine mycl derdi; asıl tuzak: .mycl/* önce.
-  it("kod + .mycl/spec.md birlikte → 'mycl' (foreign DEĞİL)", async () => {
+  // KRİTİK false-positive eleme (mahkeme Mercek-B): kod VAR + .mygort/spec.md VAR (kısmi/üretilen MyGort
+  // projesi) → 'mygort' olmalı, 'foreign' DEĞİL. classifyOpenedFolder isExistingProject'i naif çağırsaydı
+  // (o .mygort/spec.md'yi "kod" sayıyor ama manifesti de görür) yine mygort derdi; asıl tuzak: .mygort/* önce.
+  it("kod + .mygort/spec.md birlikte → 'mygort' (foreign DEĞİL)", async () => {
     await writeFile(join(projectRoot, "package.json"), '{"name":"x"}', "utf-8");
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    await writeFile(join(projectRoot, ".mycl", "spec.md"), "# spec", "utf-8");
-    expect(await classifyOpenedFolder(projectRoot)).toBe("mycl");
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    await writeFile(join(projectRoot, ".mygort", "spec.md"), "# spec", "utf-8");
+    expect(await classifyOpenedFolder(projectRoot)).toBe("mygort");
   });
 
   it("olmayan/erişilemez kök → 'empty' (fail-safe, throw etmez)", async () => {
-    const fakeRoot = join(tmpdir(), "mycl-classify-nonexistent-" + Date.now());
+    const fakeRoot = join(tmpdir(), "mygort-classify-nonexistent-" + Date.now());
     expect(await classifyOpenedFolder(fakeRoot)).toBe("empty");
   });
 });
@@ -234,19 +234,19 @@ describe("phase-1-codebase-probe · classifyOpenedFolder (onboarding sınıfland
 describe("phase-1-codebase-probe · hasDeliverable (boş-build sahte-yeşil koruması, 2026-06-24)", () => {
   let projectRoot: string;
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-deliv-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-deliv-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
   });
 
-  it("BOŞ-BUILD: yalnız .mycl + devs → false (deliverable yok = sahte-yeşil olamaz)", async () => {
-    // Tam olarak canlı olay: Faz 5 atlandı → .mycl/spec.md yazıldı, devs/ var ama HİÇ app dosyası yok.
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    await writeFile(join(projectRoot, ".mycl", "spec.md"), "# spec", "utf-8");
+  it("BOŞ-BUILD: yalnız .mygort + devs → false (deliverable yok = sahte-yeşil olamaz)", async () => {
+    // Tam olarak canlı olay: Faz 5 atlandı → .mygort/spec.md yazıldı, devs/ var ama HİÇ app dosyası yok.
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    await writeFile(join(projectRoot, ".mygort", "spec.md"), "# spec", "utf-8");
     await mkdir(join(projectRoot, "devs"), { recursive: true });
     expect(await hasDeliverable(projectRoot)).toBe(false);
-    // isExistingProject AYNI projede true döner (.mycl/spec.md'den) → bu yüzden o yetmez, hasDeliverable lazım.
+    // isExistingProject AYNI projede true döner (.mygort/spec.md'den) → bu yüzden o yetmez, hasDeliverable lazım.
     expect(await isExistingProject(projectRoot)).toBe(true);
   });
 

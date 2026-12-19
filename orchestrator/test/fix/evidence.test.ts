@@ -1,5 +1,5 @@
 // fix/evidence — extractSourceLocations saf-fonksiyon testleri (regex'siz
-// token-temelli file:line çıkarımı). git/mycl_errors.db entegrasyonu canlı/manuel.
+// token-temelli file:line çıkarımı). git/mygort_errors.db entegrasyonu canlı/manuel.
 
 import { describe, expect, it } from "vitest";
 import { extractSourceLocations, extractFilePaths } from "../../src/fix/evidence.js";

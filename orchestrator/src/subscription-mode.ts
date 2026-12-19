@@ -11,10 +11,10 @@
 // v15.x (2026-06-04): eski "yan-çağrıyı atla + tek-seferlik not" davranışı kaldırıldı
 // (relevance/özet text-JSON CLI'ya taşındı) — recall/bağlam zenginleştirme paritesi.
 
-import { backendForRole, type MyclConfig } from "./config.js";
+import { backendForRole, type MyGortConfig } from "./config.js";
 
 /** Tüm ajan rolleri (orchestrator/translator/main) "cli" → saf abonelik modu. */
-export function isSubscriptionMode(config: MyclConfig): boolean {
+export function isSubscriptionMode(config: MyGortConfig): boolean {
   return (
     backendForRole(config, "orchestrator") === "cli" &&
     backendForRole(config, "translator") === "cli" &&

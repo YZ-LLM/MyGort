@@ -1,6 +1,6 @@
 // state — proje bazlı state.json okuma/yazma.
 //
-// Yer: <project_root>/.mycl/state.json
+// Yer: <project_root>/.mygort/state.json
 // Atomic write: temp dosyaya yaz → fsync → rename. POSIX rename atomic
 // olduğu için yarım yazılmış state.json riski yok.
 
@@ -22,14 +22,14 @@ import type { State } from "./types.js";
 export const CLOSED_THROUGH_DERIVED_EVENT = "closed-through-derived";
 
 const STATE_FILE = "state.json";
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 
 export class StateError extends Error {
   override readonly name = "StateError";
 }
 
 function statePath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, STATE_FILE);
+  return join(projectRoot, MYGORT_DIR, STATE_FILE);
 }
 
 function defaultState(projectRoot: string): State {
@@ -78,7 +78,7 @@ export async function loadOrInit(projectRoot: string): Promise<State> {
           ts: Date.now(),
           phase: merged.current_phase,
           event: CLOSED_THROUGH_DERIVED_EVENT,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `closed_through=${merged.closed_through} current_phase=${merged.current_phase} (eski durum dosyası; kuşkuda geride)`,
         });
       } catch (e: unknown) {
@@ -97,7 +97,7 @@ export async function loadOrInit(projectRoot: string): Promise<State> {
 }
 
 /**
- * State'i atomik yazar: temp → rename. .mycl/ dizini yoksa oluşturur.
+ * State'i atomik yazar: temp → rename. .mygort/ dizini yoksa oluşturur.
  *
  * v15.2 Core: `withFileLock` ile sarıldı. Multi-instance senaryosunda iki
  * orchestrator aynı projeyi açıp paralel save yaparsa last-write-wins race
@@ -133,7 +133,7 @@ export async function save(state: State): Promise<void> {
       log.error("state", "save lock failed after retries", err);
       emitChatMessage(
         "system",
-        "⚠️ Proje state yazılamadı. Aynı projeyi başka MyCL Studio penceresinde mi açtın? Tek pencerede çalış.",
+        "⚠️ Proje state yazılamadı. Aynı projeyi başka MyGort Studio penceresinde mi açtın? Tek pencerede çalış.",
       );
     }
     throw err;

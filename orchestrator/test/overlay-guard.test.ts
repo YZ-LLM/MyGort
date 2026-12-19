@@ -17,7 +17,7 @@ const GUARD = resolve(dirname(fileURLToPath(import.meta.url)), "..", "overlay-gu
 let root = "";
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-guard-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-guard-"));
   await fs.mkdir(join(root, "src"), { recursive: true });
   await fs.writeFile(join(root, "src", "config.ts"), "export const x = 1;\n");
   await fs.writeFile(join(root, "src", "app.ts"), "export const y = 2;\n");
@@ -158,7 +158,7 @@ describe("kapsam sınırı", () => {
 
 describe("kanarya (--ack)", () => {
   it("işaret dosyasını yazar ve exit 0 döner", async () => {
-    const marker = join(root, ".mycl", "overlay-ack.json");
+    const marker = join(root, ".mygort", "overlay-ack.json");
     const res = spawnSync("node", [GUARD, "--ack", marker], { encoding: "utf-8" });
     expect(res.status).toBe(0);
     const body = JSON.parse(await fs.readFile(marker, "utf-8"));

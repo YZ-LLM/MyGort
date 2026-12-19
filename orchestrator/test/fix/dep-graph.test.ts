@@ -19,7 +19,7 @@ async function write(root: string, rel: string, content: string): Promise<void> 
 describe("fix/dep-graph · JavaScript/TypeScript", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-depg-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-depg-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -98,7 +98,7 @@ describe("fix/dep-graph · JavaScript/TypeScript", () => {
 describe("fix/dep-graph · Python", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-depg-py-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-depg-py-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -125,7 +125,7 @@ describe("fix/dep-graph · Python", () => {
 describe("fix/dep-graph · graceful", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-depg-empty-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-depg-empty-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

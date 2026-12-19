@@ -1,6 +1,6 @@
 // sound — cevap-bekleme sesi (asset'siz Web Audio bip).
 //
-// Amaç (YZLLM 2026-07-03): MyCL kullanıcıdan cevap beklerken (askq) duyulur bir bip çalsın →
+// Amaç (YZLLM 2026-07-03): MyGort kullanıcıdan cevap beklerken (askq) duyulur bir bip çalsın →
 // kullanıcı başka işle uğraşırken kaçırmasın. Dosya/asset YOK → mevcut CSP değişmez
 // (tauri.conf.json'da media-src tanımsız; data:/dosya sesi CSP genişletmesi gerektirirdi,
 // oscillator gerektirmez). Tamamen bellek-içi; "unsafe-* yok" kuralına dokunmaz.

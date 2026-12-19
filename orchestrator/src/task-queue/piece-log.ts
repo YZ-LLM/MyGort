@@ -1,5 +1,5 @@
 // task-queue/piece-log — Prompt 194 (Ümit'in isteği, 2026-12-07): "…2 csv dosyası tutarak loglayabilir. … önemli olan herşeyin
-// düzgün loglanması." İki dosya, `.mycl/` altında:
+// düzgün loglanması." İki dosya, `.mygort/` altında:
 //   is-parcalari.csv       — iş başına bir satır (iş parçası, bölünmeyen iş, bölünen üst iş). Kuyruktan her yazımda yeniden
 //                            üretilir; kuyruktan silinen işin satırı "silindi" durumuyla kalır.
 //   is-parcasi-fazlari.csv — iş × faz geçişi başına bir satır. Faz başlarken "sürüyor" yazılır; bitince sonucu (geçti, düştü,
@@ -8,7 +8,7 @@
 // Her yazım bütün dosyayı geçici dosyaya yazıp yerine taşır (yarım dosya kalmaz). Yazılamazsa hata fırlatılır; çağıran görünür
 // yazar (kural 4).
 //
-// Neden ayrı modül (kural 15): MyCL'de CSV yazan bir modül yok (kayıtlar NDJSON: audit.log, cost.jsonl, task-queue.jsonl). Yeni
+// Neden ayrı modül (kural 15): MyGort'de CSV yazan bir modül yok (kayıtlar NDJSON: audit.log, cost.jsonl, task-queue.jsonl). Yeni
 // bir depo değil: iş tablosu kuyruktan üretilir, faz satırlarının sonucu denetim kaydından okunur; faz tablosunun tek kaynağı
 // kendi dosyasıdır (başka kopyası yok).
 
@@ -338,7 +338,7 @@ async function rootLog(root: string): Promise<RootLog> {
   if (have) return have;
   let rows: PhaseRow[] = [];
   try {
-    rows = parsePhasesCsv(await fs.readFile(join(root, ".mycl", PIECE_PHASES_CSV), "utf-8"));
+    rows = parsePhasesCsv(await fs.readFile(join(root, ".mygort", PIECE_PHASES_CSV), "utf-8"));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`${PIECE_PHASES_CSV} okunamadı: ${String(e)}`);
   }
@@ -356,8 +356,8 @@ async function atomicWrite(path: string, content: string): Promise<void> {
 
 async function writeBoth(root: string, log: RootLog, items: readonly TaskQueueItem[]): Promise<void> {
   fillEstimates(log.rows, items);
-  const phasesPath = join(root, ".mycl", PIECE_PHASES_CSV);
-  const piecesPath = join(root, ".mycl", PIECES_CSV);
+  const phasesPath = join(root, ".mygort", PIECE_PHASES_CSV);
+  const piecesPath = join(root, ".mygort", PIECES_CSV);
   await atomicWrite(phasesPath, renderPhasesCsv(log.rows)).catch((e: unknown) => {
     throw new Error(`${PIECE_PHASES_CSV} yazılamadı: ${String(e)}`);
   });

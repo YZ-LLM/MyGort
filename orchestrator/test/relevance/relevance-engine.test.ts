@@ -12,7 +12,7 @@ import {
 import type { Chunk } from "../../src/relevance/types.js";
 import * as classifier from "../../src/relevance/classifier.js";
 import type { State } from "../../src/types.js";
-import type { MyclConfig } from "../../src/config.js";
+import type { MyGortConfig } from "../../src/config.js";
 
 const chunk = (id: string, text: string): Chunk => ({
   id,
@@ -107,11 +107,11 @@ describe("relevance/engine · audit_phase post-filter", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-engine-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-engine-"));
     // 3 farklı fazdan audit event yaz
-    await appendAudit(projectRoot, { ts: 1, phase: 5, event: "ui-file-write", caller: "mycl-orchestrator", detail: "wrote App.tsx" });
-    await appendAudit(projectRoot, { ts: 2, phase: 8, event: "tdd-green", caller: "mycl-orchestrator" });
-    await appendAudit(projectRoot, { ts: 3, phase: 8, event: "tdd-red", caller: "mycl-orchestrator" });
+    await appendAudit(projectRoot, { ts: 1, phase: 5, event: "ui-file-write", caller: "mygort-orchestrator", detail: "wrote App.tsx" });
+    await appendAudit(projectRoot, { ts: 2, phase: 8, event: "tdd-green", caller: "mygort-orchestrator" });
+    await appendAudit(projectRoot, { ts: 3, phase: 8, event: "tdd-red", caller: "mygort-orchestrator" });
   });
 
   afterEach(async () => {
@@ -131,7 +131,7 @@ describe("relevance/engine · audit_phase post-filter", () => {
       // YZLLM 2026-06-12: varsayılan backend artık "auto" (→ limit yoksa cli). Bu test API yolunu (classifier.
       // scoreChunks) stub'lar → backend'i AÇIKÇA "api" sabitle ki isSubscriptionMode false olsun, scoreChunksViaCli'ye sapmasın.
       agent_backends: { orchestrator: "api", translator: "api", main: "api" },
-    } as MyclConfig;
+    } as MyGortConfig;
     const fakeState: State = {
       current_phase: 7,
       session_id: "s",

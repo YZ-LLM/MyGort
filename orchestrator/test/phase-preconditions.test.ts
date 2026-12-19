@@ -2,7 +2,7 @@
 //
 // NEDEN (2026-09-17): genel bir önkoşul yapısı yoktu. Diskteki artefakta bakan ÜÇ ayrı ad-hoc
 // kontrol vardı ve Faz 7'de hiç kontrol yoktu — spec olmadan da veritabanı tasarımına giriliyordu.
-// Dahası artefaktın yeri üç ayrı yerde biliniyordu; ayrıştıkları için mesaj `.mycl/spec.md` derken
+// Dahası artefaktın yeri üç ayrı yerde biliniyordu; ayrıştıkları için mesaj `.mygort/spec.md` derken
 // kontrol `devs/_pending/<ts>/iter-spec.md` yapıyordu ve var olan bir dosya yanlış yerde arandı.
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
@@ -16,7 +16,7 @@ import { PHASE_SPECS } from "../src/phase-registry.js";
 const TS = 1789492860037; // klasör adı yerel saatten üretilir → testte SABİT yazılmaz
 let root = "";
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-precond-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-precond-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -48,7 +48,7 @@ describe("declaredArtifact — yazıcıyla AYNI yolu çözer", () => {
 
   it("damga yokken bildirilen yolu kullanır (geriye uyum)", () => {
     const d = declaredArtifact(faz4(), { project_root: root, iteration_started_at: undefined });
-    expect(d?.rel).toBe(".mycl/spec.md");
+    expect(d?.rel).toBe(".mygort/spec.md");
   });
 
   it("çıktı bildirmeyen faz için null (codegen/qa/mekanik)", () => {
@@ -90,7 +90,7 @@ describe("checkPreconditions", () => {
     if (r.ok) throw new Error("beklenmedik");
     expect(r.severity).toBe("block");
     expect(r.message).toContain("devs/_pending/");
-    expect(r.message).not.toContain(".mycl/spec.md"); // yanlış yol söyleyen eski metnin kilidi
+    expect(r.message).not.toContain(".mygort/spec.md"); // yanlış yol söyleyen eski metnin kilidi
   });
 
   it("Faz 7: spec yoksa WARN — bugüne kadar hiç kontrol yoktu, akış kırılmamalı", async () => {

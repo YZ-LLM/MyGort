@@ -81,8 +81,8 @@ describe("renderTrimReport / renderTrimChatSummary", () => {
     expect(r).toContain("bulunamadı");
   });
   it("chat özeti aday varken potansiyel tasarrufu, yokken 'çıkmadı'ı belirtir", () => {
-    expect(renderTrimChatSummary(sizes, cands, ".mycl/x.md")).toContain("kesilebilir");
-    expect(renderTrimChatSummary(sizes, [], ".mycl/x.md")).toContain("çıkmadı");
+    expect(renderTrimChatSummary(sizes, cands, ".mygort/x.md")).toContain("kesilebilir");
+    expect(renderTrimChatSummary(sizes, [], ".mygort/x.md")).toContain("çıkmadı");
   });
   it("rapor yazılamadıysa (reportPath=null) chat özeti rapora YÖNLENDİRMEZ (KATI #4)", () => {
     const s = renderTrimChatSummary(sizes, cands, null);

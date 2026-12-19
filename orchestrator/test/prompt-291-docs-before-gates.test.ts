@@ -10,7 +10,7 @@ import { codeText, oneLine } from "./helpers/source-text.js";
 import { valueChangedKeys, valueChanges } from "../src/behavior-consent.js";
 import { approvedChangesSection, buildLivingDocsPrompt, liveDocSources } from "../src/living-docs.js";
 import { specRemovalCoveredLines, supersededVerifyBlocks, supersededVerifySection } from "../src/planned-deletion.js";
-import { layoutFromConfig, MYCL_GENERATED_E2E_MARK } from "../src/playwright-setup.js";
+import { layoutFromConfig, MYGORT_GENERATED_E2E_MARK } from "../src/playwright-setup.js";
 import { unmatchedBaseLines } from "../src/gate-autofix.js";
 import { formatIterationTs } from "../src/devs-paths.js";
 import type { State } from "../src/types.js";
@@ -27,7 +27,7 @@ describe("A: belge adımı kesin kapılardan önce", () => {
     const fn = idx.slice(idx.indexOf("async function refreshDocsBeforeGates("), idx.indexOf("async function refreshDevsRecords("));
     expect(fn).toContain("approvedSpecChanges(state)");
   });
-  it("MyCL kayıtları prototipten önce (eski sıra); açılış yolu da yazar; kılavuz görüntüleri belge taze kaldıysa çekilmez", () => {
+  it("MyGort kayıtları prototipten önce (eski sıra); açılış yolu da yazar; kılavuz görüntüleri belge taze kaldıysa çekilmez", () => {
     const end = idx.slice(idx.indexOf("const endVerdict = await emitPipelineEndSummary(state)"));
     expect(end.indexOf("await recordsThenPrototype(state, cfg, endVerdict);")).toBeLessThan(end.indexOf("await runTaskCompletionSteps(state);"));
     const rtp = idx.slice(idx.indexOf("async function recordsThenPrototype("), idx.indexOf("async function recordsThenPrototype(") + 700);
@@ -50,9 +50,9 @@ describe("A: temel proje kopyası", () => {
     root = await mkdtemp(join(tmpdir(), "p291-"));
   });
   afterEach(async () => rm(root, { recursive: true, force: true }));
-  it("proje kopyası varsa o, yoksa .mycl kopyası", async () => {
+  it("proje kopyası varsa o, yoksa .mygort kopyası", async () => {
     const state = { project_root: root } as unknown as State;
-    expect((await liveDocSources(state)).guideTr).toBe(join(".mycl", "user-guide.md"));
+    expect((await liveDocSources(state)).guideTr).toBe(join(".mygort", "user-guide.md"));
     await mkdir(join(root, "docs"), { recursive: true });
     await writeFile(join(root, "docs", "kullanim-kilavuzu.md"), "# Kılavuz\n");
     expect((await liveDocSources(state)).guideTr).toBe(join("docs", "kullanim-kilavuzu.md"));
@@ -82,8 +82,8 @@ describe("A: onaylı değişiklik listesi", () => {
 });
 
 describe("B: kaldırılan özelliğin yardımcısı", () => {
-  const REL = "mycl-e2e/bug-1797484438585.spec.ts";
-  const head = [MYCL_GENERATED_E2E_MARK, "import { test, expect } from '@playwright/test';"];
+  const REL = "mygort-e2e/bug-1797484438585.spec.ts";
+  const head = [MYGORT_GENERATED_E2E_MARK, "import { test, expect } from '@playwright/test';"];
   const helper = (kw: string) => [`${kw} categoryCell(page, title) {`, "  return rowFor(page, title).locator('td').nth(2);", "}"];
   const ac2 = ["test('AC2: kitap eklenir', async ({ page }) => {", "  await page.click('Ekle');", "  await expect(categoryCell(page, 'Yeni')).toHaveText('Roman');", "});"];
   const ac5 = ["test('AC5: Kategori sütunu görünür', async ({ page }) => {", "  await expect(categoryCell(page, 'Eski')).toBeVisible();", "});"];
@@ -143,7 +143,7 @@ describe("C: önceki doğrulama testleri açıkça", () => {
     const { dir, suffix } = layoutFromConfig(null);
     await mkdir(join(root, dir), { recursive: true });
     const body = [
-      MYCL_GENERATED_E2E_MARK,
+      MYGORT_GENERATED_E2E_MARK,
       "import { test, expect } from '@playwright/test';",
       "test('AC5: tablo sütunları korunur', async ({ page }) => {",
       "  await expect(page.getByRole('columnheader', { name: 'Kategori' })).toBeVisible();",

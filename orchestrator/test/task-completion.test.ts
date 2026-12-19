@@ -39,7 +39,7 @@ describe("decideTaskCompletion", () => {
     }
   });
 
-  it("REGRESYON KİLİDİ: MyCL'in kendi pipeline sonu çıktıları kanıt SAYILMAZ", () => {
+  it("REGRESYON KİLİDİ: MyGort'in kendi pipeline sonu çıktıları kanıt SAYILMAZ", () => {
     // living-docs + kılavuz görselleri HER koşuda yazılır; kanıt sayılsalardı düzeltme etkisiz olurdu.
     const d = decideTaskCompletion({
       ...base,
@@ -120,9 +120,9 @@ describe("decideTaskCompletion", () => {
 });
 
 describe("filterAgentAuthored", () => {
-  it("MyCL'in kendi çıktılarını eler, gerçek kaynak dosyalarını bırakır", () => {
+  it("MyGort'in kendi çıktılarını eler, gerçek kaynak dosyalarını bırakır", () => {
     const out = filterAgentAuthored([
-      ".mycl/features.md",
+      ".mygort/features.md",
       "devs/2026-07-30/meta.json",
       "public/docs/guide-shots/home.png",
       "README.md",
@@ -147,7 +147,7 @@ describe("filterAgentAuthored", () => {
   });
 
   it("Windows tarzı ters bölü yollarında da eler (çapraz platform)", () => {
-    expect(filterAgentAuthored([".mycl\\audit.log", "src\\a.ts"])).toEqual(["src\\a.ts"]);
+    expect(filterAgentAuthored([".mygort\\audit.log", "src\\a.ts"])).toEqual(["src\\a.ts"]);
   });
 });
 
@@ -216,7 +216,7 @@ describe("decideTaskCompletion — mercek doğrulama işi (prompt 124)", () => {
 
 // Prompt 220 (deneme 228): kod yazan ajan dosyaları kabukla yazdı (Bash 22, Write 0); yazma olayı olmadığı için biten iş "hiçbir
 // dosya değişmedi" diye kuyruğa döndü ve Faz 1'den yeniden koştu. Çağıran artık istek tabanından beri değişen proje dosyalarını
-// (MyCL'in kendi çıktıları elenmiş) `agentAuthoredFiles` olarak verir.
+// (MyGort'in kendi çıktıları elenmiş) `agentAuthoredFiles` olarak verir.
 describe("decideTaskCompletion — dosya durumu kanıtı (prompt 220)", () => {
   const p17 = [ev("living-docs-update"), ev("guide-shots-generated"), ev("phase-17-complete")];
   const shellWritten = ["tests/conftest.py", "tests/helpers.py", "app/db.py", "features/shipment_tracking.feature"];
@@ -232,9 +232,9 @@ describe("decideTaskCompletion — dosya durumu kanıtı (prompt 220)", () => {
     });
   });
 
-  it("yalnız MyCL'in kendi dosyaları değişmiş → süzgeçten boş çıkar, R4 aynen: kuyruğa döner", () => {
+  it("yalnız MyGort'in kendi dosyaları değişmiş → süzgeçten boş çıkar, R4 aynen: kuyruğa döner", () => {
     const own = filterAgentAuthored([
-      ".mycl/audit.log",
+      ".mygort/audit.log",
       "devs/2026-12-10/spec.md",
       "docs/kullanim-kilavuzu.md",
       "docs/guide-shots/tr/anasayfa.png",
@@ -275,7 +275,7 @@ describe("decideTaskCompletion — dosya durumu kanıtı (prompt 220)", () => {
     expect(decideTaskCompletion({ ...base, deliverableExists: false, events: p17, agentAuthoredFiles: shellWritten }).verdict).toBe("requeue");
     const r1 = decideTaskCompletion({ ...base, iterationWindowKnown: false, events: p17, agentAuthoredFiles: shellWritten });
     expect(r1.verdict === "done" && r1.evidence.kind).toBe("window-unknown");
-    // yalnız MyCL'in akış sonu olayları varken ölçüm istenir
+    // yalnız MyGort'in akış sonu olayları varken ölçüm istenir
     expect(needsFileStateEvidence({ ...base, events: p17 })).toBe(true);
   });
 
@@ -284,7 +284,7 @@ describe("decideTaskCompletion — dosya durumu kanıtı (prompt 220)", () => {
   });
 });
 
-describe("fileStateEvidenceFiles — MyCL'in tek seferlik yazımları kanıt değil (prompt 221)", () => {
+describe("fileStateEvidenceFiles — MyGort'in tek seferlik yazımları kanıt değil (prompt 221)", () => {
   it("kaynak kapsamı: ajanın kaynak ve test dosyası kalır; kurulum, ayar, bildirim, kilit, şablon ve E2E klasörü elenir", () => {
     expect(
       fileStateEvidenceFiles([
@@ -295,8 +295,8 @@ describe("fileStateEvidenceFiles — MyCL'in tek seferlik yazımları kanıt de�
         "vite.config.ts",
         "eslint.config.js",
         ".ts-prunerc.json",
-        "mycl-e2e/smoke.e2e.ts",
-        "mycl-e2e/auth.setup.ts",
+        "mygort-e2e/smoke.e2e.ts",
+        "mygort-e2e/auth.setup.ts",
         "package.json",
         "package-lock.json",
         ".gitignore",
@@ -309,7 +309,7 @@ describe("fileStateEvidenceFiles — MyCL'in tek seferlik yazımları kanıt de�
       ]),
     ).toEqual(["app/db.py", "src/App.tsx", "tests/test_db.py"]);
   });
-  it("iç içe yapılandırma (kök dışı) ve iç içe mycl-e2e adı olmayan klasör ajanın işi sayılır", () => {
-    expect(fileStateEvidenceFiles(["src/app/app.config.ts", "web/mycl-e2e-notes.ts"])).toEqual(["src/app/app.config.ts", "web/mycl-e2e-notes.ts"]);
+  it("iç içe yapılandırma (kök dışı) ve iç içe mygort-e2e adı olmayan klasör ajanın işi sayılır", () => {
+    expect(fileStateEvidenceFiles(["src/app/app.config.ts", "web/mygort-e2e-notes.ts"])).toEqual(["src/app/app.config.ts", "web/mygort-e2e-notes.ts"]);
   });
 });

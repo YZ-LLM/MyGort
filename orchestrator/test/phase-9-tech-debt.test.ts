@@ -138,7 +138,7 @@ const asState = (project_root: string, fix_checkpoint_ref?: string): State =>
 describe("phase-9-tech-debt · collectIterationTechDebt (git entegrasyon)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-p9td-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-p9td-"));
     await mkdir(join(dir, "src"), { recursive: true });
   });
   afterEach(async () => {

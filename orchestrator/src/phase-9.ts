@@ -26,7 +26,7 @@ import {
   type PostReviewFocus,
 } from "./phase-9-tech-debt.js";
 import { type ToolDef } from "./claude-api.js";
-import { backendForRole, type MyclConfig } from "./config.js";
+import { backendForRole, type MyGortConfig } from "./config.js";
 import {
   runDebateReview,
   DEBATE_AXES,
@@ -75,7 +75,7 @@ const TOOL_ASK_RISK: ToolDef = {
     type: "object",
     // YZLLM 2026-06-13 ("orkestratör cevap vermedi"): suggested_answer ZORUNLU — sen incelemecisin,
     // her zaman bir öneri ver. Bu olmadan auto-answer (Oto-cevap) ASLA ateşlenmiyordu (composeQuestion
-    // suggested_en=null) → her risk-kararı kullanıcıya düşüyordu. Bununla, Oto-cevap açıkken MyCL kendi yanıtlar.
+    // suggested_en=null) → her risk-kararı kullanıcıya düşüyordu. Bununla, Oto-cevap açıkken MyGort kendi yanıtlar.
     required: ["question", "options", "suggested_answer"],
     properties: {
       question: { type: "string" },
@@ -130,7 +130,7 @@ const TOOL_COMPLETE: ToolDef = {
             ask_user: {
               type: "boolean",
               description:
-                "REQUIRED for an out-of-scope note (decision 'rule', detail starting with the out-of-scope prefix): true = MyCL " +
+                "REQUIRED for an out-of-scope note (decision 'rule', detail starting with the out-of-scope prefix): true = MyGort " +
                 "asks the user now whether to add the protection anyway (the run waits); false = only shown in the summary.",
             },
             ask_user_reason: {
@@ -209,7 +209,7 @@ export function riskFixScopeBoundary(outOfScope: string): string {
 }
 
 /**
- * SAF (prompt 68): bu yinelemede Faz 8'in düşman testinin bulguları (`adversarial-test-fail`; ajanın bildirdiği ya da MyCL'in
+ * SAF (prompt 68): bu yinelemede Faz 8'in düşman testinin bulguları (`adversarial-test-fail`; ajanın bildirdiği ya da MyGort'in
  * gözlediği kırmızı testler) Faz 9 bağlamına giden bölüm. Yoksa boş.
  */
 type AuditLike = { phase?: number; event?: string; ts?: number; detail?: unknown };
@@ -251,7 +251,7 @@ export function adversarialFindingsSection(events: ReadonlyArray<AuditLike>, sin
   const lines = found.map((e) => `- ${String(e.detail ?? "").slice(0, 300)}`);
   return (
     "\n\n## Phase 8 independent adversarial tester findings (THIS iteration)\n" +
-    "These are AC-violation findings (or red adversarial tests MyCL observed) — NOT pre-existing breakage; judge them as real risks:\n" +
+    "These are AC-violation findings (or red adversarial tests MyGort observed) — NOT pre-existing breakage; judge them as real risks:\n" +
     lines.join("\n")
   );
 }
@@ -334,7 +334,7 @@ export class Phase9Controller {
   private focus: PostReviewFocus | null = null;
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   constructor(deps: PhaseDeps) {
     this.state = deps.state;
@@ -414,7 +414,7 @@ export class Phase9Controller {
     ]);
     // Prompt 200: bulucuların incelemesine açık dosya listesi — odaklı incelemede satır aralıklarıyla fark ve kapsam kuralı.
     const changedFilesText = this.focus ? renderPostReviewFocus(this.focus) : renderChangedFilesList(techDebt);
-    // Prompt 68 inceleme bulgusu: Faz 8'in düşman testi bulguları (ajanın bildirdiği ya da MyCL'in ondan sonraki takım
+    // Prompt 68 inceleme bulgusu: Faz 8'in düşman testi bulguları (ajanın bildirdiği ya da MyGort'in ondan sonraki takım
     // koşusunda gördüğü kırmızı) Faz 9'a hiç ulaşmıyordu — ilgililik süzgeci yalnız Faz 9 olaylarını alıyor. İleti "Faz 9 ele
     // alacak" diyordu; bu yinelemenin bulguları bağlama açıkça eklenir.
     const iterAudit = await readAuditLog(this.state.project_root).catch(() => []);
@@ -437,13 +437,13 @@ export class Phase9Controller {
       ts: Date.now(),
       phase: 9,
       event: "phase-9-tech-debt-scan",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `scanned=${techDebt.scannedCount} findings=${techDebt.totalFindings}${techDebt.truncated ? " (truncated)" : ""} base=${techDebt.base ?? "head"}`,
     });
 
     // Layer C (davranış-onayı): bu iterasyonda ONAYLANAN davranış değişikliği var ama HİÇ `.feature`
     // güncellenmemişse → yaşayan dokümantasyon koddan geri kalmış olabilir. Bloke DEĞİL — görünür risk
-    // bayrağı (eksik `.feature` takılma döngüsü tehlikesi; gate'e eklenmez). MyCL projeleri için (foreign
+    // bayrağı (eksik `.feature` takılma döngüsü tehlikesi; gate'e eklenmez). MyGort projeleri için (foreign
     // consent.jsonl'e yazmaz → doğal no-op).
     // Prompt 200: odaklı incelemede bu uyarı yinelenmez (ilk inceleme aynı isteğin onaylarını zaten değerlendirdi).
     const staleConsented = this.focus ? [] : await checkConsentStaleArtifacts(this.state).catch(() => [] as string[]);
@@ -452,7 +452,7 @@ export class Phase9Controller {
         ts: Date.now(),
         phase: 9,
         event: "behavior-consent-stale-artifact",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${staleConsented.length} onaylı davranış değişikliği ama bu iterasyonda .feature güncellenmedi`,
       });
       emitChatMessage(
@@ -476,7 +476,7 @@ export class Phase9Controller {
         ts: Date.now(),
         phase: 9,
         event: "phase-9-reviewer-model",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `writer=${r.writerId} reviewer=${r.reviewer.modelId} reason=${r.reason}`,
       });
     }
@@ -503,7 +503,7 @@ export class Phase9Controller {
         ts: Date.now(),
         phase: 9,
         event: "phase-9-regression-inputs",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail:
           `dependents=${regression.dependents?.length ?? "n/a"} ` +
           `old_tests_changed=${regression.oldTests ? oldChanged.length : "n/a"} old_tests_deleted=${regression.oldTests ? oldDeleted.length : "n/a"}`,
@@ -555,7 +555,7 @@ export class Phase9Controller {
           ts: Date.now(),
           phase: 9,
           event: "blindspot-lens-refuted",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `risk=${r.risk.slice(0, 120)} reason=${r.reason.slice(0, 300)}`,
         }).catch(() => {});
       }
@@ -575,7 +575,7 @@ export class Phase9Controller {
           emitChatMessage("system", `⚠️ Çürütülen düşman testi bulgusunun kırmızı testi kaldırılamadı (${String(e).slice(0, 120)}) — takım kırmızı kalabilir.`);
         });
       }
-      // Prompt 244: MyCL'in yinelenen istek dökümünden ürettiği bulgu çürütülünce de sessiz düşmez — giriş noktası ve gerekçe
+      // Prompt 244: MyGort'in yinelenen istek dökümünden ürettiği bulgu çürütülünce de sessiz düşmez — giriş noktası ve gerekçe
       // denetim kaydına (sayım phase-9-complete ayrıntısında, adlar Faz 9 özet satırında).
       const inventory = review.duplicateInventory;
       for (const r of inventory?.status === "ok" ? (inventory.refuted ?? []) : []) {
@@ -583,7 +583,7 @@ export class Phase9Controller {
           ts: Date.now(),
           phase: 9,
           event: "duplicate-inventory-refuted",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `entry=${r.entry.slice(0, 200)} reason=${r.reason.slice(0, 300)}`,
         }).catch(() => {});
       }
@@ -614,7 +614,7 @@ export class Phase9Controller {
           ts: Date.now(),
           phase: 9,
           event: "risk-decision",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `${d.decision}[${d.fix_phase ?? "?"}]=${d.risk.slice(0, 80)}`,
         });
       }
@@ -622,7 +622,7 @@ export class Phase9Controller {
         ts: Date.now(),
         phase: 9,
         event: "phase-9-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         // Prompt 226: sona kapsam etiketi düzeltmesi ve okunamayan hüküm sayıları eklenir (önceki kısım aynı).
         detail: `debate: ${review.confirmedCount}/${review.rawCount} doğrulandı (${fixN} fix, ${ruleN} rule, ${scopeN} scope); ${review.axisOk}/${review.axisCount} eksen; ${reviewCheckCounts(review)}`,
       });
@@ -670,7 +670,7 @@ export class Phase9Controller {
         CONVERSATION_CONTEXT: convSection,
       });
       // EDD (foreign): mevcut davranış zemini prompt'un sonuna (inline özet + Read'li CLI backend için edd-analysis.md
-      // pointer — grounding koşullu üretir). Debate yoluyla parite. MyCL'de "" (no-op).
+      // pointer — grounding koşullu üretir). Debate yoluyla parite. MyGort'de "" (no-op).
       systemPrompt += eddGrounding + impactContextForAgent(this.state) + e2eContractSection(e2eContractFor(this.config.features));
     } catch (err) {
       log.error("phase-9", "template load failed", err);
@@ -730,7 +730,7 @@ export class Phase9Controller {
         ts: Date.now(),
         phase: 9,
         event: "risk-decision",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${d.decision}=${d.risk.slice(0, 80)}`,
       });
     }
@@ -855,7 +855,7 @@ export class Phase9Controller {
    */
   private async recordReviewChecks(review: Pick<DebateReviewResult, "scopeLabel" | "unreadableVerdicts">): Promise<void> {
     const write = (event: string, detail: string) =>
-      appendAudit(this.state.project_root, { ts: Date.now(), phase: 9, event, caller: "mycl-orchestrator", detail }).catch((e) =>
+      appendAudit(this.state.project_root, { ts: Date.now(), phase: 9, event, caller: "mygort-orchestrator", detail }).catch((e) =>
         log.warn("phase-9", `${event} kaydı yazılamadı`, e),
       );
     for (const r of review.scopeLabel ?? []) await write(RISK_SCOPE_LABEL_EVENT, JSON.stringify(r));
@@ -875,7 +875,7 @@ export class Phase9Controller {
       ts: Date.now(),
       phase: 9,
       event: RISK_SCOPE_QUESTION_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: JSON.stringify(r),
     });
   }

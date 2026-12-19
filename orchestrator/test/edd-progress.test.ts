@@ -69,7 +69,7 @@ describe("edd/progress · resumable ledger", () => {
     await appendEddUnit(root, { unit: "src/a.ts", status: "pending", ts: 1 });
     // Elle bozuk satır ekle (yarım-yazım simülasyonu)
     const { appendFile } = await import("node:fs/promises");
-    await appendFile(join(root, ".mycl", "edd-progress.jsonl"), '{"unit":"src/b.ts","stat', "utf-8");
+    await appendFile(join(root, ".mygort", "edd-progress.jsonl"), '{"unit":"src/b.ts","stat', "utf-8");
     const m = await readEddProgress(root);
     expect(m.get("src/a.ts")?.status).toBe("pending"); // sağlam kayıt okundu
     expect(m.has("src/b.ts")).toBe(false); // bozuk satır atlandı

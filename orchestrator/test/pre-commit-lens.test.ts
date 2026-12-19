@@ -18,9 +18,9 @@ import {
   runBlindspotLens,
   type LensResult,
 } from "../src/pre-commit-lens.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
-const cfg = {} as unknown as MyclConfig;
+const cfg = {} as unknown as MyGortConfig;
 
 describe("parseBlindspots (SAF)", () => {
   it("geçerli dizi → tüm alanlar", () => {

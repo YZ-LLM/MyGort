@@ -1,6 +1,6 @@
 // fix-snapshot — otomatik düzeltmeden ÖNCE geri-alınabilir yedek (YZLLM 2026-06-10: "oto-cevap açıkken durmasın,
 // darboğazda devam etsin" → otonom düzeltme GÜVENLİ olmalı). Git deposunda checkpoint (ucuz); git YOKSA kaynak
-// ağacını `.mycl/backups/<ts>/`'a kopyalar (node_modules vb. hariç). Yanlış oto-düzeltme geri alınabilir.
+// ağacını `.mygort/backups/<ts>/`'a kopyalar (node_modules vb. hariç). Yanlış oto-düzeltme geri alınabilir.
 
 import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
@@ -11,7 +11,7 @@ import { log } from "./logger.js";
 import { globalConfigDir } from "./paths.js";
 
 // Yedeklenmeyen + restore'da SİLİNMEYEN top-level dizinler. node_modules/.git/dist vb. ağır/türetilmiş;
-// .mycl (MyCL state) + error_folder (hata kataloğu) BİLEREK korunur — rollback "MyCL state ve hata kataloğu
+// .mygort (MyGort state) + error_folder (hata kataloğu) BİLEREK korunur — rollback "MyGort state ve hata kataloğu
 // korundu" sözünü tutar (YZLLM 2026-06-12: error_folder eklendi — yoksa ayna-restore onu da geri alırdı).
 const EXCLUDE_TOP = new Set([
   "node_modules",
@@ -21,12 +21,12 @@ const EXCLUDE_TOP = new Set([
   ".next",
   "out",
   "coverage",
-  ".mycl",
+  ".mygort",
   "error_folder",
   ".turbo",
   ".cache",
   ".vite",
-  ".venv", // prompt 86: MyCL'in kurduğu Python ortamı (yeniden üretilebilir)
+  ".venv", // prompt 86: MyGort'in kurduğu Python ortamı (yeniden üretilebilir)
   "venv",
 ]);
 
@@ -38,11 +38,11 @@ export interface FixSnapshot {
   takenAt?: number;
 }
 
-/** Proje başına tutulacak kopya-yedek sayısı (YZLLM 2026-06-27). Eskiler budanır → ~/.mycl/backups şişmez. */
+/** Proje başına tutulacak kopya-yedek sayısı (YZLLM 2026-06-27). Eskiler budanır → ~/.mygort/backups şişmez. */
 const BACKUP_KEEP = 3;
 
 /**
- * SAF-yan-etkili: bir projenin ~/.mycl/backups altındaki `<proje>-autofix-<ts>` kopya-yedeklerinden EN YENİ
+ * SAF-yan-etkili: bir projenin ~/.mygort/backups altındaki `<proje>-autofix-<ts>` kopya-yedeklerinden EN YENİ
  * `keep` taneyi tut, eskileri sil. ts = dizin adındaki epoch son-eki (sayısal sırala, en yeni kalır). Yalnız
  * BU projenin yedeklerine dokunur (prefix + sayısal son-ek eşleşmesi). Fail-soft: hata budanmayı atlar, snapshot'ı
  * bozmaz. Test edilebilir (backupsRoot dışarıdan verilir). */
@@ -80,7 +80,7 @@ export async function pruneProjectBackups(
 
 /**
  * Kaynak ağacını `destDir`'e kopyalar; EXCLUDE_TOP'taki üst dizinler (node_modules, .git, dist, build,
- * .mycl…) kopyalanmaz. `destDir` projenin DIŞINDA olmalı (`fs.cp` bir dizini kendi altına kopyalayamaz).
+ * .mygort…) kopyalanmaz. `destDir` projenin DIŞINDA olmalı (`fs.cp` bir dizini kendi altına kopyalayamaz).
  * `snapshotBeforeAutofix`'in kopya adımıdır; Faz 5 rötuşu da "koşu hiçbir kaynak dosyayı değiştirmedi"
  * kanıtı için aynı kopyayı alıp `changedFilesVsSnapshot` ile karşılaştırır (tek dışlama listesi, tek
  * karşılaştırma). Hata fırlatır — çağıran karar verir.
@@ -99,7 +99,7 @@ export async function copySourceTree(projectRoot: string, destDir: string): Prom
 }
 
 /**
- * Oto-düzeltme öncesi snapshot. Git temizse git-checkpoint (ref). Değilse kaynak kopyası (.mycl/backups).
+ * Oto-düzeltme öncesi snapshot. Git temizse git-checkpoint (ref). Değilse kaynak kopyası (.mygort/backups).
  * İkisi de olmazsa görünür uyarı + {none} (düzeltme yine uygulanır ama geri-alma yok — dürüstçe söylenir).
  * `nowTs` dışarıdan verilir (test determinizmi; runtime Date.now()).
  */
@@ -127,7 +127,7 @@ export async function snapshotBeforeAutofix(
     if (arm) armRollback(snap);
     return snap;
   }
-  // 2. Git yok/kirli → kaynak ağacını yedekle. Hedef proje DIŞINDA (~/.mycl/backups) — `fs.cp` bir dizini kendi
+  // 2. Git yok/kirli → kaynak ağacını yedekle. Hedef proje DIŞINDA (~/.mygort/backups) — `fs.cp` bir dizini kendi
   // alt-dizinine kopyalayamaz; ayrıca yedek projeyi kirletmez + proje işlemlerinden etkilenmez.
   try {
     const backupsRoot = join(globalConfigDir(), "backups");
@@ -137,7 +137,7 @@ export async function snapshotBeforeAutofix(
     emitChatMessage(
       "system",
       arm
-        ? "📌 Snapshot alındı (`~/.mycl/backups`) — git yok ama kaynak yedeklendi; silinen/yanlış değişen dosya oradan geri alınır."
+        ? "📌 Snapshot alındı (`~/.mygort/backups`) — git yok ama kaynak yedeklendi; silinen/yanlış değişen dosya oradan geri alınır."
         : `📌 Faz başı yedeği alındı (\`${dir}\`) — elle geri dönüş içindir; otomatik geri almanın hedefi değildir.`,
     );
     const snap: FixSnapshot = { method: "copy", dir, takenAt: nowTs };
@@ -210,7 +210,7 @@ const CHANGED_DIFF_MAX_BYTES = 8 * 1024 * 1024;
  * → imkansız-repro döngüsü. Bu, copy-yedek ile projeyi İÇERİK-farkıyla karşılaştırır (Bash/sed dahil her aracı
  * yakalar; git parity). `method!=="copy" || !dir` → null (çağıran git yolunu korur). Herhangi bir okuma hatasında
  * (izin/IO) NULL döner (FAIL-SAFE: eksik listeyle "test-only" sanıp repro'yu yanlışlıkla düşürme; repro zorunlu kalır).
- * EXCLUDE_TOP (node_modules/.git/.mycl/dist…) atlanır. SAF-değil (fs). Proje-relative yol döner.
+ * EXCLUDE_TOP (node_modules/.git/.mygort/dist…) atlanır. SAF-değil (fs). Proje-relative yol döner.
  */
 export async function changedFilesVsSnapshot(
   snap: FixSnapshot,
@@ -314,7 +314,7 @@ async function mirrorRestore(backupDir: string, projectRoot: string): Promise<{ 
   // 1. Backup içeriğini projeye yaz — değişen/silinen dosyalar geri gelir.
   await cp(backupDir, projectRoot, { recursive: true, force: true });
   // 2. Projede olup backup'ta OLMAYAN dosyaları sil = fix'in EKLEDİĞİ fazlalık. Hariç-tutulan top-level
-  //    dizinlere (node_modules/.git/.mycl/error_folder/dist...) DOKUNMA — bilerek yedeklenmedi/korunuyor.
+  //    dizinlere (node_modules/.git/.mygort/error_folder/dist...) DOKUNMA — bilerek yedeklenmedi/korunuyor.
   const deleted = await removeAddedFiles(projectRoot, backupDir, projectRoot);
   return { deleted, rewritten: (await listFiles(backupDir, "")).length };
 }
@@ -499,7 +499,7 @@ export async function restoreSnapshotWithReport(snap: FixSnapshot, projectRoot: 
       log.error("fix-snapshot", "geri yükleme REDDEDİLDİ — toplu silme emniyeti", { target: report.target, lost: loss?.lost.length ?? null });
       emitChatMessage(
         "system",
-        `⛔ Geri alma YAPILMADI: yedeğe dönmek ${what}. Proje olduğu gibi bırakıldı; MyCL geri almadan devam ediyor. ` +
+        `⛔ Geri alma YAPILMADI: yedeğe dönmek ${what}. Proje olduğu gibi bırakıldı; MyGort geri almadan devam ediyor. ` +
           `Yedek yerinde duruyor: ${describeSnapshot(snap)} (büyük ihtimalle kod yazılmadan önce alınmış). ` +
           "Başarısız düzeltmenin değişikliklerini elle geri almak istersen bu yedeği kullanabilirsin.",
       );
@@ -529,7 +529,7 @@ export async function restoreSnapshotWithReport(snap: FixSnapshot, projectRoot: 
   }
 }
 
-// ───────── Rollback noktası (YZLLM 2026-06-10: "oto-cevap açıksa ve geri almaktan başka çare yoksa MyCL kendi geri
+// ───────── Rollback noktası (YZLLM 2026-06-10: "oto-cevap açıksa ve geri almaktan başka çare yoksa MyGort kendi geri
 // alsın"). Bir düzeltme-dizisinin EN TEMİZ hali = ilk fix denemesinden ÖNCEki snapshot (FIRST-wins). Diziyi
 // çözen başarı veya yeni kullanıcı turu disarm eder; tükenmede failPhase bunu restore eder. ─────────
 let _rollback: FixSnapshot | null = null;

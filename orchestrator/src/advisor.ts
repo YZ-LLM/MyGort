@@ -2,7 +2,7 @@
 //
 // Advisor = ucuz bir "yürütücü" (executor) model görevi koştururken, kritik karar anlarında GÜÇLÜ bir "danışman"
 // modele tüm konuşma geçmişiyle danışır (Claude Code `--advisor <model>` bayrağı; danışman yalnız yönlendirme üretir).
-// MyCL modu = GÜVENLİ KALİTE-TAKVİYE (YZLLM kararı): executor tier'i DEĞİŞMEZ; yalnız strong-ALTI CLI reasoning
+// MyGort modu = GÜVENLİ KALİTE-TAKVİYE (YZLLM kararı): executor tier'i DEĞİŞMEZ; yalnız strong-ALTI CLI reasoning
 // ajanlarına strong (Opus) bir danışman EKLENİR → kaliteyi düşürmeden karar-anı kalitesini artırır (ek maliyet).
 //
 // Katı gate'ler (hepsi sağlanmazsa danışman EKLENMEZ; agent normal koşar — best-effort takviye):
@@ -18,7 +18,7 @@ import { resolveClaudePath } from "./codegen/cli-backend.js";
 import {
   backendForRole,
   type AgentRole,
-  type MyclConfig,
+  type MyGortConfig,
 } from "./config.js";
 import { describeModel, modelForTier, MODEL_CATALOG, type ModelTier } from "./model-catalog.js";
 import { log } from "./logger.js";
@@ -118,7 +118,7 @@ export function claudeSupportsAdvisor(): boolean {
  * `role`: provider/backend çözümü için kullanılır (advisor'ın kendi rolü yok — inspector "main", vb. geçer).
  */
 export function resolveAdvisorModel(
-  config: MyclConfig,
+  config: MyGortConfig,
   executorModelId: string,
   role: AgentRole,
 ): string | null {
@@ -140,7 +140,7 @@ export function resolveAdvisorModel(
  * Advisor açıkken kullanıcıya GÖRÜNÜR tek-satır durum (KATI #4: sessiz atlama yok — kullanıcı açtığı danışmanın
  * gerçekten aktif olup olmadığını görsün). `null` = advisor kapalı (mesaj yok). "main" rolü üzerinden değerlendirir.
  */
-export function advisorStatusMessage(config: MyclConfig): string | null {
+export function advisorStatusMessage(config: MyGortConfig): string | null {
   if (!config.features.advisor_enabled) return null;
   const strong = claudeStrongModelId(config.selected_models.model_tiers?.strong);
   if (backendForRole(config, "main") === "api")

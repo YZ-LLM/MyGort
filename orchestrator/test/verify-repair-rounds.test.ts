@@ -118,12 +118,12 @@ describe("tur notu, olay ve kablolama", () => {
     expect(repairRoundNote(3)).toContain("REPAIR ROUND 3 of 3");
   });
   it("olay ayrıntısı; adında hüküm soneki yok ve hükmü değiştirmez", () => {
-    expect(repairRoundsDetail(2, "pass", "mycl-e2e/verify-x.e2e.ts")).toBe("rounds=2 result=pass spec=mycl-e2e/verify-x.e2e.ts");
+    expect(repairRoundsDetail(2, "pass", "mygort-e2e/verify-x.e2e.ts")).toBe("rounds=2 result=pass spec=mygort-e2e/verify-x.e2e.ts");
     expect(VERIFY_REPAIR_ROUNDS_EVENT).toBe("verify-repair-rounds");
     expect(/-(fail|pass|skipped|complete)$/.test(VERIFY_REPAIR_ROUNDS_EVENT)).toBe(false);
-    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mycl-orchestrator" as const };
+    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mygort-orchestrator" as const };
     for (const result of ["pass", "fail", "weakened", "aborted"] as const) {
-      const ev = { ts: 2, phase: 17 as const, event: VERIFY_REPAIR_ROUNDS_EVENT, caller: "mycl-orchestrator" as const, detail: repairRoundsDetail(3, result, "s") };
+      const ev = { ts: 2, phase: 17 as const, event: VERIFY_REPAIR_ROUNDS_EVENT, caller: "mygort-orchestrator" as const, detail: repairRoundsDetail(3, result, "s") };
       expect(computeVerdict([complete, ev]).verdict).toBe(computeVerdict([complete]).verdict);
     }
   });

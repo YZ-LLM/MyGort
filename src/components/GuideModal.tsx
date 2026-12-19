@@ -1,8 +1,8 @@
 // GuideModal — markdown içerik görüntüleyici (salt okunur popup).
 //
-// 2026-08-03 GÜNCEL KULLANIM: "Proje Dökümanı" (.mycl/tech-doc.md) ve "Spec İncelemesi" popup'ları.
+// 2026-08-03 GÜNCEL KULLANIM: "Proje Dökümanı" (.mygort/tech-doc.md) ve "Spec İncelemesi" popup'ları.
 // Son kullanıcının kullanım kılavuzu artık HEDEF projenin İÇİNDE (docs/ + uygulama içi "?" penceresi),
-// MyCL arayüzünde ayrı bir "Kılavuz" butonu YOK. Markdown render minimal (harici lib yok).
+// MyGort arayüzünde ayrı bir "Kılavuz" butonu YOK. Markdown render minimal (harici lib yok).
 
 import { useEscapeToClose } from "../hooks/useDismissable";
 import type { ReactNode } from "react";
@@ -112,7 +112,7 @@ export function GuideModal({ open, content, onClose, title }: Props) {
             renderMarkdown(content)
           ) : (
             <p style={{ color: "var(--fg-dim)", fontSize: 13 }}>
-              Henüz kullanma kılavuzu üretilmedi. MyCL projeye dokundukça (yeni özellik /
+              Henüz kullanma kılavuzu üretilmedi. MyGort projeye dokundukça (yeni özellik /
               düzeltme) kılavuzu otomatik oluşturup günceller.
             </p>
           )}

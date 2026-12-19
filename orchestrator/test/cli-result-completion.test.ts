@@ -50,7 +50,7 @@ vi.mock("../src/pause.js", () => ({ waitIfPaused: async () => {} }));
 // Gerçek kullanıcı klasörüne (agent-skills varlık denetimi) bakılmasın.
 vi.mock("../src/paths.js", async (orig) => ({
   ...(await orig<typeof import("../src/paths.js")>()),
-  globalConfigDir: () => "/nonexistent/mycl-test-home",
+  globalConfigDir: () => "/nonexistent/mygort-test-home",
 }));
 vi.mock("../src/audit.js", async (orig) => ({
   ...(await orig<typeof import("../src/audit.js")>()),
@@ -148,7 +148,7 @@ describe("runClaudeCli — ilk sonuç olayı çağrının sonudur", () => {
     expect(completionLog()).toMatchObject({ completion: "result", exitedAfterResult: false, processesBefore: 3 });
   });
 
-  it("MyCL'in kapatması sırasında süreç sinyalle kapanır (close null) → yine sonuçla başarılı tamamlanır", async () => {
+  it("MyGort'in kapatması sırasında süreç sinyalle kapanır (close null) → yine sonuçla başarılı tamamlanır", async () => {
     h.killCounted.mockImplementationOnce(async () => {
       child.emit("close", null); // gerçek süreçte SIGTERM'in doğurduğu kapanış
       await new Promise((r) => setImmediate(r));

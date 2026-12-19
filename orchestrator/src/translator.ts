@@ -1,8 +1,9 @@
-// translator — Anthropic SDK direct API. Model dengeli sınıftan (iş tablosunun çeviri satırı); kullanıcı ayrı seçemez,
-// kayıtlı çevirmen ayarı yok sayılır (prompt 214: sabit düşük sınıf modeli kaldırıldı).
+// translator — TR↔EN çeviri. Model: config.selected_models.translator (Ümit 2026-12-19: Ayarlar'dan seçilebilir);
+// seçim yoksa varsayılan gemma 4 E4B (Magnitude lokal). Magnitude modeli seçiliyse tek-slot yöneticisiyle yerelde,
+// Claude modeli seçiliyse rolün backend'ine göre Claude API/CLI ile koşar.
 //
 // Spec §5.1:
-// - Model: selectModelForTask("translation", model_tiers) — dengeli sınıfın modeli
+// - Model: config.selected_models.translator (yoksa gemma 4 E4B)
 // - System prompt: strict translator, output only translation (no markers)
 // - API key: config.api_keys.translator (translator için ayrı key)
 // - Retry: 5x exponential backoff. 529 Overloaded için daha uzun base (3s);
@@ -12,8 +13,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "./claude-api.js";
-import { selectModelForTask } from "./model-catalog.js";
-import type { MyclConfig } from "./config.js";
+import { isMagnitudeModel, MAGNITUDE_TEAM_MODELS } from "./magnitude.js";
+import type { MyGortConfig } from "./config.js";
 import { backendForRole, isAutoMode, cliMissingRemedy, isTurkishMode } from "./config.js";
 import { API_LABEL, CLI_LABEL } from "./cli-rate-limit.js";
 import { runClaudeCli } from "./cli-run.js";
@@ -283,7 +284,7 @@ async function withExpBackoff<T>(
 }
 
 export async function translate(
-  config: MyclConfig,
+  config: MyGortConfig,
   text: string,
   dir: TranslationDir,
 ): Promise<TranslateResult> {
@@ -294,8 +295,13 @@ export async function translate(
     return { text, model: "", attempts: 0, elapsed_ms: 0 };
   }
   const startTs = Date.now();
-  // Prompt 214: çevirmen modeli iş tablosunun çeviri satırından (dengeli sınıf); kayıtlı çevirmen ayarı yok sayılır.
-  const translatorModel = selectModelForTask("translation", config.selected_models?.model_tiers).modelId;
+  // Ümit 2026-12-19: çevirmen modeli Ayarlar'daki seçim; yoksa varsayılan gemma 4 E4B (Magnitude lokal).
+  const chosenTranslator = config.selected_models?.translator;
+  const translatorModel =
+    typeof chosenTranslator === "string" && chosenTranslator.trim().length > 0
+      ? chosenTranslator.trim()
+      : MAGNITUDE_TEAM_MODELS.E4B;
+  const localMagnitude = isMagnitudeModel(translatorModel);
   // YZLLM 2026-06-13: BOŞ girdi koruması — boş/whitespace metni modele GÖNDERME. Aksi halde Haiku
   // `<text_to_translate></text_to_translate>` görünce çeviri yerine "Çevrilecek metin boş. Lütfen ... yazınız."
   // kılavuz-cevabı üretir → bu metin askq sorusu olarak kullanıcıya GÖRÜNÜR (gerçek trace, Faz 9 boş soru).
@@ -303,7 +309,7 @@ export async function translate(
   if (text.trim() === "") {
     return { text, model: translatorModel, attempts: 0, elapsed_ms: 0 };
   }
-  // Kullanıcı çevirmen modelini ayrı seçemez (YZLLM 2026-06-11); teknik token'lar verbatim geçer (system prompt).
+  // Teknik token'lar verbatim geçer (system prompt).
   // (api.model = translatorModel, api.client = translator key).
   const api = resolveLlmClient(config, "translator", config.api_keys.translator, translatorModel, {
     timeoutMs: 60_000,
@@ -369,6 +375,12 @@ export async function translate(
     });
     return { text: out, model, attempts: totalAttempts, elapsed_ms: elapsed };
   };
+
+  // Magnitude lokal model seçiliyse Claude CLI/API yolları hiç denenmez: SDK istemcisi Magnitude'un Anthropic uyumlu
+  // uç noktasına gider ve tek-slot yöneticisi modeli yükler (cli-run Magnitude modelini zaten yerele yönlendirir).
+  if (localMagnitude) {
+    return attempt(false);
+  }
 
   // Auto Mode: simetrik çift-yön. Birincil (limit yokken CLI, limitliyse API)
   // THROW ederse görünür mesajla diğerine geçer. claude yoksa → API.

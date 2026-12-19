@@ -1,12 +1,12 @@
 // full-test — 🧪 Full Test: TÜM projenin istek üzerine test edilmesi (bağımsız, pipeline'sız).
 //
 // Neden (YZLLM 2026-07-16): "bakım yapıldıktan sonra tüm projenin test edilmesi gerekir ve bu
-// test Playwright ile MyCL tarafından yapılmalıdır. Ayrı bir butonu da olsun." DAST butonu
+// test Playwright ile MyGort tarafından yapılmalıdır. Ayrı bir butonu da olsun." DAST butonu
 // deseni birebir: buton → korumalı onay askq → pipeline'sız koşum → TR rapor → düşen bölümler
 // iş kuyruğuna fix işi olarak girer (source:"full-test").
 //
 // Bölümler (5 çekirdek — YZLLM 2026-07-22 "sadece bunları yapsın"): birim suite (profil `test`),
-// entegrasyon (profil `integration`), E2E (Faz 16 altyapısı), rota taraması (MyCL'in kendi Playwright'ı:
+// entegrasyon (profil `integration`), E2E (Faz 16 altyapısı), rota taraması (MyGort'in kendi Playwright'ı:
 // konsol hataları + ≥400 yanıtlar + boş sayfa), işlevsel doğrulama (belgelenen her özellik çalışan app'te
 // gerçekten çalışıyor mu). a11y + görsel karşılaştırma ÇIKARILDI (bu modüller Faz 6'da
 // yaşamaya devam eder; Full Test butonunda artık koşmaz).
@@ -95,7 +95,7 @@ export interface FeatureIntentSource {
 }
 
 /** SAF: davranış kaynaklarından işlevsel-doğrulama niyetleri çıkar (test edilebilir; IO yok).
- *  Birincil kaynak `.mycl/help-pages.json` (route + beklenen davranış); yoksa `.mycl/features.md`
+ *  Birincil kaynak `.mygort/help-pages.json` (route + beklenen davranış); yoksa `.mygort/features.md`
  *  (## başlık bloklarına bölünür). İkisi de boşsa source="none" → çağıran görünür atlar (KATI #4). */
 export function collectFeatureIntents(helpPagesRaw: unknown, featuresMd: string): FeatureIntentSource {
   // Birincil: help-pages.json — her sayfanın body'si = beklenen davranış (Full Test bugüne dek ATIYORDU).
@@ -159,11 +159,11 @@ export function collectFeatureIntents(helpPagesRaw: unknown, featuresMd: string)
   return { intents: [], source: "none" };
 }
 
-/** IO: davranış kaynaklarını oku (.mycl/help-pages.json + features.md; ENOENT tolere) → collectFeatureIntents. */
+/** IO: davranış kaynaklarını oku (.mygort/help-pages.json + features.md; ENOENT tolere) → collectFeatureIntents. */
 async function readFeatureIntents(projectRoot: string): Promise<FeatureIntentSource> {
   let helpRaw: unknown = null;
   try {
-    helpRaw = JSON.parse(await fs.readFile(join(projectRoot, ".mycl", "help-pages.json"), "utf-8"));
+    helpRaw = JSON.parse(await fs.readFile(join(projectRoot, ".mygort", "help-pages.json"), "utf-8"));
   } catch (e) {
     if ((e as { code?: string }).code !== "ENOENT") {
       log.warn("full-test", "help-pages.json okunamadı (işlevsel doğrulama) — features.md'ye düşülüyor", {
@@ -173,7 +173,7 @@ async function readFeatureIntents(projectRoot: string): Promise<FeatureIntentSou
   }
   let featuresMd = "";
   try {
-    featuresMd = await fs.readFile(join(projectRoot, ".mycl", "features.md"), "utf-8");
+    featuresMd = await fs.readFile(join(projectRoot, ".mygort", "features.md"), "utf-8");
   } catch (e) {
     if ((e as { code?: string }).code !== "ENOENT") {
       log.warn("full-test", "features.md okunamadı (işlevsel doğrulama)", { error: String(e) });
@@ -300,7 +300,7 @@ async function sweepRoutes(baseUrl: string, projectRoot: string): Promise<FullTe
   const label_tr = "Rota taraması";
   let routes: string[] = ["/"];
   try {
-    const raw = JSON.parse(await fs.readFile(join(projectRoot, ".mycl", "help-pages.json"), "utf-8")) as unknown;
+    const raw = JSON.parse(await fs.readFile(join(projectRoot, ".mygort", "help-pages.json"), "utf-8")) as unknown;
     const fromDocs = routesFromHelpPages(raw);
     if (fromDocs.length > 0) routes = fromDocs;
   } catch (e) {
@@ -398,7 +398,7 @@ export async function verifyDocumentedFeatures(state: State, deps: FullTestDeps)
       label_tr,
       status: "skipped",
       detail_tr:
-        "davranış kaynağı yok (.mycl/help-pages.json veya features.md — yalnız CLI/abonelik + UI modunda üretilir); yalnız açılış/rota taraması yapıldı",
+        "davranış kaynağı yok (.mygort/help-pages.json veya features.md — yalnız CLI/abonelik + UI modunda üretilir); yalnız açılış/rota taraması yapıldı",
     };
   }
 
@@ -559,11 +559,11 @@ export async function runFullTest(state: State, deps: FullTestDeps): Promise<Ful
         });
       } else {
         const section = classifySuiteResult("e2e", "E2E (Playwright)", await runSuiteProcess(cmd, state.project_root));
-        // Dürüstlük notu: koşan smoke MyCL yer tutucusu mu, gerçek test mi?
+        // Dürüstlük notu: koşan smoke MyGort yer tutucusu mu, gerçek test mi?
         try {
           const honesty = await assessPhase16Verification(state.project_root);
           if (honesty.smokeKind === "placeholder" && section.status === "pass") {
-            section.detail_tr += " — DİKKAT: koşan test MyCL yer tutucu duman testi (gerçek kapsam değil)";
+            section.detail_tr += " — DİKKAT: koşan test MyGort yer tutucu duman testi (gerçek kapsam değil)";
           }
         } catch {
           /* dürüstlük notu opsiyonel zenginleştirme */

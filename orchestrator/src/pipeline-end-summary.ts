@@ -225,17 +225,17 @@ export function buildPipelineEndLines(input: PipelineEndInput): string[] {
   }
 
   // DÜŞTÜ, DÜZELTİLDİ (2026-11-28, prompt 28): bir kez düşüp sonra temiz geçen fazlar "geçemedi" DEĞİL —
-  // uyarı listesine girmez. Prompt 271: MyCL kendi onarımını sohbete yazmaz — düşüp düzelen fazlar denetim kaydındadır
+  // uyarı listesine girmez. Prompt 271: MyGort kendi onarımını sohbete yazmaz — düşüp düzelen fazlar denetim kaydındadır
   // (`error-analysis` tuttu ve tutmadı satırları), bitiş özetinde ayrı satır olmaz.
   // Bağımsız düşman testinin bulgusu (`adversarial-test-fail`) aynı Faz 8 geçişinde yeşil tamamlanmayla kapanır: kod
   // DÜZELTİLMEDİ, bulgu Faz 9 risk incelemesine devredildi → "düzeltildi" denmez, doğru adıyla ayrı yazılır.
   const cozulen = verdict?.resolvedFailures ?? [];
   const devredilen = cozulen.filter((g) => g.event === "adversarial-test-fail");
-  // Prompt 68: MyCL'in gözlemi (ajan "ihlal yok" dedi, takım kırmızıydı) ayrı anlatılır — ajan ihlal bildirmedi.
+  // Prompt 68: MyGort'in gözlemi (ajan "ihlal yok" dedi, takım kırmızıydı) ayrı anlatılır — ajan ihlal bildirmedi.
   const gozlenen = devredilen.filter((g) => String(g.detail ?? "").includes("agent claimed broke=false"));
   if (gozlenen.length > 0) {
     lines.push(
-      "• ℹ️ Bağımsız düşman testi ihlal bildirmedi ama MyCL, yazdığı testlerin kırmızı kaldığını gördü; bulgu Faz 9 risk " +
+      "• ℹ️ Bağımsız düşman testi ihlal bildirmedi ama MyGort, yazdığı testlerin kırmızı kaldığını gördü; bulgu Faz 9 risk " +
         "incelemesine devredildi, Faz 8 kapısı yeşil geçti (bulgu orada ayrıca düzeltilmedi).",
     );
   }
@@ -258,7 +258,7 @@ export function buildPipelineEndLines(input: PipelineEndInput): string[] {
     );
   }
 
-  // Prompt 247: kullanıcı kodu okumuyor; önceki işlerin testlerinden hangisinin bu istekte değiştiğini MyCL söyler. Bilgi
+  // Prompt 247: kullanıcı kodu okumuyor; önceki işlerin testlerinden hangisinin bu istekte değiştiğini MyGort söyler. Bilgi
   // satırı; sonucu değiştirmez (değişiklik eski test ölçüsünden geçti ya da onaylandı).
   const eskiTestler = input.oldTestsChanged ?? [];
   if (eskiTestler.length > 0) {

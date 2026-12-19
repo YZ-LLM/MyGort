@@ -1,12 +1,12 @@
-// design-fanout.ts — Faz 5 çok-perspektifli tasarım paneli (MyCL-native DETERMİNİSTİK fan-out).
+// design-fanout.ts — Faz 5 çok-perspektifli tasarım paneli (MyGort-native DETERMİNİSTİK fan-out).
 //
-// architect/ux/security/data PARALEL (read-only akıl yürütme) → synthesizer → .mycl/design.md.
+// architect/ux/security/data PARALEL (read-only akıl yürütme) → synthesizer → .mygort/design.md.
 // İKİ MOD (backendForRole "main"): API = Anthropic messages.create; abonelik = runClaudeCli.
 // Per-rol model = subagentModelId. Sentezleyici çıktısı text-JSON ({kind:"design_plan"}) →
 // extractKindBlock (iki modda da uniform; forced-tool/CLI asimetrisi yok).
 //
 // DETERMİNİZM: roster (4 sabit perspektif + 1 sentez), rol promptları (assets/templates/design-*.md),
-// modeller (config-driven) ve çıktı şeması MyCL-authored; alt-ajanlar BİRBİRİYLE KONUŞMAZ (saf fan-out).
+// modeller (config-driven) ve çıktı şeması MyGort-authored; alt-ajanlar BİRBİRİYLE KONUŞMAZ (saf fan-out).
 // Çatışma (conflicts[]) çıkarsa Agent Team müzakeresi AYRI bir katman (Layer B) — bu modül onu
 // tetiklemez, yalnız conflicts'i döndürür. Herhangi perspektif düşerse kalanla devam; <2 perspektif
 // veya sentez başarısız → ok:false + görünür reason → caller (phase-5) tek-ajana DÜŞER (sessiz değil).
@@ -19,7 +19,7 @@ import { join } from "node:path";
 import {
   backendForRole,
   subagentModelId,
-  type MyclConfig,
+  type MyGortConfig,
   type SubagentRole,
 } from "./config.js";
 import { runClaudeCli } from "./cli-run.js";
@@ -38,7 +38,7 @@ interface PerspectiveDef {
   label: string;
 }
 
-// Sabit roster — MyCL-authored, ajan değiştiremez (determinizm).
+// Sabit roster — MyGort-authored, ajan değiştiremez (determinizm).
 const PERSPECTIVES: readonly PerspectiveDef[] = [
   { role: "architect", template: "design-architect.md", label: "Mimari" },
   { role: "ux", template: "design-ux.md", label: "UX" },
@@ -75,7 +75,7 @@ export interface DesignPlanResult {
  * Anthropic messages.create (generateSummary deseni). Düz metin döner.
  */
 export async function runReasoningTurn(
-  config: MyclConfig,
+  config: MyGortConfig,
   systemPrompt: string,
   userMessage: string,
   role: SubagentRole,
@@ -158,16 +158,16 @@ export function parseDesignPlan(
 }
 
 /**
- * Faz 5 tasarım fan-out'unu koşar. specContent = .mycl/spec.md içeriği (caller okur/verir).
- * Başarıda .mycl/design.md yazılır + {ok:true, designMarkdown, conflicts}. Başarısızlıkta
+ * Faz 5 tasarım fan-out'unu koşar. specContent = .mygort/spec.md içeriği (caller okur/verir).
+ * Başarıda .mygort/design.md yazılır + {ok:true, designMarkdown, conflicts}. Başarısızlıkta
  * {ok:false, reason} → caller tek-ajan codegen'e düşer (görünür).
  */
 export async function runDesignFanout(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   specContent: string,
 ): Promise<DesignPlanResult> {
-  // Perspektif template'lerini yükle (MyCL-authored, assets/templates/design-*.md).
+  // Perspektif template'lerini yükle (MyGort-authored, assets/templates/design-*.md).
   let perspectiveTemplates: string[];
   try {
     perspectiveTemplates = await Promise.all(
@@ -254,10 +254,10 @@ export async function runDesignFanout(
     return { ok: false, conflicts: [], reason: "synthesizer geçerli design_plan bloğu döndürmedi" };
   }
 
-  // .mycl/design.md yaz (tek doğruluk kaynağı; codegen bunu okur).
+  // .mygort/design.md yaz (tek doğruluk kaynağı; codegen bunu okur).
   try {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    await writeFile(join(projectRoot, ".mycl", "design.md"), parsed.designMarkdown + "\n", "utf-8");
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    await writeFile(join(projectRoot, ".mygort", "design.md"), parsed.designMarkdown + "\n", "utf-8");
   } catch (err) {
     return { ok: false, conflicts: parsed.conflicts, reason: `design.md yazılamadı: ${String(err)}` };
   }
@@ -274,7 +274,7 @@ export async function runDesignFanout(
 // runDesignFanout conflicts[] döndürdüyse + agent_teams_optin açıksa: abonelik (CLI) modunda
 // GERÇEK Agent Team (CLAUDE_CODE_WORKFLOWS + CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS env, extraEnv ile)
 // çelişen-rol savunucularını peer-müzakereyle uzlaştırır → güncellenmiş design.md. API modunda
-// (gerçek Agent Teams yok) MyCL-simüle cross-critique turu (aynı template, tek-tur muhakeme). İkisi de
+// (gerçek Agent Teams yok) MyGort-simüle cross-critique turu (aynı template, tek-tur muhakeme). İkisi de
 // görünür (sessiz değil); başarısızsa synthesizer'ın provizyon kararı kalır (Faz A davranışı).
 
 const NEGOTIATE_TIMEOUT_MS = 300_000; // takım müzakeresi uzun sürebilir (idle-bazlı)
@@ -293,7 +293,7 @@ export function conflictsToText(conflicts: DesignConflict[]): string {
 }
 
 export async function negotiateConflicts(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   designMarkdown: string,
   conflicts: DesignConflict[],
@@ -344,7 +344,7 @@ export async function negotiateConflicts(
           });
           return t;
         }
-        // API (gerçek Agent Teams YOK): MyCL-simüle cross-critique — synthesizer çelişkileri tek-tur
+        // API (gerçek Agent Teams YOK): MyGort-simüle cross-critique — synthesizer çelişkileri tek-tur
         // muhakemeyle (her iki tarafı steel-man) çözer. Aynı template; "teams yoksa kendin akıl yürüt" der.
         const { client, model: apiSynthModel } = resolveLlmClient(config, "main", config.api_keys.main, synthModel);
         const response = await client.messages.create({
@@ -376,7 +376,7 @@ export async function negotiateConflicts(
   const parsed = parseDesignPlan(text);
   if (!parsed) return { ok: false, mode, reason: "müzakere geçerli design_plan döndürmedi" };
   try {
-    await writeFile(join(projectRoot, ".mycl", "design.md"), parsed.designMarkdown + "\n", "utf-8");
+    await writeFile(join(projectRoot, ".mygort", "design.md"), parsed.designMarkdown + "\n", "utf-8");
   } catch (err) {
     return { ok: false, mode, reason: `design.md güncellenemedi: ${String(err)}` };
   }
@@ -385,7 +385,7 @@ export async function negotiateConflicts(
 
 // ───────────────── Faz 0 (FIX): çok-perspektifli kök-neden hipotez fan-out ─────────────────
 // Debug'da tek ajan tek-ize takılabilir. D1 araştırmasından ÖNCE, toplanan DETERMİNİSTİK kanıt
-// (mycl_errors.db + git blame + dep-graph + probe) üzerine 3 farklı mercekten (state/async/integration)
+// (mygort_errors.db + git blame + dep-graph + probe) üzerine 3 farklı mercekten (state/async/integration)
 // PARALEL hipotez üretilir (saf-akıl-yürütme, Bash YOK → tasarım paneliyle aynı doğrulanabilir
 // mekanizma). Bu adaylar D1'in user message'ına enjekte edilir; D1 araştırarak doğrular/çürütür
 // (tünel-görüşünü önler). Tam paralel-İNCELEME (gerçek Workflow tool, Bash'li) ileride.
@@ -427,7 +427,7 @@ function hypothesisSystemPrompt(angle: string): string {
  * runReasoningTurn ile (design fan-out ile aynı). Başarısız mercek atlanır; caller <2 ise atlar.
  */
 export async function runHypothesisFanout(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   bugReport: string,
   evidence: string,

@@ -9,7 +9,7 @@ describe("state", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-state-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-state-"));
   });
 
   afterEach(async () => {
@@ -23,7 +23,7 @@ describe("state", () => {
     expect(s.project_root).toBe(projectRoot);
     expect(s.spec_approved).toBe(false);
     // Dosya yazıldı mı?
-    const raw = await fs.readFile(join(projectRoot, ".mycl/state.json"), "utf-8");
+    const raw = await fs.readFile(join(projectRoot, ".mygort/state.json"), "utf-8");
     expect(JSON.parse(raw).current_phase).toBe(1);
   });
 

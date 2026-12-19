@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# setup.sh — MyCL Studio TEK-KOMUT kurulum (macOS + Linux).
+# setup.sh — MyGort Studio TEK-KOMUT kurulum (macOS + Linux).
 #
 # Hedef: indir → `bash setup.sh` → BİLGİSAYARDA OLMAYAN HER ŞEY kurulur (Homebrew, Node ≥22,
 # Rust, Tauri sistem bağımlılıkları, güvenlik araçları, Chromium) → `npm run tauri dev` → çalışır.
 # Idempotent: kurulu olanı atlar. Secrets ASLA repo'da değildir — anahtarlar uygulama açılışında
-# girilir (~/.mycl/secrets.json). Bazı adımlar sudo/şifre isteyebilir.
+# girilir (~/.mygort/secrets.json). Bazı adımlar sudo/şifre isteyebilir.
 #
 # DEĞİŞMEZ KURAL: her yeni dış-araç bağımlılığı buraya EKLENMELİDİR — scripts/check.sh "7/7"
 # bunu otomatik zorlar (eksikse `npm run check` kırmızı).
@@ -101,7 +101,7 @@ else warn "semgrep kurulamadı — elle: brew install semgrep / pipx install sem
 # ── 6. Playwright Chromium (proje kılavuzu ekran görüntüleri) ──
 say "6. Playwright Chromium"
 if (cd orchestrator && npx playwright install chromium); then ok "chromium kuruldu"
-else warn "chromium kurulamadı — gerektiğinde MyCL kendi kurmayı dener"; fi
+else warn "chromium kurulamadı — gerektiğinde MyGort kendi kurmayı dener"; fi
 
 # ── 7. nuclei güncel CVE template'leri ──
 say "7. nuclei template'leri (güncel CVE)"
@@ -110,4 +110,4 @@ else warn "nuclei template güncellenemedi (nuclei yoksa atlanır)"; fi
 
 say "BİTTİ ✅  Her şey hazır."
 echo "Başlat:  npm run tauri dev"
-echo "İlk açılışta API anahtarlarını gir (~/.mycl/secrets.json'a yazılır; repo'ya ASLA girmez)."
+echo "İlk açılışta API anahtarlarını gir (~/.mygort/secrets.json'a yazılır; repo'ya ASLA girmez)."

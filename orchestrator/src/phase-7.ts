@@ -10,7 +10,7 @@ import { currentSpecRelPath } from "./devs-paths.js";
 import type { ProductionBackend } from "./base/production-schema-controller.js";
 import { createProductionSchemaBackend } from "./base/production-schema-cli-backend.js";
 import type { ToolDef } from "./claude-api.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { emitError, emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import { checkPreconditions } from "./phase-preconditions.js";
@@ -80,7 +80,7 @@ const TOOL_WRITE_DB: ToolDef = {
             sql: {
               type: "string",
               description:
-                "v15.7 (2026-05-27) ZORUNLU. Gerçek, çalıştırılabilir DDL/DML SQL. Şablon/sözde değil. Hedef veritabanı (Postgres/SQLite/MySQL) için VALID syntax. CREATE TABLE, ALTER, INSERT, CREATE INDEX vb. Orkestratör bu SQL'i `.mycl/migrations/NNN-<description>.sql` dosyasına yazar; Phase 8 dosyanın tamamını uygular. A migration with a destructive step (DROP TABLE, DROP COLUMN, TRUNCATE) carries its rollback in THIS SAME sql: after the up steps add a line `-- down`, then the reverse steps as comment lines (every line starts with `--`; not executable SQL, or Phase 8 would undo the schema). The schema rules are checked before the file is written.",
+                "v15.7 (2026-05-27) ZORUNLU. Gerçek, çalıştırılabilir DDL/DML SQL. Şablon/sözde değil. Hedef veritabanı (Postgres/SQLite/MySQL) için VALID syntax. CREATE TABLE, ALTER, INSERT, CREATE INDEX vb. Orkestratör bu SQL'i `.mygort/migrations/NNN-<description>.sql` dosyasına yazar; Phase 8 dosyanın tamamını uygular. A migration with a destructive step (DROP TABLE, DROP COLUMN, TRUNCATE) carries its rollback in THIS SAME sql: after the up steps add a line `-- down`, then the reverse steps as comment lines (every line starts with `--`; not executable SQL, or Phase 8 would undo the schema). The schema rules are checked before the file is written.",
             },
           },
         },
@@ -138,7 +138,7 @@ export function migrationFileName(m: { order: number; description: string }): st
 
 /** Proje köküne göre göç yolu (şema taramasının `collectSchemaFiles` yoluyla aynı biçim). */
 export function migrationRelPath(m: { order: number; description: string }): string {
-  return `.mycl/migrations/${migrationFileName(m)}`;
+  return `.mygort/migrations/${migrationFileName(m)}`;
 }
 
 /** Dosyaya yazılacak içerik (yazma döngüsü ve ölçüm aynı metni kullanır). Boş SQL → null (yazılmaz; görünür hata yazma anında). */
@@ -257,7 +257,7 @@ export class Phase7Controller {
   public statePatch: Partial<State> = {};
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   constructor(deps: PhaseDeps) {
     this.state = deps.state;
@@ -357,7 +357,7 @@ export class Phase7Controller {
             ts: Date.now(),
             phase: 7,
             event: "phase-7-migration-rejected",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: rejection.findings.map((f) => `[${f.kind}] ${f.file}: ${f.detail}`).join("; ").slice(0, 1000),
           }).catch(() => {});
           throw new Error(rejection.message);
@@ -376,12 +376,12 @@ export class Phase7Controller {
 
     // v15.7 (2026-05-27): Batch A1 — onaylanan schema'nın migration array'inden
     // gerçek SQL dosyaları yaz. Phase 8 başlangıcı bunları apply edecek.
-    // Dosya formatı: <project>/.mycl/migrations/NNN-<description>.sql
+    // Dosya formatı: <project>/.mygort/migrations/NNN-<description>.sql
     // NNN: 3 haneli zero-padded order; description kebab-case slugify.
     try {
       const schema = outcome.writeInput as unknown as DbSchemaData | undefined;
       if (schema?.migrations && Array.isArray(schema.migrations)) {
-        const migrationDir = `${this.state.project_root}/.mycl/migrations`;
+        const migrationDir = `${this.state.project_root}/.mygort/migrations`;
         await mkdir(migrationDir, { recursive: true });
         const writtenPaths: string[] = [];
         for (const m of schema.migrations) {
@@ -430,7 +430,7 @@ export class Phase7Controller {
       // detail ZORUNLU: verify-up kanıtı audit detail'inden okur; boş bırakılırsa
       // "tamamlama açıklaması yok" yanlış-negatifi → faz tekrar-tekrar koşar (döngü).
       event: "phase-7-complete",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `DB şeması yazıldı + onaylandı; sha256=${outcome.artifact_hash}`,
     });
     // ADR: şema/migration kararı (otomatik, non-blocking).

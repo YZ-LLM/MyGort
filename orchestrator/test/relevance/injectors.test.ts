@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { MyclConfig } from "../../src/config.js";
+import type { MyGortConfig } from "../../src/config.js";
 import {
   buildRelevantProjectContext,
   formatAbandonedChunk,
@@ -100,7 +100,7 @@ describe("relevance/injectors · formatAuditChunk", () => {
     const c: ScoredChunk = {
       id: "audit-1",
       source: "audit",
-      text: "Phase 5: ui-file-write (mycl-orchestrator) wrote App.tsx",
+      text: "Phase 5: ui-file-write (mygort-orchestrator) wrote App.tsx",
       metadata: { phase: 5 },
       score: 8,
       reason: "ui-related",
@@ -116,16 +116,16 @@ describe("relevance/injectors · getSpecSectionMarkdown (deterministic, no LLM)"
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-inj-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-inj-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
   });
 
   it("returns matching section text", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
     await writeFile(
-      join(projectRoot, ".mycl", "spec.md"),
+      join(projectRoot, ".mygort", "spec.md"),
       `# Spec\n\n## Scope\nAdd dark mode.\n\n## Risks\nTheme system absent.\n`,
     );
     const out = await getSpecSectionMarkdown(projectRoot, "Scope");
@@ -133,9 +133,9 @@ describe("relevance/injectors · getSpecSectionMarkdown (deterministic, no LLM)"
   });
 
   it("case-insensitive heading match", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
     await writeFile(
-      join(projectRoot, ".mycl", "spec.md"),
+      join(projectRoot, ".mygort", "spec.md"),
       `## Acceptance Criteria\n- AC1\n`,
     );
     const out = await getSpecSectionMarkdown(projectRoot, "acceptance criteria");
@@ -143,8 +143,8 @@ describe("relevance/injectors · getSpecSectionMarkdown (deterministic, no LLM)"
   });
 
   it("missing section → sentinel", async () => {
-    await mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    await writeFile(join(projectRoot, ".mycl", "spec.md"), `## Scope\nbody\n`);
+    await mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    await writeFile(join(projectRoot, ".mygort", "spec.md"), `## Scope\nbody\n`);
     const out = await getSpecSectionMarkdown(projectRoot, "Nonexistent");
     expect(out).toBe("(no 'Nonexistent' section in spec)");
   });
@@ -252,21 +252,21 @@ describe("relevance/injectors · buildRelevantProjectContext (Phase 1, integrati
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-pctx-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-pctx-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
   });
 
-  it("empty project (no .mycl/ files) → sentinel string, no API call", async () => {
-    // Yeni proje: hiçbir .mycl/ dosyası yok. Tüm extractor'lar boş döner;
+  it("empty project (no .mygort/ files) → sentinel string, no API call", async () => {
+    // Yeni proje: hiçbir .mygort/ dosyası yok. Tüm extractor'lar boş döner;
     // engine empty chunks gather → classifier scoreChunks early-return (no SDK
     // call); injector sentinel döner. Template substitute bu sentinel'i strict
     // mode'da kabul eder (PROJECT_CONTEXT_DIGEST string).
     const fakeConfig = {
       api_keys: { translator: "t", main: "m" },
       selected_models: { translator: "tm", main: "mm" },
-    } as MyclConfig;
+    } as MyGortConfig;
     const fakeState: State = {
       current_phase: 1,
       session_id: "s",

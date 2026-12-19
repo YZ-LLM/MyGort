@@ -97,20 +97,20 @@ export async function isGitRepo(projectRoot: string): Promise<boolean> {
 
 /** Baseline commit'lerin lokal kimliği — kullanıcının global git config'ine ASLA dokunulmaz.
  *  gpgsign=false: global commit.gpgsign=true olan makinede imza sorup asılmasın (mahkeme bulgusu). */
-const MYCL_GIT_IDENTITY = [
-  "-c", "user.name=MyCL",
-  "-c", "user.email=mycl@local",
+const MYGORT_GIT_IDENTITY = [
+  "-c", "user.name=MyGort",
+  "-c", "user.email=mygort@local",
   "-c", "commit.gpgsign=false",
 ];
 
 export interface EnsureRepoResult {
-  /** "already" = zaten git'liydi; "initialized" = MyCL yerel depo başlattı; "failed" = başlatamadı (görünür neden). */
+  /** "already" = zaten git'liydi; "initialized" = MyGort yerel depo başlattı; "failed" = başlatamadı (görünür neden). */
   status: "already" | "initialized" | "failed";
   reason?: string;
 }
 
 /**
- * OE denetimi (YZLLM onayı 2026-07-29): git olmayan projede MyCL YEREL bir git deposu başlatır —
+ * OE denetimi (YZLLM onayı 2026-07-29): git olmayan projede MyGort YEREL bir git deposu başlatır —
  * uzak sunucuya bağlanmaz, kullanıcının global git config'ine dokunmaz. Amaç: checkpoint/rollback,
  * Faz 9 tech-debt taraması ve değişen-dosya sinyallerinin git'siz projede de çalışması (canlı cave
  * kanıtı: git yok → her iterasyon FULL güvenlik taraması → aynı 26 bulgu 42 kez yeniden bulundu).
@@ -139,7 +139,7 @@ export async function ensureLocalGitRepo(projectRoot: string): Promise<EnsureRep
     }
     // Kritik ignore'lar — baseline commit'e sızmasınlar (idempotent; mevcut .gitignore korunur).
     // Yazılamazsa (izin/disk) SESSİZ devam YOK: .env/node_modules commit'e sızardı → fail-closed (mahkeme bulgusu).
-    for (const entry of ["node_modules/", ".mycl/", "error_folder/", ".env", ".env.*", ".DS_Store", ".venv/"]) {
+    for (const entry of ["node_modules/", ".mygort/", "error_folder/", ".env", ".env.*", ".DS_Store", ".venv/"]) {
       try {
         await ensureGitignoreEntry(projectRoot, entry);
       } catch (e) {
@@ -151,11 +151,11 @@ export async function ensureLocalGitRepo(projectRoot: string): Promise<EnsureRep
       return failCleanup(`git add exit ${add.code}: ${add.stderr.slice(0, 120)}`);
     }
     const commit = await runGit(projectRoot, [
-      ...MYCL_GIT_IDENTITY,
+      ...MYGORT_GIT_IDENTITY,
       "commit",
       "--no-verify",
       "-m",
-      "MyCL baseline (yerel depo - degisiklik takibi/checkpoint icin)",
+      "MyGort baseline (yerel depo - degisiklik takibi/checkpoint icin)",
     ]);
     // "nothing to commit" (boş dizin) de kabul — depo yine kuruldu.
     if (commit.code !== 0 && !/nothing to commit/i.test(commit.stdout + commit.stderr)) {
@@ -390,12 +390,12 @@ export async function getBlameForLines(
 // ── Write işlemleri (checkpoint / rollback) ──────────────────────────────────
 // checkpoint/rollback write komutları ayrı allowlist'li runGitWrite'tan geçer
 // (saldırı yüzeyi ayrımı). İSTİSNA: paralel codegen worktree'leri (worktree
-// add/remove/prune) doğrudan runGit'ten geçer — allowlist dışıdır. MyCL state'i
-// (.mycl) ve hata kataloğu (error_folder) rollback'ten DAİMA hariç tutulur.
+// add/remove/prune) doğrudan runGit'ten geçer — allowlist dışıdır. MyGort state'i
+// (.mygort) ve hata kataloğu (error_folder) rollback'ten DAİMA hariç tutulur.
 
 const GIT_WRITE_ALLOWED = new Set(["checkout", "clean", "reset", "stash", "add"]);
-// Prompt 86: python-pip profili projenin `.venv`'ini MyCL kurar → geri almada silinmez, "değişen dosya" sayılmaz.
-const ROLLBACK_EXCLUDES = [".mycl", "error_folder", ".venv"];
+// Prompt 86: python-pip profili projenin `.venv`'ini MyGort kurar → geri almada silinmez, "değişen dosya" sayılmaz.
+const ROLLBACK_EXCLUDES = [".mygort", "error_folder", ".venv"];
 /** Değişen dosyalardan her derinlikte atılan üretilen klasörler (prompt 86; Python ortamı ve önbelleği) — güvenlik denetimlerinin yolu. */
 const SCOPE_EXCLUDED_SEGMENTS = new Set([".venv", "venv", "site-packages", "__pycache__"]);
 
@@ -417,7 +417,7 @@ export interface CheckpointResult {
 
 /** Working tree temiz mi? `git status --porcelain` boş → temiz. */
 export async function isWorkingTreeClean(projectRoot: string): Promise<boolean> {
-  // Prompt 86: MyCL'in kurduğu `.venv` (Python < 3.13 kendi .gitignore'unu yazmaz) ağacı "kirli" göstermesin.
+  // Prompt 86: MyGort'in kurduğu `.venv` (Python < 3.13 kendi .gitignore'unu yazmaz) ağacı "kirli" göstermesin.
   const r = await runGit(projectRoot, ["status", "--porcelain", "--", ".", ":(exclude).venv"]);
   if (r.code !== 0) {
     throw new GitError(`git status failed (exit ${r.code}): ${r.stderr.slice(0, 200)}`);
@@ -508,7 +508,7 @@ export async function getHeadSha(projectRoot: string): Promise<string | null> {
 /**
  * Checkpoint'e geri al — fix'in değişikliklerini at, pre-fix temiz duruma dön.
  * Tracked değişiklikler `ref`'e döndürülür + fix'in oluşturduğu untracked
- * dosyalar temizlenir. `.mycl` (MyCL state) ve `error_folder` (hata kataloğu)
+ * dosyalar temizlenir. `.mygort` (MyGort state) ve `error_folder` (hata kataloğu)
  * DAİMA hariç. Yalnız `createCheckpoint` ok:true döndüyse çağrılmalı (temiz
  * başlangıç garantisi → yalnız fix'in değişiklikleri geri alınır).
  */
@@ -570,8 +570,8 @@ export async function previewRestoreCheckpoint(
   }
 }
 
-/** Bir yolun `.mycl`/`error_folder` (MyCL state + hata kataloğu) ya da Python ortamı altında mı (bugünkü kural, prompt 86). */
-function isMyclOrEnvPath(file: string): boolean {
+/** Bir yolun `.mygort`/`error_folder` (MyGort state + hata kataloğu) ya da Python ortamı altında mı (bugünkü kural, prompt 86). */
+function isMyGortOrEnvPath(file: string): boolean {
   return (
     ROLLBACK_EXCLUDES.some((ex) => file === ex || file.startsWith(`${ex}/`)) ||
     file.split("/").some((s) => SCOPE_EXCLUDED_SEGMENTS.has(s))
@@ -585,7 +585,7 @@ function isMyclOrEnvPath(file: string): boolean {
  * gerçek uygulama kapısı) bugünkü kuralla kalır — orada bir dosyayı görmemek sessiz kayıp olurdu.
  */
 export function isExcludedScopePath(file: string): boolean {
-  return isMyclOrEnvPath(file) || inNonSourceDir(file);
+  return isMyGortOrEnvPath(file) || inNonSourceDir(file);
 }
 
 /**
@@ -593,7 +593,7 @@ export function isExcludedScopePath(file: string): boolean {
  * `since` (bir commit sha) verilirse working tree'nin o commit'ten bu yana
  * değişenleri (fix checkpoint'i = temiz HEAD → tam fix değişiklikleri); yoksa
  * HEAD'den bu yana working-tree değişiklikleri. Untracked (yeni) dosyalar da
- * dahil. `.mycl` + `error_folder` hariç. Yollar projectRoot-relative.
+ * dahil. `.mygort` + `error_folder` hariç. Yollar projectRoot-relative.
  *
  * Fail-safe: git repo değil / hata → boş array (kanıt opsiyonel; scope boşsa
  * caller tüm-proje fallback yapar — asla "temiz" varsayma).
@@ -644,7 +644,7 @@ export async function getChangedFiles(
     opts?.onFailure?.();
     return [];
   }
-  return [...files].filter((f) => !(opts?.sourceScope ? isExcludedScopePath(f) : isMyclOrEnvPath(f)));
+  return [...files].filter((f) => !(opts?.sourceScope ? isExcludedScopePath(f) : isMyGortOrEnvPath(f)));
 }
 
 /**
@@ -684,11 +684,11 @@ export async function getDiffSinceRef(
 }
 
 /**
- * Paralel codegen için İZOLE çalışma kopyası (git worktree): `<projectRoot>/.mycl/worktrees/<id>`'de
+ * Paralel codegen için İZOLE çalışma kopyası (git worktree): `<projectRoot>/.mygort/worktrees/<id>`'de
  * mevcut HEAD'den detached bir worktree kurar → worker burada kendi modülünü yazar (diğerlerinden izole).
  * Başarısızsa null döner → caller SERİ yola düşer (fail-closed). git repo değil / worktree desteklenmiyorsa null.
  * Prompt 195: `base` (commit kimliği) verilirse worktree HEAD'den değil ondan kurulur — çalışma ağacının anlık görüntüsü
- * (`recordParallelBase`); MyCL'in var olan projede kaydedilmemiş işi de worktree'de görünsün. Geçersiz kimlik → null.
+ * (`recordParallelBase`); MyGort'in var olan projede kaydedilmemiş işi de worktree'de görünsün. Geçersiz kimlik → null.
  */
 export async function createWorktree(
   projectRoot: string,
@@ -700,7 +700,7 @@ export async function createWorktree(
     return null;
   }
   const safe = id.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 60) || "mod";
-  const wtPath = join(projectRoot, ".mycl", "worktrees", safe);
+  const wtPath = join(projectRoot, ".mygort", "worktrees", safe);
   // Tekrar-çalıştırma güvenliği: varsa önce kaldır.
   await runGit(projectRoot, ["worktree", "remove", "--force", wtPath]).catch(() => undefined);
   const r = await runGit(projectRoot, ["worktree", "add", "--detach", wtPath, base ?? "HEAD"]);
@@ -783,23 +783,23 @@ export async function getChangedLineNumbers(
 }
 
 // ───────── Prompt 165: İSTEK TABANI (bu istekte değişenler) ─────────
-// Kanıt: MyCL projeye yalnız bir kez commit atıyor ("MyCL baseline"); HEAD ilk açılışta kalıyor, sonradan yazılan her şey kalıcı
+// Kanıt: MyGort projeye yalnız bir kez commit atıyor ("MyGort baseline"); HEAD ilk açılışta kalıyor, sonradan yazılan her şey kalıcı
 // olarak "değişmiş ya da izlenmeyen" görünüyordu → Faz 9 her istekte bütün projeyi taradı (veteriner-uzun-140: istek 7'de
 // 26 dosya tarandı, yazılan 1). Artık istek başında projenin O ANKİ hâli bir git ağacı olarak kaydedilir ve "bu istekte
 // değişenler" bu ağaçla şimdiki ağacın farkıdır. HEAD'e, dallara, kullanıcının indeksine, çalışma dosyalarına ve stash'e
 // dokunulmaz: ağaç GEÇİCİ bir indeksle (`GIT_INDEX_FILE`) kurulur; commit nesnesi yalnız özel bir ref altında tutulur.
 
 /** İstek tabanının ref'i (dal değil; `git log`/`status`'ta görünmez; çöp toplama nesneyi silmez). */
-export const ITERATION_BASE_REF = "refs/mycl/iteration-base";
+export const ITERATION_BASE_REF = "refs/mygort/iteration-base";
 
 /**
- * Ağaca GİRMEYENLER (kullanıcının `.gitignore`u eksik olsa bile): sırlar, MyCL'in kendi dosyaları, hata klasörü, bağımlılıklar.
+ * Ağaca GİRMEYENLER (kullanıcının `.gitignore`u eksik olsa bile): sırlar, MyGort'in kendi dosyaları, hata klasörü, bağımlılıklar.
  * `.gitignore`un dışladıkları `git add` tarafından zaten eklenmez.
  */
 export const SNAPSHOT_EXCLUDES = [
   ":(exclude,glob)**/.env",
   ":(exclude,glob)**/.env.*",
-  ":(exclude,glob)**/.mycl/**",
+  ":(exclude,glob)**/.mygort/**",
   ":(exclude,glob)**/error_folder/**",
   ":(exclude,glob)**/node_modules/**",
   // İnceleme bulguları: Python ortamları (eski yolun `isExcludedScopePath` dışlamasıyla aynı küme; prompt 86) ve yaygın sır
@@ -852,7 +852,7 @@ async function copyIndexKeepingTime(realAbs: string, tmpIndex: string): Promise<
  * içinde silinir. Başarısızsa null + neden.
  */
 export async function snapshotWorkTree(projectRoot: string): Promise<{ tree: string } | { error: string }> {
-  const tmpIndex = join(tmpdir(), `mycl-index-${randomUUID()}`);
+  const tmpIndex = join(tmpdir(), `mygort-index-${randomUUID()}`);
   const env = { GIT_INDEX_FILE: tmpIndex };
   try {
     const idx = await runGit(projectRoot, ["rev-parse", "--git-path", "index"]);
@@ -881,7 +881,7 @@ export async function snapshotWorkTree(projectRoot: string): Promise<{ tree: str
 }
 
 /**
- * İstek tabanını kaydeder: şimdiki ağaç → MyCL kimliğiyle commit nesnesi (`commit-tree`, ebeveynsiz) → `refs/mycl/iteration-base`.
+ * İstek tabanını kaydeder: şimdiki ağaç → MyGort kimliğiyle commit nesnesi (`commit-tree`, ebeveynsiz) → `refs/mygort/iteration-base`.
  * Git deposu değilse ya da bir adım düşerse neden döner (çağıran görünür yazar, eski yol çalışır).
  */
 export async function recordIterationBase(
@@ -893,11 +893,11 @@ export async function recordIterationBase(
 
 /** İstek tabanı commit'inin iletisi — kaydın ve `iterationBaseOfRequest` aramasının tek kaynağı. */
 function iterationBaseMessage(iterationTs: number): string {
-  return `MyCL iteration base ${iterationTs}`;
+  return `MyGort iteration base ${iterationTs}`;
 }
 
 /**
- * Prompt 232: kuyruğa dönüp yeniden başlayan işin ilk denemesindeki istek tabanı — `refs/mycl/iteration-base` hâlâ o isteğin
+ * Prompt 232: kuyruğa dönüp yeniden başlayan işin ilk denemesindeki istek tabanı — `refs/mygort/iteration-base` hâlâ o isteğin
  * (`requestTs`) kaydını gösteriyorsa onun sha'sı. Arada başka bir istek taban kaydettiyse (ref başka isteğin), ref yoksa ya da
  * okunamazsa neden döner (çağıran bugünkü gibi bu denemenin başındaki ağacı kaydeder).
  */
@@ -922,33 +922,33 @@ export async function iterationBaseOfRequest(
 }
 
 /** Prompt 167: Faz 6 arayüz onayı anındaki proje ağacı (onaydan sonra arayüz değişti mi). */
-export const UI_REVIEW_BASE_REF = "refs/mycl/ui-review-base";
+export const UI_REVIEW_BASE_REF = "refs/mygort/ui-review-base";
 
 /** Prompt 167: onay anının ağacını kaydeder (istek tabanıyla aynı yol; kullanıcının deposuna dokunulmaz). */
 export async function recordUiReviewBase(
   projectRoot: string,
   iterationTs: number,
 ): Promise<{ ok: true; ref: string; files: number } | { ok: false; reason: string }> {
-  return recordWorkTreeRef(projectRoot, UI_REVIEW_BASE_REF, `MyCL UI review base ${iterationTs}`);
+  return recordWorkTreeRef(projectRoot, UI_REVIEW_BASE_REF, `MyGort UI review base ${iterationTs}`);
 }
 
 /** Prompt 195: paralel kümenin kod yazımı başlamadan önceki proje ağacı (worktree'lerin tabanı ve kümede eklenen satırlar). */
-export const PARALLEL_BASE_REF = "refs/mycl/parallel-base";
+export const PARALLEL_BASE_REF = "refs/mygort/parallel-base";
 
 /**
  * Prompt 195: çalışma ağacının anlık görüntüsü (istek tabanıyla aynı yol; HEAD, dallar ve kullanıcının indeksi değişmez) →
- * `refs/mycl/parallel-base`. Parçaların worktree'leri bundan kurulur: MyCL var olan projede commit atmadığı için HEAD'den kurulan
+ * `refs/mygort/parallel-base`. Parçaların worktree'leri bundan kurulur: MyGort var olan projede commit atmadığı için HEAD'den kurulan
  * worktree önceki parçaların arayüz dosyalarını ve projenin kaydedilmemiş işini görmezdi.
  */
 export async function recordParallelBase(
   projectRoot: string,
   ts: number,
 ): Promise<{ ok: true; ref: string; files: number } | { ok: false; reason: string }> {
-  return recordWorkTreeRef(projectRoot, PARALLEL_BASE_REF, `MyCL parallel base ${ts}`);
+  return recordWorkTreeRef(projectRoot, PARALLEL_BASE_REF, `MyGort parallel base ${ts}`);
 }
 
 /** Prompt 200: risk incelemesinin (Faz 9 ya da akış sonundaki odaklı incelemesi) en son gördüğü proje ağacı. */
-export const RISK_REVIEW_BASE_REF = "refs/mycl/risk-review-base";
+export const RISK_REVIEW_BASE_REF = "refs/mygort/risk-review-base";
 
 /**
  * Prompt 200: risk incelemesinin gördüğü ağacı kaydeder (istek tabanıyla aynı yol; kullanıcının deposuna dokunulmaz). Akış sonunda
@@ -958,10 +958,10 @@ export async function recordRiskReviewBase(
   projectRoot: string,
   ts: number,
 ): Promise<{ ok: true; ref: string; files: number } | { ok: false; reason: string }> {
-  return recordWorkTreeRef(projectRoot, RISK_REVIEW_BASE_REF, `MyCL risk review base ${ts}`);
+  return recordWorkTreeRef(projectRoot, RISK_REVIEW_BASE_REF, `MyGort risk review base ${ts}`);
 }
 
-/** Şimdiki ağacı (geçici indeksle) MyCL kimliğiyle ebeveynsiz bir commit nesnesine sarar ve verilen özel ref altına yazar. */
+/** Şimdiki ağacı (geçici indeksle) MyGort kimliğiyle ebeveynsiz bir commit nesnesine sarar ve verilen özel ref altına yazar. */
 async function recordWorkTreeRef(
   projectRoot: string,
   refName: string,
@@ -975,7 +975,7 @@ async function recordWorkTreeRef(
   const snap = await snapshotWorkTree(projectRoot);
   if ("error" in snap) return { ok: false, reason: snap.error };
   try {
-    const ct = await runGit(projectRoot, [...MYCL_GIT_IDENTITY, "commit-tree", snap.tree, "-m", message]);
+    const ct = await runGit(projectRoot, [...MYGORT_GIT_IDENTITY, "commit-tree", snap.tree, "-m", message]);
     if (ct.code !== 0) return { ok: false, reason: `git commit-tree exit ${ct.code}: ${ct.stderr.slice(0, 120)}` };
     const ref = ct.stdout.trim();
     const up = await runGit(projectRoot, ["update-ref", refName, ref]);
@@ -1006,7 +1006,7 @@ export async function changedSinceIterationBase(
     const common = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=AM", "--relative"];
     const names = await runGit(projectRoot, [...common, "--name-only", "-z", `${baseRef}^{tree}`, snap.tree]);
     if (names.code !== 0) return { ok: false, reason: `git diff exit ${names.code}: ${names.stderr.slice(0, 120)}` };
-    // Eski yolla aynı kapsam dışlaması (MyCL dosyaları, Python ortamları …; `isExcludedScopePath`).
+    // Eski yolla aynı kapsam dışlaması (MyGort dosyaları, Python ortamları …; `isExcludedScopePath`).
     const files = names.stdout.split("\0").filter((f) => f.length > 0 && !isExcludedScopePath(f));
     const diff = await runGit(projectRoot, [...common, "-U0", "--src-prefix=a/", "--dst-prefix=b/", `${baseRef}^{tree}`, snap.tree]);
     if (diff.code !== 0) return { ok: false, reason: `git diff exit ${diff.code}: ${diff.stderr.slice(0, 120)}` };

@@ -3,7 +3,7 @@
 // tabanın üstüne aynen uygulanır. Hata analizi ve mahkemede orkestratörün savunması güçlü sınıf eforu seçiliyse onu, değilse
 // bugünkü gibi `max` kullanır. Sınıf eforu seçilmemişse (eski ayar dosyaları dahil) her çağrının eforu bugünküyle birebir aynı.
 //
-// Testler GERÇEK diske değil, MYCL_HOME ile geçici dizine yazar — kullanıcının ~/.mycl dosyasına dokunmaz.
+// Testler GERÇEK diske değil, MYGORT_HOME ile geçici dizine yazar — kullanıcının ~/.mygort dosyasına dokunmaz.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -18,7 +18,7 @@ import {
   persistClaudeCodeFlags,
   readClaudeCodeFlags,
   strongTierEffortOrMax,
-  type MyclConfig,
+  type MyGortConfig,
 } from "../src/config.js";
 import { escalatedModelEffort, resolveRiskReviewer } from "../src/escalation.js";
 import { modelForTier, selectEffortForTask } from "../src/model-catalog.js";
@@ -35,11 +35,11 @@ const cfg = (
   effort: string | undefined,
   byTier?: Record<string, unknown>,
   tiers: Record<string, string> = TIERS,
-): MyclConfig =>
+): MyGortConfig =>
   ({
     selected_models: { model_tiers: tiers },
     claude_code_flags: { effort, ...(byTier ? { effort_by_tier: byTier } : {}) },
-  }) as unknown as MyclConfig;
+  }) as unknown as MyGortConfig;
 const st = {} as State;
 const src = (rel: string) => oneLine(codeText(readFileSync(new URL(rel, import.meta.url), "utf-8")));
 const GENERAL = [undefined, "low", "medium", "high", "xhigh", "max", "ultracode"] as const;
@@ -137,7 +137,7 @@ describe("(b) iş türü kuralı tabanın üstüne aynen", () => {
   });
 
   it("plan modu: taban planı yazan modelden", () => {
-    const plan = (c: MyclConfig, planModel?: string) =>
+    const plan = (c: MyGortConfig, planModel?: string) =>
       resolvePlanModel({ ...c, selected_models: { ...c.selected_models, ...(planModel ? { plan_model: planModel } : {}) } });
     expect(plan(cfg("max"))).toMatchObject({ modelId: BALANCED, effort: "high", source: "auto" }); // bugünkü gibi
     expect(plan(cfg("max", { balanced: "low" }))).toMatchObject({ modelId: BALANCED, effort: "low", source: "auto" });
@@ -152,7 +152,7 @@ describe("(c) sabit max yazan iki yer", () => {
     expect(strongTierEffortOrMax(cfg("low", { strong: "medium" }))).toBe("medium");
     expect(strongTierEffortOrMax(cfg("low", { balanced: "medium" }))).toBe("max");
     expect(strongTierEffortOrMax(cfg("low", { strong: "ultracode" }))).toBe("max");
-    expect(strongTierEffortOrMax({} as MyclConfig)).toBe("max");
+    expect(strongTierEffortOrMax({} as MyGortConfig)).toBe("max");
   });
 
   it("hata analizi ve orkestratörün savunması kuralı kullanır; müfettişin kendi sabit max'ı aynen", () => {
@@ -232,13 +232,13 @@ describe("(e) eski ayar dosyası (alan yok) bugünkü sonuçları verir", () => 
   let dir = "";
   let prevHome: string | undefined;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-tier-effort-"));
-    prevHome = process.env.MYCL_HOME;
-    process.env.MYCL_HOME = dir;
+    dir = await mkdtemp(join(tmpdir(), "mygort-tier-effort-"));
+    prevHome = process.env.MYGORT_HOME;
+    process.env.MYGORT_HOME = dir;
   });
   afterEach(async () => {
-    if (prevHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = prevHome;
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -283,13 +283,13 @@ describe("(f) kaydetme ve okuma", () => {
     let dir = "";
     let prevHome: string | undefined;
     beforeEach(async () => {
-      dir = await mkdtemp(join(tmpdir(), "mycl-tier-effort-"));
-      prevHome = process.env.MYCL_HOME;
-      process.env.MYCL_HOME = dir;
+      dir = await mkdtemp(join(tmpdir(), "mygort-tier-effort-"));
+      prevHome = process.env.MYGORT_HOME;
+      process.env.MYGORT_HOME = dir;
     });
     afterEach(async () => {
-      if (prevHome === undefined) delete process.env.MYCL_HOME;
-      else process.env.MYCL_HOME = prevHome;
+      if (prevHome === undefined) delete process.env.MYGORT_HOME;
+      else process.env.MYGORT_HOME = prevHome;
       await rm(dir, { recursive: true, force: true });
     });
 

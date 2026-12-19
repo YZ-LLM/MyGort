@@ -2,13 +2,13 @@
 // tarafsız klasörde koşar: ilgililik sınıflandırıcısı, konuşma özeti, proje tipi sınıflandırıcısı.
 //
 // CANLI KANIT (ekransız deneme koşusu 6, 2026-11-27): üçü de `disallowedTools` vermiyordu ve
-// `cwd: process.cwd()` ile koşuyordu. Sınıflandırıcı parça metinlerini görev sanıp MyCL'in başlatıldığı
+// `cwd: process.cwd()` ile koşuyordu. Sınıflandırıcı parça metinlerini görev sanıp MyGort'in başlatıldığı
 // klasöre 10 dosya yazdı; iki deneme 147 + 93 saniye sürdü (toplam süre tavanı yoktu, varsayılan 30 dk).
 //
 // Gerçek `claude` başlatılmaz: `runClaudeCli` taklit edilir ve çağrıya verilen SEÇENEKLER denetlenir.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { Chunk } from "../src/relevance/types.js";
 import type { State } from "../src/types.js";
 
@@ -40,7 +40,7 @@ import { wrapChatSummaryUserForCli } from "../src/chat-summary.js";
 import { wrapDistillUserForCli } from "../src/lesson-distill.js";
 import { ZERO_TOOLS_DISALLOWED } from "../src/tool-policy.js";
 
-const NOTR_KLASOR = "/tmp/mycl-notr-klasor-testi";
+const NOTR_KLASOR = "/tmp/mygort-notr-klasor-testi";
 /** Toplam süre tavanı "kısa" sayılır: sıfırdan büyük, varsayılan 30 dakikanın çok altında. */
 const KISA_TAVAN_UST_SINIRI_MS = 300_000;
 
@@ -48,18 +48,18 @@ const config = {
   selected_models: { translator: "claude-haiku-4-5", main: "m" },
   api_keys: { translator: "", main: "" },
   agent_backends: { orchestrator: "cli", translator: "cli", main: "cli" },
-} as unknown as MyclConfig;
+} as unknown as MyGortConfig;
 
-let eskiMyclHome: string | undefined;
+let eskiMyGortHome: string | undefined;
 
 beforeAll(() => {
-  eskiMyclHome = process.env.MYCL_HOME;
-  process.env.MYCL_HOME = NOTR_KLASOR; // globalConfigDir() → açık geçersiz kılma (gerçek ~/.mycl'e dokunulmaz)
+  eskiMyGortHome = process.env.MYGORT_HOME;
+  process.env.MYGORT_HOME = NOTR_KLASOR; // globalConfigDir() → açık geçersiz kılma (gerçek ~/.mygort'e dokunulmaz)
 });
 
 afterAll(() => {
-  if (eskiMyclHome === undefined) delete process.env.MYCL_HOME;
-  else process.env.MYCL_HOME = eskiMyclHome;
+  if (eskiMyGortHome === undefined) delete process.env.MYGORT_HOME;
+  else process.env.MYGORT_HOME = eskiMyGortHome;
 });
 
 beforeEach(() => {
@@ -89,7 +89,7 @@ function aracsizVeTavanli(opts: GorulenSecenekler): void {
   expect(typeof opts.wallClockMs).toBe("number");
   expect(opts.wallClockMs!).toBeGreaterThan(0);
   expect(opts.wallClockMs!).toBeLessThanOrEqual(KISA_TAVAN_UST_SINIRI_MS);
-  // Tarafsız klasör: MyCL'in başlatıldığı klasör değil.
+  // Tarafsız klasör: MyGort'in başlatıldığı klasör değil.
   expect(opts.cwd).toBe(NOTR_KLASOR);
   expect(opts.cwd).not.toBe(process.cwd());
 }

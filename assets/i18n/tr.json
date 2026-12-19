@@ -52,7 +52,7 @@
       "template_load_failed": "Şablon yüklenemedi",
       "claude_api_failed": "Claude API başarısız",
       "intent_summary_missing": "intent_summary eksik — önce Faz 1 tamamlanmalı",
-      "spec_md_required": "Faz 8, .mycl/spec.md gerektirir (Faz 4 çıktısı)",
+      "spec_md_required": "Faz 8, .mygort/spec.md gerektirir (Faz 4 çıktısı)",
       "stale_askq_answer": "Eski askq cevabı",
       "unknown_tool": "Bilinmeyen araç",
       "approve_before_spec_saved": "Onay, spec yazılmadan önce çağrıldı — state tutarsız"

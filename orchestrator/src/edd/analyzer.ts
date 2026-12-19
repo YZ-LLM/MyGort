@@ -14,7 +14,7 @@ import { executeTool, TOOLS_CODEGEN, type ToolContext } from "../tool-handlers.j
 import { runClaudeCli } from "../cli-run.js";
 import { extractKindBlock } from "../cli-json.js";
 import { PURE_REASONING_DISALLOWED_TOOLS } from "../tool-policy.js";
-import { backendForRole, isTurkishMode, orchestratorApiKey, orchestratorModelId, type MyclConfig } from "../config.js";
+import { backendForRole, isTurkishMode, orchestratorApiKey, orchestratorModelId, type MyGortConfig } from "../config.js";
 import { MAIN_AGENT_TURKISH_RULE } from "../agent-language.js";
 import { withClaudeStreamBanner } from "../ipc.js";
 import { log } from "../logger.js";
@@ -30,7 +30,7 @@ const API_MAX_TURNS = 80;
 /** Birim kimliği + davranış-sözleşmesi (EddBehavior tek tanım progress.ts'te; edd-analysis.md buradan türer). */
 export type EddBehaviorRecord = { unit: string } & EddBehavior;
 
-const SYSTEM_PROMPT = `You are EDD (Integration-Driven Define). MyCL is integrating with an EXISTING codebase and must fully UNDERSTAND + DOCUMENT its CURRENT behavior so future changes never break it.
+const SYSTEM_PROMPT = `You are EDD (Integration-Driven Define). MyGort is integrating with an EXISTING codebase and must fully UNDERSTAND + DOCUMENT its CURRENT behavior so future changes never break it.
 
 CRITICAL FRAMING: the existing code is assumed CORRECT. Do NOT hunt for bugs, do NOT suggest fixes, do NOT judge quality. Describe what the code DOES, as-is.
 
@@ -41,7 +41,7 @@ For EACH target unit given, use Read/Grep/Glob to read the file (and its imports
 - dependents_note: who relies on this unit, if apparent (else omit).
 Be concrete + specific to THIS code (name real functions/values). If a unit is pure config/data/docs with no behavior, say so in one short line (empty invariants/side_effects).
 
-SECURITY — never copy secret literals into your output: when a unit hardcodes a secret, API key, password, token, private key, session/signing secret, or connection credential, describe its PRESENCE, kind, and location but write \`<redacted>\` in place of the literal value (e.g. "signs sessions with a hardcoded secret <redacted> (app.js:38)"). Reproduce every OTHER real value normally; redact ONLY secret material. Rationale: your output is written verbatim into MyCL's own notes (.mycl/edd-analysis.md, edd-progress.jsonl) inside the project — copying the literal secret there would duplicate the project's secrets into extra plaintext files (and make security scanners re-flag MyCL's own notes). The behavior contract stays intact without the literal value.
+SECURITY — never copy secret literals into your output: when a unit hardcodes a secret, API key, password, token, private key, session/signing secret, or connection credential, describe its PRESENCE, kind, and location but write \`<redacted>\` in place of the literal value (e.g. "signs sessions with a hardcoded secret <redacted> (app.js:38)"). Reproduce every OTHER real value normally; redact ONLY secret material. Rationale: your output is written verbatim into MyGort's own notes (.mygort/edd-analysis.md, edd-progress.jsonl) inside the project — copying the literal secret there would duplicate the project's secrets into extra plaintext files (and make security scanners re-flag MyGort's own notes). The behavior contract stays intact without the literal value.
 
 You are READ-ONLY: you cannot write, edit, or run anything. When done, output ONLY one JSON block at the very END and nothing after it:
 {"kind":"edd_units","units":[{"unit":"<exact path from the target list>","what_it_does":"...","invariants":["..."],"side_effects":["..."],"dependents_note":"..."}]}
@@ -62,7 +62,7 @@ function textOf(content: Anthropic.MessageParam["content"]): string {
 
 /** API yolu: runTurn agentic loop (Read/Grep/Glob executeTool), end_turn'e kadar; final metni döner. */
 async function runViaApi(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   model: string,
   sys: string,
@@ -139,7 +139,7 @@ async function runViaCli(projectRoot: string, model: string, sys: string, user: 
  * listedeki birimler kabul (uydurma/dışı atlanır). Parse-fail → boş dizi (caller o birimleri retry/pending bırakır).
  */
 export async function analyzeUnitBatch(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   units: SourceUnit[],
 ): Promise<EddBehaviorRecord[]> {

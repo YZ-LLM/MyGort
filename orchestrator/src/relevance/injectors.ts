@@ -10,7 +10,7 @@
 
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import { isExistingProject } from "../phase-1-codebase-probe.js";
 import type { State } from "../types.js";
 import { extractSpecChunks } from "./chunk-store.js";
@@ -19,7 +19,7 @@ import type { ScoredChunk } from "./types.js";
 
 /**
  * Prompt 293 (deneme 316, kitaplik-303): kaldırılmış özellik (üye araması, gecikme gösterimi) sonraki isteklerin netleştirme
- * sorusuna ve şartnamesine "var olan davranış" olarak giriyordu. İki kanal: (1) güncel durumu yazan `.mycl/features.md`
+ * sorusuna ve şartnamesine "var olan davranış" olarak giriyordu. İki kanal: (1) güncel durumu yazan `.mygort/features.md`
  * bölümleri ilgililik seçimine bırakılıp 500 karakterde kesiliyordu ("No overdue marker (removed)" satırı bölümün 4408.
  * karakterindeydi; iş 1'de bölüm hiç seçilmedi); (2) Faz 1 bağlamına geçmiş isteklerin ham metni giriyordu (kaldırılmadan
  * önceki "Üyeler sayfasına arama kutusu ekle"). Güncel durumun tek kaynağı features.md'dir (her istek sonunda yenilenir):
@@ -27,7 +27,7 @@ import type { ScoredChunk } from "./types.js";
  */
 export async function readCurrentFeatures(projectRoot: string): Promise<string | null> {
   try {
-    const raw = (await fs.readFile(join(projectRoot, ".mycl", "features.md"), "utf-8")).trim();
+    const raw = (await fs.readFile(join(projectRoot, ".mygort", "features.md"), "utf-8")).trim();
     return raw || null;
   } catch {
     return null;
@@ -46,7 +46,7 @@ export function isPastRequestChunk(c: Pick<ScoredChunk, "source" | "metadata">):
 /** SAF (prompt 293): Faz 1 ve 2'ye giden güncel özellik listesi bölümü. */
 export function renderCurrentFeatures(features: string): string {
   return (
-    "### current features (.mycl/features.md — the AUTHORITATIVE current state of the app)\n" +
+    "### current features (.mygort/features.md — the AUTHORITATIVE current state of the app)\n" +
     "A past request, audit line, file name or test name may describe a feature that was later removed or changed. " +
     "When this list says a feature was removed or no longer exists, that feature does not exist, even if an older spec, a file name, a route or a test name mentions it.\n\n" +
     features
@@ -62,7 +62,7 @@ export function renderCurrentFeatures(features: string): string {
  * idi; relevance-aware sentinel daha bilgilendirici.
  */
 export async function buildRelevantSpecDigest(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   intent: string,
 ): Promise<string> {
@@ -84,7 +84,7 @@ export async function buildRelevantSpecDigest(
  * verilir (kaldırılan özelliği yazan satır bölümün sonunda kalıp kesiliyordu). Parametreler çağıran uyumu için durur.
  */
 export async function buildRelevantFeatureDigest(
-  _config: MyclConfig,
+  _config: MyGortConfig,
   state: State,
   _intent: string,
 ): Promise<string> {
@@ -93,13 +93,13 @@ export async function buildRelevantFeatureDigest(
 }
 
 /**
- * ADR (.mycl/decisions/) içinden mevcut intent'e en alakalı mimari kararları
+ * ADR (.mygort/decisions/) içinden mevcut intent'e en alakalı mimari kararları
  * markdown digest olarak döndür. Faz 2 `{{RELEVANT_DECISIONS}}` placeholder'ı için —
  * ajan ÖNCEKİ mimari kararla çelişmez / gereksiz yeniden-karar vermez (ADR'yi
  * "tiyatro" olmaktan kurtaran OKUYUCU; mahkeme düşman-müfettiş şartı).
  */
 export async function buildRelevantDecisionsDigest(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   intent: string,
 ): Promise<string> {
@@ -121,7 +121,7 @@ export async function buildRelevantDecisionsDigest(
  * placeholder'ı bunu kullanır.
  */
 export async function buildRelevantAbandonedDigest(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   intent: string,
 ): Promise<string> {
@@ -143,7 +143,7 @@ export async function buildRelevantAbandonedDigest(
  * için. Eskiden brief.md full-content idi; şimdi relevance-filtered section'lar.
  */
 export async function buildRelevantEngineeringBrief(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   intent: string,
 ): Promise<string> {
@@ -164,7 +164,7 @@ export async function buildRelevantEngineeringBrief(
  * Phase 8 multi-turn olduğu için 50-100 event olabilir; relevance ile top-N.
  */
 export async function buildRelevantPhase9Audit(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   intent: string,
 ): Promise<string> {
@@ -172,7 +172,7 @@ export async function buildRelevantPhase9Audit(
 }
 
 async function buildAuditDigest(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   intent: string,
   auditPhase: number,
@@ -251,7 +251,7 @@ export function formatAuditChunk(c: ScoredChunk): string {
  * (spec, abandoned, audit, patterns, brief, git) tek query'de toplar; mevcut
  * intent'e en alakalı parçaları source-bazlı gruplanmış markdown olarak döner.
  *
- * Vibe coding'in "MyCL hafızası" iddiasını Phase 1'de somutlaştırır: Claude
+ * Vibe coding'in "MyGort hafızası" iddiasını Phase 1'de somutlaştırır: Claude
  * iterasyon başında "yeni bir uygulama mı?" gibi bağlamsız soru soramaz;
  * proje zaten var olduğunu görür ve **mevcut özelliklere göre** clarifying
  * yapar.
@@ -259,12 +259,12 @@ export function formatAuditChunk(c: ScoredChunk): string {
  * Relevance boş dönerse (bu niyet için indekslenmiş spec/audit chunk'ı yok)
  * sentinel döner — AMA projenin gerçekten boş olup olmadığını `isExistingProject`
  * (deterministik dosya sistemi) belirler. Mevcut kod varken relevance boş olabilir
- * (henüz .mycl spec/audit yazılmamış); o durumda "fresh project" DEMEK yanlış
+ * (henüz .mygort spec/audit yazılmamış); o durumda "fresh project" DEMEK yanlış
  * (greenfield false-positive). Mevcut projede sentinel "mevcudu değiştir, sıfırdan
  * kurma" der; gerçekten boş projede "fresh project" der.
  */
 export async function buildRelevantProjectContext(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   intent: string,
   /** Prompt 293: Faz 1 güncel özellik listesini seçimsiz ve kesmeden alır; o varken geçmiş istek metinleri çıkar. Faz 0 vermez. */
@@ -294,7 +294,7 @@ export async function buildRelevantProjectContext(
     // Relevance boş ≠ proje boş. Deterministik dosya sistemiyle ayırt et.
     const existing = await isExistingProject(state.project_root);
     if (existing) {
-      return "(no indexed MyCL context (spec/audit) for this intent yet — but the project has EXISTING CODE; per the codebase snapshot, MODIFY the existing code, do NOT rebuild from scratch)";
+      return "(no indexed MyGort context (spec/audit) for this intent yet — but the project has EXISTING CODE; per the codebase snapshot, MODIFY the existing code, do NOT rebuild from scratch)";
     }
     return "(no prior project context — fresh project)";
   }
@@ -315,7 +315,7 @@ export async function buildRelevantProjectContext(
  * classifier fail → []); ekstra .catch defansif. Karar ASLA bloklanmaz.
  */
 export async function buildRelevantOrchestratorContext(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   userMessage: string,
 ): Promise<string> {

@@ -1,6 +1,6 @@
 // guide-shots — app-içi kullanım kılavuzunun rota ekran görüntülerini üretir.
 //
-// living-docs `.mycl/help-pages.json` route'larının ekran görüntülerini (dev server ayaktaysa)
+// living-docs `.mygort/help-pages.json` route'larının ekran görüntülerini (dev server ayaktaysa)
 // <project>/public/docs/guide-shots/<route>.png olarak yazar; app-içi "?" kılavuz popup'ı
 // bunları <img> ile gömer. page.screenshot() YALNIZ headless Chromium → orchestrator'a
 // `playwright` dep eklendi; chromium npm-install'da SKIP (.npmrc — CI hafif), RUNTIME'da lazy
@@ -24,7 +24,7 @@ import { listProjectFilesStrict } from "./prototype-cache.js";
 import type { State } from "./types.js";
 
 // YZLLM 2026-06-14: app-içi kılavuzun ekran görüntüleri — hedef-app'in public'ine yazılır, <img> ile gömülür.
-const HELP_PAGES_REL = join(".mycl", "help-pages.json");
+const HELP_PAGES_REL = join(".mygort", "help-pages.json");
 // 2026-08-03: statik klasör artık ÇÖZÜLÜYOR (public/ vs static/ — SvelteKit). Eski hardcode "public/"
 // stack bağımsızlık kuralının sessiz ihlaliydi: SvelteKit projesinde görüntüler yanlış yere yazılıyordu.
 const SHOTS_SUBPATH = join("docs", "guide-shots");
@@ -98,7 +98,7 @@ async function detectLivePort(): Promise<number | null> {
 
 /**
  * I/O (prompt 281, deneme 300): uygulamanın kendi kaynağı (test dışı kaynak dosyası ya da HTML) `token`ı hâlâ anıyor mu. İstek
- * kılavuz sayfasını ve görüntülerini kaldırdı, akış sonunda MyCL 6 görüntüyü yeniden üretti. Üretim "proje bunu kullanıyor mu"ya
+ * kılavuz sayfasını ve görüntülerini kaldırdı, akış sonunda MyGort 6 görüntüyü yeniden üretti. Üretim "proje bunu kullanıyor mu"ya
  * bağlanır: Faz 5 şablonu tüketicinin bu yolu düz yazmasını ister. Dosya listesi çıkarılamazsa true (eski davranış: üret).
  */
 export async function appSourceMentions(root: string, token: string): Promise<boolean> {
@@ -115,7 +115,7 @@ export async function appSourceMentions(root: string, token: string): Promise<bo
 export const GUIDE_SHOTS_TOKEN = "guide-shots";
 
 /**
- * IMPURE: pipeline-end. .mycl/help-pages.json'daki HER route'un ekran görüntüsünü hedef-app'in
+ * IMPURE: pipeline-end. .mygort/help-pages.json'daki HER route'un ekran görüntüsünü hedef-app'in
  * public/docs/guide-shots/<route>.png'sine yazar (app-içi kılavuz bunları <img> ile gömer). Dev server
  * kapalıysa GÖRÜNÜR skip (sahte-yeşil yok). BAYAT TEMİZLİĞİ: help-pages'ta artık olmayan eski .png'ler silinir.
  * ASLA throw etmez. UI'sız projede no-op.
@@ -218,7 +218,7 @@ export async function generateGuideShots(state: State): Promise<void> {
       ts: Date.now(),
       phase: state.current_phase,
       event: "guide-shots-generated",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `dir=${SHOTS_DIR_REL}/{tr,en} captured=${captured}/${total}`,
     }).catch((e) => log.warn("guide-shots", "guide-shots audit yazılamadı", { error: String(e) }));
     emitChatMessage(

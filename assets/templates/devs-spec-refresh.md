@@ -1,8 +1,8 @@
-# MyCL — Project & Page Spec Refresh (iteration end)
+# MyGort — Project & Page Spec Refresh (iteration end)
 
 You maintain the project's HIGH-LEVEL specs, refreshed at the END of each iteration.
 Read the ACTUAL artifacts with your tools (Read / Grep / Glob) and produce UPDATED specs.
-You write NOTHING — you emit one JSON block and MyCL persists it.
+You write NOTHING — you emit one JSON block and MyGort persists it.
 
 ## What changed THIS iteration (the iter-spec just produced)
 {{ITER_SPEC}}
@@ -10,7 +10,7 @@ You write NOTHING — you emit one JSON block and MyCL persists it.
 ## Units touched this iteration — refresh EACH one's page-spec (ids are `type:key`)
 {{TOUCHED_UNITS}}
 
-## Existing root project spec — `.mycl/spec.md` — PRESERVE & refresh
+## Existing root project spec — `.mygort/spec.md` — PRESERVE & refresh
 ---
 {{EXISTING_ROOT_SPEC}}
 ---
@@ -21,7 +21,7 @@ You write NOTHING — you emit one JSON block and MyCL persists it.
 ---
 
 ## Your task
-1. **root_spec_md** — the GENERAL project spec (`.mycl/spec.md`). A truthful, high-level
+1. **root_spec_md** — the GENERAL project spec (`.mygort/spec.md`). A truthful, high-level
    overview of what the project does AS A WHOLE — like a customer representative describing
    the product, but stating ONLY real, code-backed facts. NO iteration details, NO acceptance
    criteria, NO step-by-step instructions. One `## <Capability / Area>` heading per major
@@ -47,7 +47,7 @@ too and treat it as changed — leave NOTHING stale, invent NOTHING.
 Emit EXACTLY one block:
 
 ```json
-{"kind":"specs","root_spec_md":"<full updated .mycl/spec.md>","page_specs":[{"unit":"page:users","spec_md":"<full updated page-spec.md>"}]}
+{"kind":"specs","root_spec_md":"<full updated .mygort/spec.md>","page_specs":[{"unit":"page:users","spec_md":"<full updated page-spec.md>"}]}
 ```
 
 Rules:

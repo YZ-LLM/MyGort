@@ -1,8 +1,8 @@
 // Prompt 218 (deneme 218): kural değişikliği isteğinde akış Faz 14'te kilitlendi. Bağımsız düşman testçisi, ajanların yazamadığı
-// karar notunu (`.mycl/decisions/`) okuyan bir test bıraktı; Faz 14 onarımı, hata analizi ve Faz 8 düzeltmesi hep o dosyayı
+// karar notunu (`.mygort/decisions/`) okuyan bir test bıraktı; Faz 14 onarımı, hata analizi ve Faz 8 düzeltmesi hep o dosyayı
 // düzenlemeye çalıştı (yazım reddedildi, kayıt yine "code-edit" dedi).
-// (a) talimatlar: spec, düşman testçisi, Faz 8 test yazarı ve hata analizi `.mycl/` kayıtlarına bağlı ölçüt, test ya da çözüm üretmez.
-// (b) C: düşman testinin `.mycl/` okuyan yeni dosyası geçersiz test sayılıp kaldırılır; `docs/` okuyan sayılmaz.
+// (a) talimatlar: spec, düşman testçisi, Faz 8 test yazarı ve hata analizi `.mygort/` kayıtlarına bağlı ölçüt, test ya da çözüm üretmez.
+// (b) C: düşman testinin `.mygort/` okuyan yeni dosyası geçersiz test sayılıp kaldırılır; `docs/` okuyan sayılmaz.
 // (c) D: reddedilen yazma `code-edit` (ya da başka yazma kanıtı) üretmez; ret ayrı ve görünür kayıttır.
 // (d) B: akış sonundaki belge tazelemesi karar notunu aynı slug ve yeni kuralla yeniler.
 
@@ -25,7 +25,7 @@ import { CliCodegenBackend } from "../src/codegen/cli-backend.js";
 import { buildErrorAnalysisPrompt } from "../src/error-analysis.js";
 import { emitChatMessage } from "../src/ipc.js";
 import { buildLivingDocsPrompt, parseLivingDocsBlock } from "../src/living-docs.js";
-import { adversarialMyclReaders, adversarialScratchStep, readsMyclRecords } from "../src/phase-8.js";
+import { adversarialMyGortReaders, adversarialScratchStep, readsMyGortRecords } from "../src/phase-8.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
 const readText = (rel: string): string => readFileSync(new URL(rel, import.meta.url), "utf-8");
@@ -36,90 +36,90 @@ afterEach(() => {
   root = "";
   vi.mocked(emitChatMessage).mockClear();
 });
-const freshRoot = (): string => (root = mkdtempSync(join(tmpdir(), "mycl-218-")));
+const freshRoot = (): string => (root = mkdtempSync(join(tmpdir(), "mygort-218-")));
 
-describe("(a) talimatlar: ajanların yazamadığı MyCL kayıtlarına bağlı ölçüt, test ve çözüm yok", () => {
-  it("bağımsız düşman testçisi `.mycl/` okuyan test yazmaz, böyle bir dosyanın kaldırılacağını bilir; projenin kendi dosyaları serbest", () => {
+describe("(a) talimatlar: ajanların yazamadığı MyGort kayıtlarına bağlı ölçüt, test ve çözüm yok", () => {
+  it("bağımsız düşman testçisi `.mygort/` okuyan test yazmaz, böyle bir dosyanın kaldırılacağını bilir; projenin kendi dosyaları serbest", () => {
     const sys = oneLine(ADVERSARIAL_SYSTEM);
-    expect(sys).toContain("## TEST THE PRODUCT, NOT MyCL's RECORDS");
+    expect(sys).toContain("## TEST THE PRODUCT, NOT MyGort's RECORDS");
     expect(sys).toContain(
-      "Never read, assert on or depend on anything under `.mycl/` (MyCL's own records: decision notes, spec, audit).",
+      "Never read, assert on or depend on anything under `.mygort/` (MyGort's own records: decision notes, spec, audit).",
     );
-    expect(sys).toContain("MyCL removes a new test file that reads `.mycl/`.");
-    expect(sys).toContain("If an AC mentions a MyCL record, skip that part.");
-    expect(sys).toContain("The project's own files outside `.mycl/` (its docs included) are fine to test.");
+    expect(sys).toContain("MyGort removes a new test file that reads `.mygort/`.");
+    expect(sys).toContain("If an AC mentions a MyGort record, skip that part.");
+    expect(sys).toContain("The project's own files outside `.mygort/` (its docs included) are fine to test.");
   });
 
-  it("spec yazımı (Faz 4): `.mycl/` kaydını denetleyen kabul ölçütü yok; karar notu güncellemesi ölçüt olmaz", () => {
+  it("spec yazımı (Faz 4): `.mygort/` kaydını denetleyen kabul ölçütü yok; karar notu güncellemesi ölçüt olmaz", () => {
     const t = oneLine(readText("../../assets/templates/phase-04-spec.md"));
     expect(t).toContain(
-      "No AC may check MyCL's own records under `.mycl/` (decision notes in `.mycl/decisions/`, spec, brief, features, audit)",
+      "No AC may check MyGort's own records under `.mygort/` (decision notes in `.mygort/decisions/`, spec, brief, features, audit)",
     );
-    expect(t).toContain("MyCL refreshes its decision notes itself at the end of the flow, so such an AC can never pass.");
+    expect(t).toContain("MyGort refreshes its decision notes itself at the end of the flow, so such an AC can never pass.");
     expect(t).toContain("do NOT make the decision-note update an AC");
   });
 
-  it("akış başındaki not (Faz 2): karar notunu MyCL akış sonunda kendisi günceller; `.mycl/` düzenlemesi istenmez", () => {
+  it("akış başındaki not (Faz 2): karar notunu MyGort akış sonunda kendisi günceller; `.mygort/` düzenlemesi istenmez", () => {
     const t = oneLine(readText("../../assets/templates/phase-02-precision.md"));
     expect(t).toContain(
-      "tell the user that MyCL updates the decision note itself at the end of the flow (no agent can edit `.mycl/`)",
+      "tell the user that MyGort updates the decision note itself at the end of the flow (no agent can edit `.mygort/`)",
     );
-    expect(t).toContain("never ask for, plan or require an edit to a file under `.mycl/` as part of this request.");
+    expect(t).toContain("never ask for, plan or require an edit to a file under `.mygort/` as part of this request.");
   });
 
-  it("Faz 8 test yazarı: testler `.mycl/` altını okumaz", () => {
+  it("Faz 8 test yazarı: testler `.mygort/` altını okumaz", () => {
     const t = oneLine(readText("../../assets/templates/phase-08-tdd.md"));
-    expect(t).toContain("Tests must not read, assert on or depend on anything under `.mycl/`");
+    expect(t).toContain("Tests must not read, assert on or depend on anything under `.mygort/`");
   });
 
-  it("E — hata analizi `.mycl/` düzenlemesi gerektiren çözümü seçmez", () => {
+  it("E — hata analizi `.mygort/` düzenlemesi gerektiren çözümü seçmez", () => {
     const p = oneLine(buildErrorAnalysisPrompt({ phase: 14, message: "unit tests failed" } as never, true));
-    expect(p).toContain("MyCL's own records under `.mycl/` (decision notes, spec, audit) are NOT writable by any agent");
-    expect(p).toContain("NEVER pick a solution that edits a `.mycl/` file;");
+    expect(p).toContain("MyGort's own records under `.mygort/` (decision notes, spec, audit) are NOT writable by any agent");
+    expect(p).toContain("NEVER pick a solution that edits a `.mygort/` file;");
     expect(p).toContain("that dependency is the defect (point it at the project's own files).");
   });
 });
 
-describe("(b) C — düşman testinin `.mycl/` okuyan yeni dosyası geçersiz test", () => {
-  it("readsMyclRecords: kodda `.mycl/` altına giden yol sayılır; docs/, devs/, benzer adlar, yorum ve açıklama metni sayılmaz", () => {
+describe("(b) C — düşman testinin `.mygort/` okuyan yeni dosyası geçersiz test", () => {
+  it("readsMyGortRecords: kodda `.mygort/` altına giden yol sayılır; docs/, devs/, benzer adlar, yorum ve açıklama metni sayılmaz", () => {
     const readers = [
-      'const note = readFileSync(path.join(root, ".mycl", "decisions", "ADR-0013-owner-phone.md"), "utf-8");',
-      "expect(fs.readFileSync('.mycl/decisions/ADR-0013.md', 'utf8')).not.toMatch(/en az 7/i);",
-      "const spec = await readFile(`${ROOT}/.mycl/spec.md`, 'utf8');",
-      "with open(os.path.join(ROOT, '.mycl', 'decisions', 'ADR-0013.md')) as f:",
-      'const p = "../.mycl/audit.log";',
-      'const p = ".mycl/x.md"; // .mycl okunuyor',
-      "// açıklama\nconst adr = readFileSync('.mycl/decisions/ADR-0013.md', 'utf8');",
+      'const note = readFileSync(path.join(root, ".mygort", "decisions", "ADR-0013-owner-phone.md"), "utf-8");',
+      "expect(fs.readFileSync('.mygort/decisions/ADR-0013.md', 'utf8')).not.toMatch(/en az 7/i);",
+      "const spec = await readFile(`${ROOT}/.mygort/spec.md`, 'utf8');",
+      "with open(os.path.join(ROOT, '.mygort', 'decisions', 'ADR-0013.md')) as f:",
+      'const p = "../.mygort/audit.log";',
+      'const p = ".mygort/x.md"; // .mygort okunuyor',
+      "// açıklama\nconst adr = readFileSync('.mygort/decisions/ADR-0013.md', 'utf8');",
     ];
-    for (const t of readers) expect(readsMyclRecords(t), t).toBe(true);
+    for (const t of readers) expect(readsMyGortRecords(t), t).toBe(true);
     const others = [
       'const doc = readFileSync(path.join(root, "docs", "decisions.md"), "utf-8");',
       'const page = readFileSync("devs/pages/home/page-spec.md", "utf-8");',
-      'import cfg from "./.myclrc.json";',
-      'const x = require("./foo.mycl.js");',
-      "// AC6 concerns MyCL's own record (.mycl/decisions) — not tested here",
-      '// readFileSync(".mycl/decisions/ADR-0013.md") is not allowed',
-      " * Reads '.mycl/spec.md' — forbidden, MyCL rewrites it",
-      "# os.path.join(ROOT, '.mycl', 'decisions')",
-      'it.skip("AC6 concerns .mycl/decisions", () => {});',
+      'import cfg from "./.mygortrc.json";',
+      'const x = require("./foo.mygort.js");',
+      "// AC6 concerns MyGort's own record (.mygort/decisions) — not tested here",
+      '// readFileSync(".mygort/decisions/ADR-0013.md") is not allowed',
+      " * Reads '.mygort/spec.md' — forbidden, MyGort rewrites it",
+      "# os.path.join(ROOT, '.mygort', 'decisions')",
+      'it.skip("AC6 concerns .mygort/decisions", () => {});',
     ];
-    for (const t of others) expect(readsMyclRecords(t), t).toBe(false);
+    for (const t of others) expect(readsMyGortRecords(t), t).toBe(false);
   });
 
-  it("adversarialMyclReaders: yalnız ajanın yazdığı, diskte duran ve `.mycl/` okuyan proje dosyaları; `.mycl/` altındaki yazma denemesi aday olmaz", async () => {
+  it("adversarialMyGortReaders: yalnız ajanın yazdığı, diskte duran ve `.mygort/` okuyan proje dosyaları; `.mygort/` altındaki yazma denemesi aday olmaz", async () => {
     const r = freshRoot();
     await mkdir(join(r, "tests", "integration"), { recursive: true });
-    await mkdir(join(r, ".mycl", "decisions"), { recursive: true });
-    await writeFile(join(r, "tests/integration/a.test.js"), 'const n = readFileSync(join(ROOT, ".mycl", "decisions", "ADR-0013.md"), "utf8");\n');
+    await mkdir(join(r, ".mygort", "decisions"), { recursive: true });
+    await writeFile(join(r, "tests/integration/a.test.js"), 'const n = readFileSync(join(ROOT, ".mygort", "decisions", "ADR-0013.md"), "utf8");\n');
     await writeFile(join(r, "tests/integration/b.test.js"), 'const d = readFileSync(join(ROOT, "docs", "x.md"), "utf8");\n');
-    await writeFile(join(r, ".mycl/decisions/ADR-0013.md"), "see .mycl/decisions\n");
+    await writeFile(join(r, ".mygort/decisions/ADR-0013.md"), "see .mygort/decisions\n");
     const written = [
       join(r, "tests/integration/a.test.js"),
       "tests/integration/b.test.js",
-      join(r, ".mycl/decisions/ADR-0013.md"),
+      join(r, ".mygort/decisions/ADR-0013.md"),
       join(r, "tests/integration/yok.test.js"),
     ];
-    expect(await adversarialMyclReaders(r, written)).toEqual(["tests/integration/a.test.js"]);
+    expect(await adversarialMyGortReaders(r, written)).toEqual(["tests/integration/a.test.js"]);
   });
 
   it("yeni okuyucu kaldırılacaklar arasında; ajandan önce var olan okuyucu kaldırılmaz (karalama temizliğinin güvenlik kuralı)", () => {
@@ -135,16 +135,16 @@ describe("(b) C — düşman testinin `.mycl/` okuyan yeni dosyası geçersiz te
     const p8 = codeText(readText("../src/phase-8.ts"));
     const call =
       "await this.removeAdversarialScratch( filesBefore, attemptedRemovals(adv.bashCommands ?? [], this.state.project_root), " +
-      "await adversarialMyclReaders(this.state.project_root, adv.writtenFiles ?? []), );";
+      "await adversarialMyGortReaders(this.state.project_root, adv.writtenFiles ?? []), );";
     expect(p8.split(call).length - 1).toBe(1);
     expect(p8.indexOf(call)).toBeLessThan(p8.indexOf("if (adv.ran) await this.checkSuiteAfterAdversarial(suiteCmd, adv, filesBefore);"));
     expect(p8).toContain(
-      "const step = adversarialScratchStep(filesBefore, await listProjectFilesStrict(root), [...attempted, ...myclReaders]);",
+      "const step = adversarialScratchStep(filesBefore, await listProjectFilesStrict(root), [...attempted, ...mygortReaders]);",
     );
     expect(p8).toContain('await audit(readers.has(rel) ? "adversarial-invalid-test-removed" : "adversarial-scratch-removed", rel);');
     expect(p8).toContain('await audit("adversarial-invalid-test-kept", kept.join(", "));');
     // Okuyucu yoksa adım bugünküyle aynı: erken dönüş iki liste de boşken.
-    expect(p8).toContain("if (attempted.length === 0 && myclReaders.length === 0) return;");
+    expect(p8).toContain("if (attempted.length === 0 && mygortReaders.length === 0) return;");
   });
 });
 
@@ -181,11 +181,11 @@ describe("(c) D — reddedilen yazma yazma kanıtı üretmez; ret ayrı ve gör�
   it("overlay kapalı: reddedilen Edit gözlemciye tool_use anında DEĞİL, araç sonucuyla is_error:true olarak gider", async () => {
     const { calls, observer } = recorder();
     const b = make(freshRoot(), observer);
-    b.handleEvent(toolUse("e1", "Edit", { file_path: "/p/.mycl/decisions/ADR-0013.md", old_string: "7", new_string: "10" }), () => {});
+    b.handleEvent(toolUse("e1", "Edit", { file_path: "/p/.mygort/decisions/ADR-0013.md", old_string: "7", new_string: "10" }), () => {});
     expect(calls).toEqual([]);
-    b.handleEvent(toolResult("e1", true, "Permission to edit /p/.mycl/decisions/ADR-0013.md has been denied."), () => {});
+    b.handleEvent(toolResult("e1", true, "Permission to edit /p/.mygort/decisions/ADR-0013.md has been denied."), () => {});
     await b.evidenceFlushPromise;
-    expect(calls).toEqual([{ name: "Edit", path: "/p/.mycl/decisions/ADR-0013.md", isError: true }]);
+    expect(calls).toEqual([{ name: "Edit", path: "/p/.mygort/decisions/ADR-0013.md", isError: true }]);
   });
 
   it("overlay kapalı: uygulanan Edit bir kez is_error:false ile gider; yazma dışı araç bugünkü gibi tool_use anında", async () => {
@@ -216,11 +216,11 @@ describe("(c) D — reddedilen yazma yazma kanıtı üretmez; ret ayrı ve gör�
     const r = freshRoot();
     const { calls, observer } = recorder();
     const b = make(r, observer);
-    const target = join(r, ".mycl/decisions/ADR-0013-owner-phone-optional-field.md");
+    const target = join(r, ".mygort/decisions/ADR-0013-owner-phone-optional-field.md");
     b.handleEvent(toolUse("e3", "Edit", { file_path: target, old_string: "7", new_string: "10" }), () => {});
     b.handleEvent(resultEv([{ tool_name: "Edit", tool_use_id: "e3", tool_input: { file_path: target } }]), () => {});
     await b.evidenceFlushPromise;
-    const audit = await readFile(join(r, ".mycl", "audit.log"), "utf-8");
+    const audit = await readFile(join(r, ".mygort", "audit.log"), "utf-8");
     expect(audit).toContain('"event":"tool-permission-denied"');
     expect(audit).toContain("ADR-0013-owner-phone-optional-field.md");
     expect(audit).not.toContain("overlay_gate_triggered");
@@ -247,7 +247,7 @@ describe("(c) D — reddedilen yazma yazma kanıtı üretmez; ret ayrı ve gör�
       { name: "Write", path: "/p/src/ok.js", isError: false },
       { name: "Edit", path: "/p/src/bad.js", isError: true },
     ]);
-    expect(await readFile(join(r, ".mycl", "audit.log"), "utf-8")).toContain('"event":"overlay_gate_triggered"');
+    expect(await readFile(join(r, ".mygort", "audit.log"), "utf-8")).toContain('"event":"overlay_gate_triggered"');
   });
 });
 

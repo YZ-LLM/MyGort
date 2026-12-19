@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // perf-web-check — SAYFA PERFORMANS SKORU (Lighthouse) + bütçe kapısı.
 //
-// NEDEN (2026-08-03): Faz 12 gerçek ölçüm yapmıyordu (MyCL'in kendi şablonu `perf` komutunu build'e
+// NEDEN (2026-08-03): Faz 12 gerçek ölçüm yapmıyordu (MyGort'in kendi şablonu `perf` komutunu build'e
 // eşitliyordu). Kullanıcının ürün amacı açıkça "performanslı" olduğu için kapının GERÇEKTEN ölçmesi gerek.
 //
 // Prompt 293 (deneme 316: geliştirme sunucusunda 49/100 "bütçe içinde" geçti; Ümit: "Alt sınır konsun"): skor kullanıcının
@@ -25,7 +25,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const projectRoot = process.argv[2] ?? process.cwd();
-const BUDGET_REL = join(".mycl", "perf-budget.json");
+const BUDGET_REL = join(".mygort", "perf-budget.json");
 const CANDIDATE_PORTS = [5173, 5174, 4173, 3000, 8080, 4321];
 const PROBE_TIMEOUT_MS = 2000;
 const TYPES = {
@@ -46,11 +46,11 @@ const {
   prodBuildIsFresh,
 } = await import(pathToFileURL(join(import.meta.dirname, "dist", "perf-budget.js")).href);
 
-// 2026-11-28 (prompt 30): MyCL uygulamayı açtığında portunu `.mycl/app-port`'a yazar (Django 8000, Flask 5000…
+// 2026-11-28 (prompt 30): MyGort uygulamayı açtığında portunu `.mygort/app-port`'a yazar (Django 8000, Flask 5000…
 // sabit listede yok). Önce o denenir; dosya yoksa/bozuksa yalnız sabit liste (eski davranış).
 async function recordedPort() {
   try {
-    const n = Number.parseInt((await fs.readFile(join(projectRoot, ".mycl", "app-port"), "utf-8")).trim(), 10);
+    const n = Number.parseInt((await fs.readFile(join(projectRoot, ".mygort", "app-port"), "utf-8")).trim(), 10);
     return Number.isInteger(n) && n > 0 && n < 65536 ? n : null;
   } catch {
     return null;
@@ -90,10 +90,10 @@ async function findProdBuild() {
   return found[0] ?? null;
 }
 
-/** MyCL kaydı (.mycl/audit.log): derleme çıktısının bu fazda derlenip derlenmediğini söyler (prodBuildIsFresh). */
+/** MyGort kaydı (.mygort/audit.log): derleme çıktısının bu fazda derlenip derlenmediğini söyler (prodBuildIsFresh). */
 async function auditEvents() {
   try {
-    return (await fs.readFile(join(projectRoot, ".mycl", "audit.log"), "utf-8"))
+    return (await fs.readFile(join(projectRoot, ".mygort", "audit.log"), "utf-8"))
       .split("\n")
       .flatMap((l) => {
         try {
@@ -297,7 +297,7 @@ if (outcome.kind === "fail") {
 const latest = await readBudget();
 latest.baseline = nextBaseline(measurement, latest);
 try {
-  await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
+  await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
   await fs.writeFile(budgetPath, JSON.stringify(latest, null, 2) + "\n", "utf-8");
 } catch (e) {
   process.stdout.write(`perf-web: uyarı — bütçe dosyası yazılamadı (${String(e).slice(0, 80)})\n`);

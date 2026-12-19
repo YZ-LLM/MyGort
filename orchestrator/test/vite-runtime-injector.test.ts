@@ -9,7 +9,7 @@ describe("vite-runtime-injector (v15.2 Core port substitution)", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-vite-injector-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-vite-injector-"));
   });
 
   afterEach(async () => {
@@ -22,7 +22,7 @@ describe("vite-runtime-injector (v15.2 Core port substitution)", () => {
     expect(result.configPath).toBeNull();
   });
 
-  it("substitutes {{MYCL_RUNTIME_PORT}} when copying plugin", async () => {
+  it("substitutes {{MYGORT_RUNTIME_PORT}} when copying plugin", async () => {
     // Minimal vite.config.js
     await fs.writeFile(
       join(projectRoot, "vite.config.js"),
@@ -32,17 +32,17 @@ describe("vite-runtime-injector (v15.2 Core port substitution)", () => {
     const result = await ensureViteRuntimeInjection(projectRoot);
     expect(result.injected).toBe(true);
 
-    // Plugin .mycl/runtime-error-plugin.cjs içine kopyalandı; placeholder
-    // substitute edildi (runtime port veya 9273 fallback).
+    // Plugin .mygort/runtime-error-plugin.cjs içine kopyalandı; placeholder
+    // substitute edildi (runtime port veya 9373 fallback).
     const plugin = await fs.readFile(
-      join(projectRoot, ".mycl", "runtime-error-plugin.cjs"),
+      join(projectRoot, ".mygort", "runtime-error-plugin.cjs"),
       "utf-8",
     );
     // Placeholder kalmamalı
-    expect(plugin).not.toContain("{{MYCL_RUNTIME_PORT}}");
-    // Geçerli port substitute edilmiş olmalı (9273 fallback veya gerçek port)
-    // Prompt 129: iletim sunucu tarafında yapılır; MyCL 127.0.0.1'e bağlandığı için adres 127.0.0.1 (port doldurma aynı).
-    expect(plugin).toMatch(/127\.0\.0\.1:\d+\/__mycl\/runtime-error/);
+    expect(plugin).not.toContain("{{MYGORT_RUNTIME_PORT}}");
+    // Geçerli port substitute edilmiş olmalı (9373 fallback veya gerçek port)
+    // Prompt 129: iletim sunucu tarafında yapılır; MyGort 127.0.0.1'e bağlandığı için adres 127.0.0.1 (port doldurma aynı).
+    expect(plugin).toMatch(/127\.0\.0\.1:\d+\/__mygort\/runtime-error/);
   });
 
   it("idempotent — second call is no-op on config", async () => {
@@ -70,7 +70,7 @@ describe("vite-runtime-injector (v15.2 Core port substitution)", () => {
 describe("vite-runtime-injector · non-destructive guard (yabancı-köken, mahkeme BLOK-1)", () => {
   let projectRoot: string;
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-vite-guard-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-vite-guard-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
@@ -85,9 +85,9 @@ describe("vite-runtime-injector · non-destructive guard (yabancı-köken, mahke
     // Yabancı kaynak AYNEN korunmalı.
     const after = await fs.readFile(join(projectRoot, "vite.config.js"), "utf-8");
     expect(after).toBe(original);
-    // .mycl/ plugin de kopyalanmamalı (foreign projeye hiç yazma).
+    // .mygort/ plugin de kopyalanmamalı (foreign projeye hiç yazma).
     await expect(
-      fs.readFile(join(projectRoot, ".mycl", "runtime-error-plugin.cjs"), "utf-8"),
+      fs.readFile(join(projectRoot, ".mygort", "runtime-error-plugin.cjs"), "utf-8"),
     ).rejects.toThrow();
   });
 
@@ -103,9 +103,9 @@ describe("vite-runtime-injector · non-destructive guard (yabancı-köken, mahke
 });
 
 describe("viteSourceEditAllowed (origin tabanlı non-destructive kapı)", () => {
-  it("MyCL projesi (origin yok / 'mycl') → true (serbest düzenleme)", () => {
+  it("MyGort projesi (origin yok / 'mygort') → true (serbest düzenleme)", () => {
     expect(viteSourceEditAllowed({})).toBe(true);
-    expect(viteSourceEditAllowed({ origin: "mycl" })).toBe(true);
+    expect(viteSourceEditAllowed({ origin: "mygort" })).toBe(true);
   });
   it("yabancı proje, onaysız → false (kaynak-edit yok)", () => {
     expect(viteSourceEditAllowed({ origin: "foreign" })).toBe(false);
@@ -116,15 +116,15 @@ describe("viteSourceEditAllowed (origin tabanlı non-destructive kapı)", () => 
   });
 });
 
-// Prompt 129 (deneme 102-104): eklenti sayfaya SATIR İÇİ betik koyuyordu; MyCL'in Faz 5 şablonunun istediği CSP
+// Prompt 129 (deneme 102-104): eklenti sayfaya SATIR İÇİ betik koyuyordu; MyGort'in Faz 5 şablonunun istediği CSP
 // (`script-src 'self'`, `connect-src 'self'`) onu engelliyor, Faz 16 düzelticileri ürünün politikasını gevşetiyordu.
-// Artık betik aynı kökenden dosya olarak sunulur, hata gövdesi aynı kökene POST edilir ve sunucu tarafında MyCL'e iletilir.
+// Artık betik aynı kökenden dosya olarak sunulur, hata gövdesi aynı kökene POST edilir ve sunucu tarafında MyGort'e iletilir.
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
-const PLUGIN_ASSET_129 = fileURLToPath(new URL("../../assets/scripts/mycl-runtime-error-plugin.cjs", import.meta.url));
+const PLUGIN_ASSET_129 = fileURLToPath(new URL("../../assets/scripts/mygort-runtime-error-plugin.cjs", import.meta.url));
 type Mw = (req: unknown, res: unknown, next: () => void) => void;
 interface PluginMod {
   (): { name: string; apply: string; transformIndexHtml(h: string): string; configureServer(s: { middlewares: { use(fn: Mw): void } }): void };
@@ -133,8 +133,8 @@ interface PluginMod {
 }
 
 async function loadPlugin(port: number): Promise<{ mod: PluginMod; dir: string }> {
-  const dir = await mkdtemp(join(tmpdir(), "mycl-plugin-129-"));
-  const src = (await fs.readFile(PLUGIN_ASSET_129, "utf-8")).replace(/\{\{MYCL_RUNTIME_PORT\}\}/g, String(port));
+  const dir = await mkdtemp(join(tmpdir(), "mygort-plugin-129-"));
+  const src = (await fs.readFile(PLUGIN_ASSET_129, "utf-8")).replace(/\{\{MYGORT_RUNTIME_PORT\}\}/g, String(port));
   const file = join(dir, "runtime-error-plugin.cjs");
   await fs.writeFile(file, src);
   return { mod: createRequire(import.meta.url)(file) as PluginMod, dir };
@@ -147,21 +147,21 @@ function fakeRes() {
     end: (b?: string) => { if (b) r.body += b; r.ended = true; },
   });
 }
-const post = (body: string) => Object.assign(Readable.from([Buffer.from(body)]), { method: "POST", url: "/__mycl/runtime-error" });
+const post = (body: string) => Object.assign(Readable.from([Buffer.from(body)]), { method: "POST", url: "/__mygort/runtime-error" });
 const until = async (cond: () => boolean) => { for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 10)); };
 
 describe("runtime-error eklentisi — satır içi betik yok, aynı köken (prompt 129)", () => {
   it("(a) transformIndexHtml satır içi gövde koymaz; etiket src taşır; yalnız geliştirme sunucusunda (vite build etkilenmez)", async () => {
-    const { mod, dir } = await loadPlugin(9273);
+    const { mod, dir } = await loadPlugin(9373);
     try {
       const p = mod();
       expect(p.apply).toBe("serve");
       const html = p.transformIndexHtml("<html><head><title>x</title></head><body></body></html>");
-      expect(html).toContain('<script src="/__mycl/runtime-error-reporter.js"></script>\n</head>');
-      expect(html).not.toContain("__myclRuntimeErrorBooted");
+      expect(html).toContain('<script src="/__mygort/runtime-error-reporter.js"></script>\n</head>');
+      expect(html).not.toContain("__mygortRuntimeErrorBooted");
       expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/); // gövdeli (src'siz) script etiketi yok
-      // Tarayıcı betiği aynı kökendeki göreli yola gönderir; MyCL'in portu tarayıcıya hiç gitmez.
-      expect(mod.BROWSER_SCRIPT).toContain('var endpoint = "/__mycl/runtime-error";');
+      // Tarayıcı betiği aynı kökendeki göreli yola gönderir; MyGort'in portu tarayıcıya hiç gitmez.
+      expect(mod.BROWSER_SCRIPT).toContain('var endpoint = "/__mygort/runtime-error";');
       expect(mod.BROWSER_SCRIPT).not.toContain("127.0.0.1");
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -169,10 +169,10 @@ describe("runtime-error eklentisi — satır içi betik yok, aynı köken (promp
   });
 
   it("(b) GET yolu betiği JavaScript içerik türüyle döndürür; başka yollar sonraki ara katmana geçer", async () => {
-    const { mod, dir } = await loadPlugin(9273);
+    const { mod, dir } = await loadPlugin(9373);
     try {
       const res = fakeRes();
-      mod.runtimeErrorMiddleware({ method: "GET", url: "/__mycl/runtime-error-reporter.js?v=1" }, res, () => { throw new Error("next"); });
+      mod.runtimeErrorMiddleware({ method: "GET", url: "/__mygort/runtime-error-reporter.js?v=1" }, res, () => { throw new Error("next"); });
       expect(res.statusCode).toBe(200);
       expect(res.headers["content-type"]).toBe("application/javascript; charset=utf-8");
       expect(res.body).toBe(mod.BROWSER_SCRIPT);
@@ -188,7 +188,7 @@ describe("runtime-error eklentisi — satır içi betik yok, aynı köken (promp
     }
   });
 
-  it("(c) POST yolu gövdeyi MyCL ucuna aynen iletir ve 204 döner; uç kapalıyken de 204", async () => {
+  it("(c) POST yolu gövdeyi MyGort ucuna aynen iletir ve 204 döner; uç kapalıyken de 204", async () => {
     const received: string[] = [];
     const server: Server = createServer((req, res) => {
       let b = "";
@@ -205,7 +205,7 @@ describe("runtime-error eklentisi — satır içi betik yok, aynı köken (promp
       mod.runtimeErrorMiddleware(post(body), res, () => { throw new Error("next"); });
       await until(() => received.length > 0);
       expect(res.statusCode).toBe(204);
-      expect(received).toEqual([`POST /__mycl/runtime-error ${body}`]);
+      expect(received).toEqual([`POST /__mygort/runtime-error ${body}`]);
       for (const k of ["kind:", "message:", "source:", "stack:", "url:", "status:"]) expect(mod.BROWSER_SCRIPT).toContain(k);
     } finally {
       await new Promise<void>((r) => server.close(() => r()));
@@ -223,7 +223,7 @@ describe("runtime-error eklentisi — satır içi betik yok, aynı köken (promp
 describe("var olan projedeki eski kopya yenilenir (prompt 129)", () => {
   let projectRoot: string;
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-vite-129-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-vite-129-"));
     await fs.writeFile(join(projectRoot, "vite.config.js"), `import { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [] });\n`);
   });
   afterEach(async () => {
@@ -238,12 +238,12 @@ describe("var olan projedeki eski kopya yenilenir (prompt 129)", () => {
   };
 
   it("(d) eski içerikli kopya yenilenir ve görünür söylenir; güncel kopyaya dokunulmaz, ileti yok", async () => {
-    await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
-    const target = join(projectRoot, ".mycl", "runtime-error-plugin.cjs");
+    await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
+    const target = join(projectRoot, ".mygort", "runtime-error-plugin.cjs");
     await fs.writeFile(target, '// eski sürüm\nconst tag = `<script type="text/javascript">inline</script>`;\n');
     const first = await stdoutChat(() => ensureViteRuntimeInjection(projectRoot));
     const refreshed = await fs.readFile(target, "utf-8");
-    expect(refreshed).toContain('const REPORTER_PATH = "/__mycl/runtime-error-reporter.js";');
+    expect(refreshed).toContain('const REPORTER_PATH = "/__mygort/runtime-error-reporter.js";');
     expect(refreshed).not.toContain('<script type="text/javascript">');
     expect(first).toContain("güncel sürümle yenilendi");
     const stat1 = await fs.stat(target);

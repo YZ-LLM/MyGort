@@ -12,7 +12,7 @@ import { withAgentRun } from "../agent-cost-context.js";
 import { traceAgentEvent } from "../agent-trace.js";
 import { TOOLS_CODEGEN, type ToolContext } from "../tool-handlers.js";
 import type { ToolDef } from "../claude-api.js";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import type { State } from "../types.js";
 import type { ModuleWork, RunWorker } from "./dispatch.js";
 
@@ -36,7 +36,7 @@ function workerSystemPrompt(m: ModuleWork): string {
  * config + base state'ten gerçek codegen worker'ı üretir (dispatch motoruna enjekte edilir). Her çağrı izole
  * worktree'de scoped codegen koşar (backend-aware: api/cli). outcome.kind!=="done" → {ok:false} → motor seri fallback.
  */
-export function makeScopedCodegenWorker(config: MyclConfig, baseState: State): RunWorker {
+export function makeScopedCodegenWorker(config: MyGortConfig, baseState: State): RunWorker {
   // YZLLM 2026-06-27: her modül-ajanı withAgentRun ile sarılır → token'ı O AJANA atfedilir (Ajan Takımı popup'ı);
   // started'a grup ("Modül Codegen") + faz (8) eklenir.
   return (m: ModuleWork, worktreePath: string): Promise<{ ok: boolean; error?: string }> =>
@@ -66,7 +66,7 @@ export function makeScopedCodegenWorker(config: MyclConfig, baseState: State): R
           maxTurns: 50,
           budgetNudge:
             "⚠ TURN BUDGET: You've used most of your step budget. Do NOT open new directions or refactors — CONCLUDE this module: finish the remaining work within your assigned scope, make sure it builds/tests, then stop.",
-          // Tam iz (kör nokta yok): her tool çağrısı modül-etiketiyle .mycl/traces'a.
+          // Tam iz (kör nokta yok): her tool çağrısı modül-etiketiyle .mygort/traces'a.
           observer: async (ctx) => {
             void traceAgentEvent({
               ts: Date.now(),

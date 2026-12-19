@@ -1,13 +1,13 @@
 // e2e/live.mjs — GÖRÜNÜR canlı oturum barındırıcısı.
 //
 // Köprü + vite (tarayıcı modu) + EKRANDA AÇILAN (headed) Chromium'u barındırır,
-// MyCL'i localhost:1420'de açar, orchestrator olay akışını loglar. Süreç ayakta
+// MyGort'i localhost:1430'de açar, orchestrator olay akışını loglar. Süreç ayakta
 // kaldıkça tarayıcı penceresi AÇIK kalır → kullanıcı izler. Ben ayrı `step.mjs`
-// ile bu açık pencereye CDP (connectOverCDP :9222) ile bağlanıp adım adım
+// ile bu açık pencereye CDP (connectOverCDP :9232) ile bağlanıp adım adım
 // aksiyon alırım (aç/askq/mesaj/faz).
 //
-// Çalıştır: node e2e/live.mjs <proje/yolu>   (veya MYCL_TEST_PROJECT env)
-// CDP: http://localhost:9222   (step.mjs buradan bağlanır; e2e/artifacts/ws.txt)
+// Çalıştır: node e2e/live.mjs <proje/yolu>   (veya MYGORT_TEST_PROJECT env)
+// CDP: http://localhost:9232   (step.mjs buradan bağlanır; e2e/artifacts/ws.txt)
 
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -20,14 +20,14 @@ import { startBridge } from "../browser-bridge/server.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const ARTIFACTS = path.join(__dirname, "artifacts");
-const PROJECT = process.argv[2] || process.env.MYCL_TEST_PROJECT || "";
+const PROJECT = process.argv[2] || process.env.MYGORT_TEST_PROJECT || "";
 if (!PROJECT) {
-  console.error("Kullanım: node e2e/live.mjs <proje-yolu>  (veya MYCL_TEST_PROJECT env)");
+  console.error("Kullanım: node e2e/live.mjs <proje-yolu>  (veya MYGORT_TEST_PROJECT env)");
   process.exit(1);
 }
-const APP_URL = "http://localhost:1420";
-const BRIDGE_PORT = 1799;
-const CDP_PORT = 9222;
+const APP_URL = "http://localhost:1430";
+const BRIDGE_PORT = 1809;
+const CDP_PORT = 9232;
 const HIGH_FREQ = new Set(["claude_stream", "history_chunk", "token_totals", "cost_phase", "cost_history"]);
 
 fs.mkdirSync(ARTIFACTS, { recursive: true });
@@ -107,7 +107,7 @@ async function main() {
   const bridge = startBridge();
 
   const viteBin = path.join(ROOT, "node_modules", ".bin", "vite");
-  const vite = spawn(viteBin, [], { cwd: ROOT, env: { ...process.env, MYCL_BROWSER: "1" }, stdio: "inherit" });
+  const vite = spawn(viteBin, [], { cwd: ROOT, env: { ...process.env, MYGORT_BROWSER: "1" }, stdio: "inherit" });
 
   let context;
   let stopped = false;
@@ -127,7 +127,7 @@ async function main() {
 
   for (let i = 0; i < 200 && (await httpStatus(APP_URL)) !== 200; i++) await sleep(150);
   if ((await httpStatus(APP_URL)) !== 200) { log("vite ayağa kalkmadı"); await cleanup(); return; }
-  log("vite hazır (:1420). Olay akışı bağlanıyor…");
+  log("vite hazır (:1430). Olay akışı bağlanıyor…");
   startEventLogger();
 
   const chromium = loadChromium();
@@ -146,13 +146,13 @@ async function main() {
   page.on("pageerror", (e) => log(`💥 PAGEERROR: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error") log(`⚠ console.error: ${m.text().slice(0, 160)}`); });
   page.on("dialog", (d) => d.dismiss().catch(() => {}));
-  await page.addInitScript((p) => { window.__MYCL_PICK_PATH = p; }, PROJECT);
+  await page.addInitScript((p) => { window.__MYGORT_PICK_PATH = p; }, PROJECT);
   await page.goto(APP_URL, { waitUntil: "domcontentloaded" });
 
   log("");
   log("════════════════════════════════════════════════");
   log("  CANLI OTURUM HAZIR — ekranda Chromium penceresi açık.");
-  log(`  MyCL: ${APP_URL}   (Splash görünüyor; proje seçimi step.mjs ile)`);
+  log(`  MyGort: ${APP_URL}   (Splash görünüyor; proje seçimi step.mjs ile)`);
   log(`  CDP: http://localhost:${CDP_PORT}   Aksiyon: node e2e/step.mjs <komut>`);
   log("════════════════════════════════════════════════");
 

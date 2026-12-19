@@ -26,9 +26,9 @@ import {
 import { appendBehaviorConsent, parseAcRecords, specRemovalPriorStatement } from "./behavior-consent.js";
 import { readApprovedSpec } from "./phase-artifacts.js";
 import { fmtMin, phaseBudgetExceededNow } from "./phase-budget.js";
-import { hasSourceExt, inNonSourceDir, isBuildConfigFile, isTestPath, MYCL_E2E_DIR } from "./file-classify.js";
+import { hasSourceExt, inNonSourceDir, isBuildConfigFile, isTestPath, MYGORT_E2E_DIR } from "./file-classify.js";
 import { appendAudit, readAuditLog } from "./audit.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import type { AuditEvent, PhaseId, State } from "./types.js";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { existsSync } from "node:fs";
@@ -46,7 +46,7 @@ import {
 } from "./planned-deletion.js";
 import { sealedStructurePlan } from "./structure-plan.js";
 import { managedAppInstruction } from "./tool-policy.js";
-import { E2E_UNIQUE_DATA_RULES, e2eContractFor, isMyclScaffoldContent, isPristineMyclScaffold, MYCL_GENERATED_E2E_MARK, verifySpecLabel } from "./playwright-setup.js";
+import { E2E_UNIQUE_DATA_RULES, e2eContractFor, isMyGortScaffoldContent, isPristineMyGortScaffold, MYGORT_GENERATED_E2E_MARK, verifySpecLabel } from "./playwright-setup.js";
 import { managedAppUrl } from "./process-utils.js";
 import { loadProfile, resolveCommand, type ProfileCommandKey } from "./profile-loader.js";
 import { appliedPrototypeReader, DENY_SEGMENTS } from "./prototype-cache.js";
@@ -138,7 +138,7 @@ async function fixFileStateFiles(
       ts: Date.now(),
       phase: phaseId,
       event: GATE_AUTOFIX_FILE_STATE_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `files=${extras.length} edit_kaydi=${editedFiles.length} | ${extras.slice(0, 8).join(", ")}${extras.length > 8 ? ` (+${extras.length - 8})` : ""}`.slice(0, 300),
     }).catch((e: unknown) => log.warn("gate-autofix", "dosya durumu izi yazılamadı", e));
   }
@@ -739,7 +739,7 @@ export function isGeneratedSource(text: string, rel = ""): boolean {
   );
 }
 
-/** SAF: bu yol susturma ölçüsünün konusu mu (belge, MyCL durumu, bağımlılık ve derleme dizinleri dışarıda). */
+/** SAF: bu yol susturma ölçüsünün konusu mu (belge, MyGort durumu, bağımlılık ve derleme dizinleri dışarıda). */
 export function isSuppressionMeasuredPath(rel: string): boolean {
   return !!rel && !rel.startsWith("..") && !SUPPRESSION_DOC_EXT.test(rel) && !isExcludedScopePath(rel);
 }
@@ -884,7 +884,7 @@ export function suppressionMarkers(text: string, rel: string): SuppressionMarker
 /**
  * SAF: bir geçişin değişikliklerinden kural susturma ihlalleri — dosya başına işaret kimliklerinin istek tabanına göre net
  * artışı − geçişten önce zaten olan artış − onaylı işaretler (eski test ölçüsüyle aynı formül; `base` verilmezse `before`).
- * Silinen dosya işaret ekleyemez. Ölçülmeyen yollar (`isSuppressionMeasuredPath`), MyCL'in imzalı iskele dosyaları ve araç üretimi
+ * Silinen dosya işaret ekleyemez. Ölçülmeyen yollar (`isSuppressionMeasuredPath`), MyGort'in imzalı iskele dosyaları ve araç üretimi
  * dosyalar (`isGeneratedSource`) atlanır.
  */
 export function detectSuppressionViolations(
@@ -893,7 +893,7 @@ export function detectSuppressionViolations(
 ): IntegrityViolation[] {
   const out: IntegrityViolation[] = [];
   for (const c of changes) {
-    if (c.after === null || !isSuppressionMeasuredPath(c.rel) || isMyclScaffoldContent(c.after)) continue;
+    if (c.after === null || !isSuppressionMeasuredPath(c.rel) || isMyGortScaffoldContent(c.after)) continue;
     const keys = (t: string | null | undefined) => (t ? suppressionMarkers(t, c.rel).map((m) => m.key) : []);
     const base = c.base === undefined ? c.before : c.base;
     // Araç üretimi dosya atlanır; ama tabanda üretim başlığı olmayan dosyaya başlık eklemek kaçış yolu olmasın.
@@ -976,7 +976,7 @@ const TOOL_OUTPUT_DIRS: ReadonlySet<string> = new Set([
  * SAF: eklenen dışlama değeri kaynak olmayan bir yol mu. Değer yol kalıbıdır (`**\/node_modules/**`, `env_check/`, `e2e/**`):
  * baştaki `./`, `/`, `**\/` ve sondaki `/**`, `/*`, `/` atılır. Serbest: bağımlılık ve derleme dizinleri (`inNonSourceDir`, tek
  * kaynak), araç çıktı dizinleri, sanal ortam (dizinde `pyvenv.cfg` var — `hasVenvMarker`), birim test koşucusunun ayarında uçtan
- * uca test klasörü (`e2e`, `mycl-e2e`, Playwright `testDir`, `*.e2e.*`), Playwright ayarında birim testleri (`*.test.*`, `unit`,
+ * uca test klasörü (`e2e`, `mygort-e2e`, Playwright `testDir`, `*.e2e.*`), Playwright ayarında birim testleri (`*.test.*`, `unit`,
  * `__tests__`) — öteki koşucunun testleri bu koşucunun ölçüsü değildir.
  */
 export function isNonSourceConfigEntry(
@@ -1000,7 +1000,7 @@ export function isNonSourceConfigEntry(
   if (/^playwright\.config\./.test(b)) return /\.(?:test|unit)\./.test(p) || segs.some((s) => s === "unit" || s === "__tests__");
   if (isTestRunnerConfigPath(rel)) {
     return (
-      segs.some((s) => s === "e2e" || s === MYCL_E2E_DIR) ||
+      segs.some((s) => s === "e2e" || s === MYGORT_E2E_DIR) ||
       /\.e2e\./.test(p) ||
       e2eDirs.some((d) => p === d || p.startsWith(`${d}/`))
     );
@@ -1419,18 +1419,18 @@ export function configWeakenings(older: string, newer: string, rel: string, ctx:
 }
 
 /**
- * SAF (prompt 176 B): MyCL kendi imzalı iskele ayarını bu istekte yeniden yazdı mı (imza satırı değişti; ör. sürüm yükseltme).
- * Taban da imzalı olmalı. O zaman fark MyCL'indir, ajanın değil: ölçülmez, çağıran görünür yazar. İmza aynıysa (ajan imzalı
+ * SAF (prompt 176 B): MyGort kendi imzalı iskele ayarını bu istekte yeniden yazdı mı (imza satırı değişti; ör. sürüm yükseltme).
+ * Taban da imzalı olmalı. O zaman fark MyGort'indir, ajanın değil: ölçülmez, çağıran görünür yazar. İmza aynıysa (ajan imzalı
  * dosyayı düzenledi), imza kaldırıldıysa ya da imzasız dosyaya imza eklendiyse dosya her ayar gibi ölçülür.
  */
 export function scaffoldRewritten(base: string, after: string): boolean {
-  return base !== after && isMyclScaffoldContent(base) && isPristineMyclScaffold(after);
+  return base !== after && isMyGortScaffoldContent(base) && isPristineMyGortScaffold(after);
 }
 
 /**
  * SAF (prompt 176 B): ölçü ayarı gevşetmesi ihlalleri. Ölçü istek tabanına göredir: gevşetme(taban → şimdi) − gevşetme(taban →
  * geçişten önce). Tabanda olmayan dosya ölçülmez (önceki ölçü yok; çağıran "ölçülmedi" diye görünür yazar), silinen dosya
- * ölçülmez, MyCL'in bu istekte yeniden yazdığı imzalı iskele ayarı ölçülmez (`scaffoldRewritten`). Onay yolu yoktur.
+ * ölçülmez, MyGort'in bu istekte yeniden yazdığı imzalı iskele ayarı ölçülmez (`scaffoldRewritten`). Onay yolu yoktur.
  */
 export function detectConfigWeakening(
   changes: readonly { rel: string; before: string | null; after: string | null; base?: string | null }[],
@@ -1602,7 +1602,7 @@ export function courtEscalatedGuidanceLines(courtSummary: string): string[] {
     "- You MAY fix the gate's configuration so that it MEASURES CORRECTLY (e.g. add a missing rule such as",
     "  `react/jsx-uses-vars` so used JSX components are not reported as unused). Making it measure correctly is",
     "  allowed; making it stop measuring is forbidden: never disable a rule, lower a threshold, exclude a file,",
-    "  or add `eslint-disable`/`ts-ignore` (GATE INTEGRITY below still applies in full; MyCL rejects a loosened check config).",
+    "  or add `eslint-disable`/`ts-ignore` (GATE INTEGRITY below still applies in full; MyGort rejects a loosened check config).",
     "- A config fix of that kind is the one exception to \"touch only the file:line each error points to\".",
     "",
   ];
@@ -1683,7 +1683,7 @@ export async function installAfterFixIfNeeded(state: State, editedFiles: readonl
  */
 export async function runGateAutofix(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   phaseId: PhaseId,
   gateLabel: string,
   errors: string,
@@ -1763,7 +1763,7 @@ export async function runGateAutofix(
     "- Fix ONLY these exact errors, with the MINIMAL edit. Touch only the file:line each error points to.",
     "- If a finding names NO file:line (e.g. a vulnerable dependency, a missing security header, a weak policy),",
     "  edit only the files that finding requires — INCLUDING the dependency manifest (add a package or upgrade a",
-    "  version to the fixed one). MyCL runs the stack's install command after you stop; do not run it yourself.",
+    "  version to the fixed one). MyGort runs the stack's install command after you stop; do not run it yourself.",
     ...DEPENDENCY_UPGRADE_RULES,
     "- Do NOT refactor, rename, reformat, change behavior, or edit unrelated files.",
     ...BROAD_CATCH_LINT_RULE,
@@ -1774,25 +1774,25 @@ export async function runGateAutofix(
     "- Do NOT weaken, skip, delete, or comment out tests; no `.skip`/`.only`/`xit`/`it.skip`; do NOT loosen",
     "  assertions just to pass. If a test catches a REAL bug, fix the CODE so the test passes honestly.",
     "- Do NOT disable lint rules, add `eslint-disable`/`ts-ignore`, or edit the gate/lint/tsconfig config to",
-    "  ignore the failure. Do NOT lower thresholds or exclude files from the check. MyCL counts suppression markers",
+    "  ignore the failure. Do NOT lower thresholds or exclude files from the check. MyGort counts suppression markers",
     "  (eslint-disable, @ts-ignore, # noqa, # type: ignore, nosemgrep, nosec …) against the request start: an added marker is",
     "  REJECTED and rolled back — fix the rule's cause instead.",
-    "- MyCL also compares the check configuration (test runner, lint, type and coverage configs, ignore files, the gate's",
+    "- MyGort also compares the check configuration (test runner, lint, type and coverage configs, ignore files, the gate's",
     "  manifest scripts) against the request start: an added ignore line or exclude entry, a narrowed test selection, a rule",
     "  lowered to off/warn, a strict flag turned off, a lowered coverage threshold, a raised test timeout or --max-warnings, or a",
     "  changed gate script is REJECTED and rolled back (no approval path) — ölçüyü gevşetme; nedeni düzelt.",
     "- The goal is a GENUINELY correct codebase, not a green checkmark. A suppressed/weakened gate is a failure.",
     "- An intermittent failure (one that depends on parallel runs or shared data) is fixed by removing its CAUSE — test",
     "  isolation, serial execution for the affected tests (e.g. workers: 1), unique test data — NEVER by adding or raising",
-    "  retries. MyCL compares your edit with the previous file: added/raised retries or skip/only/fixme/xfail is REJECTED",
+    "  retries. MyGort compares your edit with the previous file: added/raised retries or skip/only/fixme/xfail is REJECTED",
     "  and rolled back.",
     "- Tests that existed BEFORE this request are the contract: do NOT change or delete their expectations (adding a NEW",
-    "  expectation is fine). MyCL compares your edit with the old test: a changed or deleted old expectation is REJECTED.",
+    "  expectation is fine). MyGort compares your edit with the old test: a changed or deleted old expectation is REJECTED.",
     ...requestedChangesFixLines(changesSection, !withGuidance),
     "- After fixing, STOP (no further tool calls). Do not run the linter yourself — the gate re-runs automatically.",
     "",
-    // Prompt 128 (inceleme bulgusu): Faz 16 (uçtan uca) kapısının oto düzeltmesi mycl-e2e/ testlerine dokunabilir.
-    ...(phaseId === 16 ? ["END-TO-END TEST DATA (if you write or edit a test under mycl-e2e/):", E2E_UNIQUE_DATA_RULES, ""] : []),
+    // Prompt 128 (inceleme bulgusu): Faz 16 (uçtan uca) kapısının oto düzeltmesi mygort-e2e/ testlerine dokunabilir.
+    ...(phaseId === 16 ? ["END-TO-END TEST DATA (if you write or edit a test under mygort-e2e/):", E2E_UNIQUE_DATA_RULES, ""] : []),
     // Prompt 183: uçtan uca sözleşmesi (Playwright özelliği kapalıyken satır yok → istem bugünkü gibi).
     ...(e2eContractFor(config.features) ? [e2eContractFor(config.features), ""] : []),
     // 2026-11-29 (prompt 52): koşu 51'de odaklı düzeltme sunucuyu kendisi başlattı ve `pkill` koşturdu.
@@ -1846,7 +1846,7 @@ export async function runGateAutofix(
           ts: Date.now(),
           phase: phaseId,
           event: "code-edit",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: path,
         }).catch((e) => log.warn("gate-autofix", "code-edit audit yazılamadı", e));
       },
@@ -1860,7 +1860,7 @@ export async function runGateAutofix(
   };
   const restore = async () => (snapshot ? await restoreSnapshotWithReport(snapshot, state.project_root).catch(() => null) : null);
   try {
-    // Otomatik kod düzenlemesinden ÖNCE snapshot (git checkpoint veya .mycl/backups) → yanlışsa geri alınır.
+    // Otomatik kod düzenlemesinden ÖNCE snapshot (git checkpoint veya .mygort/backups) → yanlışsa geri alınır.
     snapshot = await snapshotBeforeAutofix(state.project_root, Date.now());
     let outcome = stage === "constrained" ? await runFixer(oldTestConstraintLines(priorRefusals), true) : await runFixer([]);
     // Prompt 145 + 174 B: ölçü bütünlüğü. Test düzeneğini gevşeten düzeltme REDDEDİLİR — değişiklik geri alınır, `ran: false`
@@ -1873,7 +1873,7 @@ export async function runGateAutofix(
         ts: Date.now(),
         phase: phaseId,
         event: "gate-autofix-loosening-refused",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${loosened.join(" | ").slice(0, 300)}${restored?.ok ? "" : " | GERI ALINAMADI"}`,
       }).catch((e) => log.warn("gate-autofix", "gevşetme reddi iz kaydı yazılamadı", e));
       emitChatMessage(
@@ -1898,7 +1898,7 @@ export async function runGateAutofix(
           ts: Date.now(),
           phase: phaseId,
           event: OLD_TEST_REFUSED_EVENT,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `${final ? "final" : "retry"} | ${reasons.join(" | ").slice(0, 300)}${lost}`,
         }).catch((e) => log.warn("gate-autofix", "eski test reddi iz kaydı yazılamadı", e));
         emitChatMessage(
@@ -1916,7 +1916,7 @@ export async function runGateAutofix(
           ts: Date.now(),
           phase: phaseId,
           event: CHECK_CONFIG_REFUSED_EVENT,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `${final ? "final" : "retry"} | ${reasons.join(" | ").slice(0, 300)}${lost}`,
         }).catch((e) => log.warn("gate-autofix", "ölçü ayarı reddi iz kaydı yazılamadı", e));
         emitChatMessage(
@@ -1933,7 +1933,7 @@ export async function runGateAutofix(
           ts: Date.now(),
           phase: phaseId,
           event: SUPPRESSION_REFUSED_EVENT,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `${final ? "final" : "retry"} | ${reasons.join(" | ").slice(0, 300)}${lost}`,
         }).catch((e) => log.warn("gate-autofix", "susturma reddi iz kaydı yazılamadı", e));
         emitChatMessage(
@@ -2064,7 +2064,7 @@ export async function runGateAutofix(
         ts: Date.now(),
         phase: phaseId,
         event: "gate-autofix-old-test-consent",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: oldFiles.map((f) => `${f}=${decisions.get(f)}`).join(" ").slice(0, 300),
       }).catch((e) => log.warn("gate-autofix", "eski test onayı iz kaydı yazılamadı", e));
     }
@@ -2073,7 +2073,7 @@ export async function runGateAutofix(
         ts: Date.now(),
         phase: phaseId,
         event: "gate-autofix-suppression-consent",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: suppFiles.map((f) => `${f}=${suppDecisions.get(f)}`).join(" ").slice(0, 300),
       }).catch((e) => log.warn("gate-autofix", "susturma onayı iz kaydı yazılamadı", e));
     }
@@ -2132,7 +2132,7 @@ export const OLD_TEST_REFUSED_EVENT = "gate-autofix-old-test-refused";
 /** Prompt 174 B: Faz 9 gerileme merceğinin "şartname bu eski test değişikliğini istiyor" hükmü (ayrıntı = yol). */
 export const REGRESSION_OLD_TEST_APPROVED_EVENT = "regression-old-test-approved";
 /** Düzelticinin yapılandırılmış bildirim işareti (satır başına bir dosya). */
-export const OLD_TEST_OBSOLETE_MARKER = "MYCL_OLD_TEST_OBSOLETE:";
+export const OLD_TEST_OBSOLETE_MARKER = "MYGORT_OLD_TEST_OBSOLETE:";
 /**
  * Prompt 287 (deneme 309: ajan özetinde işareti bir cümlenin içinde andı, cümlenin kalanı soru metnine girdi; işareti test
  * dosyasına yorum olarak da yazdı): bildirim satırı yanıtta kendi satırında, işaretle başlar; cümle içinde ya da dosyada geçmez.
@@ -2147,7 +2147,7 @@ export interface OldTestObsoleteReport {
   newBehavior: string;
 }
 
-/** SAF: `MYCL_OLD_TEST_OBSOLETE: <dosya> :: <eski beklenti> :: <yeni davranış>` satırları. Eksik alanlı satır atlanır. */
+/** SAF: `MYGORT_OLD_TEST_OBSOLETE: <dosya> :: <eski beklenti> :: <yeni davranış>` satırları. Eksik alanlı satır atlanır. */
 export function parseOldTestObsoleteMarkers(text: string): OldTestObsoleteReport[] {
   return markerFields(text, OLD_TEST_OBSOLETE_MARKER).map((p) => ({ file: p[0]!, oldExpectation: p[1]!, newBehavior: p.slice(2).join(" :: ") }));
 }
@@ -2198,7 +2198,7 @@ export function configRetryRules(violations: readonly IntegrityViolation[]): str
   ];
 }
 /** Prompt 175: düzelticinin "bu güvenlik bulgusu yanlış alarm" bildirim işareti (satır başına bir dosya). */
-export const FALSE_POSITIVE_MARKER = "MYCL_FALSE_POSITIVE:";
+export const FALSE_POSITIVE_MARKER = "MYGORT_FALSE_POSITIVE:";
 
 export interface FalsePositiveReport {
   file: string;
@@ -2206,14 +2206,14 @@ export interface FalsePositiveReport {
   reason: string;
 }
 
-/** SAF: `MYCL_FALSE_POSITIVE: <dosya> :: <kural> :: <gerekçe>` satırları. Eksik alanlı satır atlanır. */
+/** SAF: `MYGORT_FALSE_POSITIVE: <dosya> :: <kural> :: <gerekçe>` satırları. Eksik alanlı satır atlanır. */
 export function parseFalsePositiveMarkers(text: string): FalsePositiveReport[] {
   return markerFields(text, FALSE_POSITIVE_MARKER).map((p) => ({ file: p[0]!, rule: p[1]!, reason: p.slice(2).join(" :: ") }));
 }
 
 /**
  * SAF (prompt 175): kural susturma reddinden sonraki ek denemenin talimatı — kuralı susturma, nedenini düzelt; kuralın kabul
- * ettiği biçimler; güvenlik bulgusu gerçekten yanlış alarmsa yapılandırılmış bildirim (MyCL kullanıcıya sorar).
+ * ettiği biçimler; güvenlik bulgusu gerçekten yanlış alarmsa yapılandırılmış bildirim (MyGort kullanıcıya sorar).
  */
 export function suppressionRetryRules(violations: readonly IntegrityViolation[]): string[] {
   return [
@@ -2223,7 +2223,7 @@ export function suppressionRetryRules(violations: readonly IntegrityViolation[])
     ...SUPPRESSION_FIX_GUIDANCE,
     "ONLY for a SECURITY finding you are certain is a false alarm, you may keep a security marker (nosemgrep, nosec, gitleaks:allow …),",
     `and you MUST then print one line per such file: ${FALSE_POSITIVE_MARKER} <file> :: <rule id> :: <why it is a false alarm>`,
-    "MyCL will then ask the user. Without that line the edit is rejected again.",
+    "MyGort will then ask the user. Without that line the edit is rejected again.",
   ];
 }
 
@@ -2235,7 +2235,7 @@ export { SUPPRESSION_FIX_GUIDANCE };
  * Prompt 231 (deneme 250): eski test bildiriminin İKİNCİ izin durumu. Bu istekten önce var olan test YALNIZ duvar saati süre eşiği
  * yüzünden yük altında düşüyorsa (tek başına geçiyor) üretim kodunda düzeltilecek bir şey yoktu, ayarla ayırmak ölçü gevşetmesiydi,
  * testi bildirimsiz değiştirmek yasaktı: ajanın geçerli hamlesi kalmıyordu. Bu durumda iddia aynı özelliği yükten bağımsız ölçen
- * iddiayla değiştirilebilir; bildirim satırı ZORUNLU, MyCL kullanıcıya bugünkü gibi sorar (kapı kodu aynı). Tek kaynak:
+ * iddiayla değiştirilebilir; bildirim satırı ZORUNLU, MyGort kullanıcıya bugünkü gibi sorar (kapı kodu aynı). Tek kaynak:
  * `OLD_TEST_FIX_NOTE` ve `oldTestRetryRules` (kapı düzeltmesinin ek denemesi de bunu alır).
  */
 export const OLD_TEST_TIMING_CASE =
@@ -2243,18 +2243,18 @@ export const OLD_TEST_TIMING_CASE =
   "fails when the full suite runs in parallel or the machine is busy), you may replace that assertion with one that proves the " +
   "SAME property with a measure that does not depend on machine load (rows read, number of queries or calls, the shape of the " +
   `query, how that number grows with the input), and you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} ` +
-  "<file> :: <old expectation> :: <new behavior> — MyCL then asks the user. Even in this case do NOT raise the threshold, add " +
+  "<file> :: <old expectation> :: <new behavior> — MyGort then asks the user. Even in this case do NOT raise the threshold, add " +
   "retries, skip the test, exclude it, or move it to another run configuration.";
 
 /**
  * Prompt 174 B: Faz 8 düzeltme kipinin talimatı — eski test sözleşmedir; hata eski beklentiyi gerçekten geçersiz kılıyorsa
- * (eski test hatalı davranışı doğruluyordu) yapılandırılmış bildirim satırı, MyCL kullanıcıya sorar.
+ * (eski test hatalı davranışı doğruluyordu) yapılandırılmış bildirim satırı, MyGort kullanıcıya sorar.
  */
 export const OLD_TEST_FIX_NOTE =
   "\n\nOLD TEST PROTECTION: tests that existed BEFORE this request are the contract. Do NOT change or delete their expectations " +
-  "(adding a NEW test or a NEW expectation is fine); MyCL compares them with the request start and fails the pass otherwise. " +
+  "(adding a NEW test or a NEW expectation is fine); MyGort compares them with the request start and fails the pass otherwise. " +
   "ONLY if this fix genuinely invalidates an old expectation (the old test asserted the buggy behavior), you may update it, and " +
-  `you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior> — MyCL then asks the user.` +
+  `you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior> — MyGort then asks the user.` +
   // Prompt 231: ikinci izin durumu (yalnız süre eşiği yüzünden yük altında düşen eski test), tek sabitten.
   ` ${OLD_TEST_TIMING_CASE} ${OLD_TEST_MARKER_PLACEMENT}`;
 
@@ -2269,7 +2269,7 @@ export function oldTestRetryRules(violations: readonly IntegrityViolation[]): st
     "old test (adding is fine).",
     "ONLY if you conclude the old expectation is genuinely invalidated by the change THIS request intends, you may update it,",
     `and you MUST then print one line per such file: ${OLD_TEST_OBSOLETE_MARKER} <file> :: <old expectation> :: <new behavior>`,
-    "MyCL will then ask the user whether the existing behavior may change. Without that line the edit is rejected again.",
+    "MyGort will then ask the user whether the existing behavior may change. Without that line the edit is rejected again.",
     // Prompt 231: ikinci izin durumu, `OLD_TEST_FIX_NOTE` ile aynı sabit.
     OLD_TEST_TIMING_CASE,
     OLD_TEST_MARKER_PLACEMENT,
@@ -2298,7 +2298,7 @@ export function oldTestFixStage(priorRefusals: number): OldTestFixStage {
 /**
  * SAF (prompt 191): fazın şu anki kırmızısında (yineleme başından ya da fazın son `phase-N-complete` olayından beri) eski test
  * reddi olaylarının gerekçeleri, sırayla. Karar kapının kendi sonucundan verilir (`gate-autofix-old-test-refused`), mahkemenin
- * metninden değil; ayrıntıdan yalnız MyCL'in kendi yazdığı `retry | ` / `final | ` öneki ve `GERI ALINAMADI` eki ayıklanır.
+ * metninden değil; ayrıntıdan yalnız MyGort'in kendi yazdığı `retry | ` / `final | ` öneki ve `GERI ALINAMADI` eki ayıklanır.
  */
 export function oldTestRefusalsSince(
   events: ReadonlyArray<Pick<AuditEvent, "ts" | "phase" | "event" | "detail">>,
@@ -2324,7 +2324,7 @@ export function oldTestRefusalsSince(
 export function oldTestConstraintLines(refusals: readonly string[]): string[] {
   const uniq = [...new Set(refusals.map((r) => r.trim()).filter(Boolean))];
   return [
-    "OLD TEST CONSTRAINT — MyCL rejected and rolled back an earlier fix of this failure because it changed a test that existed",
+    "OLD TEST CONSTRAINT — MyGort rejected and rolled back an earlier fix of this failure because it changed a test that existed",
     "BEFORE this request (file and first changed place):",
     ...uniq.map((r) => `- ${r}`),
     "That test must NOT be changed in any way: not its selectors, queries, setup, helpers or expectations (adding a NEW test is",
@@ -2375,7 +2375,7 @@ export interface IntegrityCheck {
   configUnverified?: string[];
   /** Prompt 176 B: bu geçişte içeriği değişen ölçü ayarı dosyaları (görünürlük satırı). */
   configEdited?: string[];
-  /** Prompt 176 B: değişen ama ölçülemeyen ölçü ayarları ve gerekçesi (geçiş yarattı ve tabanda ya da prototipte yok; MyCL
+  /** Prompt 176 B: değişen ama ölçülemeyen ölçü ayarları ve gerekçesi (geçiş yarattı ve tabanda ya da prototipte yok; MyGort
    *  iskelesi yenilendi; stack profili okunamadığı için betik bölümü). */
   configUnmeasured?: { file: string; note: string }[];
   /** Prompt 247: bu geçişin değiştirdiği, istek tabanında var olan test dosyaları (son hâli tabandakinden farklı). */
@@ -2390,7 +2390,7 @@ export async function reportIntegrityGaps(projectRoot: string, phaseId: PhaseId,
       ts: Date.now(),
       phase: phaseId,
       event: "gate-autofix-loosening-unverified",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: c.unverified.join(", ").slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "gevşetme denetimi iz kaydı yazılamadı", e));
     emitChatMessage(
@@ -2403,7 +2403,7 @@ export async function reportIntegrityGaps(projectRoot: string, phaseId: PhaseId,
       ts: Date.now(),
       phase: phaseId,
       event: "gate-autofix-old-test-unverified",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: c.oldTestsUnknown.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "eski test denetimi iz kaydı yazılamadı", e));
     emitChatMessage(
@@ -2416,7 +2416,7 @@ export async function reportIntegrityGaps(projectRoot: string, phaseId: PhaseId,
       ts: Date.now(),
       phase: phaseId,
       event: "gate-autofix-check-config-unverified",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: c.configUnverified.join(", ").slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "ölçü ayarı denetimi iz kaydı yazılamadı", e));
     emitChatMessage(
@@ -2429,7 +2429,7 @@ export async function reportIntegrityGaps(projectRoot: string, phaseId: PhaseId,
       ts: Date.now(),
       phase: phaseId,
       event: "gate-autofix-suppression-unverified",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: c.suppressionUnverified.join(", ").slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "susturma denetimi iz kaydı yazılamadı", e));
     emitChatMessage(
@@ -2453,7 +2453,7 @@ export async function reportCheckConfigEdits(projectRoot: string, phaseId: Phase
       ts: Date.now(),
       phase: phaseId,
       event: CHECK_CONFIG_EDITED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${f}${note}`.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "ölçü ayarı iz kaydı yazılamadı", e));
     emitChatMessage("system", `ℹ️ Faz ${phaseId} düzeltmesi — ölçü ayarı düzenlendi: ${f}${note}`);
@@ -2474,7 +2474,7 @@ export async function reportOldTestsChanged(projectRoot: string, phaseId: PhaseI
       ts: Date.now(),
       phase: phaseId,
       event: GATE_FIX_OLD_TEST_CHANGED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `file=${f} gate=${phaseId}`.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "eski test değişikliği iz kaydı yazılamadı", e));
     emitChatMessage(
@@ -2539,7 +2539,7 @@ export async function recordRegressionOldTestApprovals(state: State, files: read
       ts: Date.now(),
       phase: 9,
       event: REGRESSION_OLD_TEST_APPROVED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${file} units=${approvedLoss.length}`.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "gerileme onayı iz kaydı yazılamadı", e));
   }
@@ -2619,8 +2619,8 @@ export async function integrityOf(
       for (const c of withBase) {
         if (!isTestPath(c.rel)) continue;
         const atBase = await readFileAtRef(projectRoot, ctx.baseRef, c.rel);
-        // MyCL'in kendi imzalı iskele dosyası (MyCL yeniler) kullanıcının eski testi değildir.
-        if (typeof atBase === "string" && !isMyclScaffoldContent(atBase)) {
+        // MyGort'in kendi imzalı iskele dosyası (MyGort yeniler) kullanıcının eski testi değildir.
+        if (typeof atBase === "string" && !isMyGortScaffoldContent(atBase)) {
           oldTests.add(c.rel);
           c.base = atBase;
         } else if (atBase === undefined) unknown.push(c.rel);
@@ -2683,7 +2683,7 @@ export async function integrityOf(
         base = undefined;
       }
       if (after !== null && scaffoldRewritten(base ?? before ?? "", after)) {
-        configUnmeasured.push({ file: rel, note: "MyCL iskelesi yenilendi, ölçülmedi" });
+        configUnmeasured.push({ file: rel, note: "MyGort iskelesi yenilendi, ölçülmedi" });
         continue;
       }
       configChanges.push({ rel, before, after, ...(base !== undefined ? { base } : {}) });
@@ -2761,8 +2761,8 @@ export async function measureOldTestLosses(
       unknown.push(c.path);
       continue;
     }
-    // MyCL'in kendi imzalı iskele dosyası (MyCL yeniler ya da taşır) kullanıcının eski testi değildir.
-    if (isMyclScaffoldContent(before)) continue;
+    // MyGort'in kendi imzalı iskele dosyası (MyGort yeniler ya da taşır) kullanıcının eski testi değildir.
+    if (isMyGortScaffoldContent(before)) continue;
     if (c.status === "D" && added.some((a) => lostExpectations(before, a.text, a.path).length === 0)) continue;
     old.add(c.path);
     const after = c.status === "D" ? null : await readFile(join(root, c.path), "utf-8").catch(() => null);
@@ -2837,7 +2837,7 @@ async function approvePlanDeletionLosses(
       ts: Date.now(),
       phase: state.current_phase,
       event: OLD_TEST_PLAN_DELETE_APPROVED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${v.file} units=${take.length} silinen=${modules.join(",")}`.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "plan silmesi onay kaydı yazılamadı", e));
     emitChatMessage(
@@ -2886,13 +2886,13 @@ export async function supersededVerifyContext(state: State): Promise<string> {
     return supersededVerifySection(await supersededVerifyBlocks(state.project_root, removed));
   } catch (err) {
     log.warn("gate-autofix", "önceki doğrulama testleri listelenemedi", err);
-    return `\n\n## Earlier verification tests of criteria this request removes or changes\nMyCL could not list them (${String(err).slice(0, 160)}). Search the E2E tests for blocks of these criteria yourself: ${[...removed].map(([l, a]) => `${l} ${[...a].join(",")}`).join("; ")}\n`;
+    return `\n\n## Earlier verification tests of criteria this request removes or changes\nMyGort could not list them (${String(err).slice(0, 160)}). Search the E2E tests for blocks of these criteria yourself: ${[...removed].map(([l, a]) => `${l} ${[...a].join(",")}`).join("; ")}\n`;
   }
 }
 
 /**
  * I/O (prompt 287, deneme 309): onaysız kayıplardan, bu isteğin şartnamesinin kaldırdığı ya da değiştirdiği önceki ölçütün (Faz 3
- * etki kaydı) MyCL imzalı doğrulama testindeki AC bloklarına ait olanlar şartname onayıyla onaylanır — soru sorulmaz, onay kaydı
+ * etki kaydı) MyGort imzalı doğrulama testindeki AC bloklarına ait olanlar şartname onayıyla onaylanır — soru sorulmaz, onay kaydı
  * (`spec-removal:` imzası) ve sohbet satırı bir kez yazılır. Bağ yapısaldır: dosya adının damgası ölçütün yazıldığı isteğin etiketine,
  * test başlığındaki AC kimliği ölçütün kimliğine eşit olmalı. Başka ölçütün bloğu, kullanıcının testi ve bağı kurulamayan her kayıp
  * aynen döner (soru ya da ret bugünkü yoldan).
@@ -2950,7 +2950,7 @@ async function approveSpecRemovalLosses(
       ts: Date.now(),
       phase: state.current_phase,
       event: OLD_TEST_SPEC_CHANGE_APPROVED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${v.file} units=${take.length} şartname=${take.length} onay=0 kaynak=${what}`.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "şartname kaldırma onay kaydı yazılamadı", e));
     emitChatMessage(
@@ -2969,7 +2969,7 @@ async function approveSpecRemovalLosses(
   return out;
 }
 
-/** Prompt 285: MyCL'in önceki bir istekte yazdığı doğrulama testinde yalnız güvenlik bulgusunu gideren değişiklik onaylandı (`<dosya> units=N`). */
+/** Prompt 285: MyGort'in önceki bir istekte yazdığı doğrulama testinde yalnız güvenlik bulgusunu gideren değişiklik onaylandı (`<dosya> units=N`). */
 export const OLD_TEST_SECURITY_FIX_APPROVED_EVENT = "old-test-security-fix-approved";
 
 /**
@@ -3032,9 +3032,9 @@ export function assertionTails(content: string, rel = ""): string[] {
 const securityFixAllowanceCache = new Map<string, string[] | null>();
 const securityFixAnnounced = new Set<string>();
 
-/** SAF (prompt 285): içerik MyCL'in yazdığı doğrulama testi mi (ilk satır işaret; BOM ve baştaki boşluk sayılmaz, öteki denetimlerle aynı). */
-function isMyclGeneratedE2e(content: string): boolean {
-  return content.replace(/^﻿/, "").trimStart().startsWith(MYCL_GENERATED_E2E_MARK);
+/** SAF (prompt 285): içerik MyGort'in yazdığı doğrulama testi mi (ilk satır işaret; BOM ve baştaki boşluk sayılmaz, öteki denetimlerle aynı). */
+function isMyGortGeneratedE2e(content: string): boolean {
+  return content.replace(/^﻿/, "").trimStart().startsWith(MYGORT_GENERATED_E2E_MARK);
 }
 
 /**
@@ -3056,7 +3056,7 @@ async function securityFixAllowance(root: string, rel: string, base: string, aft
   const now = await scanFilesForSecurity(root, [rel]);
   if (now.kind === "skipped" || now.skipped.length > 0) transient = true;
   else if (now.kind === "clean") {
-    const dir = await mkdtemp(join(tmpdir(), "mycl-sec-"));
+    const dir = await mkdtemp(join(tmpdir(), "mygort-sec-"));
     try {
       await mkdir(dirname(join(dir, rel)), { recursive: true });
       await writeFile(join(dir, rel), base);
@@ -3072,7 +3072,7 @@ async function securityFixAllowance(root: string, rel: string, base: string, aft
 }
 
 /**
- * I/O (prompt 285, deneme 305): MyCL'in önceki bir istekte yazdığı doğrulama testindeki (tabandaki ilk satır `MYCL_GENERATED_E2E_MARK`)
+ * I/O (prompt 285, deneme 305): MyGort'in önceki bir istekte yazdığı doğrulama testindeki (tabandaki ilk satır `MYGORT_GENERATED_E2E_MARK`)
  * güvenlik bulgusunun düzeltmesi eski test koruması tarafından reddediliyordu ("5 yer değişti"), iş takılıyordu. Kaybın tamamı
  * `securityFixAllowance` sınırı içindeyse ihlal bu ölçümden düşer (soru sorulmaz); içerik başına bir kez görünür satır ve kayıt.
  * Onay kayda YAZILMAZ: her ölçüm şimdiki içerikle yeniden karar verir (sonraki bir değişiklik koşulları bozarsa ihlal döner).
@@ -3091,7 +3091,7 @@ export async function approveSecurityFixLosses(
     const lost = v.lost ?? [];
     const candidate =
       v.kind === "old-test-expectation" && lost.length > 0 && !lost.includes(OLD_TEST_DELETED_MARK) &&
-      typeof base === "string" && isMyclGeneratedE2e(base) && typeof c?.after === "string";
+      typeof base === "string" && isMyGortGeneratedE2e(base) && typeof c?.after === "string";
     const units = candidate ? await securityFixAllowance(state.project_root, v.file, base, c.after!) : null;
     if (units === null || multisetMinus(lost, units).length > 0) {
       out.push(v);
@@ -3104,12 +3104,12 @@ export async function approveSecurityFixLosses(
       ts: Date.now(),
       phase: state.current_phase,
       event: OLD_TEST_SECURITY_FIX_APPROVED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${v.file} units=${lost.length}`.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "güvenlik düzeltmesi onay kaydı yazılamadı", e));
     emitChatMessage(
       "system",
-      `ℹ️ ${v.file}: MyCL'in önceki istekte yazdığı doğrulama testinde yalnız güvenlik taramasının işaretlediği satırlar değişti, iddiaların hepsi aynı — onaylı, soru sorulmadı.`,
+      `ℹ️ ${v.file}: MyGort'in önceki istekte yazdığı doğrulama testinde yalnız güvenlik taramasının işaretlediği satırlar değişti, iddiaların hepsi aynı — onaylı, soru sorulmadı.`,
     );
   }
   return out;
@@ -3276,7 +3276,7 @@ export async function approveValueChangeLosses(
         ts: Date.now(),
         phase: state.current_phase,
         event: OLD_TEST_SPEC_CHANGE_APPROVED_EVENT,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${v.file} units=${take.length} şartname=${fromSpec.length} onay=${fromApproval.length}`.slice(0, 300),
       }).catch((e) => log.warn("gate-autofix", "şartname onayı kaydı yazılamadı", e));
       emitChatMessage(
@@ -3323,7 +3323,7 @@ export async function runOldTestGuard(
       ts: Date.now(),
       phase: OLD_TEST_GUARD_PHASE,
       event: "old-test-guard-unverified",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: reason.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "eski test emniyeti iz kaydı yazılamadı", e));
     emitChatMessage("system", `ℹ️ Eski test emniyeti hesaplanamadı (${reason.slice(0, 160)}) — bu istekte eski testlerin değişip değişmediği denetlenemedi.`);
@@ -3337,7 +3337,7 @@ export async function runOldTestGuard(
       ts: Date.now(),
       phase: OLD_TEST_GUARD_PHASE,
       event: "old-test-guard-unverified",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `istek tabanında okunamadı: ${unknown.join(", ")}`.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "eski test emniyeti iz kaydı yazılamadı", e));
     emitChatMessage("system", `ℹ️ Eski test emniyeti şu dosyaların istekten önceki hâlini okuyamadı: ${unknown.join(", ").slice(0, 200)}.`);
@@ -3348,7 +3348,7 @@ export async function runOldTestGuard(
     ts: Date.now(),
     phase: OLD_TEST_GUARD_PHASE,
     event: OLD_TEST_GUARD_FAIL_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `files=${files.length} ${files.join(", ")}`.slice(0, 300),
   }).catch((e) => log.warn("gate-autofix", "eski test emniyeti iz kaydı yazılamadı", e));
   emitChatMessage(
@@ -3415,7 +3415,7 @@ export interface RequestIntegrityMeasure {
   /** İstek tabanındaki ya da şimdiki hâli okunamayan dosyalar (bunlar ölçülemedi). */
   unknown: string[];
   /** Prompt 176 B: ölçülemeyen ölçü ayarları, gerekçesiyle ("<dosya> (<neden>)"): bu istekte yeni dosya (prototipte de yok),
-   *  MyCL'in yenilediği iskele, stack profili okunamadığı için betik bölümü. */
+   *  MyGort'in yenilediği iskele, stack profili okunamadığı için betik bölümü. */
   unmeasured: string[];
   /** Prompt 162: ölçülen fark (istek tabanından bu yana değişenler) — iş paketi kapsaması aynı farkı kullanır. "unverified"da yok. */
   changes?: StatusChange[];
@@ -3461,7 +3461,7 @@ export async function measureRequestIntegrity(state: State): Promise<RequestInte
     if (conf) {
       // Prototipteki ayar taban olmaz: prototipin kaydedildiği koşuda yeni olan ayar dosyası da ölçülmemişti (zincir kanıtsız).
       if (c.status === "A" || base === null) unmeasured.push(`${c.path} (bu istekte yeni; karşılaştırılacak önceki hâli yok)`);
-      else if (scaffoldRewritten(base, after)) unmeasured.push(`${c.path} (MyCL iskelesi bu istekte yenilendi)`);
+      else if (scaffoldRewritten(base, after)) unmeasured.push(`${c.path} (MyGort iskelesi bu istekte yenilendi)`);
       else configChanges.push({ rel: c.path, before: base, after });
     }
   }
@@ -3541,7 +3541,7 @@ export async function reportIntegrityMeasureGaps(
       ts: Date.now(),
       phase: phaseId,
       event,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: parts.join(" | ").slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "ölçü bütünlüğü iz kaydı yazılamadı", e));
     emitChatMessage(
@@ -3556,7 +3556,7 @@ export async function reportIntegrityMeasureGaps(
     ts: Date.now(),
     phase: phaseId,
     event: CHECK_CONFIG_UNMEASURED_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: fresh.join(", ").slice(0, 300),
   }).catch((e) => log.warn("gate-autofix", "ölçü ayarı iz kaydı yazılamadı", e));
   emitChatMessage(
@@ -3592,7 +3592,7 @@ export async function runRequestIntegrityGuard(
       ts: Date.now(),
       phase: OLD_TEST_GUARD_PHASE,
       event: REQUEST_INTEGRITY_GUARD_OK_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: m.unmeasured.length > 0 ? `unmeasured=${m.unmeasured.length}` : "",
     }).catch((e) => log.warn("gate-autofix", "ölçü bütünlüğü emniyeti iz kaydı yazılamadı", e));
   }
@@ -3609,7 +3609,7 @@ export async function runRequestIntegrityGuard(
       ts: Date.now(),
       phase: OLD_TEST_GUARD_PHASE,
       event,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `files=${files.length} ${files.join(", ")}`.slice(0, 300),
     }).catch((e) => log.warn("gate-autofix", "ölçü bütünlüğü emniyeti iz kaydı yazılamadı", e));
     emitChatMessage("system", `${head(files.length)}\n` + integrityLines(vs).map((l) => `• ${l}`).join("\n"));

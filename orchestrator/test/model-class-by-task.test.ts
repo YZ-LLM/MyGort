@@ -7,7 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type ConfigFile, type MyclConfig, resolveSelectedModels } from "../src/config.js";
+import { type ConfigFile, type MyGortConfig, resolveSelectedModels } from "../src/config.js";
 import {
   appendSharedPhaseDurations,
   readSharedPhaseDurations,
@@ -23,8 +23,8 @@ import { codeText, oneLine } from "./helpers/source-text.js";
 const STRONG = "claude-strong-test";
 const BALANCED = "claude-balanced-test";
 const TIERS = { strong: STRONG, balanced: BALANCED }; // prompt 214: iş sınıfı yalnız güçlü ve dengeli
-const cfg = (effort: string | undefined = "max", tiers: Record<string, string> | undefined = TIERS): MyclConfig =>
-  ({ selected_models: { model_tiers: tiers }, claude_code_flags: { effort } }) as unknown as MyclConfig;
+const cfg = (effort: string | undefined = "max", tiers: Record<string, string> | undefined = TIERS): MyGortConfig =>
+  ({ selected_models: { model_tiers: tiers }, claude_code_flags: { effort } }) as unknown as MyGortConfig;
 const st = {} as State;
 const src = (rel: string) => oneLine(codeText(readFileSync(new URL(rel, import.meta.url), "utf-8")));
 const ALL_KINDS: TaskKind[] = [
@@ -182,14 +182,14 @@ describe("(d) Faz 3 planı kalktı; eski kayıtlar hatasız yok sayılır", () =
   });
   describe("ortak süre kaydındaki eski satırlar", () => {
     let home = "";
-    const prev = process.env.MYCL_HOME;
+    const prev = process.env.MYGORT_HOME;
     beforeEach(async () => {
-      home = await mkdtemp(join(tmpdir(), "mycl-p211-"));
-      process.env.MYCL_HOME = home;
+      home = await mkdtemp(join(tmpdir(), "mygort-p211-"));
+      process.env.MYGORT_HOME = home;
     });
     afterEach(async () => {
-      if (prev === undefined) delete process.env.MYCL_HOME;
-      else process.env.MYCL_HOME = prev;
+      if (prev === undefined) delete process.env.MYGORT_HOME;
+      else process.env.MYGORT_HOME = prev;
       await rm(home, { recursive: true, force: true });
     });
     it("eski tier, effort, first_pass alanlı satır hatasız okunur; süre kullanılmaya devam eder", async () => {

@@ -15,8 +15,8 @@ describe("state-migrations", () => {
   let statePath: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-migration-"));
-    statePath = join(projectRoot, ".mycl", "state.json");
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-migration-"));
+    statePath = join(projectRoot, ".mygort", "state.json");
   });
 
   afterEach(async () => {
@@ -160,18 +160,18 @@ describe("state-migrations", () => {
   });
 
   it("v5 → v6: loadOrInit eski durum dosyasında sayıyı türetince görünür kayıt yazar (bir kez)", async () => {
-    await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
     await fs.writeFile(
       statePath,
       JSON.stringify({ schema_version: 5, current_phase: 9, stack: "node-npm", session_id: "s", project_root: projectRoot, created_at: 1, updated_at: 1 }),
     );
     const st = await loadOrInit(projectRoot);
     expect(st.closed_through).toBe(8);
-    const auditRaw = await fs.readFile(join(projectRoot, ".mycl", "audit.log"), "utf-8").catch(() => "");
+    const auditRaw = await fs.readFile(join(projectRoot, ".mygort", "audit.log"), "utf-8").catch(() => "");
     expect(auditRaw).toContain("closed-through-derived");
     // İkinci yükleme: alan dosyada → kayıt yeniden yazılmaz.
     await loadOrInit(projectRoot);
-    const again = await fs.readFile(join(projectRoot, ".mycl", "audit.log"), "utf-8").catch(() => "");
+    const again = await fs.readFile(join(projectRoot, ".mygort", "audit.log"), "utf-8").catch(() => "");
     expect(again.split("closed-through-derived").length - 1).toBe(1);
   });
 
@@ -209,8 +209,8 @@ describe("state-migrations", () => {
   });
 
   it("applyMigrations creates backup when migrating real file", async () => {
-    // Önce .mycl dizinini oluştur
-    await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    // Önce .mygort dizinini oluştur
+    await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
     const oldRaw = JSON.stringify({
       current_phase: 5,
       session_id: "old-session",
@@ -224,11 +224,11 @@ describe("state-migrations", () => {
     await applyMigrations(parsed, projectRoot, statePath, oldRaw);
 
     // Backup dosyası oluşmuş olmalı
-    const files = await fs.readdir(join(projectRoot, ".mycl"));
+    const files = await fs.readdir(join(projectRoot, ".mygort"));
     const backup = files.find((f: string) => f.startsWith("state.json.backup."));
     expect(backup).toBeDefined();
     const backupContent = await fs.readFile(
-      join(projectRoot, ".mycl", backup!),
+      join(projectRoot, ".mygort", backup!),
       "utf-8",
     );
     expect(backupContent).toBe(oldRaw);
@@ -237,7 +237,7 @@ describe("state-migrations", () => {
   it("applyMigrations throws when migrator missing + backup still written + state.json unchanged", async () => {
     // QC B1/B2 (2026-05-23): missing migrator artık silent skip değil, throw.
     // Recovery için: throw'dan önce backup yazılmış olmalı, state.json el değmemiş.
-    await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
     // schema_version = -1 → currentVersion = -1 → loop v=0'dan başlar
     // MIGRATORS[0] tanımlı değil (yalnızca [1] var) → throw beklenir
     const raw = JSON.stringify({
@@ -256,11 +256,11 @@ describe("state-migrations", () => {
     ).rejects.toThrow(/missing migrator/);
 
     // Backup yazılmış olmalı (throw'dan önce writeBackup çağrıldı)
-    const files = await fs.readdir(join(projectRoot, ".mycl"));
+    const files = await fs.readdir(join(projectRoot, ".mygort"));
     const backup = files.find((f: string) => f.startsWith("state.json.backup."));
     expect(backup).toBeDefined();
     const backupContent = await fs.readFile(
-      join(projectRoot, ".mycl", backup!),
+      join(projectRoot, ".mygort", backup!),
       "utf-8",
     );
     expect(backupContent).toBe(raw);
@@ -272,7 +272,7 @@ describe("state-migrations", () => {
 
   it("loadOrInit on legacy state file triggers migration + rewrites", async () => {
     // Eski state.json yaz (schema_version yok)
-    await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
+    await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
     const legacyRaw = JSON.stringify({
       current_phase: 3,
       session_id: "legacy-session",
@@ -293,14 +293,14 @@ describe("state-migrations", () => {
     expect(loaded.current_phase).toBe(3);
 
     // Backup oluşmuş
-    const files = await fs.readdir(join(projectRoot, ".mycl"));
+    const files = await fs.readdir(join(projectRoot, ".mygort"));
     expect(files.some((f: string) => f.startsWith("state.json.backup."))).toBe(true);
 
     // Yeniden okunduğunda migration tekrar tetiklenmez (no-op)
     const reloaded = await loadOrInit(projectRoot);
     expect(reloaded.schema_version).toBe(CURRENT_SCHEMA_VERSION);
     // İkinci backup oluşmamalı
-    const filesAfter = await fs.readdir(join(projectRoot, ".mycl"));
+    const filesAfter = await fs.readdir(join(projectRoot, ".mygort"));
     const backups = filesAfter.filter((f: string) => f.startsWith("state.json.backup."));
     expect(backups.length).toBe(1);
   });

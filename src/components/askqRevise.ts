@@ -2,8 +2,8 @@
 // testler (orchestrator/test/askq-revise-card.test.ts) aynı fonksiyonları sınar.
 //
 // Ümit (2026-12-15): "Revizeyi seçince şartnamenin tamamını göstersin. Sonra istediği yerleri alıntılayıp cevap yazabilir. Bir
-// cevap yazdığı zaman hemen mycl çalışmaya başlamasın. … Bunların hepsi senin programındaki gibi birikir. Hepsini birlikte
-// gönderir mycl e."
+// cevap yazdığı zaman hemen mygort çalışmaya başlamasın. … Bunların hepsi senin programındaki gibi birikir. Hepsini birlikte
+// gönderir mygort e."
 
 import type { ApprovalDocument, ReviseNote } from "../types/events";
 

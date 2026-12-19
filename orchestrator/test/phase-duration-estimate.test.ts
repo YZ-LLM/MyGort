@@ -122,16 +122,16 @@ describe("karşılaştırma ve ortak kayıt", () => {
       { ts: 5, stack: "s", kind: "later", phase: 8, duration_ms: 5 * MIN, ac_count: 4 },
     ]);
   });
-  describe("ortak kayıt dosyası (~/.mycl; testte geçici ev)", () => {
+  describe("ortak kayıt dosyası (~/.mygort; testte geçici ev)", () => {
     let home = "";
-    const prev = process.env.MYCL_HOME;
+    const prev = process.env.MYGORT_HOME;
     beforeEach(async () => {
-      home = await mkdtemp(join(tmpdir(), "mycl-pd-"));
-      process.env.MYCL_HOME = home;
+      home = await mkdtemp(join(tmpdir(), "mygort-pd-"));
+      process.env.MYGORT_HOME = home;
     });
     afterEach(async () => {
-      if (prev === undefined) delete process.env.MYCL_HOME;
-      else process.env.MYCL_HOME = prev;
+      if (prev === undefined) delete process.env.MYGORT_HOME;
+      else process.env.MYGORT_HOME = prev;
       await rm(home, { recursive: true, force: true });
     });
     it("yoksa boş; eklenen satırlar okunur (append-only)", async () => {

@@ -82,7 +82,7 @@ describe("specSignalMatches — mekanik faz spec-sinyali (gerçek regex, gölge-
   });
 });
 
-// Prompt 92 (koşu 73): arayüzsüz API projesinde MyCL sunucuyu hiç açmıyordu; Faz 17 "no_dev_server" ile nötr atlanıyordu.
+// Prompt 92 (koşu 73): arayüzsüz API projesinde MyGort sunucuyu hiç açmıyordu; Faz 17 "no_dev_server" ile nötr atlanıyordu.
 describe("isHttpProjectType / realAppStepEligible — HTTP sunan projede uygulama açılmaya çalışılır", () => {
   it("HTTP sunan türler: web ve api; ötekiler değil", () => {
     expect(isHttpProjectType("web")).toBe(true);
@@ -91,7 +91,7 @@ describe("isHttpProjectType / realAppStepEligible — HTTP sunan projede uygulam
   });
   it("api + boru hattının projesi → açma denenir", () => {
     expect(realAppStepEligible({ uiBuiltByPipeline: false, projectType: "api" })).toBe(true);
-    expect(realAppStepEligible({ uiBuiltByPipeline: false, origin: "mycl", projectType: "api" })).toBe(true);
+    expect(realAppStepEligible({ uiBuiltByPipeline: false, origin: "mygort", projectType: "api" })).toBe(true);
   });
   it("api + yabancı proje → açılmaz (bugünkü gibi)", () => {
     expect(realAppStepEligible({ uiBuiltByPipeline: false, origin: "foreign", projectType: "api" })).toBe(false);

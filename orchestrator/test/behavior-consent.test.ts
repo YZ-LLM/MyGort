@@ -206,7 +206,7 @@ describe("computeBehaviorChangeSet — iterasyon 1 / önceki yok → sıfır sor
       currentSpecMd: specMd([{ id: "AC1", statement: "x", then: "y" }]),
     });
     expect(set.changes).toEqual([]);
-    expect(set.origin).toBe("mycl");
+    expect(set.origin).toBe("mygort");
   });
 
   it("önceki iter-spec yoksa → boş küme", async () => {

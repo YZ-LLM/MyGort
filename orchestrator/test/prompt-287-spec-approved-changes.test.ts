@@ -9,7 +9,7 @@ import { formatIterationTs } from "../src/devs-paths.js";
 import { buildExistingMap, buildPhase3Impact, countedPendingLabels, escalatedItems, impactEscalation } from "../src/phase-3.js";
 import { isExpectationLossId, singleUnitTag } from "../src/behavior-consent-gate.js";
 import { parseOldTestObsoleteMarkers, specRemovedAcsByLabel, unmatchedBaseLines, OLD_TEST_FIX_NOTE } from "../src/gate-autofix.js";
-import { MYCL_GENERATED_E2E_MARK, PLAIN_TEXT_MATCH_RULE, verifySpecLabel } from "../src/playwright-setup.js";
+import { MYGORT_GENERATED_E2E_MARK, PLAIN_TEXT_MATCH_RULE, verifySpecLabel } from "../src/playwright-setup.js";
 import { specRemovalCoveredLines } from "../src/planned-deletion.js";
 import { sliceOldTestOwner } from "../src/phase-8.js";
 import { ADVERSARIAL_SYSTEM } from "../src/adversarial-test.js";
@@ -37,15 +37,15 @@ describe("A — dilim sonu eski test sorusu Faz 9 incelemesine bırakılır", ()
 
 describe("A — bozuk soru metni: cümle içinde alıntılanan işaret", () => {
   it("ters tırnak içindeki işaretin alanı kapanan ters tırnakta biter", () => {
-    const text = "Dosyanın başına `MYCL_OLD_TEST_OBSOLETE: src/a.test.js :: süre 14 gün :: süre 10 gün (AC3)` satırını yorum olarak ekledim.";
+    const text = "Dosyanın başına `MYGORT_OLD_TEST_OBSOLETE: src/a.test.js :: süre 14 gün :: süre 10 gün (AC3)` satırını yorum olarak ekledim.";
     expect(parseOldTestObsoleteMarkers(text)).toEqual([{ file: "src/a.test.js", oldExpectation: "süre 14 gün", newBehavior: "süre 10 gün (AC3)" }]);
   });
   it("alıntıdan sonra cümlede başka satır içi kod varsa alan yine ilk kapanan ters tırnakta biter", () => {
-    const text = "I updated it (`MYCL_OLD_TEST_OBSOLETE: tests/a.spec.ts :: shows search box :: search removed`) and also adjusted `helpers.ts`.";
+    const text = "I updated it (`MYGORT_OLD_TEST_OBSOLETE: tests/a.spec.ts :: shows search box :: search removed`) and also adjusted `helpers.ts`.";
     expect(parseOldTestObsoleteMarkers(text)).toEqual([{ file: "tests/a.spec.ts", oldExpectation: "shows search box", newBehavior: "search removed" }]);
   });
   it("yalnız işaretin kendisi ters tırnaktaysa alan kesilmez (bugünkü gibi okunur)", () => {
-    expect(parseOldTestObsoleteMarkers("`MYCL_OLD_TEST_OBSOLETE:` tests/x.spec.ts :: shows search box :: search removed")).toEqual([
+    expect(parseOldTestObsoleteMarkers("`MYGORT_OLD_TEST_OBSOLETE:` tests/x.spec.ts :: shows search box :: search removed")).toEqual([
       { file: "tests/x.spec.ts", oldExpectation: "shows search box", newBehavior: "search removed" },
     ]);
   });
@@ -58,7 +58,7 @@ describe("A — bozuk soru metni: cümle içinde alıntılanan işaret", () => {
     expect(oneLine(src("behavior-consent-gate.ts"))).toContain("const ids = new Set(q.approvedLoss.map(oldTestLossId).filter(isExpectationLossId));");
   });
   it("satır başındaki işaret bugünkü gibi okunur", () => {
-    expect(parseOldTestObsoleteMarkers("MYCL_OLD_TEST_OBSOLETE: x.test.js :: eski :: yeni")).toEqual([{ file: "x.test.js", oldExpectation: "eski", newBehavior: "yeni" }]);
+    expect(parseOldTestObsoleteMarkers("MYGORT_OLD_TEST_OBSOLETE: x.test.js :: eski :: yeni")).toEqual([{ file: "x.test.js", oldExpectation: "eski", newBehavior: "yeni" }]);
   });
   it("düzeltme notu işaretin yerini söyler (cümle içinde değil, dosyaya yazılmaz)", () => {
     expect(OLD_TEST_FIX_NOTE).toContain("never inside a sentence, never quoted again in a summary, and never written into any file");
@@ -129,16 +129,16 @@ describe("C — şartnamenin kaldırdığı ölçütün doğrulama testi yapısa
     expect(specRemovedAcsByLabel(impactWith(false, { escalate: true, decision: "continue" })).size).toBe(2);
     expect(specRemovedAcsByLabel({ ...impactWith(true), iteration_started_at: ITER + 1 }).size).toBe(0);
   });
-  it("doğrulama dosyası etiketi: bug-<damga> adı ve MyCL imzası", () => {
+  it("doğrulama dosyası etiketi: bug-<damga> adı ve MyGort imzası", () => {
     const ts = 1797442113433;
-    expect(verifySpecLabel(`mycl-e2e/bug-${ts}.spec.ts`, `${MYCL_GENERATED_E2E_MARK}\nimport x`)).toBe(formatIterationTs(ts));
-    expect(verifySpecLabel(`mycl-e2e/bug-${ts}-search.spec.ts`, `${MYCL_GENERATED_E2E_MARK}\n`)).toBe(formatIterationTs(ts));
-    expect(verifySpecLabel(`mycl-e2e/bug-${ts}.spec.ts`, "import x")).toBeNull();
-    expect(verifySpecLabel("mycl-e2e/books.spec.ts", `${MYCL_GENERATED_E2E_MARK}\n`)).toBeNull();
+    expect(verifySpecLabel(`mygort-e2e/bug-${ts}.spec.ts`, `${MYGORT_GENERATED_E2E_MARK}\nimport x`)).toBe(formatIterationTs(ts));
+    expect(verifySpecLabel(`mygort-e2e/bug-${ts}-search.spec.ts`, `${MYGORT_GENERATED_E2E_MARK}\n`)).toBe(formatIterationTs(ts));
+    expect(verifySpecLabel(`mygort-e2e/bug-${ts}.spec.ts`, "import x")).toBeNull();
+    expect(verifySpecLabel("mygort-e2e/books.spec.ts", `${MYGORT_GENERATED_E2E_MARK}\n`)).toBeNull();
   });
 
   const BASE = [
-    "// MyCL generated E2E",
+    "// MyGort generated E2E",
     "import { test, expect } from '@playwright/test';",
     "const booksFilterLabel = 'Ara';",
     "const keep = 'Kitaplar';",
@@ -151,17 +151,17 @@ describe("C — şartnamenin kaldırdığı ölçütün doğrulama testi yapısa
   ].join("\n");
   const AFTER = [BASE.split("\n").slice(0, 2), "const keep = 'Kitaplar';", BASE.split("\n").slice(7)].flat().join("\n");
   it("kaldırılan ölçütün bloğu ve artık kullanılmayan sabiti kapsanır; başka ölçütün bloğu kapsanmaz", () => {
-    const r = specRemovalCoveredLines(BASE, "mycl-e2e/bug-1.spec.ts", new Set(["AC7"]), AFTER);
+    const r = specRemovalCoveredLines(BASE, "mygort-e2e/bug-1.spec.ts", new Set(["AC7"]), AFTER);
     expect([...r.lines].sort((a, b) => a - b)).toEqual([2, 4, 5, 6]);
     expect(r.all).toBe(false);
   });
   it("dosyanın bütün AC blokları kaldırılan ölçütlerse silme tamamen kapsanır", () => {
-    const r = specRemovalCoveredLines(BASE, "mycl-e2e/bug-1.spec.ts", new Set(["AC7", "AC8"]), null);
+    const r = specRemovalCoveredLines(BASE, "mygort-e2e/bug-1.spec.ts", new Set(["AC7", "AC8"]), null);
     expect(r.all).toBe(true);
     expect(r.lines.size).toBe(BASE.split("\n").length);
   });
   it("bir blok başka ölçütse silme kapsanmaz (yalnız ilgili blok)", () => {
-    const r = specRemovalCoveredLines(BASE, "mycl-e2e/bug-1.spec.ts", new Set(["AC7"]), null);
+    const r = specRemovalCoveredLines(BASE, "mygort-e2e/bug-1.spec.ts", new Set(["AC7"]), null);
     expect(r.all).toBe(false);
     expect([...r.lines].sort((a, b) => a - b)).toEqual([4, 5, 6]);
   });
@@ -224,6 +224,6 @@ describe("D — yeni test dosyası yazıldığı Faz 8'de taranır", () => {
   it("hata analizi iletisi dosyanın bu istekte yazılıp yazılmadığını istek tabanından söyler", () => {
     const v = oneLine(src("verify-feature.ts"));
     expect(v).toContain("((await requestChangedFiles(state).catch(() => null)) ?? []).includes(rel)");
-    expect(v).toContain("bu test MyCL'in bu istekte yazdığı ya da değiştirdiği bir test ama gerçek uygulama doğrulama testi değil");
+    expect(v).toContain("bu test MyGort'in bu istekte yazdığı ya da değiştirdiği bir test ama gerçek uygulama doğrulama testi değil");
   });
 });

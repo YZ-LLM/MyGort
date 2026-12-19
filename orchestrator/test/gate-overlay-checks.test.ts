@@ -26,7 +26,7 @@ import type { State } from "../src/types.js";
 let root = "";
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-checks-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-checks-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });

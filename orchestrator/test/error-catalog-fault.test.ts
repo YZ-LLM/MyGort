@@ -1,5 +1,5 @@
 // Prompt 262 (deneme 233 ve 284): hata kataloğu ARIZA kaydıdır. Uygulamanın bilerek döndürdüğü 4xx yanıtı (doğrulama,
-// bulunamadı, çakışma, yetki) olağan sonuçtur: ne şablon kataloğa yazdırır ne MyCL'in iki izleyicisi yazar ya da "🔴" gösterir.
+// bulunamadı, çakışma, yetki) olağan sonuçtur: ne şablon kataloğa yazdırır ne MyGort'in iki izleyicisi yazar ya da "🔴" gösterir.
 // 5xx, yakalanmamış istisna, ağ hatası ve Vite vekil hatası bugünkü gibi.
 
 import { readFileSync } from "node:fs";
@@ -39,7 +39,7 @@ import {
 } from "../src/runtime-http-server.js";
 import { attachRuntimeErrorWatcher } from "../src/runtime-error-watcher.js";
 import { templatePath } from "../src/phase-registry.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import { oneLine } from "./helpers/source-text.js";
 
 const chatLines = (): string[] => vi.mocked(emitChatMessage).mock.calls.map((c) => String(c[1]));
@@ -82,7 +82,7 @@ describe("tek karar: durum kodu arıza mı", () => {
 describe("tarayıcı eklentisinin ucu (runtime-http-server)", () => {
   beforeAll(async () => {
     await startRuntimeHttpServer();
-    setRuntimeHttpTarget({ projectRoot: "/tmp/mycl-p262", dbPath: "/tmp/mycl-p262/error_folder/mycl_errors.db" });
+    setRuntimeHttpTarget({ projectRoot: "/tmp/mygort-p262", dbPath: "/tmp/mygort-p262/error_folder/mygort_errors.db" });
   });
   afterAll(() => {
     setRuntimeHttpTarget(null);
@@ -91,7 +91,7 @@ describe("tarayıcı eklentisinin ucu (runtime-http-server)", () => {
   const post = async (payload: Record<string, unknown>): Promise<number> => {
     const port = getRuntimeHttpPort();
     expect(port).not.toBeNull();
-    const res = await fetch(`http://127.0.0.1:${port}/__mycl/runtime-error`, {
+    const res = await fetch(`http://127.0.0.1:${port}/__mygort/runtime-error`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -142,11 +142,11 @@ describe("tarayıcı eklentisinin ucu (runtime-http-server)", () => {
 });
 
 describe("geliştirme sunucusu izleyicisi (runtime-error-watcher)", () => {
-  const cfg = {} as MyclConfig;
+  const cfg = {} as MyGortConfig;
   /** Satırları yazar, akışı kapatır (son bekleyen girdi kapanışta yazılır). */
   const feed = (lines: string[]) => {
     const stdout = new PassThrough();
-    const w = attachRuntimeErrorWatcher({ pid: 1, stdout, stderr: null, projectRoot: "/tmp/mycl-p262", dbPath: "/tmp/x.db", config: cfg });
+    const w = attachRuntimeErrorWatcher({ pid: 1, stdout, stderr: null, projectRoot: "/tmp/mygort-p262", dbPath: "/tmp/x.db", config: cfg });
     for (const l of lines) stdout.write(`${l}\n`);
     stdout.end();
     return w;
@@ -201,12 +201,12 @@ describe("şablonlar: 4xx kataloğa yazdırılmaz; 5xx ve yakalanmamış istisna
       expect(t).not.toContain("4xx/5xx response");
       expect(t).not.toContain("on non-2xx responses");
       expect(t).not.toContain("POSTs on 4xx");
-      expect(t).not.toContain("failed fetch responses to `mycl_errors.db`");
+      expect(t).not.toContain("failed fetch responses to `mygort_errors.db`");
     }
   });
   it("Faz 4: ara katman istisna ve 5xx yazar, 4xx yazmaz; gerekçe; ön yüz yalnız 5xx ve ağ hatası", () => {
-    expect(spec).toContain("**AC: backend error middleware** logs every uncaught exception and every 5xx response to `mycl_errors.db`");
-    expect(spec).toContain("A 4xx response (validation, not found, conflict, auth) is an expected answer, not a fault: it is NOT written to `mycl_errors.db`");
+    expect(spec).toContain("**AC: backend error middleware** logs every uncaught exception and every 5xx response to `mygort_errors.db`");
+    expect(spec).toContain("A 4xx response (validation, not found, conflict, auth) is an expected answer, not a fault: it is NOT written to `mygort_errors.db`");
     expect(spec).toContain("expected answers would fill its row cap and evict the genuine fault records.");
     expect(spec).toContain("fetch requests that got a 5xx response or no response at all (network error)");
     expect(spec).toContain("A 4xx fetch response is NOT sent.");

@@ -1,4 +1,4 @@
-// edd/progress — EDD birim-analiz ilerleme logu (.mycl/edd-progress.jsonl). YZLLM 2026-07-07 (EDD Faz 1).
+// edd/progress — EDD birim-analiz ilerleme logu (.mygort/edd-progress.jsonl). YZLLM 2026-07-07 (EDD Faz 1).
 //
 // Append-only + fsync + patch (task-queue/store.ts deseni). Her kaynak birim (dosya) için durum:
 //   pending → analiz bekliyor · done → analiz edildi (+ kaynak-hash) · unanalyzable → analiz edilemez (+ sebep).
@@ -10,7 +10,7 @@ import { promises as fs } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const PROGRESS_FILE = "edd-progress.jsonl";
 
 export type EddUnitStatus = "pending" | "done" | "unanalyzable";
@@ -49,7 +49,7 @@ interface EddPatch {
 }
 
 function progressPath(root: string): string {
-  return join(root, MYCL_DIR, PROGRESS_FILE);
+  return join(root, MYGORT_DIR, PROGRESS_FILE);
 }
 
 async function appendLine(path: string, entry: object): Promise<void> {

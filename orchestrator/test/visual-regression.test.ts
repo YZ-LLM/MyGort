@@ -243,15 +243,15 @@ describe("blankScreenDetail — Faz 6 kaydının ayrıntısı", () => {
 describe("promoteVisualBaseline — taban terfi yaşam döngüsü", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-visual-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-visual-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
 
   it("pending → baseline terfi eder; eski taban silinir", async () => {
-    const pending = join(root, ".mycl", "visual-pending");
-    const baseline = join(root, ".mycl", "visual-baseline");
+    const pending = join(root, ".mygort", "visual-pending");
+    const baseline = join(root, ".mygort", "visual-baseline");
     await fs.mkdir(pending, { recursive: true });
     await fs.mkdir(baseline, { recursive: true });
     await fs.writeFile(join(pending, "anasayfa.png"), makePng(4, 4, white));
@@ -263,7 +263,7 @@ describe("promoteVisualBaseline — taban terfi yaşam döngüsü", () => {
   });
 
   it("pending yok → no-op (eski taban korunur)", async () => {
-    const baseline = join(root, ".mycl", "visual-baseline");
+    const baseline = join(root, ".mygort", "visual-baseline");
     await fs.mkdir(baseline, { recursive: true });
     await fs.writeFile(join(baseline, "eski.png"), makePng(4, 4, black));
     await promoteVisualBaseline(root);
@@ -271,11 +271,11 @@ describe("promoteVisualBaseline — taban terfi yaşam döngüsü", () => {
   });
 
   it("pending boş (png yok) → no-op", async () => {
-    const pending = join(root, ".mycl", "visual-pending");
+    const pending = join(root, ".mygort", "visual-pending");
     await fs.mkdir(pending, { recursive: true });
     await promoteVisualBaseline(root);
     // baseline oluşmadı
-    await expect(fs.readdir(join(root, ".mycl", "visual-baseline"))).rejects.toThrow();
+    await expect(fs.readdir(join(root, ".mygort", "visual-baseline"))).rejects.toThrow();
   });
 });
 
@@ -320,7 +320,7 @@ describe("captureAndCompare — boş ekranın nedenini aynı açılışta yakala
       }
       if (req.url === "/patla.js") {
         res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
-        res.end(`throw new Error("mycl-deneme-hatasi");`);
+        res.end(`throw new Error("mygort-deneme-hatasi");`);
         return;
       }
       if (req.url === "/stil.css") {
@@ -333,9 +333,9 @@ describe("captureAndCompare — boş ekranın nedenini aynı açılışta yakala
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    root = await mkdtemp(join(tmpdir(), "mycl-visual-gercek-"));
-    await fs.mkdir(join(root, ".mycl"), { recursive: true });
-    await fs.writeFile(join(root, ".mycl", "help-pages.json"), JSON.stringify([{ route: "/" }, { route: "/dolu" }, { route: "/sade" }]));
+    root = await mkdtemp(join(tmpdir(), "mygort-visual-gercek-"));
+    await fs.mkdir(join(root, ".mygort"), { recursive: true });
+    await fs.writeFile(join(root, ".mygort", "help-pages.json"), JSON.stringify([{ route: "/" }, { route: "/dolu" }, { route: "/sade" }]));
   }, 60_000);
 
   afterAll(async () => {
@@ -352,7 +352,7 @@ describe("captureAndCompare — boş ekranın nedenini aynı açılışta yakala
 
     expect(kok?.nearlyBlank).toBe(true);
     const gorulen = (kok?.pageErrors ?? []).join("\n");
-    expect(gorulen).toContain("mycl-deneme-hatasi"); // yakalanmamış sayfa hatası
+    expect(gorulen).toContain("mygort-deneme-hatasi"); // yakalanmamış sayfa hatası
     expect(gorulen).toContain("Content Security Policy"); // politikanın engellediği satır içi betik
 
     // Politika atlatılmadı: satır içi betik gerçekten çalışmadıysa hata konsola düşmüştür (üstte) ve
@@ -368,8 +368,8 @@ describe("captureAndCompare — boş ekranın nedenini aynı açılışta yakala
 
     const kayit = blankScreenDetail(r.diffs);
     expect(kayit.startsWith("blank_screen routes=/ ")).toBe(true);
-    expect(kayit).toContain("mycl-deneme-hatasi");
-    expect(formatVisualReport(r)).toContain("mycl-deneme-hatasi");
+    expect(kayit).toContain("mygort-deneme-hatasi");
+    expect(formatVisualReport(r)).toContain("mygort-deneme-hatasi");
   }, 90_000);
 
   it("sayfa okuması: üst öğesi saydam, 1x1 gizli ya da örtülü içerik görünür sayılmaz; sade içerik sayılır", async (ctx) => {

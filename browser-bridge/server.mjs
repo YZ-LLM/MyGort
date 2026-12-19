@@ -1,12 +1,12 @@
-// browser-bridge/server.mjs — MyCL Studio'yu DÜZ TARAYICIDA çalıştırmak için
+// browser-bridge/server.mjs — MyGort Studio'yu DÜZ TARAYICIDA çalıştırmak için
 // Tauri (Rust) IPC katmanının birebir taklidi. Sıfır yeni bağımlılık: Node
 // yerleşik `http` + SSE (Server-Sent Events) + HTTP POST.
 //
 // Mimari (Rust src-tauri/src/orchestrator.rs ile AYNI sözleşme):
-//   tarayıcı (vite :1420, tauri-shim alias)
+//   tarayıcı (vite :1430, tauri-shim alias)
 //     ↓ POST /__bridge/invoke   (invoke komutları)
 //     ↑ GET  /__bridge/events   (SSE: orchestrator olayları)
-//   bu köprü (:1799)
+//   bu köprü (:1809)
 //     ↓ stdin: JSON.stringify(OrchestratorCommand) + "\n"
 //     ↑ stdout: her satır = bir OrchestratorEvent (JSON)
 //   Node orchestrator (orchestrator/dist/index.js) — Tauri'dekiyle AYNI süreç
@@ -29,9 +29,9 @@ const ROOT = path.resolve(__dirname, "..");
 const ORCH_ENTRY = path.join(ROOT, "orchestrator", "dist", "index.js");
 // Recent projeler — repo dışında (test izolasyonu + sızıntı yok). Rust'ın
 // app-data recent.json'undan AYRI; tarayıcı modu kendi listesini tutar.
-const RECENT_FILE = path.join(os.homedir(), ".mycl", "browser-recent.json");
+const RECENT_FILE = path.join(os.homedir(), ".mygort", "browser-recent.json");
 
-export function startBridge(port = Number(process.env.MYCL_BRIDGE_PORT) || 1799) {
+export function startBridge(port = Number(process.env.MYGORT_BRIDGE_PORT) || 1809) {
   /** @type {Set<import('node:http').ServerResponse>} */
   const clients = new Set();
   /** @type {import('node:child_process').ChildProcess | null} */

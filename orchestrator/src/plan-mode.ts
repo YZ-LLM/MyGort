@@ -1,6 +1,6 @@
 // plan-mode — 🗺️ Plan Modu: serbest metni İŞ PLANINA çevir → kullanıcı onaylayınca adımlar kuyruğa.
 //
-// Neden (YZLLM 2026-07-16): "MyCL'e bir plan modu ekleyelim. Onu seçip yazdıklarımı mükemmel bir
+// Neden (YZLLM 2026-07-16): "MyGort'e bir plan modu ekleyelim. Onu seçip yazdıklarımı mükemmel bir
 // iş planına çevirsin ve her şeyi onaylarsam iş listesine her bir adımı eklesin ve planı uygulamaya
 // başlasın." Composer'da bir mod pili; AÇIKKEN kullanıcı mesajı normal orkestratör
 // kararına GİTMEZ — önce PLANLAYICI (strong model) çalışır, plan sohbete yazılır, korumalı askq ile
@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { resolveLlmClient } from "./claude-api.js";
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
-import { backendForRole, effortBaseForModel, type MyclConfig } from "./config.js";
+import { backendForRole, effortBaseForModel, type MyGortConfig } from "./config.js";
 import { emitChatMessage, emitClaudeStream, withClaudeStreamBanner } from "./ipc.js";
 import { log } from "./logger.js";
 import {
@@ -39,7 +39,7 @@ import { READ_ONLY_DISALLOWED_TOOLS } from "./tool-policy.js";
  * Kapsam yalnız plan METNİ: onaylanan planı UYGULAYAN fazlar değişmez, her zamanki gibi kendi iş
  * türlerinin katmanını (codegen/spec/review → güçlü katman) kullanır.
  */
-export function resolvePlanModel(config: MyclConfig): {
+export function resolvePlanModel(config: MyGortConfig): {
   modelId: string;
   effort: string;
   source: "settings" | "auto";
@@ -81,10 +81,10 @@ export interface PlanProposal {
   steps: PlanStep[];
 }
 
-const PLAN_PROMPT = `Sen MyCL'in İŞ PLANLAYICISISIN. Kullanıcı bir hedef/istek yazdı; görevin bunu MÜKEMMEL, uygulanabilir bir iş planına çevirmek.
+const PLAN_PROMPT = `Sen MyGort'in İŞ PLANLAYICISISIN. Kullanıcı bir hedef/istek yazdı; görevin bunu MÜKEMMEL, uygulanabilir bir iş planına çevirmek.
 
 KURALLAR:
-1. Planı SIRALI adımlara böl. Her adım TEK BAŞINA yürütülebilir bir iş olmalı — MyCL her adımı ayrı bir geliştirme iterasyonu (Faz 1'den) olarak koşacak. Adım metni EN FAZLA 2 kısa cümle; tek başına anlaşılır olsun (bağlamı adımın içine göm).
+1. Planı SIRALI adımlara böl. Her adım TEK BAŞINA yürütülebilir bir iş olmalı — MyGort her adımı ayrı bir geliştirme iterasyonu (Faz 1'den) olarak koşacak. Adım metni EN FAZLA 2 kısa cümle; tek başına anlaşılır olsun (bağlamı adımın içine göm).
 2. Adım sayısını İŞE göre seç — küçük hedef 2-3 adım, büyük hedef daha çok. Bölme uğruna bölme YOK: bir uygulamanın çekirdek MVP'si (auth + ana modül gibi ayrılamaz parçalar) TEK adımdır; gerçekten ayrı teslim edilebilir işler ayrı adımdır.
 3. Sıralama = bağımlılık sırası: önce temel/altyapı, sonra üzerine kurulanlar. priority alanı bu sırayı taşır (1=ilk).
 4. Her adıma 1 cümle rationale_tr yaz: neden var / neden bu sırada.
@@ -140,7 +140,7 @@ export function parsePlanBlock(raw: string): PlanProposal | null {
 
 /** Backend'e göre (cli/api) planlayıcıyı çalıştır; parse et. Hata → null (caller görünür hata verir). */
 export async function generatePlan(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   userText: string,
   revision?: { previous: PlanProposal; feedback: string },
@@ -222,10 +222,10 @@ export function formatPlanTR(plan: PlanProposal): string {
   );
 }
 
-/** Onaylanan planı kalıcı ize yaz: `.mycl/plans/<ts>.md`. Hata görünür log (non-fatal). */
+/** Onaylanan planı kalıcı ize yaz: `.mygort/plans/<ts>.md`. Hata görünür log (non-fatal). */
 export async function persistPlan(projectRoot: string, plan: PlanProposal): Promise<string | null> {
   try {
-    const dir = join(projectRoot, ".mycl", "plans");
+    const dir = join(projectRoot, ".mygort", "plans");
     await fs.mkdir(dir, { recursive: true });
     const p = join(dir, `${Date.now()}.md`);
     const body =

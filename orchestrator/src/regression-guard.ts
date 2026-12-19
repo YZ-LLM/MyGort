@@ -16,12 +16,12 @@ import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import { REGRESSION_GUARD_GREEN_DETAIL } from "./harness-verdict.js";
 import { OLD_TEST_RESTORED_EVENT, putBackRestoredOldTests, restoreOldTestLosses } from "./gate-autofix.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import type { PhaseId, State } from "./types.js";
 import { baselineFromRun, parseFailures, regressionFailureText, regressionVerdict, testNamesLine, type RegressionBaseline } from "./regression-diff.js";
 
 /**
- * Prompt 251: Faz 9 düzeltmesinden sonra MyCL'in kabul ettiği takım durumu (yeşil, yeni kırılma yok ya da kullanıcı kırmızıyla
+ * Prompt 251: Faz 9 düzeltmesinden sonra MyGort'in kabul ettiği takım durumu (yeşil, yeni kırılma yok ya da kullanıcı kırmızıyla
  * devam dedi). Ayrıntı düşman testi kaydıyla aynı JSON (`{cmd, failures, files}`); isteğin test çapası olarak okunur.
  */
 export const FIX_SUITE_EVENT = "risk-fix-suite";
@@ -135,7 +135,7 @@ export interface RegressionResult {
  */
 export async function runRegressionGuard(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   afterPhase: PhaseId,
   /** `captureRegressionBaseline` sonucu; null = temel yok (mutlak davranış). */
   baseline: RegressionBaseline | null = null,
@@ -178,7 +178,7 @@ export async function runRegressionGuard(
     ts: Date.now(),
     phase: afterPhase,
     event: pass ? "regression-guard-pass" : "regression-guard-fail",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail:
       v.kind === "green"
         ? REGRESSION_GUARD_GREEN_DETAIL // prompt 141: hüküm bu ayrıntıyı tam takım yeşil kanıtı sayar (tek kaynak)
@@ -231,10 +231,10 @@ export async function runFixSuite(state: State): Promise<FixSuiteRun> {
   return { cmd, code: r.code, out: r.out };
 }
 
-/** SAF: geri dönüşte düzeltmeye eklenen bölüm (MyCL'in koştuğu takımın kesilmiş hata çıktısı). */
+/** SAF: geri dönüşte düzeltmeye eklenen bölüm (MyGort'in koştuğu takımın kesilmiş hata çıktısı). */
 export function fixSuiteReturnNote(failureText: string, returnNo: number): string {
   return (
-    `\n\n## MyCL ran the full test suite after your fix — it broke tests (return ${returnNo}/${FIX_SUITE_MAX_RETURNS})\n` +
+    `\n\n## MyGort ran the full test suite after your fix — it broke tests (return ${returnNo}/${FIX_SUITE_MAX_RETURNS})\n` +
     "These tests passed before your fix. Make them pass again while keeping the fix; do not delete or skip a test to get green.\n\n" +
     failureText
   );
@@ -249,7 +249,7 @@ export function failureSetKey(code: number, out: string): string | null {
 }
 
 /**
- * Prompt 251 (deneme 273): Faz 9 düzeltmesinden sonra MyCL tam takımı koşar; düzeltmeden önceki temele göre yeni kırılma varsa aynı
+ * Prompt 251 (deneme 273): Faz 9 düzeltmesinden sonra MyGort tam takımı koşar; düzeltmeden önceki temele göre yeni kırılma varsa aynı
  * düzeltmeye kesilmiş hata çıktısıyla geri döner (en çok `FIX_SUITE_MAX_RETURNS`). `runFix` düzeltme geçişini koşar ("unchanged":
  * kanıtla kapandı, kod değişmedi → takım koşulmaz). Takım koşulamazsa "unverified" (çağıran görünür yazar, akış bugünkü gibi sürer).
  * Kayıt ve ileti çağıranın.
@@ -282,7 +282,7 @@ export async function fixWithSuiteReturns(p: {
     if (repeated || tries > FIX_SUITE_MAX_RETURNS) {
       emitChatMessage(
         "system",
-        `🛑 ${p.label}: ${repeated ? "geri dönüş aynı testleri aynı biçimde kırdı (aynı yaklaşım yinelenmez)" : `${FIX_SUITE_MAX_RETURNS} geri dönüşten sonra da düzeltme testleri kırıyor`} — MyCL hata analizine geçiyor, sıradaki yaklaşım denenecek.`,
+        `🛑 ${p.label}: ${repeated ? "geri dönüş aynı testleri aynı biçimde kırdı (aynı yaklaşım yinelenmez)" : `${FIX_SUITE_MAX_RETURNS} geri dönüşten sonra da düzeltme testleri kırıyor`} — MyGort hata analizine geçiyor, sıradaki yaklaşım denenecek.`,
       );
       return { status: "red-stopped", tries, run, failureText, ...(repeated ? { repeated: true as const } : {}) };
     }
@@ -321,7 +321,7 @@ export async function captureFixSuiteBase(state: State): Promise<FixSuiteBase> {
       ts: Date.now(),
       phase: 9,
       event: "risk-fix-suite-unverified",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: run.unavailable.slice(0, 200),
     }).catch((e: unknown) => log.warn("regression-guard", "risk-fix-suite-unverified yazılamadı", e));
     return run;
@@ -340,7 +340,7 @@ export async function recordFixSuiteOutcome(
   o: Awaited<ReturnType<typeof fixWithSuiteReturns>>,
 ): Promise<string | undefined> {
   const audit = (event: string, detail: string) =>
-    appendAudit(state.project_root, { ts: Date.now(), phase: 9, event, caller: "mycl-orchestrator", detail }).catch((e: unknown) =>
+    appendAudit(state.project_root, { ts: Date.now(), phase: 9, event, caller: "mygort-orchestrator", detail }).catch((e: unknown) =>
       log.warn("regression-guard", `${event} yazılamadı`, e),
     );
   if (o.status === "unchanged") return undefined;
@@ -384,7 +384,7 @@ export async function removeRefutedAdversarialTests(
 ): Promise<void> {
   const root = state.project_root;
   const audit = (event: string, detail: string) =>
-    appendAudit(root, { ts: Date.now(), phase: 9, event, caller: "mycl-orchestrator", detail: detail.slice(0, 1000) }).catch((e: unknown) =>
+    appendAudit(root, { ts: Date.now(), phase: 9, event, caller: "mygort-orchestrator", detail: detail.slice(0, 1000) }).catch((e: unknown) =>
       log.warn("regression-guard", `${event} yazılamadı`, e),
     );
   const plan = refutedAdversarialPlan(adversarialRedTestsSince(events, sinceTs), {
@@ -541,7 +541,7 @@ export async function restoreOldTestsAndRerun(state: State): Promise<OldTestRest
   if (r.restored.length === 0) return { kind: "none" };
   const files = r.restored.map((x) => x.file);
   const note = (detail: string) =>
-    appendAudit(root, { ts: Date.now(), phase: 17, event: OLD_TEST_RESTORED_EVENT, caller: "mycl-orchestrator", detail: detail.slice(0, 400) }).catch((e) =>
+    appendAudit(root, { ts: Date.now(), phase: 17, event: OLD_TEST_RESTORED_EVENT, caller: "mygort-orchestrator", detail: detail.slice(0, 400) }).catch((e) =>
       log.warn("regression-guard", "eski test geri yükleme kaydı yazılamadı", e),
     );
   const run = await runFixSuite(state);
@@ -562,13 +562,13 @@ export async function restoreOldTestsAndRerun(state: State): Promise<OldTestRest
   await note(`${files.join(", ")} suite=red`);
   emitChatMessage(
     "system",
-    `⛔ Eski test geri yüklendi (${files.join(", ")}) ve test takımı kırıldı — bu gerçek bir gerileme; MyCL hata analizine geçiyor, uygulama düzeltilecek.`,
+    `⛔ Eski test geri yüklendi (${files.join(", ")}) ve test takımı kırıldı — bu gerçek bir gerileme; MyGort hata analizine geçiyor, uygulama düzeltilecek.`,
   );
   return {
     kind: "red",
     files,
     reason:
-      `Daha önce var olan test (${files.join(", ")}) bu istekte onaysız değişmişti; MyCL onu istekten önceki hâline geri yükledi ve ` +
+      `Daha önce var olan test (${files.join(", ")}) bu istekte onaysız değişmişti; MyGort onu istekten önceki hâline geri yükledi ve ` +
       `test takımı kırıldı (\`${run.cmd}\`). Bu gerçek bir gerileme: uygulamayı düzelt; testi değiştirme ya da silme.\n` +
       namesFirst(run.out) + run.out.slice(-1500), // prompt 283: düşen testler önce (hata analizi onları görür)
   };

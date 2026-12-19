@@ -1,4 +1,4 @@
-// Anahtarsız (yalnız abonelik) çalışma — API anahtarı HİÇ yokken MyCL açılır ve roller abonelikle çalışır.
+// Anahtarsız (yalnız abonelik) çalışma — API anahtarı HİÇ yokken MyGort açılır ve roller abonelikle çalışır.
 //
 // Önce: loadConfig, sağlayıcı ayarına bakmadan ApiKeyMissingError atıyordu → config_status ready:false
 // (api_keys_missing) → roller "cli" olsa bile proje açılamıyordu.
@@ -17,24 +17,24 @@ import {
   loadConfig,
   resolveSelectedModels,
   rolesForcedToSubscription,
-  type MyclConfig,
+  type MyGortConfig,
 } from "../src/config.js";
 import { noteCliRateLimitError, resetCliRateLimitState, cliCurrentlyLimited } from "../src/cli-rate-limit.js";
-import { selectModelForTask } from "../src/model-catalog.js";
+import { MAGNITUDE_TEAM_MODELS } from "../src/magnitude.js";
 
 const KEY_ENV = [
   "ANTHROPIC_API_KEY",
-  "MYCL_API_KEY_TRANSLATOR",
-  "MYCL_API_KEY_MAIN",
-  "MYCL_API_KEY_ORCHESTRATOR",
-  "MYCL_API_KEY_RELEVANCE",
+  "MYGORT_API_KEY_TRANSLATOR",
+  "MYGORT_API_KEY_MAIN",
+  "MYGORT_API_KEY_ORCHESTRATOR",
+  "MYGORT_API_KEY_RELEVANCE",
 ];
 
-const cfg = (keys: { translator?: string; main?: string }, backends: Record<string, string> = {}): MyclConfig =>
+const cfg = (keys: { translator?: string; main?: string }, backends: Record<string, string> = {}): MyGortConfig =>
   ({
     api_keys: { translator: keys.translator ?? "", main: keys.main ?? "" },
     agent_backends: { orchestrator: "auto", translator: "auto", main: "auto", ...backends },
-  }) as unknown as MyclConfig;
+  }) as unknown as MyGortConfig;
 
 describe("anahtarsız çalışma — arka uç seçici", () => {
   afterEach(() => resetCliRateLimitState());
@@ -93,12 +93,12 @@ describe("anahtarsız çalışma — yapılandırma yükleme", () => {
   const saved: Record<string, string | undefined> = {};
 
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "mycl-keyless-"));
-    for (const k of [...KEY_ENV, "MYCL_HOME"]) {
+    home = await mkdtemp(join(tmpdir(), "mygort-keyless-"));
+    for (const k of [...KEY_ENV, "MYGORT_HOME"]) {
       saved[k] = process.env[k];
       delete process.env[k];
     }
-    process.env.MYCL_HOME = home;
+    process.env.MYGORT_HOME = home;
   });
   afterEach(async () => {
     for (const [k, v] of Object.entries(saved)) {
@@ -117,8 +117,8 @@ describe("anahtarsız çalışma — yapılandırma yükleme", () => {
     expect(backendForRole(c, "main")).toBe("cli");
     expect(backendForRole(c, "translator")).toBe("cli");
     expect(backendForRole(c, "orchestrator")).toBe("cli");
-    // Çevirmen modeli arayüzde seçilemez → çalışma anında dengeli sınıfın modeli (prompt 214; eskiden sabit düşük sınıf modeli).
-    expect(c.selected_models.translator).toBe(selectModelForTask("translation", undefined).modelId);
+    // Ümit 2026-12-19: çevirmen seçilebilir; kayıt yoksa varsayılan gemma 4 E4B (Magnitude lokal).
+    expect(c.selected_models.translator).toBe(MAGNITUDE_TEAM_MODELS.E4B);
     expect(c.selected_models.main).toBe("claude-opus-5");
   });
 
@@ -128,8 +128,8 @@ describe("anahtarsız çalışma — yapılandırma yükleme", () => {
     const c = await loadConfig();
     expect(c.api_keys.translator).toBe("sk-t");
     expect(c.api_keys.main).toBe("sk-m");
-    // Prompt 214 (bilinçli davranış değişikliği): kayıtlı çevirmen değeri ("t") okunmaz; alan dengeli sınıfın modelidir.
-    expect(c.selected_models.translator).toBe(selectModelForTask("translation", undefined).modelId);
+    // Ümit 2026-12-19: kayıtlı çevirmen seçimi ("t") kullanılır.
+    expect(c.selected_models.translator).toBe("t");
     expect(hasApiKeys(c)).toBe(true);
   });
 
@@ -144,7 +144,7 @@ describe("anahtarsız çalışma — orkestratör süreci hazır olur", () => {
   const ENTRY = resolve(dirname(fileURLToPath(import.meta.url)), "..", "dist", "index.js");
   let home = "";
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "mycl-keyless-proc-"));
+    home = await mkdtemp(join(tmpdir(), "mygort-keyless-proc-"));
   });
   afterEach(async () => {
     await rm(home, { recursive: true, force: true });
@@ -153,7 +153,7 @@ describe("anahtarsız çalışma — orkestratör süreci hazır olur", () => {
   function boot(configJson: unknown): Promise<Array<{ kind: string; data: Record<string, unknown> }>> {
     return new Promise((resolveP, reject) => {
       void writeFile(join(home, "config.json"), JSON.stringify(configJson)).then(() => {
-        const env: NodeJS.ProcessEnv = { ...process.env, MYCL_HOME: home };
+        const env: NodeJS.ProcessEnv = { ...process.env, MYGORT_HOME: home };
         for (const k of KEY_ENV) delete env[k];
         const child = spawn("node", [ENTRY], { env, stdio: ["pipe", "pipe", "ignore"] });
         const events: Array<{ kind: string; data: Record<string, unknown> }> = [];

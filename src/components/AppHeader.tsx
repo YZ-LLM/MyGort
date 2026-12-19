@@ -49,14 +49,14 @@ export function AppHeader({
   return (
     <header className="app-header" data-testid="app-header" data-tauri-drag-region>
       <img
-        src="/mycl-logo.png"
+        src="/mygort-logo.png"
         className="app-logo"
         alt=""
         width={20}
         height={20}
         data-tauri-drag-region
       />
-      <span className="app-title" data-tauri-drag-region>MyCL Studio</span>
+      <span className="app-title" data-tauri-drag-region>MyGort Studio</span>
       <span
         className="app-version"
         data-tauri-drag-region
@@ -81,7 +81,7 @@ export function AppHeader({
           title="Hata detaylarını aç/kapat"
           aria-label="Hata detayları"
         >
-          {phase === 0 ? "MyCL · Debug" : `MyCL · Faz ${phase}`}
+          {phase === 0 ? "MyGort · Debug" : `MyGort · Faz ${phase}`}
           {status !== "running" && ` — ${STATUS_LABEL[status]}`}
           {typeof errorCount === "number" && errorCount > 0 && (
             <span className="app-phase-error-count">{errorCount}</span>
@@ -94,7 +94,7 @@ export function AppHeader({
           style={{ marginLeft: "auto" }}
           data-tauri-drag-region
         >
-          {phase === 0 ? "MyCL · Debug" : `MyCL · Faz ${phase}`}
+          {phase === 0 ? "MyGort · Debug" : `MyGort · Faz ${phase}`}
           {status !== "running" && ` — ${STATUS_LABEL[status]}`}
         </span>
       )}

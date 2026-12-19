@@ -6,7 +6,7 @@ import { promises as fs, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { State } from "../src/types.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import { specToMarkdown } from "../src/phase-4.js";
 import { formatIterationTs } from "../src/devs-paths.js";
 import { normalizeBehaviorSig, readBehaviorConsent, type AcRecord, type BehaviorConsentRecord } from "../src/behavior-consent.js";
@@ -45,7 +45,7 @@ import {
   type ExistingMap,
 } from "../src/phase-3.js";
 
-const CONFIG = {} as unknown as MyclConfig;
+const CONFIG = {} as unknown as MyGortConfig;
 const ITER_TS = new Date("2026-07-03T10:00:00").getTime();
 
 function specMd(acs: AcRecord[]): string {
@@ -216,10 +216,10 @@ describe("kesin genişletme: dolaylı birim, ilgili eski test; grafik yok → he
   });
   it("prompt 275: istek başındaki E2E testleri (ürün kodunu içe aktarmaz) eski test listesine girer; dokunulan dosya yoksa girmez", () => {
     const g = graph([["src/lib/fee.ts", "tests/fee.test.ts"]]);
-    const e2e = ["mycl-e2e/plate-search.e2e.ts"];
+    const e2e = ["mygort-e2e/plate-search.e2e.ts"];
     expect(expandImpact(MAP, ["page:appointments"], g, root, e2e)).toEqual({
       indirect_units: [],
-      old_tests: ["mycl-e2e/plate-search.e2e.ts", "tests/fee.test.ts"],
+      old_tests: ["mygort-e2e/plate-search.e2e.ts", "tests/fee.test.ts"],
     });
     expect(expandImpact(MAP, ["new:reports"], g, root, e2e)).toEqual({ indirect_units: [], old_tests: [] });
     expect(expandImpact(MAP, ["page:appointments"], null, root, e2e)).toEqual({ indirect_units: null, old_tests: null });
@@ -373,7 +373,7 @@ describe("kayıt: aynı yinelemede ve aynı işin yeniden denemesinde yeniden ku
     await fs.writeFile(join(root, "devs", "_pending", curLabel, "iter-spec.md"), specMd([FEE_NEW, { ...PET, id: "AC2", then: "error shown in red" }]));
     await fs.mkdir(join(root, "devs", "_pending", "2026-01-01-00-00-00"), { recursive: true });
     await fs.writeFile(join(root, "devs", "_pending", "2026-01-01-00-00-00", "iter-spec.md"), specMd([FEE_OLD, PET]));
-    const state = { project_root: root, iteration_started_at: ITER_TS, iteration_count: 2, origin: "mycl" } as unknown as State;
+    const state = { project_root: root, iteration_started_at: ITER_TS, iteration_count: 2, origin: "mygort" } as unknown as State;
     await recordImpactApprovals(state, [{ sig: normalizeBehaviorSig(FEE_OLD), statement: "fee shows as 50 TL" }], "t1");
     const { result, asks } = await drive(() => runBehaviorConsentGate(state, CONFIG), (o) => o[0]!);
     expect(result).toBe(true);

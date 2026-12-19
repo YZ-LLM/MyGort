@@ -84,7 +84,7 @@ describe("sonuçsuz kullanıcı rötuşu — hüküm dosya durumundan", () => {
   const REQUEST = "Kaldığın yerden devam et.";
   const RUN_START = 5_000;
   const USER_AUDIT: AuditEvent[] = [
-    { ts: 1_000, phase: 5 as PhaseId, event: "phase-5-complete", caller: "mycl-orchestrator" },
+    { ts: 1_000, phase: 5 as PhaseId, event: "phase-5-complete", caller: "mygort-orchestrator" },
     { ts: 2_000, phase: 6 as PhaseId, event: "ui-tweak-request", caller: "user", detail: REQUEST },
   ];
 
@@ -93,7 +93,7 @@ describe("sonuçsuz kullanıcı rötuşu — hüküm dosya durumundan", () => {
   let probe = "";
 
   beforeEach(async () => {
-    work = await mkdtemp(join(tmpdir(), "mycl-tweak-probe-"));
+    work = await mkdtemp(join(tmpdir(), "mygort-tweak-probe-"));
     project = join(work, "proje");
     probe = join(work, "kopya");
     await mkdir(join(project, "src"), { recursive: true });
@@ -134,8 +134,8 @@ describe("sonuçsuz kullanıcı rötuşu — hüküm dosya durumundan", () => {
     await writeFile(join(project, "dist", "assets", "index-abc.js"), "console.log(1)");
     await mkdir(join(project, "node_modules", ".vite"), { recursive: true });
     await writeFile(join(project, "node_modules", ".vite", "deps.json"), "{}");
-    await mkdir(join(project, ".mycl"), { recursive: true });
-    await writeFile(join(project, ".mycl", "audit.log"), "{}"); // MyCL'in kendi kaydı da kaynak değil
+    await mkdir(join(project, ".mygort"), { recursive: true });
+    await writeFile(join(project, ".mygort", "audit.log"), "{}"); // MyGort'in kendi kaydı da kaynak değil
     // `git status` hiçbir dosya yazmaz; ajanın hangi komutu çalıştırdığı hükme GİRMEZ.
     const r = await verdict();
     expect(r.changedFiles).toEqual([]);
@@ -174,7 +174,7 @@ describe("sonuçsuz kullanıcı rötuşu — hüküm dosya durumundan", () => {
   it("dosya değişmedi ama yazma denemesi ENGELLENDİ (CLI: denetim kaydında engel olayı) → eskisi gibi fail", async () => {
     const denied = (event: string): AuditEvent[] => [
       ...USER_AUDIT,
-      { ts: 6_000, phase: 5 as PhaseId, event, caller: "mycl-orchestrator", detail: "Edit src/App.jsx" },
+      { ts: 6_000, phase: 5 as PhaseId, event, caller: "mygort-orchestrator", detail: "Edit src/App.jsx" },
     ];
     expect((await verdict({ audit: denied("overlay_gate_triggered") })).verdict).toBe("fail");
     expect((await verdict({ audit: denied("tool-permission-denied") })).verdict).toBe("fail");
@@ -187,7 +187,7 @@ describe("sonuçsuz kullanıcı rötuşu — hüküm dosya durumundan", () => {
   it("önceki koşudan kalan engel olayı bu koşuyu etkilemez", async () => {
     const audit: AuditEvent[] = [
       ...USER_AUDIT,
-      { ts: 4_999, phase: 5 as PhaseId, event: "overlay_gate_triggered", caller: "mycl-orchestrator" },
+      { ts: 4_999, phase: 5 as PhaseId, event: "overlay_gate_triggered", caller: "mygort-orchestrator" },
     ];
     expect(countDeniedToolCalls(audit, RUN_START)).toBe(0);
     expect((await verdict({ audit })).verdict).toBe("no_change");
@@ -230,7 +230,7 @@ describe("sonuçsuz kullanıcı rötuşu — hüküm dosya durumundan", () => {
 
   it("düzeltme isteğinde engellenen araç denemesi (Bash) hükmü değiştirmez → yine kapılarla doğrula", async () => {
     const fixPayload = "Fix request: Kurulumu yeniden çalıştır";
-    const bashDenied: AuditEvent[] = [{ ts: 6_000, phase: 5 as PhaseId, event: "tool-permission-denied", caller: "mycl-orchestrator", detail: "Bash" }];
+    const bashDenied: AuditEvent[] = [{ ts: 6_000, phase: 5 as PhaseId, event: "tool-permission-denied", caller: "mygort-orchestrator", detail: "Bash" }];
     expect((await verdict({ audit: bashDenied, tweak: fixPayload, afterGateFail: true })).verdict).toBe("verify_with_gates");
     expect((await verdict({ audit: [], tweak: fixPayload, apiWriteErrors: 2, capped: true, noProbe: true, afterGateFail: true })).verdict).toBe("verify_with_gates");
   });
@@ -239,7 +239,7 @@ describe("sonuçsuz kullanıcı rötuşu — hüküm dosya durumundan", () => {
     expect((await verdict()).verdict).toBe("no_change");
     const deniedEdit: AuditEvent[] = [
       ...USER_AUDIT,
-      { ts: 6_000, phase: 5 as PhaseId, event: "tool-permission-denied", caller: "mycl-orchestrator", detail: "Edit src/App.jsx" },
+      { ts: 6_000, phase: 5 as PhaseId, event: "tool-permission-denied", caller: "mygort-orchestrator", detail: "Edit src/App.jsx" },
     ];
     expect((await verdict({ audit: deniedEdit })).verdict).toBe("fail");
   });

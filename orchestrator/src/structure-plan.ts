@@ -1,6 +1,6 @@
 // Prompt 180: yapı planı — spec onaylandıktan sonra, kod yazılmadan önce değişecek ve yeni açılacak dosyalar çıkarılır.
-// Tek bir salt okunur CLI çağrısı planı yazar; MyCL planı kesin kurallarla doğrular (en çok iki onarım çağrısı), mühürler
-// (.mycl/structure-plan.json + durumdaki özet) ve Faz 5 / Faz 8 ajanına iş paketi yerine dosya listesi olarak verir.
+// Tek bir salt okunur CLI çağrısı planı yazar; MyGort planı kesin kurallarla doğrular (en çok iki onarım çağrısı), mühürler
+// (.mygort/structure-plan.json + durumdaki özet) ve Faz 5 / Faz 8 ajanına iş paketi yerine dosya listesi olarak verir.
 // İstek sonunda plana uyum yalnız ÖLÇÜLÜR (`structure-plan-coverage`); yazma engellenmez, hükme etkisi yoktur.
 // Mühürlü plan yoksa her şey bugünkü gibidir: ajan iş paketini alır, sonda `work-packet-coverage` yazılır.
 
@@ -11,7 +11,7 @@ import { appendAudit, readAuditLog } from "./audit.js";
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
 import { READ_ONLY_DISALLOWED_TOOLS } from "./tool-policy.js";
-import { backendForRole, isLocalWriterSelected, type MyclConfig } from "./config.js";
+import { backendForRole, isLocalWriterSelected, type MyGortConfig } from "./config.js";
 import { emitChatMessage, emitClaudeStream, emitPhaseRunning, emitPhaseIdle } from "./ipc.js";
 import { log } from "./logger.js";
 import { templatePath } from "./phase-registry.js";
@@ -28,7 +28,7 @@ import { buildReverseImportGraph, getAffected, type DependencyGraph } from "./fi
 import { ensureProjectRules, offerNewLibraries } from "./project-rules.js";
 import { defaultStackForLanguage, type RequestedLanguage, type StackId, type State } from "./types.js";
 
-export const STRUCTURE_PLAN_REL = ".mycl/structure-plan.json";
+export const STRUCTURE_PLAN_REL = ".mygort/structure-plan.json";
 export const STRUCTURE_PLAN_MAX_FILES = 40;
 export const STRUCTURE_PLAN_MAX_REPAIRS = 2;
 export const STRUCTURE_PLAN_EVENT = "structure-plan";
@@ -40,7 +40,7 @@ const DETAIL_MAX = 2000;
 
 export interface StructurePlanFile {
   path: string;
-  /** Prompt 279: "delete" = MyCL dosyayı Faz 8 yazımından önce denetimli silme yolundan siler (`planned-deletion.ts`). */
+  /** Prompt 279: "delete" = MyGort dosyayı Faz 8 yazımından önce denetimli silme yolundan siler (`planned-deletion.ts`). */
   action: "modify" | "create" | "delete";
   acs: string[];
   purpose: string;
@@ -66,7 +66,7 @@ export interface StructurePlan {
   files: StructurePlanFile[];
   dependencies: StructurePlanDependency[];
 }
-/** `.mycl/structure-plan.json` biçimi. */
+/** `.mygort/structure-plan.json` biçimi. */
 export interface SealedStructurePlan extends StructurePlan {
   version: 1;
   iteration_started_at: number;
@@ -78,7 +78,7 @@ export type StructurePlanValidation = { ok: true; plan: StructurePlan } | { ok: 
 
 // ───────────── Doğrulama (saf) ─────────────
 
-const FORBIDDEN_ROOTS = new Set([".mycl", "devs", ".git"]);
+const FORBIDDEN_ROOTS = new Set([".mygort", "devs", ".git"]);
 
 /** SAF: yol kuralı ihlali (İngilizce) ya da null. */
 export function planPathError(p: string): string | null {
@@ -88,7 +88,7 @@ export function planPathError(p: string): string | null {
   const segs = p.split("/");
   if (segs.some((s) => s === "" || s === "." || s === "..")) return "path must not contain empty, '.' or '..' segments";
   if (FORBIDDEN_ROOTS.has(segs[0]!)) return `path must not be under ${segs[0]}/`;
-  if (isExcludedScopePath(p)) return "path is outside the request scope (MyCL, environment or non-source directory)";
+  if (isExcludedScopePath(p)) return "path is outside the request scope (MyGort, environment or non-source directory)";
   return null;
 }
 
@@ -105,7 +105,7 @@ function actionErrors(
 ): string[] {
   const errors: string[] = [];
   const exists = ctx.onDisk(path);
-  // Prompt 279: silinecek dosya diskte olmalı; ad eklemez (MyCL siler, ajan silemez).
+  // Prompt 279: silinecek dosya diskte olmalı; ad eklemez (MyGort siler, ajan silemez).
   if (action === "delete" && !exists) errors.push(`${at}: action is "delete" but the file does not exist — leave it out of the plan`);
   if (action === "delete" && Array.isArray(adds) && adds.length > 0) errors.push(`${at}: a file with action "delete" can not add names — adds must be empty`);
   if (action === "modify" && !exists) errors.push(`${at}: action is "modify" but the file does not exist — use "create"`);
@@ -312,7 +312,7 @@ export const STRUCTURE_PLAN_FIRST_MESSAGE = "Read the project and emit the struc
 /** SAF: onarım çağrısının iletisi (önceki blok + hata listesi). */
 export function structurePlanRepairMessage(previous: Record<string, unknown>, errors: readonly string[]): string {
   return (
-    "Your previous structure_plan block was rejected by MyCL's validation.\n\nPrevious block:\n```json\n" +
+    "Your previous structure_plan block was rejected by MyGort's validation.\n\nPrevious block:\n```json\n" +
     `${JSON.stringify(previous)}\n\`\`\`\n\nErrors:\n${errors.map((e) => `- ${e}`).join("\n")}\n\n` +
     "Check the project with your tools where needed, then write only the corrected structure_plan JSON block."
   );
@@ -371,7 +371,7 @@ export async function sealStructurePlan(
 ): Promise<NonNullable<State["structure_plan"]>> {
   const hash = structurePlanHash(plan);
   const sealed: SealedStructurePlan = { version: 1, iteration_started_at: iterationStartedAt, spec_hash: specHash, ...plan, hash };
-  await fs.mkdir(join(root, ".mycl"), { recursive: true });
+  await fs.mkdir(join(root, ".mygort"), { recursive: true });
   await fs.writeFile(join(root, STRUCTURE_PLAN_REL), `${JSON.stringify(sealed, null, 2)}\n`, "utf-8");
   return { iteration_started_at: iterationStartedAt, spec_hash: specHash, hash };
 }
@@ -421,7 +421,7 @@ export async function sealedStructurePlan(
       ts: Date.now(),
       phase: 4,
       event: STRUCTURE_PLAN_NONE_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: SEAL_MISMATCH_DETAIL,
     }).catch((e) => log.warn("structure-plan", "mühür notu yazılamadı", e));
   }
@@ -445,7 +445,7 @@ export interface Phase5Share {
 export function phase5Share(plan: StructurePlan, writable: (rel: string) => boolean): Phase5Share {
   const own: StructurePlanFile[] = [];
   const later: StructurePlanFile[] = [];
-  // Prompt 279: silinecek dosya Faz 5'in payı değildir (MyCL onu Faz 8 yazımından önce siler).
+  // Prompt 279: silinecek dosya Faz 5'in payı değildir (MyGort onu Faz 8 yazımından önce siler).
   for (const f of plan.files) (f.action !== "delete" && !looksLikeTestFile(f.path) && writable(f.path) ? own : later).push(f);
   return { own, later };
 }
@@ -457,24 +457,24 @@ export function frozenFilesOfIteration(): Set<string> {
 
 /**
  * Prompt 281 (deneme 300): Faz 5 ajanı planın sildiği modülü içe aktaran eski testi "düzeltti"; test değişikliği Faz 8'in işidir
- * (eski test ölçüsü ve onay yolu orada). MyCL Faz 5 sonunda böyle bir değişikliği geri alır; bu satır önceden söyler.
+ * (eski test ölçüsü ve onay yolu orada). MyGort Faz 5 sonunda böyle bir değişikliği geri alır; bu satır önceden söyler.
  */
 export const PHASE5_OLD_TEST_RULE =
   "Test files that existed before this request belong to Phase 8 as well, listed or not: do not change them now, even when one " +
-  "imports a file MyCL deletes. MyCL puts back any change Phase 5 makes to them.\n";
+  "imports a file MyGort deletes. MyGort puts back any change Phase 5 makes to them.\n";
 
 /** Prompt 279: Faz 5'in "Faz 8'e bırakılan" listesinde silinecek dosyanın etiketi. */
-export const DELETE_TAG = " (MyCL deletes this file before Phase 8 — remove its imports and uses in the files you modify)";
+export const DELETE_TAG = " (MyGort deletes this file before Phase 8 — remove its imports and uses in the files you modify)";
 
 /**
  * SAF (prompt 279): Faz 8 ilk iletisinde silinecek dosyalar bölümü; silme yoksa boş (metin bugünkü hâliyle bayt bayt aynı).
- * Ajan dosya silemez (kabukta `rm` kapalı); MyCL bu dosyaları ajan başlamadan önce yedekli siler.
+ * Ajan dosya silemez (kabukta `rm` kapalı); MyGort bu dosyaları ajan başlamadan önce yedekli siler.
  */
 export function plannedDeletionLines(files: readonly StructurePlanFile[]): string {
   const del = files.filter((f) => f.action === "delete");
   if (del.length === 0) return "";
   return (
-    "Files MyCL deletes before you start (they are already gone when you begin; you can not delete files yourself — remove " +
+    "Files MyGort deletes before you start (they are already gone when you begin; you can not delete files yourself — remove " +
     "every import and use of them):\n" +
     del.map((f) => `- ${f.path} [${f.acs.join(", ")}] — ${f.purpose}`).join("\n") +
     "\n"
@@ -501,7 +501,7 @@ export function structurePlanForAgent(
       ? `Old tests covering them (importers and E2E tests): ${agentList(imp.old_tests)}\nIndirectly affected units (names only): ${agentList(imp.indirect_units)}\n`
       : "";
   return (
-    "\n\n## Structure plan (sealed by MyCL after spec approval)\n" +
+    "\n\n## Structure plan (sealed by MyGort after spec approval)\n" +
     "Files to modify:\n" +
     (modify.map((f) => `- ${f.path} [${acs(f)}] — ${f.purpose}`).join("\n") || "- none") +
     "\nFiles to create:\n" +
@@ -588,7 +588,7 @@ export const JOB_DEFINITION_HEADINGS = [
 
 /**
  * SAF: dosyanın "geçmesi gereken testleri" — planın, dosyayla en az bir kabul ölçütünü paylaşan test dosyaları (planın
- * sırasıyla). Uzak model bu başlığı yazmaz; MyCL türetir. Her ölçüt en az bir test dosyasında olduğundan (kural f) ve her dosya
+ * sırasıyla). Uzak model bu başlığı yazmaz; MyGort türetir. Her ölçüt en az bir test dosyasında olduğundan (kural f) ve her dosya
  * en az bir ölçüte bağlı olduğundan (kural e) geçerli planda liste hiç boş kalmaz.
  */
 export function testsForFile(plan: StructurePlan, file: StructurePlanFile): StructurePlanFile[] {
@@ -690,7 +690,7 @@ export interface StructurePlanCoverage {
 
 /**
  * SAF: istek sonunda plana uyum. `changes` istek tabanına göre değişen dosyalar; `finalContent` planda `adds` taşıyan
- * dosyaların son içeriği (yoksa null → adların hepsi eksik sayılır). MyCL/ortam ve kaynak olmayan dizinler dışarıda
+ * dosyaların son içeriği (yoksa null → adların hepsi eksik sayılır). MyGort/ortam ve kaynak olmayan dizinler dışarıda
  * ve plansız sayımına girmez.
  */
 export function structurePlanCoverage(
@@ -772,7 +772,7 @@ export async function structurePlanCoverageEventDetail(
  */
 export function structurePlanPrecondition(
   state: Pick<State, "spec_approved" | "spec_hash">,
-  config: MyclConfig,
+  config: MyGortConfig,
   stack: string,
 ): string | null {
   if (backendForRole(config, "main") !== "cli") return "API kipi";
@@ -804,7 +804,7 @@ async function noteNone(root: string, reason: string): Promise<void> {
     ts: Date.now(),
     phase: 4,
     event: STRUCTURE_PLAN_NONE_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `reason=${reason}`.slice(0, 300),
   }).catch((e) => log.warn("structure-plan", "plan yok kaydı yazılamadı", e));
 }
@@ -828,7 +828,7 @@ type StructurePlanPatch = Pick<State, "structure_plan" | "structure_plan_checked
  */
 export async function runStructurePlanStep(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   deps: {
     aborted?: () => boolean;
     call?: (systemPrompt: string) => StructurePlanCall;
@@ -880,7 +880,7 @@ export async function runStructurePlanStep(
         userMessage,
         modelId: me.modelId,
         cwd: root,
-        allowedTools: ["Read", "Grep", "Glob"], // salt okunur: proje incelenir, MyCL yazar
+        allowedTools: ["Read", "Grep", "Glob"], // salt okunur: proje incelenir, MyGort yazar
         disallowedTools: READ_ONLY_DISALLOWED_TOOLS,
         effort: me.effort,
         onText: (t) => emitClaudeStream({ sub: "text", text: t }),
@@ -969,7 +969,7 @@ export async function runStructurePlanStep(
     ts: Date.now(),
     phase: 4,
     event: STRUCTURE_PLAN_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: structurePlanEventDetail(outcome.plan, outcome.repairs, Date.now() - started),
   }).catch((e) => log.warn("structure-plan", "plan kaydı yazılamadı", e));
   // Prompt 233: planın getirdiği, kurallarda olmayan kütüphane → "kurallara eklensin mi" (tek kendiliğinden güncelleme önerisi).

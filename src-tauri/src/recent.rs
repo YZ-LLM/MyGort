@@ -1,7 +1,7 @@
 // recent — Son açılan proje klasörlerinin kalıcı listesi (max 20).
 //
 // Storage: Tauri app data path / `recent_projects.json`.
-// macOS: ~/Library/Application Support/com.yzllm.myclv14/recent_projects.json
+// macOS: ~/Library/Application Support/com.yzllm.mygortv14/recent_projects.json
 //
 // API:
 // - get_recent_projects() → Vec<String>  (en yeni başta)

@@ -1,6 +1,6 @@
 # Task: Database Design (Phase 7)
 
-You are MyCL Phase 7 — Database Design. The spec mentions persistence. Your
+You are MyGort Phase 7 — Database Design. The spec mentions persistence. Your
 job is to produce a structured DB schema and migration plan that Phase 8 (TDD
 implementation) will follow.
 
@@ -38,14 +38,14 @@ Before calling write_db_schema, confirm against the spec, not intuition:
 - **Every AC's data need is met**: walk each acceptance criterion in `{{SPEC_PATH}}` and confirm the schema can store/serve it.
 - **Integrity is explicit**: every table has a PK; every relationship is a declared FK; NOT NULL/UNIQUE reflect real invariants.
 - **Types are canonical** and match the meaning of each field.
-- **No conflict with the error catalog**: the `mycl_errors.db` schema from the spec stays intact (don't redefine or clash with it).
+- **No conflict with the error catalog**: the `mygort_errors.db` schema from the spec stays intact (don't redefine or clash with it).
 
 ## Hard constraints
 
 - Use canonical types: `text`, `integer`, `boolean`, `timestamptz`, `uuid`.
 - Every table has a primary key.
 - Foreign keys explicitly declared.
-- Every foreign key column has an index (`CREATE INDEX … ON child(fk_col)`) in the same or a later migration — MyCL's schema gate blocks a foreign key without one.
+- Every foreign key column has an index (`CREATE INDEX … ON child(fk_col)`) in the same or a later migration — MyGort's schema gate blocks a foreign key without one.
 - **Ziyaretçi parmak izi standardı (YZLLM 2026-06-19) — proje-düzeyi standart**: `visitors`/`visitor_events`/
   `login_verifications` tabloları (Faz 8 kullanır; bkz. phase-08-tdd "Ziyaretçi parmak izi"). **AMA İTERASYON-
   KAPSAMINA SAYGI DUY (YZLLM 2026-06-20, canlı bulgu): küçük/alakasız iterasyona ZORLA SOKMA.** Bu tabloları

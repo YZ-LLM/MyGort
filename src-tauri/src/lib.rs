@@ -1,4 +1,4 @@
-// MyCL Studio — Tauri shell entry.
+// MyGort Studio — Tauri shell entry.
 //
 // Mimari (2-katmanlı — Claude Code CLI yok, v14 ADR-001):
 //   Tauri (Rust shell, bu modül)
@@ -12,6 +12,7 @@
 mod orchestrator;
 mod recent;
 mod sys_path;
+mod magnitude_serve;
 mod updater;
 
 use orchestrator::{
@@ -24,7 +25,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use updater::{apply_update, check_update_status};
 
 /// v15.2.2: Frontend'in yeni pencere açma komutu. Yeni `WebviewWindow` yaratır,
-/// label `mycl-<uuid>` formatında. Frontend `getCurrentWindow().label` ile
+/// label `mygort-<uuid>` formatında. Frontend `getCurrentWindow().label` ile
 /// bu label'ı okur → orchestrator-event:<label> dinler. Çağıran taraf
 /// `spawn_orchestrator_for_window(label)` ile subprocess'i bağlamak zorunda.
 ///
@@ -47,7 +48,7 @@ fn open_new_window(app: tauri::AppHandle) -> Result<String, String> {
         .map_err(|e| format!("app_data_dir resolve failed: {}", e))?;
     let window_data_dir = app_data.join("windows").join(&label);
     let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
-        .title("MyCL Studio")
+        .title("MyGort Studio")
         .inner_size(1440.0, 900.0)
         .min_inner_size(1024.0, 768.0)
         .decorations(true)
@@ -134,6 +135,17 @@ pub fn run() {
             register_window_project,
             get_open_projects,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .setup(|_app| {
+            // Ümit 2026-12-19: MyGort Studio açılınca `magnitude serve` (çalışmıyorsa) arka planda başlatılır.
+            magnitude_serve::start_on_launch();
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // Yalnız MyGort'un başlattığı Magnitude servisi kapatılır.
+                magnitude_serve::stop_if_owned();
+            }
+        });
 }

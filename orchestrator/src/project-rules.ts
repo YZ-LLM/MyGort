@@ -1,11 +1,11 @@
-// Prompt 233 (Ümit, 2026-12-11): projenin kuralları proje klasöründe tek dosyada tutulur — `.mycl/project-rules.md`. Faz 8'de
+// Prompt 233 (Ümit, 2026-12-11): projenin kuralları proje klasöründe tek dosyada tutulur — `.mygort/project-rules.md`. Faz 8'de
 // kodu yazan yerel model her dosyada bu dosyayı ve o dosyanın iş tanımını alır.
 //
-// Dosya yoksa uzak model onu BİR KEZ yazar: salt okunur tek çağrı JSON bloğu verir, MyCL dosyayı sabit başlıklarla kurar,
+// Dosya yoksa uzak model onu BİR KEZ yazar: salt okunur tek çağrı JSON bloğu verir, MyGort dosyayı sabit başlıklarla kurar,
 // kullanıcıya gösterir ve onayla kaydeder. Dosya varsa hiçbir
 // çağrı yapılmaz: tek yazıcı bu modüldür ve dosya varken yazma adımı koşmaz (`ensureProjectRules` önce dosyayı okur; kayıt
-// `wx` ile yapılır, var olan dosyanın üstüne yazılmaz). `.mycl/` ajanlara zaten kapalıdır (araç denetimi ve CLI kum havuzu).
-// Güncelleme yalnız kullanıcının onayıyla: MyCL'in kendiliğinden sorduğu tek güncelleme, planın getirdiği ve kurallarda
+// `wx` ile yapılır, var olan dosyanın üstüne yazılmaz). `.mygort/` ajanlara zaten kapalıdır (araç denetimi ve CLI kum havuzu).
+// Güncelleme yalnız kullanıcının onayıyla: MyGort'in kendiliğinden sorduğu tek güncelleme, planın getirdiği ve kurallarda
 // geçmeyen yeni kütüphaneyi "Kullanılan kütüphaneler" başlığına eklemektir; gerisini kullanıcı dosyayı düzenleyerek yapar.
 
 import { promises as fs } from "node:fs";
@@ -14,7 +14,7 @@ import { appendAudit } from "./audit.js";
 import { askConsentChoice } from "./behavior-consent-gate.js";
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { escalatedModelEffort } from "./escalation.js";
 import { emitChatMessage, emitClaudeStream, emitPhaseIdle, emitPhaseRunning } from "./ipc.js";
 import { log } from "./logger.js";
@@ -25,7 +25,7 @@ import { READ_ONLY_DISALLOWED_TOOLS } from "./tool-policy.js";
 import type { StackId, State } from "./types.js";
 import type { StructurePlanCall, StructurePlanDependency } from "./structure-plan.js";
 
-export const PROJECT_RULES_REL = ".mycl/project-rules.md";
+export const PROJECT_RULES_REL = ".mygort/project-rules.md";
 export const PROJECT_RULES_EVENT = "project-rules";
 export const PROJECT_RULES_FIRST_MESSAGE = "Read the project and emit the project_rules JSON block now.";
 
@@ -68,7 +68,7 @@ export function validateProjectRulesBlock(raw: unknown): { ok: true; rules: Proj
 export function renderProjectRules(r: ProjectRulesBlock): string {
   return (
     "# Proje kuralları\n\n" +
-    "MyCL bu dosyayı Faz 8'de kodu yazan yerel modele her dosyada verir. Dosyayı yalnız sen değiştirirsin; hiçbir model onu " +
+    "MyGort bu dosyayı Faz 8'de kodu yazan yerel modele her dosyada verir. Dosyayı yalnız sen değiştirirsin; hiçbir model onu " +
     "yeniden yazmaz.\n" +
     PROJECT_RULES_SECTIONS.map((s) => `\n## ${s.title}\n${r[s.key].map((x) => `- ${x}`).join("\n")}\n`).join("")
   );
@@ -116,7 +116,7 @@ export async function readProjectRules(root: string): Promise<string | null> {
 
 /** I/O: dosyayı yalnız YOKSA yazar (`wx`); varsa dokunmaz ve false döner. */
 export async function saveProjectRulesOnce(root: string, text: string): Promise<boolean> {
-  await fs.mkdir(join(root, ".mycl"), { recursive: true });
+  await fs.mkdir(join(root, ".mygort"), { recursive: true });
   return fs.writeFile(join(root, PROJECT_RULES_REL), text, { encoding: "utf-8", flag: "wx" }).then(
     () => true,
     (e: NodeJS.ErrnoException) => {
@@ -127,7 +127,7 @@ export async function saveProjectRulesOnce(root: string, text: string): Promise<
 }
 
 async function record(root: string, detail: string): Promise<void> {
-  await appendAudit(root, { ts: Date.now(), phase: 4, event: PROJECT_RULES_EVENT, caller: "mycl-orchestrator", detail: detail.slice(0, 600) }).catch(
+  await appendAudit(root, { ts: Date.now(), phase: 4, event: PROJECT_RULES_EVENT, caller: "mygort-orchestrator", detail: detail.slice(0, 600) }).catch(
     (e) => log.warn("project-rules", "kurallar kaydı yazılamadı", e),
   );
 }
@@ -137,18 +137,18 @@ async function stackSection(stack: StackId): Promise<string> {
   const cmds = Object.entries(prof?.commands ?? {})
     .filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== "")
     .map(([k, v]) => `- ${k}: \`${v}\``);
-  return cmds.length > 0 ? `${stack}\nCommands from MyCL's stack profile:\n${cmds.join("\n")}` : stack;
+  return cmds.length > 0 ? `${stack}\nCommands from MyGort's stack profile:\n${cmds.join("\n")}` : stack;
 }
 
 /**
  * I/O: proje kuralları dosyasının metni ya da null. Dosya varsa çağrı YOK, metni döner. Yoksa uzak model salt okunur tek
- * çağrıyla yazar; MyCL gösterir, sorar ve onayla `wx` ile kaydeder. Çağrı düşerse, blok
+ * çağrıyla yazar; MyGort gösterir, sorar ve onayla `wx` ile kaydeder. Çağrı düşerse, blok
  * geçersizse, kullanıcı kaydetmezse ya da adım durdurulursa null: görünür satır + kayıt; çağıran bu istekte yerel yazarı
  * kullanmaz (Faz 8 görünür iletiyle bugünkü uzak yazara düşer).
  */
 export async function ensureProjectRules(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   p: { spec: string; stack: StackId; aborted?: () => boolean; call?: (systemPrompt: string) => StructurePlanCall },
 ): Promise<string | null> {
   const root = state.project_root;
@@ -172,7 +172,7 @@ export async function ensureProjectRules(
         userMessage,
         modelId: me.modelId,
         cwd: root,
-        allowedTools: ["Read", "Grep", "Glob"], // salt okunur: proje incelenir, MyCL yazar
+        allowedTools: ["Read", "Grep", "Glob"], // salt okunur: proje incelenir, MyGort yazar
         disallowedTools: READ_ONLY_DISALLOWED_TOOLS,
         effort: me.effort,
         onText: (t) => emitClaudeStream({ sub: "text", text: t }),

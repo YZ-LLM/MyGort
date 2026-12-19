@@ -10,7 +10,7 @@ import { appendAudit } from "./audit.js";
 import type { QaAskqBackend } from "./base/qa-askq-controller.js";
 import { createQaAskqBackend } from "./base/qa-askq-cli-backend.js";
 import type { ToolDef } from "./claude-api.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { log } from "./logger.js";
 import { approvalCaller } from "./revise-notes.js";
 import { buildCodebaseSnapshot } from "./phase-1-codebase-probe.js";
@@ -79,7 +79,7 @@ export class Phase1Controller {
   public lastFailReason?: string;
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   private readonly isolatedIntent: boolean;
   constructor(deps: PhaseDeps) {
@@ -154,7 +154,7 @@ export class Phase1Controller {
     const codebaseSnapshot = await buildCodebaseSnapshot(this.state.project_root);
     // EDD (foreign, Faz 3): mevcut davranışın kompakt zemini → niyet ajanı var olan davranıştan HABERDAR olur (iş-listesi
     // dışı/mevcut davranışa dokunan istekte daha yerinde netleştirme). İnline özet + (Read'li CLI backend için) edd-analysis.md
-    // pointer — grounding koşullu üretir. MyCL kökeninde "" (no-op). Best-effort, bloke etmez.
+    // pointer — grounding koşullu üretir. MyGort kökeninde "" (no-op). Best-effort, bloke etmez.
     const eddOverview = (await eddGroundingForState(this.state)) ?? "";
 
     let systemPrompt: string;
@@ -204,14 +204,14 @@ export class Phase1Controller {
         ts: Date.now(),
         phase: 1,
         event: "phase-1-intent-approve",
-        caller: approvalCaller(outcome), // prompt 270: onay sorulmadıysa karar MyCL'in
+        caller: approvalCaller(outcome), // prompt 270: onay sorulmadıysa karar MyGort'in
         detail: summary.slice(0, 200),
       });
       await appendAudit(this.state.project_root, {
         ts: Date.now(),
         phase: 1,
         event: "phase-1-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       log.info("phase-1", "approved");
       return "complete";

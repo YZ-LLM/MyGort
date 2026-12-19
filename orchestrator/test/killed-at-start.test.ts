@@ -1,4 +1,4 @@
-// Prompt 108 (koşu 81): işletim sistemi bir kapı aracını başlar başlamaz öldürünce (Santa, SIGKILL) MyCL bunu kod hatası
+// Prompt 108 (koşu 81): işletim sistemi bir kapı aracını başlar başlamaz öldürünce (Santa, SIGKILL) MyGort bunu kod hatası
 // ya da zaman aşımı sanmasın. Komut çalıştırıcı sahtelenir; gerçek araç koşmaz.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -21,7 +21,7 @@ import type { AuditEvent, State } from "../src/types.js";
 
 const RUFF_KILLED = "/bin/sh: line 1:   317 Killed: 9               .venv/bin/ruff check .\n";
 
-describe("execErrorResult — MyCL zaman aşımı ile dışarıdan gelen sinyal ayrı", () => {
+describe("execErrorResult — MyGort zaman aşımı ile dışarıdan gelen sinyal ayrı", () => {
   it("(a) killed:true → bugünkü zaman aşımı metni (aynen)", () => {
     const r = execErrorResult({ code: null, killed: true, signal: "SIGTERM", stderr: "x" }, 120000, "semgrep scan");
     expect(r.stderr).toBe("[ENV] command timed out / process killed after 120000ms (no exit code) — x");
@@ -31,7 +31,7 @@ describe("execErrorResult — MyCL zaman aşımı ile dışarıdan gelen sinyal 
 
   it("(b) signal SIGKILL, killed:false → yeni metin; zaman aşımı teşhis sınıfı ve ortam faultu tanır", () => {
     const r = execErrorResult({ code: null, killed: false, signal: "SIGKILL", stderr: "" }, 120000, "semgrep scan --config auto");
-    expect(r.stderr).toContain("[ENV] killed by signal SIGKILL (not MyCL's timeout) — killed command: semgrep scan --config auto — ");
+    expect(r.stderr).toContain("[ENV] killed by signal SIGKILL (not MyGort's timeout) — killed command: semgrep scan --config auto — ");
     expect(r.stderr).not.toContain("timed out");
     expect(isTimeoutHang(r.stderr)).toBe(true);
     expect(isTimeoutHangOnly(r.stderr)).toBe(true);
@@ -42,7 +42,7 @@ describe("execErrorResult — MyCL zaman aşımı ile dışarıdan gelen sinyal 
   it("(c) çıkış 137 + kabuğun Killed satırı → yeni metin, öldürülen araç .venv/bin/ruff", () => {
     const r = execErrorResult({ code: 137, killed: false, signal: null, stderr: RUFF_KILLED }, 120000, ".venv/bin/ruff check .");
     expect(r.code).toBe(137);
-    expect(r.stderr).toContain("[ENV] killed by signal SIGKILL (not MyCL's timeout) — killed command: .venv/bin/ruff check . — ");
+    expect(r.stderr).toContain("[ENV] killed by signal SIGKILL (not MyGort's timeout) — killed command: .venv/bin/ruff check . — ");
     const kill = signalKillOf(r);
     expect(kill?.command).toBe(".venv/bin/ruff check .");
     expect(probeableTool(kill!.command)).toBe(".venv/bin/ruff");
@@ -66,7 +66,7 @@ describe("execErrorResult — MyCL zaman aşımı ile dışarıdan gelen sinyal 
 
 let projectRoot: string;
 beforeEach(async () => {
-  projectRoot = await mkdtemp(join(tmpdir(), "mycl-killed-"));
+  projectRoot = await mkdtemp(join(tmpdir(), "mygort-killed-"));
 });
 afterEach(async () => {
   await rm(projectRoot, { recursive: true, force: true });
@@ -85,7 +85,7 @@ type Res = { code: number; stdout: string; stderr: string };
 const killed = (cmd: string): Res => execErrorResult({ code: null, killed: false, signal: "SIGKILL", stderr: "" }, 1, cmd);
 
 async function audit(): Promise<AuditEvent[]> {
-  const raw = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+  const raw = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
   return raw.trim().split("\n").map((l) => JSON.parse(l) as AuditEvent);
 }
 

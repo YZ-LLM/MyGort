@@ -1,4 +1,4 @@
-// Prompt 208: Faz 8 kapısını TEK BAŞINA "testsiz kabul ölçütü" düşürünce MyCL düşüş ilan etmeden önce var olan kapı içi
+// Prompt 208: Faz 8 kapısını TEK BAŞINA "testsiz kabul ölçütü" düşürünce MyGort düşüş ilan etmeden önce var olan kapı içi
 // düzeltme yolunu bir kez dener (deneme 198: 32 saniyelik test adı düzeltmesi için mahkeme, hata analizi ve Faz 0 koştu, 5 dk 34 sn).
 // Yanında: düşen fazın maliyet kovası Faz 0'ın kovası açılmadan önce kayda yazılır (deneme 198: Faz 8'in 15,5 dakikası kayıtta yoktu).
 
@@ -125,7 +125,7 @@ describe("(a) yalnız kanıtsız ölçüt düşürüyor ve tur tutuyor → kapı
     expect(r.kind).toBe("passed");
     expect(remeasured).toBe(1);
     expect(w.log.restores).toBe(0);
-    expect(w.log.audits).toEqual([["tdd-green", "final suite (MyCL anchor) after acceptance-criteria test turn: green"]]);
+    expect(w.log.audits).toEqual([["tdd-green", "final suite (MyGort anchor) after acceptance-criteria test turn: green"]]);
     expect(after.pass).toBe(true);
     expect(after.measureText).toBe("ölçü=ac-kapsama 2/2 kaynak=test-dosyası");
   });

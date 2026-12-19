@@ -540,7 +540,7 @@ export function taskBelongsToOtherProject(p: { taskRoot: string | null; activeRo
 /**
  * SAF (prompt 75; koşu 61): Faz 8 düzeltme kipindeki "önce kırmızı" zorunluluğu kapı düzeltmesi muafiyetine girer mi?
  * Düzeltme, hata analizinin seçtiği çözüm olarak Faz 10+ kesin kapısının düşüşünden geldiyse hata kapının KENDİ bulgusudur:
- * kırmızıyı MyCL kapıda ölçtü, yeşili düzeltmeden sonra aynı kapıyı yeniden koşarak ölçer (kapı yeniden koşmadan hüküm
+ * kırmızıyı MyGort kapıda ölçtü, yeşili düzeltmeden sonra aynı kapıyı yeniden koşarak ölçer (kapı yeniden koşmadan hüküm
  * yeşil olmaz — düşüş olayı sonraki temiz tamamlanmaya kadar açık kalır). Koşu 61'de lint düzeltmesi için "önce kırmızı"
  * istendi, ajanlar anlamsız testler yazdı, yineleme sıfırlandı. Faz 9 risk düzeltmesi, kullanıcı hata bildirimi, başka
  * iterasyondan kalan ya da başka düzeltmeye ait köken → muaf değil (bugünkü gibi). Döner: muafsa düşen faz, değilse null.
@@ -584,12 +584,12 @@ export function phaseScopeDecision(p: {
 }
 
 /**
- * Prompt 217 (Ümit, 2026-12-10: "faz 9 u atla sen koşarken"): deneme koşularını kısaltan süreç anahtarı. MyCL süreci bu
+ * Prompt 217 (Ümit, 2026-12-10: "faz 9 u atla sen koşarken"): deneme koşularını kısaltan süreç anahtarı. MyGort süreci bu
  * ortam değişkeni "1" iken başlatıldıysa Faz 9 (risk incelemesi) o süreçte koşmaz — YALNIZ deneme içindir, inceleme
  * yapılmaz. Ayarlar, arayüz, IPC ve orkestratör kararı bunu bilmez; kapsam kuralı (`phaseOutOfScope`, yalnız 5 ve 7) aynen.
  * Atlama görünür kayıt (`phase-9-skipped`, ayrıntı `TRIAL_SKIP_PHASE_9_REASON`) ve iletiyle yazılır; hüküm KISMİ olur.
  */
-export const TRIAL_SKIP_PHASE_9_ENV = "MYCL_TRIAL_SKIP_PHASE_9";
+export const TRIAL_SKIP_PHASE_9_ENV = "MYGORT_TRIAL_SKIP_PHASE_9";
 /** Atlama kaydının nedeni: `phase-9-skipped` ayrıntısı bununla başlar, hüküm (`riskReviewSkipped`) bu önekle tanır. */
 export const TRIAL_SKIP_PHASE_9_REASON = `trial_switch ${TRIAL_SKIP_PHASE_9_ENV}=1`;
 

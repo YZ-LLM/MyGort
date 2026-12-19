@@ -17,7 +17,7 @@
 // ÖNEM EŞİĞİ (2026-11-28, prompt 37): eskiden her bulguda düşüyordu, satırda ne önem ne bağımlılık türü vardı
 // (koşu 44: "17 zafiyet", 15'i geliştirme bağımlılığı); dört sunuculu projenin dördünde kabul edilerek geçildi.
 // Artık 7.0 ve üstü (ya da önemi okunamayan) bulgu kapıyı düşürür — üretim ya da geliştirme fark etmez
-// (geliştirme aracındaki kritik açık geliştiricinin makinesini etkiler; MyCL o araçları kendisi de koşturuyor).
+// (geliştirme aracındaki kritik açık geliştiricinin makinesini etkiler; MyGort o araçları kendisi de koşturuyor).
 // Alanlar (osv-scanner 2.7.1): packages[].dependency_groups (geliştirmede ["dev"], üretimde alan yok),
 // packages[].groups[].max_severity (CVSS sayısı, metin), vulnerabilities[].database_specific.severity.
 import { spawnSync } from "node:child_process";
@@ -385,4 +385,4 @@ function main() {
 
 // Her zaman çalışır (yol karşılaştırması yok: paket içinde bağlantılı yolda "çalışmadı → çıkış 0 = sahte temiz"
 // riski olmasın). Yalnız test, içe aktarmadan ÖNCE bu değişkeni kurarak saf işlevi alır.
-if (process.env.MYCL_OSV_SCAN_IMPORT !== "1") main();
+if (process.env.MYGORT_OSV_SCAN_IMPORT !== "1") main();

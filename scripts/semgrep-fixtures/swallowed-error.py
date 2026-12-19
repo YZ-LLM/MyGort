@@ -1,4 +1,4 @@
-# Fixture for the Faz 10 rule mycl-swallowed-error-python (assets/quality-rules/code-quality.yml), prompt 91 (run 73).
+# Fixture for the Faz 10 rule mygort-swallowed-error-python (assets/quality-rules/code-quality.yml), prompt 91 (run 73).
 # scripts/check.sh step 6 runs semgrep on this file: a line holding the marker comment (see MARK below) says the NEXT line
 # (the `try:` line, where semgrep starts the finding) must be reported; no other line may be reported. Policy: an except
 # whose body is a single `pass` or `...` swallows the error; re-raising, returning, logging (even followed by pass) do not.

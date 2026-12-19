@@ -86,7 +86,7 @@ export function mechanicalSkipText(
 }
 
 /**
- * SAF (prompt 92; koşu 73): gerçek uygulama gerektiren adım (Faz 12 sayfa ölçümü, Faz 17 sızma testi) için MyCL uygulamayı
+ * SAF (prompt 92; koşu 73): gerçek uygulama gerektiren adım (Faz 12 sayfa ölçümü, Faz 17 sızma testi) için MyGort uygulamayı
  * açmayı denesin mi. Eskiden yalnız arayüzü boru hattı kurduysa; arayüzsüz API projesinde sunucu hiç başlatılmıyor, Faz 17
  * "no_dev_server" ile nötr atlanıyordu — oysa Faz 17'nin kendi koşulu (`has_web_target`) HTTP sunan her projeyi kapsar.
  * Artık: arayüz kurulduysa, ya da proje boru hattının (yabancı değil) ve HTTP sunan türdeyse. Yabancı projede açılmaz.
@@ -127,7 +127,7 @@ export function mechanicalGateShouldRun(input: {
 /**
  * Prompt 152 (Ümit'in açık kararı: "11 ve 17 koşullu olsun. proje yaşı 6 ay olduğunda devreye girsinler."). Faz 11
  * (Sadeleştirme) genç projede yalnız testlerdeki kasıtlı tekrarı yakaladı (koşu 133, 143); Faz 17'nin sızma taraması her koşuda
- * ~1,5 dk sürüp 108-143 arasında hiç bulgu vermedi. Yaş = projenin MyCL'deki İLK kaydı (denetim kaydının ilk olayı) ile şimdi
+ * ~1,5 dk sürüp 108-143 arasında hiç bulgu vermedi. Yaş = projenin MyGort'deki İLK kaydı (denetim kaydının ilk olayı) ile şimdi
  * arasındaki süre. Kullanıcının kenar çubuğundan bilerek başlattığı faz ve güvenlik taraması düğmesi bundan etkilenmez.
  * Prompt 265 (Ümit'in onayı, 2026-12-15): Faz 11 yaş kuralından ÇIKTI — her projede ilk istekten koşar. Yaşa bağlı başlasaydı
  * altı ayda biriken kopya, ölçümün ilk koşusunda temel olarak kabul edilirdi (temel çizgi ilk koşuda düşmez). Faz 17 kuralda kalır.
@@ -154,11 +154,11 @@ export function projectAgeDecision(firstTs: number | undefined, now: number): { 
 
 /**
  * Prompt 245 (Ümit, 2026-12-13: "tüm fazlar koşsun." ve "benim atlimatımla atlanan herşeyi atlamadan test et bundan sonra."):
- * deneme projeleri hep gençtir, Faz 11 ve 17 denemelerde hiç koşmuyordu. MyCL süreci bu ortam değişkeni "1" iken başlatıldıysa
- * yaş kuralı uygulanmaz — YALNIZ deneme içindir (`MYCL_TRIAL_SKIP_PHASE_9` düzeninin ikinci anahtarı). Ayarlar ve arayüz bunu
+ * deneme projeleri hep gençtir, Faz 11 ve 17 denemelerde hiç koşmuyordu. MyGort süreci bu ortam değişkeni "1" iken başlatıldıysa
+ * yaş kuralı uygulanmaz — YALNIZ deneme içindir (`MYGORT_TRIAL_SKIP_PHASE_9` düzeninin ikinci anahtarı). Ayarlar ve arayüz bunu
  * bilmez; anahtar yokken ürün davranışı aynen. Prompt 265: Faz 11 artık yaşa bağlı değil; anahtar yalnız Faz 17'yi etkiler.
  */
-export const TRIAL_RUN_AGE_GATED_ENV = "MYCL_TRIAL_RUN_AGE_GATED";
+export const TRIAL_RUN_AGE_GATED_ENV = "MYGORT_TRIAL_RUN_AGE_GATED";
 
 /** SAF (prompt 245): deneme anahtarı açık mı. Yalnız tam "1" açar; yok, boş, "0", "true" kapalı (bugünkü davranış). */
 export function trialRunsAgeGated(env: Readonly<Record<string, string | undefined>>): boolean {

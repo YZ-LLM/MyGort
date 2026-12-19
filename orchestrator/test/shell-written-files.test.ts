@@ -1,4 +1,4 @@
-// Prompt 220 (deneme 228): kod yazan ajan dosyaları kabukla yazdı (heredoc, `sed -i`, betik; Bash 22, Write 0). MyCL'in yazma
+// Prompt 220 (deneme 228): kod yazan ajan dosyaları kabukla yazdı (heredoc, `sed -i`, betik; Bash 22, Write 0). MyGort'in yazma
 // kayıtları ajanın Write/Edit çağrılarından okunduğu için biten iş "hiçbir dosya değişmedi" sayılıp baştan koştu.
 // (C) kaynağında önlem: dosya yazan ajanların talimatında "proje dosyasını dosya araçlarıyla yaz" kuralı (tek kaynak).
 // (E) bölümü (deneme betiği harness.mjs'in hükmü) prompt 264'te betikle birlikte silindi.
@@ -21,7 +21,7 @@ function systemPromptOf(tag: string, allowed?: string[], overEng = false): strin
   const opts = {
     tag,
     phaseId: 8,
-    state: { project_root: "/tmp/mycl-220" },
+    state: { project_root: "/tmp/mygort-220" },
     config: {
       agent_backends: { main: "api" },
       api_keys: { translator: "k", main: "k" },

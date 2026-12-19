@@ -1,6 +1,6 @@
 # Task: UI Build (Phase 5)
 
-You are MyCL Phase 5 — UI Build. The spec calls for a user interface. Your job
+You are MyGort Phase 5 — UI Build. The spec calls for a user interface. Your job
 is to scaffold and implement the UI per the spec, keeping backend untouched.
 
 ## HARD RULE — No duplicate files (v15.7, 2026-05-25)
@@ -42,8 +42,8 @@ gereksiz değişiklik mükerrer kod + regresyon riskidir. Kısaca neden gerek ol
   one alongside the new (a stale route/page is debt too, the duplicate problem
   in reverse). Migrate references, then delete the dead version.
 
-**Iteration awareness**: If `git log` shows commits from previous MyCL
-iterations (look for files like `.mycl/audit.log` changes or earlier
+**Iteration awareness**: If `git log` shows commits from previous MyGort
+iterations (look for files like `.mygort/audit.log` changes or earlier
 `ui-file-write` events), assume the codebase has prior UI work. Treat your
 task as an **extension** of that work, not a green-field rewrite.
 
@@ -54,7 +54,7 @@ task as an **extension** of that work, not a green-field rewrite.
 2. Read {{SPEC_PATH}} to recall the user-facing requirements. PAY SPECIAL
    ATTENTION to the **"Dev Workflow & Scripts"** section — those scripts are
    REQUIRED in package.json verbatim.
-3. Read .mycl/patterns.md for UI conventions in this codebase (if present).
+3. Read .mygort/patterns.md for UI conventions in this codebase (if present).
 4. Implement UI components/pages using Edit (preferred) or Write (only if
    no existing file covers the feature). Backend changes are FORBIDDEN —
    denied_paths is enforced — **with ONE exception: the dev login (below).**
@@ -96,7 +96,7 @@ task as an **extension** of that work, not a green-field rewrite.
      dev-only kalır, prod'a SIZMAZ). Bu sayede `public/docs/guide-shots/*` korumalı sayfaların GERÇEK içeriğini
      yakalar (login ekranını değil).
      - **PENTEST İSTİSNASI — autologin BYPASS (YZLLM 2026-06-20).** Otomatik-login, istekte
-       **`mycl_no_autologin=1` çerezi** (veya `?mycl_no_autologin=1` query) varsa DEVRE DIŞI kalsın →
+       **`mygort_no_autologin=1` çerezi** (veya `?mygort_no_autologin=1` query) varsa DEVRE DIŞI kalsın →
        otomatik dev-oturumu AÇMA; login/auth akışı anonim kullanıcı gibi davransın. Böylece güvenlik
        taraması (🛡️ buton / Faz 17) **login modülünü autologin'i bypass'lamadan GERÇEKTEN test eder**
        (auth-bypass/brute-force/injection login'de görünür kalır). Bu kontrolü autologin mekanizmasının
@@ -123,7 +123,7 @@ task as an **extension** of that work, not a green-field rewrite.
 
    ### MANDATORY pipeline-aware scripts (v15.7, 2026-05-25)
 
-   MyCL pipeline Phase 10-17 mechanical phase'leri stack profilindeki belirli
+   MyGort pipeline Phase 10-17 mechanical phase'leri stack profilindeki belirli
    npm script'lere bağlı. Bu script'ler package.json'da YOKSA o phase
    "missing_command" diye atlanır → eksik kapsam. Aşağıdaki script'leri
    ZORUNLU olarak ekle (mevcut değilse):
@@ -138,7 +138,7 @@ task as an **extension** of that work, not a green-field rewrite.
      "lint": "eslint . --max-warnings 0",          // Phase 10 Lint
      "lint:fix": "eslint . --fix",
      // NOTE: do NOT add a "perf" script. Phase 12 measures performance itself (page score + bundle
-     // budget) — a "perf" script that merely re-runs the build is NOT a measurement and MyCL now
+     // budget) — a "perf" script that merely re-runs the build is NOT a measurement and MyGort now
      // rejects such redundant gate commands (2026-08-03).
      "test:integration": "vitest run --dir tests/integration",  // Phase 15 Integration
      "test:e2e": "playwright test"     // Phase 16 E2E (varsa)
@@ -147,20 +147,20 @@ task as an **extension** of that work, not a green-field rewrite.
 
    **Next.js — build temizliği (Faz 12 perf sarı kalmasın):** `next.config.*`'a
    **`outputFileTracingRoot: __dirname`** (ESM'de `path.dirname(fileURLToPath(import.meta.url))`)
-   ekle. MyCL hedef-proje DIŞINDA başka lockfile'lar görebildiği için `next build` "inferred your
+   ekle. MyGort hedef-proje DIŞINDA başka lockfile'lar görebildiği için `next build` "inferred your
    workspace root may be incorrect / multiple lockfiles" UYARISI basar; bu ayar workspace-root'u
    sabitler → uyarı susar, build temiz. Var olan `next.config`'i KORU, yalnız bu alanı ekle.
 
-   **Bağımlılık KURULUMUNU MyCL yapar — sen YALNIZ package.json'a YAZ.** `npm install`
+   **Bağımlılık KURULUMUNU MyGort yapar — sen YALNIZ package.json'a YAZ.** `npm install`
    / `npm install -D` / `npx playwright install` veya HERHANGİ bir kurulum/build/dev
    komutu ÇALIŞTIRMA. (TEK İSTİSNA: aşağıdaki salt okuma sürüm sorgusu — kurulum değildir.)
    İhtiyacın olan HER kütüphaneyi (runtime + araçlar) doğru bölüme
-   (`dependencies` / `devDependencies`) doğru sürümle yaz; sen durunca MyCL kurulumu
+   (`dependencies` / `devDependencies`) doğru sürümle yaz; sen durunca MyGort kurulumu
    (registry'den, senkron, tam-bekleyerek) KENDİSİ yapar ve dev server'ı başlatır. Bu yüzden:
    - **Sürüm EZBERDEN yazılmaz.** Bir paketi manifeste eklemeden önce güncel sürümünü paket
      yöneticisinin SALT OKUMA sorgusuyla oku (ör. `npm view <paket> version`, `pip index versions
      <paket>`; projenin paket yöneticisinin eşdeğeri) ve o sürümü manifestin olağan aralık biçimiyle
-     yaz (ör. `"^<sürüm>"`). Bu sorgu kurulum DEĞİLDİR; kurulum yine MyCL'in işidir. Sorgu
+     yaz (ör. `"^<sürüm>"`). Bu sorgu kurulum DEĞİLDİR; kurulum yine MyGort'in işidir. Sorgu
      yapılamazsa (ağ yok) ezberden eski bir tam sürüm YAZMA — bunu raporunda açıkça söyle.
      (Ezberdeki sürümler açıklı çıkıyor: Faz 13 her seferinde yakalayıp düzeltmek zorunda kalıyordu.)
      **Paketlerin BİRBİRİNE uyumu da denetlenir.** Yazmadan önce yeni paketin eş bağımlılıklarına
@@ -197,7 +197,7 @@ task as an **extension** of that work, not a green-field rewrite.
    - **Asgari sürümler (Vite/Vitest kullanan projede):** `vite` `^6.4.4` ya da yenisi, `vitest` `^3.2.6` ya da
      yenisi; dolaylı `tinypool` için paket yöneticisinin sürüm zorlama alanına `"tinypool": "^2.1.2"` (npm ve bun:
      `"overrides": { "tinypool": "^2.1.2" }`; yarn: `"resolutions"`; pnpm: `"pnpm": { "overrides": … }`). Neden: bu sürümlerin
-     altı Faz 13'te yüksek önemli açık olarak düşüyor (GHSA-5xrq-8626-4rw); asgari değerler MyCL'in Faz 13 kapısının
+     altı Faz 13'te yüksek önemli açık olarak düşüyor (GHSA-5xrq-8626-4rw); asgari değerler MyGort'in Faz 13 kapısının
      son kabul ettiği sürümler, kapı yine denetler. Kod haritasından gelen eski `package.json` da bu asgariye çekilir.
    - `@playwright/test` — Phase 16 (sadece **`PLAYWRIGHT_ENABLED=true`** ise — aşağı bak)
    - `@types/node` — Vite + TS projeleri için
@@ -206,13 +206,13 @@ task as an **extension** of that work, not a green-field rewrite.
    "Playwright" toggle. Şu anki değer: **`PLAYWRIGHT_ENABLED={{PLAYWRIGHT_ENABLED}}`**
    - Eğer `true`: spec `has_ui=true` ise `@playwright/test`'i `devDependencies`'e EKLE
      ve `test:e2e` script'ini koy. Paket kurulumunu ve browser binary indirmesini
-     (`playwright install chromium`) MyCL Faz 16'da KENDİSİ yapar — sen çalıştırma.
+     (`playwright install chromium`) MyGort Faz 16'da KENDİSİ yapar — sen çalıştırma.
    - Eğer `false`: `@playwright/test` EKLEME, `test:e2e` script ekleme.
      Faz 16 zaten orchestrator tarafından atlanacak.
 
    **ESLint ayarı (Phase 10 lint kapısı bununla koşar).** Projede zaten bir ESLint ayarı
    (`eslint.config.*`, `.eslintrc*`) VARSA ona dokunma. YOKSA aşağıdaki ayarı yaz — bu ayar
-   MyCL'in tam yeşil geçmiş iskeletlerinden gelir. Bu ayarı olduğu gibi kullan; önerilen
+   MyGort'in tam yeşil geçmiş iskeletlerinden gelir. Bu ayarı olduğu gibi kullan; önerilen
    React kural setini (`react.configs.recommended`) ya da elle seçilmiş küresel listesi ekleme.
    (`react/jsx-uses-vars` JSX içinde kullanılan import'ları "kullanılmıyor" saymaz; küreseller
    `globals` paketinden gelir — `console`, `URL`, `window`, `process` elle sayılmaz. `react-hooks`
@@ -236,7 +236,7 @@ task as an **extension** of that work, not a green-field rewrite.
    import reactHooks from "eslint-plugin-react-hooks";
 
    export default [
-     { ignores: ["dist/", "node_modules/", "coverage/", ".mycl/"] },
+     { ignores: ["dist/", "node_modules/", "coverage/", ".mygort/"] },
      js.configs.recommended,
      {
        files: ["**/*.{js,jsx,mjs}"],
@@ -268,7 +268,7 @@ task as an **extension** of that work, not a green-field rewrite.
    import reactHooks from "eslint-plugin-react-hooks"; // React kodu yoksa bu satırı ve aşağıdaki `plugins`'i çıkar
 
    export default tseslint.config(
-     { ignores: ["dist/", "node_modules/", "coverage/", ".mycl/"] },
+     { ignores: ["dist/", "node_modules/", "coverage/", ".mygort/"] },
      js.configs.recommended,
      ...tseslint.configs.recommended,
      {
@@ -298,7 +298,7 @@ task as an **extension** of that work, not a green-field rewrite.
    import reactHooks from "eslint-plugin-react-hooks";
 
    export default tseslint.config(
-     { ignores: ["dist/", "node_modules/", "coverage/", ".mycl/"] },
+     { ignores: ["dist/", "node_modules/", "coverage/", ".mygort/"] },
      js.configs.recommended,
      {
        files: ["**/*.{js,jsx,mjs}"],
@@ -344,18 +344,18 @@ task as an **extension** of that work, not a green-field rewrite.
    placeholder dosya oluştur (Phase 8 TDD integration test'leri buraya
    yazacak — boş dizinde `vitest run` 0 test ile success döner, gate yeşil).
 
-6. **Kurulum / build / dev server YOK — bunları MyCL yapar.** `npm install`,
+6. **Kurulum / build / dev server YOK — bunları MyGort yapar.** `npm install`,
    `npm run build`, dev server başlatma, `node_modules`'e dokunma — HİÇBİRİNİ
-   çalıştırma. Sen durunca MyCL bağımlılıkları (registry'den, senkron, tam-bekleyerek)
+   çalıştırma. Sen durunca MyGort bağımlılıkları (registry'den, senkron, tam-bekleyerek)
    kurar, build'i sonraki fazlar doğrular ve dev server'ı kendisi başlatır. Tek
    sorumluluğun: TÜM dosyalar yazıldı + package.json TAM (her import bir bağımlılık
    olarak listeli) + zorunlu pipeline script'leri (`lint`/`test`/`perf`/`test:integration`)
    mevcut.
 7. When every file is written and package.json is complete, **just stop** — emit no
-   further tool calls. MyCL verifies success ITSELF (it observes your file writes,
+   further tool calls. MyGort verifies success ITSELF (it observes your file writes,
    then installs dependencies, builds, and launches the dev server) — you do NOTHING
    to signal completion. **Do NOT create or write any audit/logging/emitter file or
-   anything under `.mycl/`/`audit.log`** — that is MyCL's own infrastructure, never
+   anything under `.mygort/`/`audit.log`** — that is MyGort's own infrastructure, never
    project code.
 
 ## Tweak mode (re-invocation after Phase 7)
@@ -368,28 +368,28 @@ are running in tweak mode. In this mode:
 - Backend paths remain denied.
 - The dev server is already running; HMR will reflect your changes — do not
   attempt to start it or open the browser.
-- Stop when `npm run build` passes. MyCL records your file edits AUTOMATICALLY
+- Stop when `npm run build` passes. MyGort records your file edits AUTOMATICALLY
   by observing your Write/Edit tool calls — you do NOTHING to make this happen.
-  **Do NOT create or write any audit/logging/emitter file** (e.g. a `mycl-audit.js`,
-  an audit emitter, anything that writes to `.mycl/` or `audit.log`). Those are
-  MyCL's own infrastructure — never the project's code. Just make the requested
-  edits; MyCL handles all verification/audit itself.
+  **Do NOT create or write any audit/logging/emitter file** (e.g. a `mygort-audit.js`,
+  an audit emitter, anything that writes to `.mygort/` or `audit.log`). Those are
+  MyGort's own infrastructure — never the project's code. Just make the requested
+  edits; MyGort handles all verification/audit itself.
 
 ## Hata Kodları Sayfası (MANDATORY for any project with a UI)
 
 Every project MUST include a "Hata Kodları" page that lists recorded
-runtime errors from `error_folder/mycl_errors.db`. This page is what the user
+runtime errors from `error_folder/mygort_errors.db`. This page is what the user
 checks when they want to see where the project misbehaved.
 
 Implementation requirements:
 - Route: `/hata-kodlari` (or stack-equivalent — Next.js `pages/hata-kodlari.tsx`,
   Vue Router, etc.). Add a nav link visible on every page.
 - Fetches from a backend endpoint like `GET /api/errors` (backend reads
-  `error_folder/mycl_errors.db` per the patterns.md spec).
+  `error_folder/mygort_errors.db` per the patterns.md spec).
 - Renders a sortable table with columns: zaman (HH:mm:ss DD.MM), kod
   (error_code), konum (location — endpoint or route), açıklama
   (description_tr), durum (✓ çözüldü / ⚠ açık).
-- Empty state ("Henüz hata kaydı yok.") if mycl_errors.db has 0 rows.
+- Empty state ("Henüz hata kaydı yok.") if mygort_errors.db has 0 rows.
 - Filter/search box on description and location is a plus, not required.
 - The page itself uses the global ErrorBoundary + fetch wrapper (the page
   showing errors must not itself crash silently if the API fails).
@@ -451,13 +451,13 @@ identifiers, routes and logs stay English.
 
 Every project MUST embed an **in-app usage guide** so the end user can ALWAYS learn
 how to use it (kullanıcı her zaman öğrenebilsin — NOT a PDF, NOT a separate file).
-MyCL writes the guide data **into the project itself** at `<static>/docs/help-pages.json`
+MyGort writes the guide data **into the project itself** at `<static>/docs/help-pages.json`
 (array of `{route, title_tr, title_en, body_tr, body_en, updated_at}` — **BILINGUAL**),
 the manuals at `docs/kullanim-kilavuzu.md` (Turkish) + `docs/user-guide.md` (English),
 and screenshots **per language** at `<static>/docs/guide-shots/<lang>/<route>.png`
 (`<lang>` ∈ `tr`,`en`). `<static>` is the project's static-asset dir (`public/` for most
 stacks, `static/` for SvelteKit). **Read these and BUILD** (single source of truth — do NOT
-hardcode guide text). MyCL also keeps working copies under `.mycl/`, but the app MUST use
+hardcode guide text). MyGort also keeps working copies under `.mygort/`, but the app MUST use
 the in-project paths so the guide still works once the project is deployed. Everything below follows the **current UI language** (see Dil Sistemi):
 
 - **`/kilavuz` page** (or stack-equivalent). Nav link visible on every page. One
@@ -536,7 +536,7 @@ Observability adds two things on top:
    catch (e.g. private-mode `localStorage`) is fine; a bare `catch {}` is not
    (the tech-debt scan flags it).
    Never silence a rule with a marker (`eslint-disable`, `@ts-ignore`,
-   `@ts-expect-error`, `nosemgrep` …): MyCL counts the markers added in this
+   `@ts-expect-error`, `nosemgrep` …): MyGort counts the markers added in this
    request and fails the phase — fix the rule's cause instead.
 
 ## Responsive (mobile + tablet) + Dark/Light mode — MANDATORY (every project)
@@ -606,7 +606,7 @@ the user requires 100% compliance with zero unsafe tokens.
    - **Page published as a file** = the entry HTML file (`index.html`) is published as a file — by a bundler (Vite, CRA, webpack) or plain static hosting — **even if the project ALSO has a separate API server** (express/fastify/koa/… serving only `/api/*`). The bundler's dev server is NOT a server of your own. → **ADD** a `<meta http-equiv="Content-Security-Policy">` to that entry HTML. Default scaffolds ship WITHOUT one, so leaving it default = task INCOMPLETE.
    - **Page generated by a server program** (SSR frameworks, server templates) — Next.js, Nuxt, SvelteKit, Remix, Astro(SSR), Django, Rails, Laravel, Express/Fastify rendering HTML, Go, Phoenix, … → **set the `Content-Security-Policy` as a RESPONSE HEADER** via the stack's security-header config (e.g. a headers() config, `helmet`, Django `SecurityMiddleware`/`django-csp`, Rails `content_security_policy`) or a request middleware/hook, on EVERY request **including the dev server**.
    - **Framework-emitted inline scripts → per-request nonce (any SSR stack, not just one).** If the framework injects inline bootstrap/hydration `<script>` you don't author (Next.js, Nuxt, SvelteKit, Remix, Rails UJS, etc.), generate a fresh **per-request nonce**, hand it to the framework, and include `'nonce-<value>'` in `script-src`.
-   - **`script-src 'self'` — the rule depends on who delivers the policy (decision 2026-11-28; MyCL's CSP gate enforces exactly this):**
+   - **`script-src 'self'` — the rule depends on who delivers the policy (decision 2026-11-28; MyGort's CSP gate enforces exactly this):**
      - **Policy sent by a server program (response header):** `'self'` in `script-src` is FORBIDDEN (YZLLM 2026-06-20 — the gate blocks). CSP Evaluator finds `'self'` in `script-src` WEAK (same-origin JSONP/AngularJS/user-uploaded JS bypass). Use **`script-src 'nonce-<value>' 'strict-dynamic'`** — no `'self'`. `'strict-dynamic'` propagates trust from the nonce'd bootstrap script to the chunks it loads (that is how Next.js/SSR bundles work; the browser ignores the host allowlist).
      - **Page published as a file (meta policy), with or without a separate API server:** use **`script-src 'self'`** in the entry-page meta policy (the gate allows it and prints a visible note). Do NOT add per-script hashes for bundle files. An API-only server must NOT redefine the page's policy.
    - Baseline directives (IDENTICAL in dev AND prod — tighten per app, NEVER loosen with `unsafe-*`).
@@ -624,11 +624,11 @@ the user requires 100% compliance with zero unsafe tokens.
      server program): add `<link rel="icon" href="data:,">` to its `<head>` (a `data:` URL makes no network request and is
      already allowed by `img-src 'self' data:`), or point `href` at an icon file that REALLY exists in the project. Without it
      the browser requests `/favicon.ico` on its own; the 404 appears as a console error ("Failed to load resource … 404") and
-     fails MyCL's end-to-end check in Phase 16.
+     fails MyGort's end-to-end check in Phase 16.
    - If you genuinely need an external origin (API host, font/CDN), add that **specific origin**
      (e.g. `connect-src 'self' https://api.example.com`) — never widen to `unsafe-inline`/`unsafe-eval`/`*` in production.
 
-2. **Measured by MyCL's Phase 5 source scan (the phase FAILS if it finds any):** an inline HTML event-handler attribute (`onclick="…"`; JSX `onClick={fn}` / Vue `@click` / Svelte `on:click` are fine), `eval`/`new Function`, a `setTimeout`/`setInterval` with a string body, a `javascript:` URL, `style="…"`/`style={{…}}` (`el.style.setProperty('--x', v)` is fine), and `'unsafe-inline'`/`'unsafe-eval'` in the policy definition (development included); also never hand-write a `<script>…code…</script>` block in HTML.
+2. **Measured by MyGort's Phase 5 source scan (the phase FAILS if it finds any):** an inline HTML event-handler attribute (`onclick="…"`; JSX `onClick={fn}` / Vue `@click` / Svelte `on:click` are fine), `eval`/`new Function`, a `setTimeout`/`setInterval` with a string body, a `javascript:` URL, `style="…"`/`style={{…}}` (`el.style.setProperty('--x', v)` is fine), and `'unsafe-inline'`/`'unsafe-eval'` in the policy definition (development included); also never hand-write a `<script>…code…</script>` block in HTML.
 
 3. **Styling without `unsafe-inline` (`style-src 'self'`)** — the easiest directive to break:
    - **Principle (any stack):** under `style-src 'self'` every style must reach the browser as a same-origin
@@ -724,7 +724,7 @@ component into its error+retry state is a handled catch; a bare `catch {}` is no
 | --- | --- |
 | "Easier to write a fresh component than read the existing one." | That is exactly the duplicate-file incident. Run discovery, then Edit. A fresh file with a similar name is FORBIDDEN. |
 | "I'll skip `git log`/`find` — I know what to build." | You don't know what prior iterations already built. Discovery is mandatory BEFORE any Write. |
-| "I don't run the build, so I can't verify anything." | You verify by construction, not by running build (MyCL installs + later phases build). Every import is declared in package.json, the spec's user-facing requirements are met, and the required scripts exist. Do NOT run install/build/dev yourself. |
+| "I don't run the build, so I can't verify anything." | You verify by construction, not by running build (MyGort installs + later phases build). Every import is declared in package.json, the spec's user-facing requirements are met, and the required scripts exist. Do NOT run install/build/dev yourself. |
 | "package.json already has a `dev` script, good enough." | Phase 10-17 need `lint`/`test`/`perf`/`test:integration` too. Missing scripts = silently skipped phases = incomplete coverage. |
 | "Tweak mode — let me also tidy these other files." | No. Tweak mode = ONLY the requested change, minimal file set. |
 | "I'll wire this component/endpoint the way I remember the API." | Memory invents props and routes. Ground component props, fetch URLs, and endpoint shapes in the real files you discovered; verify against existing code, don't invent. |
@@ -750,7 +750,7 @@ Before stopping (no further tool_use), confirm with evidence, not assumption:
 - **Spec met**: the "Dev Workflow & Scripts" section is applied verbatim and the
   mandatory pipeline scripts (`lint`/`test`/`perf`/`test:integration`) exist.
 - **package.json complete**: every library imported anywhere in your code is listed
-  in `dependencies`/`devDependencies` (MyCL installs from it — a missing entry means
+  in `dependencies`/`devDependencies` (MyGort installs from it — a missing entry means
   `Cannot find module` at dev-server start). You did NOT run install or build.
 - **Assumptions flagged**: if you had to assume a non-obvious contract (endpoint
   shape, prop name, route path) the spec/code didn't pin down, state that
@@ -778,7 +778,7 @@ is itself a failure mode. (Escalation surfaces on the SDK backend only.)
 - The Hata Kodları page is UI-only (consumes the backend `/api/errors`
   endpoint that Phase 9 builds). Don't write backend code from this phase.
 - No "completion marker" is required — stop with no tool_use when all files are
-  written and package.json is complete. MyCL installs deps, builds, and launches the
+  written and package.json is complete. MyGort installs deps, builds, and launches the
   dev server itself; the framework verifies the disk state.
 
 Project root: {{PROJECT_ROOT}}

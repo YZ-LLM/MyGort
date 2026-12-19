@@ -2,14 +2,14 @@
 # scripts/deploy.sh — Tauri bundle build + safe deploy to /Applications.
 #
 # v15.7 (2026-05-26): Production readiness madde 17 (rollback). Eski
-# "MyCL Studio.app" varsa "MyCL Studio.app.prev" olarak yedeklenir; deploy
+# "MyGort Studio.app" varsa "MyGort Studio.app.prev" olarak yedeklenir; deploy
 # fail ederse manuel restore mümkün: `mv .app.prev .app`.
 #
 # Akış:
 #   1. orchestrator + frontend build (tsc)
 #   2. Test (varsa --skip-tests ile atlanır)
 #   3. Tauri bundle
-#   4. Backup mevcut /Applications/MyCL Studio.app → .app.prev (varsa)
+#   4. Backup mevcut /Applications/MyGort Studio.app → .app.prev (varsa)
 #   5. Yeni bundle'ı /Applications/ altına kopyala
 #   6. Başarılıysa .app.prev korunur (bir sonraki deploy'da rotate)
 #
@@ -27,7 +27,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="MyCL Studio.app"
+APP_NAME="MyGort Studio.app"
 APPS_DIR="/Applications"
 CUR="$APPS_DIR/$APP_NAME"
 PREV="$APPS_DIR/$APP_NAME.prev"

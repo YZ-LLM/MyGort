@@ -1,9 +1,9 @@
-# MyCL — Project rules file (written once)
+# MyGort — Project rules file (written once)
 
-MyCL's Phase 8 production code will be written by a small local model. For each file it sees ONLY this project's rules
+MyGort's Phase 8 production code will be written by a small local model. For each file it sees ONLY this project's rules
 file and that file's job definition; it cannot open the project. Read the project with your tools (Read / Grep / Glob)
-and write the project's rules. You write NOTHING — you emit one JSON block. MyCL renders it into
-`.mycl/project-rules.md`, shows it to the user and saves it only with the user's approval. Once saved, no model rewrites it.
+and write the project's rules. You write NOTHING — you emit one JSON block. MyGort renders it into
+`.mygort/project-rules.md`, shows it to the user and saves it only with the user's approval. Once saved, no model rewrites it.
 
 ## Approved spec
 ---

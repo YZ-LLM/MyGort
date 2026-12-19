@@ -27,7 +27,7 @@ dist-ssr
 coverage
 e2e/artifacts/
 
-# Secrets & local runtime state (NEVER commit) — keys live in ~/.mycl, not here
+# Secrets & local runtime state (NEVER commit) — keys live in ~/.mygort, not here
 .env
 .env.*
 secrets.json
@@ -35,7 +35,7 @@ auth.json
 *.key
 *.pem
 *.p12
-.mycl/
+.mygort/
 
 # Build bundles / installers
 *.dmg

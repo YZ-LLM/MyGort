@@ -2,7 +2,7 @@
 //
 // Kalıcı çapraz-oturum bilgi grafiği + vektör hafıza (remember/recall/forget). GÖMÜLÜ backend (SQLite+LanceDB+Kuzu,
 // Docker/Postgres YOK); argsız `python server.py` = stdio JSON-RPC MCP server; Claude Code'a --mcp-config ile bağlanır.
-// LLM = MyCL'in KENDİ sağlayıcısı (cognee LiteLLM kullanır → Claude "anthropic/<model>";
+// LLM = MyGort'in KENDİ sağlayıcısı (cognee LiteLLM kullanır → Claude "anthropic/<model>";
 // AYRI OpenAI key YOK → "sağlayıcı=kral" korunur). Canlı smoke doğrulandı (2026-07-13): install(uv sync) + stdio +
 // remember/recall/forget + gömülü SQLite/Kuzu/LanceDB migration'ları dış servissiz koştu.
 //
@@ -19,7 +19,7 @@ import { promisify } from "node:util";
 import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import { globalConfigDir } from "./paths.js";
-import { orchestratorModelId, resolveProvider, type MyclConfig } from "./config.js";
+import { orchestratorModelId, resolveProvider, type MyGortConfig } from "./config.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -43,7 +43,7 @@ export function resolveCogneeInstalled(): boolean {
 }
 
 /**
- * cognee LLM env'ini MyCL sağlayıcısından türet (LiteLLM anthropic formatı). Kullanılabilir API key yoksa
+ * cognee LLM env'ini MyGort sağlayıcısından türet (LiteLLM anthropic formatı). Kullanılabilir API key yoksa
  * (salt-abonelik/CLI modu) null → cognee kullanılamaz. SAF, test edilebilir.
  */
 /** SAF (test edilebilir): apiKey + model → cognee LiteLLM env (anthropic formatı). apiKey yoksa null.
@@ -59,7 +59,7 @@ export function cogneeLlmEnvFromTarget(
   };
 }
 
-export function buildCogneeLlmEnv(config: MyclConfig): Record<string, string> | null {
+export function buildCogneeLlmEnv(config: MyGortConfig): Record<string, string> | null {
   const t = resolveProvider(config, "orchestrator");
   return cogneeLlmEnvFromTarget(t.apiKey, orchestratorModelId(config.selected_models));
 }
@@ -90,7 +90,7 @@ export function cogneeEmbeddedEnv(projectRoot: string): Record<string, string> {
 }
 
 /** MCP config JSON yaz (Claude Code mcpServers; gömülü + LLM env, per-proje). Key yok / kurulu değilse yazmaz (false). */
-async function writeCogneeMcpConfig(config: MyclConfig, projectRoot: string): Promise<boolean> {
+async function writeCogneeMcpConfig(config: MyGortConfig, projectRoot: string): Promise<boolean> {
   const llm = buildCogneeLlmEnv(config);
   if (!llm || !resolveCogneeInstalled()) return false;
   const cfg = {
@@ -118,15 +118,15 @@ async function checkPrereqs(): Promise<{ ok: boolean; missing?: string }> {
 /**
  * cognee-mcp yoksa pinli SHA'dan kurar (kaynak-klon + uv sync --all-extras; AĞIR, dakikalar) + MCP config yazar.
  * Idempotent (kurulu → config tazele, return). Non-blocking caller (open_project arka planı). Flag KAPALI → hiç çağrılmaz.
- * Fail-closed (KATI #4): ön-koşul/key/kurulum eksikse GÖRÜNÜR uyarı; cognee bağlanmaz (MyCL mevcut bellek+EDD ile sürer).
+ * Fail-closed (KATI #4): ön-koşul/key/kurulum eksikse GÖRÜNÜR uyarı; cognee bağlanmaz (MyGort mevcut bellek+EDD ile sürer).
  */
-export async function ensureCognee(config: MyclConfig, projectRoot: string): Promise<"present" | "installed" | "failed"> {
+export async function ensureCognee(config: MyGortConfig, projectRoot: string): Promise<"present" | "installed" | "failed"> {
   // Key ön-kontrolü (kurulumu boşa yapma): salt-abonelik/CLI → cognee cognify LLM'ini besleyemez.
   if (!buildCogneeLlmEnv(config)) {
     emitChatMessage(
       "system",
       "⚠️ cognee açık ama kullanılabilir API anahtarı yok (salt-abonelik/CLI modu) — cognee kalıcı hafızası LLM'e ihtiyaç " +
-        "duyar; devre dışı (MyCL mevcut EDD/relevance/karar-hafızasıyla sürer). Claude API anahtarı gir.",
+        "duyar; devre dışı (MyGort mevcut EDD/relevance/karar-hafızasıyla sürer). Claude API anahtarı gir.",
     );
     return "failed";
   }
@@ -142,7 +142,7 @@ export async function ensureCognee(config: MyclConfig, projectRoot: string): Pro
     emitChatMessage(
       "system",
       `⚠️ cognee kurulamıyor: \`${pre.missing}\` bulunamadı (cognee gömülü Python bilgi-grafiği için gerekli). ` +
-        "Kur ve tekrar dene; şimdilik cognee devre dışı (MyCL mevcut hafızayla sürer).",
+        "Kur ve tekrar dene; şimdilik cognee devre dışı (MyGort mevcut hafızayla sürer).",
     );
     return "failed";
   }
@@ -197,7 +197,7 @@ export async function ensureCognee(config: MyclConfig, projectRoot: string): Pro
     log.warn("cognee-setup", "kurulamadı (görünür uyarı)", e);
     emitChatMessage(
       "system",
-      "⚠️ cognee otomatik kurulamadı (ağ/python/uv sorunu olabilir) — cognee devre dışı, MyCL mevcut hafızayla sürer. " +
+      "⚠️ cognee otomatik kurulamadı (ağ/python/uv sorunu olabilir) — cognee devre dışı, MyGort mevcut hafızayla sürer. " +
         `Detay log'da. Elle: \`git clone ${COGNEE_REPO} && cd cognee/cognee-mcp && uv sync --all-extras\``,
     );
     return "failed";
@@ -208,7 +208,7 @@ export async function ensureCognee(config: MyclConfig, projectRoot: string): Pro
  * IMPURE (buildArgs'tan): flag AÇIK + kurulu + config yazılı ise MCP config yolunu döndür → --mcp-config'e verilir.
  * Flag KAPALI / kurulu değil / config yok → null (bağlanmaz). SAF (varlık + flag).
  */
-export function resolveCogneeMcpConfig(config: MyclConfig): string | null {
+export function resolveCogneeMcpConfig(config: MyGortConfig): string | null {
   if (!config.features.cognee_memory) return null;
   if (!resolveCogneeInstalled()) return null;
   // BULGU 3 (mahkeme): kullanılabilir anahtar YOKKEN bağlama — anahtar sonradan kaldırılsa bile diskteki bayat config

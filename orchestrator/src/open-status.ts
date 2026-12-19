@@ -1,4 +1,4 @@
-// open-status — proje açılışında "📍 Durum + Yapman gereken" özeti (YZLLM 2026-07-19: "mycl son
+// open-status — proje açılışında "📍 Durum + Yapman gereken" özeti (YZLLM 2026-07-19: "mygort son
 // mesajında ne durumda olduğunu ve yapmam gerekeni kısaca yazsın her zaman").
 //
 // DETERMİNİSTİK (LLM'siz, token'sız, kırılgan değil): açılış rutini yerleşince state + kuyruk + EDD

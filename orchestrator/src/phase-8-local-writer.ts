@@ -1,5 +1,5 @@
 // Prompt 233 C: Faz 8'de üretim dosyalarını Ayarlar'da seçilen yerel Ollama modeli yazar. Uzak ajan önce planın test dosyalarını
-// yazar; sonra MyCL planın her üretim dosyası için yerel modeli bir kez çağırır (girdi: proje kuralları dosyası, dosyanın iş
+// yazar; sonra MyGort planın her üretim dosyası için yerel modeli bir kez çağırır (girdi: proje kuralları dosyası, dosyanın iş
 // tanımı, `modify` ise dosyanın bugünkü içeriği), cevaptaki tam dosyayı yazar, bugünkü test koşusunu yapar; düşerse ilgili
 // dosyalar en çok iki kez yeniden yazılır. Yazılamayan dosya ve hâlâ düşen test görünür iletiyle uzak yazara kalır (çağıran
 // uzak ajanı ikinci kez koşar). Hiçbir yer model adına göre dallanmaz: bütün sayılar ayardan, düşünme desteği modelin
@@ -20,6 +20,11 @@ import { isDependencyManifest, jobDefinitionText, needsJobFields, type Structure
 import { RULE_SUPPRESSION_BAN } from "./agent-language.js";
 import { looksLikeTestFile } from "./phase-8.js";
 import { PROJECT_RULES_REL } from "./project-rules.js";
+import {
+  magnitudeWriterChat,
+  phase8WriterModelName,
+  unloadMagnitudeWriter,
+} from "./phase-8-magnitude-writer.js";
 
 export const LOCAL_WRITE_EVENT = "phase-8-local-write";
 export const LOCAL_FALLBACK_EVENT = "phase-8-local-fallback";
@@ -186,6 +191,8 @@ export interface LocalWriterDeps {
   onCall?: (c: { system: string; user: string; result: OllamaChatResult }) => void;
   chat?: (req: OllamaChatRequest) => Promise<OllamaChatResult>;
   thinks?: () => Promise<boolean | null>;
+  /** Ümit 2026-12-19: Magnitude seçiliyken yerel yazım bitince modeli boşaltma (varsayılan `unloadMagnitudeWriter`). */
+  unloadMagnitude?: () => Promise<void>;
   /** Prompt 234: ısı düzeyi (macOS'ta şifresiz okunur); verilirse her çağrının başında ve sonunda okunup kayda `heat=önce>sonra` yazılır. */
   heatLevel?: () => Promise<number | null>;
   aborted?: () => boolean;
@@ -208,16 +215,31 @@ type CallOutcome = { kind: "code"; code: string; attempt: number } | { kind: "fa
  * dosyaların en çok iki yeniden yazımı. Girdi sınırı her çağrıdan önce ölçülür (yeniden denemeler ve yeniden yazımlar dahil).
  */
 export async function runLocalWriter(d: LocalWriterDeps): Promise<LocalWriterResult> {
+  if (d.writer.kind !== "magnitude") return runLocalWriterInner(d);
+  // Ümit 2026-12-19: Magnitude yolu. Bitince (başarı, uzak yazara geçiş, iptal ya da hata) model bellekten boşaltılır: tek slot.
+  try {
+    return await runLocalWriterInner(d);
+  } finally {
+    await (d.unloadMagnitude ?? (() => unloadMagnitudeWriter()))();
+  }
+}
+
+async function runLocalWriterInner(d: LocalWriterDeps): Promise<LocalWriterResult> {
   const w = d.writer;
-  const chat = d.chat ?? ((req: OllamaChatRequest) => ollamaChat(req));
-  const thinks = await (d.thinks ?? (() => ollamaModelThinks(w.ollama_url, w.ollama_model)))();
+  const isMag = w.kind === "magnitude";
+  const modelName = phase8WriterModelName(w);
+  const sourceName = isMag ? "Magnitude" : "Ollama";
+  const chat =
+    d.chat ?? (isMag ? (req: OllamaChatRequest) => magnitudeWriterChat(req, w) : (req: OllamaChatRequest) => ollamaChat(req));
+  // Magnitude modelinin düşünme yeteneği sorgulanmaz: düşünme kapalı üçüncü deneme yok (iki deneme).
+  const thinks = isMag && !d.thinks ? null : await (d.thinks ?? (() => ollamaModelThinks(w.ollama_url, w.ollama_model)))();
   const attempts = localAttempts(w, thinks);
-  const skip3 = thirdAttemptSkipReason(thinks);
+  const skip3 = isMag && thinks !== true ? "Magnitude modelinin düşünme yeteneği sorgulanmıyor" : thirdAttemptSkipReason(thinks);
   const files = productionFiles(d.plan);
   const result: LocalWriterResult = { written: [], remote: [], red: null, aborted: false };
   const timeoutMs = localCallTimeoutMs(w);
   d.say(
-    `🖥️ Faz 8: ${files.length} üretim dosyasını yerel model **${w.ollama_model}** yazıyor (çağrı başına en çok ${Math.round(timeoutMs / 60_000)} dakika; ` +
+    `🖥️ Faz 8: ${files.length} üretim dosyasını yerel ${isMag ? "Magnitude modeli" : "model"} **${modelName}** yazıyor (çağrı başına en çok ${Math.round(timeoutMs / 60_000)} dakika; ` +
       `girdi sınırı ${w.input_limit} token, bağlam ${w.num_ctx}, cevap sınırı ${w.num_predict}).` +
       (skip3 ? ` Kod çıkmazsa ikinci denemeden sonra uzak yazara geçilir; düşünme kapalı üçüncü deneme yok: ${skip3}.` : ""),
   );
@@ -253,7 +275,7 @@ export async function runLocalWriter(d: LocalWriterDeps): Promise<LocalWriterRes
       const heat = heatBefore === undefined ? "" : ` heat=${heatBefore ?? "?"}>${heatAfter ?? "?"}`;
       const counts = `ms=${r.ms} est_in=${est} in=${r.prompt_eval_count ?? "?"} out=${r.eval_count ?? "?"} done=${r.done_reason || "?"}${heat}`;
       if (!r.ok) {
-        const reason = `Ollama çağrısı hata verdi: ${one(r.error, 160)} (${label}, ${a.n}. deneme)`;
+        const reason = `${sourceName} çağrısı hata verdi: ${one(r.error, 160)} (${label}, ${a.n}. deneme)`;
         tries.push(`${a.n}:hata ${counts}`);
         await d.record(LOCAL_FALLBACK_EVENT, `path=${path} reason="${one(reason)}" tries=${tries.join(";")}`);
         return { kind: "fallback", reason };
@@ -310,7 +332,7 @@ export async function runLocalWriter(d: LocalWriterDeps): Promise<LocalWriterRes
   // 2) Bugünkü test koşusu; düşerse ilgili dosyalar en çok iki kez yeniden yazılır.
   let run = await d.runTests();
   if (!run.ran) {
-    d.say("⚠️ Yerel yazımdan sonra test koşusu yapılamadı (profilde test komutu yok ya da koşamadı) — yeniden yazım yok; kararı MyCL'in son tam koşusu verir.");
+    d.say("⚠️ Yerel yazımdan sonra test koşusu yapılamadı (profilde test komutu yok ya da koşamadı) — yeniden yazım yok; kararı MyGort'in son tam koşusu verir.");
     await d.record(LOCAL_FALLBACK_EVENT, `path=* reason="test koşusu yapılamadı; yerel yeniden yazım yok"`);
     return result;
   }
@@ -350,7 +372,7 @@ export function localWriterAgentSection(plan: StructurePlan): string {
   const scaffold = plan.files.filter((f) => isDependencyManifest(f.path));
   return (
     "\n\n## Local writer (this request)\n" +
-    "MyCL's local code writer writes these production files AFTER you finish — do NOT create or change them:\n" +
+    "MyGort's local code writer writes these production files AFTER you finish — do NOT create or change them:\n" +
     prod.map((f) => `- ${f.path}`).join("\n") +
     "\nYou write ONLY the test files (and the behaviour files of step -1):\n" +
     (tests.map((f) => `- ${f.path} [${f.acs.join(", ")}]`).join("\n") || "- none in the plan: write the tests the spec needs") +
@@ -362,7 +384,7 @@ export function localWriterAgentSection(plan: StructurePlan): string {
 
 /** SAF: yerel yazımdan sonra işin uzak yazara geçtiği ikinci geçişin bölümü. */
 export function remoteTakeoverSection(r: Pick<LocalWriterResult, "written" | "remote" | "red">): string {
-  let s = "\n\n## Takeover from MyCL's local code writer\n";
+  let s = "\n\n## Takeover from MyGort's local code writer\n";
   s += "The test files of this request are already written. Do NOT weaken, delete or skip tests.\n";
   if (r.remote.length > 0) {
     s += "Write these production files of the structure plan (the local writer could not write them):\n";
@@ -377,5 +399,5 @@ export function remoteTakeoverSection(r: Pick<LocalWriterResult, "written" | "re
 /** SAF: şablonun koşullu talimatı (yalnız yerel yazım etkinken dolu; değilse şablon bugünkü metindir). */
 export const LOCAL_WRITER_RULE =
   "\n- **Local writer active in this request:** write ONLY test files (and behaviour files) and the project scaffold the tests need (dependency manifests, configuration, folders). The production files listed in " +
-  "the first message's \"Local writer\" section are written by MyCL's local code writer after you; do not create or change " +
+  "the first message's \"Local writer\" section are written by MyGort's local code writer after you; do not create or change " +
   "them. Run the tests once to see them RED, report the result, and stop.";

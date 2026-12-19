@@ -14,7 +14,7 @@ interface OpenProject {
 }
 
 /**
- * Recent listesi görüntü-etiketi. Okunamayan-proje KOPYAları "MyCL Projeler" altında çirkin
+ * Recent listesi görüntü-etiketi. Okunamayan-proje KOPYAları "MyGort Projeler" altında çirkin
  * `<isim>-<sha1[0:8]>` yoluyla durur (ör. cave5-e50a21b9) — dostça göster: hash son-ekini at +
  * entegre-kopyası işareti. SADECE görüntü; gerçek yol (reopen + tooltip) korunur. Yanlış-strip zararsız.
  */
@@ -22,14 +22,14 @@ export function recentDisplayLabel(path: string): {
   label: string;
   isIntegrateCopy: boolean;
 } {
-  if (!path.includes("/MyCL Projeler/")) return { label: path, isIntegrateCopy: false };
+  if (!path.includes("/MyGort Projeler/")) return { label: path, isIntegrateCopy: false };
   const base = path.split("/").filter(Boolean).pop() ?? path;
   const friendly = base.replace(/-[0-9a-f]{8}$/, "");
   return { label: friendly || base, isIntegrateCopy: true };
 }
 
 interface Props {
-  /** opts.integrate=true → "Proje Aç" (mevcut/yabancı projeyi MyCL'e entegre et — onboarding). */
+  /** opts.integrate=true → "Proje Aç" (mevcut/yabancı projeyi MyGort'e entegre et — onboarding). */
   onProjectSelected: (path: string, opts?: { integrate?: boolean }) => void;
 }
 
@@ -66,8 +66,8 @@ export function Splash({ onProjectSelected }: Props) {
           directory: true,
           multiple: false,
           title: integrate
-            ? "MyCL Studio — Entegre Edilecek Mevcut Projeyi Seç"
-            : "MyCL Studio — Proje Klasörü Seç",
+            ? "MyGort Studio — Entegre Edilecek Mevcut Projeyi Seç"
+            : "MyGort Studio — Proje Klasörü Seç",
         });
         if (!selected || typeof selected !== "string") {
           setBusy(false);
@@ -101,10 +101,10 @@ export function Splash({ onProjectSelected }: Props) {
   return (
     <main className="splash" data-testid="splash">
       <div className="splash-box">
-        <img src="/mycl-studio.png" className="splash-logo" alt="MyCL Studio" />
+        <img src="/mygort-studio.png" className="splash-logo" alt="MyGort Studio" />
         <h1 className="splash-title">Proje Klasörü Seç</h1>
         <p className="splash-desc">
-          MyCL Studio seçilen dizinde çalışır. Açıldıktan sonra{" "}
+          MyGort Studio seçilen dizinde çalışır. Açıldıktan sonra{" "}
           <strong>değiştirilemez</strong> — farklı proje için uygulamayı yeniden
           başlatın.
         </p>
@@ -123,13 +123,13 @@ export function Splash({ onProjectSelected }: Props) {
           data-testid="splash-integrate-existing"
           onClick={() => pickFolder(true)}
           disabled={busy}
-          title="Var olan (yabancı) bir projeyi MyCL'e entegre et — MyCL kodu derinlemesine anlar, .mycl dosyalarını kurar, eksikleri rapor eder. Mevcut KAYNAĞINA DOKUNMAZ."
+          title="Var olan (yabancı) bir projeyi MyGort'e entegre et — MyGort kodu derinlemesine anlar, .mygort dosyalarını kurar, eksikleri rapor eder. Mevcut KAYNAĞINA DOKUNMAZ."
         >
           {busy ? "Açılıyor..." : "📂 Proje Aç (Mevcut Projeyi Entegre Et)"}
         </button>
         <p className="splash-desc splash-desc-sub">
-          Yeni/boş proje için <strong>Yeni Klasör Seç</strong>; var olan bir projeyi MyCL'e taşımak için{" "}
-          <strong>Proje Aç</strong> — MyCL anlar ve eksikleri raporlar, kaynağını bozmaz.
+          Yeni/boş proje için <strong>Yeni Klasör Seç</strong>; var olan bir projeyi MyGort'e taşımak için{" "}
+          <strong>Proje Aç</strong> — MyGort anlar ve eksikleri raporlar, kaynağını bozmaz.
         </p>
         {recent.length > 0 && (
           <div className="splash-recent">

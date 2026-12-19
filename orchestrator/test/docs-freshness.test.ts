@@ -15,7 +15,7 @@ import {
   type DocsStamp,
 } from "../src/docs-freshness.js";
 
-const OUT = { "docs/user-guide.md": "h1", ".mycl/features.md": "h2" };
+const OUT = { "docs/user-guide.md": "h1", ".mygort/features.md": "h2" };
 const stamp = (over: Partial<DocsStamp> = {}): DocsStamp => ({
   schema: DOCS_SCHEMA_VERSION,
   ts: 1,

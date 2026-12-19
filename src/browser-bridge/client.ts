@@ -1,16 +1,16 @@
 // browser-bridge/client.ts — tarayıcı tarafı köprü istemcisi.
 //
-// SADECE tarayıcı modunda (MYCL_BROWSER=1 → vite alias) yüklenir. Tauri
+// SADECE tarayıcı modunda (MYGORT_BROWSER=1 → vite alias) yüklenir. Tauri
 // build'inde bu dosyalar ölü koddur (hiçbir şey path ile import etmez, alias
 // yoktur → `@tauri-apps/*` gerçek paketlere çözülür, vite tree-shake eder).
 //
-// invoke  → POST  http://localhost:1799/__bridge/invoke
+// invoke  → POST  http://localhost:1809/__bridge/invoke
 // listen  → GET   .../__bridge/events (tek paylaşımlı EventSource, isimle filtre)
 
 const BRIDGE_URL: string =
   (typeof window !== "undefined" &&
-    (window as unknown as { __MYCL_BRIDGE_URL?: string }).__MYCL_BRIDGE_URL) ||
-  "http://localhost:1799";
+    (window as unknown as { __MYGORT_BRIDGE_URL?: string }).__MYGORT_BRIDGE_URL) ||
+  "http://localhost:1809";
 
 type EventHandler = (payload: unknown) => void;
 

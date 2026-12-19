@@ -43,7 +43,7 @@ describe("withDangerousBashDeny (bypassPermissions güvenlik baseline'ı)", () =
 });
 
 // 2026-11-27 (ekransız deneme koşusu 6): politika vermeyen yardımcı çağrı tam yetkiyle koşup
-// MyCL'in başlatıldığı klasöre dosya yazdı. Verilmeyen politika artık "araçsız" demektir.
+// MyGort'in başlatıldığı klasöre dosya yazdı. Verilmeyen politika artık "araçsız" demektir.
 describe("effectiveDisallowedTools (verilmeyen politika = araçsız)", () => {
   it("undefined → sıfır araç listesi + tehlikeli Bash tabanı", () => {
     const eff = effectiveDisallowedTools(undefined);
@@ -70,7 +70,7 @@ describe("effectiveDisallowedTools (verilmeyen politika = araçsız)", () => {
 });
 
 // Prompt 52 (koşu 51): odaklı düzeltme `pkill -f "vite"` koşturdu, üç ajan sunucuyu kendisi başlattı.
-describe("ajanlar MyCL'in yönettiği süreçlere dokunmaz", () => {
+describe("ajanlar MyGort'in yönettiği süreçlere dokunmaz", () => {
   it("salt okunur roller ve odaklı düzeltme süreç öldürme komutlarını yasaklar", () => {
     expect([...PROCESS_KILL_DENY]).toEqual(["Bash(pkill *)", "Bash(killall *)", "Bash(kill *)"]);
     for (const p of PROCESS_KILL_DENY) {
@@ -89,14 +89,14 @@ describe("ajanlar MyCL'in yönettiği süreçlere dokunmaz", () => {
     expect(withUrl).toContain("running at http://localhost:5173");
     expect(withUrl).toContain("Do NOT start, stop or restart any server, and do NOT kill processes");
     expect(withUrl).toContain("You MAY send HTTP requests to the running app.");
-    expect(withUrl).toContain("After a change, MyCL restarts the app and measures it.");
+    expect(withUrl).toContain("After a change, MyGort restarts the app and measures it.");
     const noUrl = managedAppInstruction(null);
     expect(noUrl).not.toContain("running at");
-    expect(noUrl).toContain("MyCL manages the app");
+    expect(noUrl).toContain("MyGort manages the app");
   });
   it("kendi sunucusunu açma yetkisi olan roller (Faz 0 araştırması, mahkeme) bunu korur: yalnız başka kapıda, süre sınırıyla", () => {
     const t = managedAppInstruction("http://localhost:5173", { ownServerAllowed: true });
-    expect(t).toContain("Do NOT start, stop or restart the MyCL-managed app, and do NOT kill processes");
+    expect(t).toContain("Do NOT start, stop or restart the MyGort-managed app, and do NOT kill processes");
     expect(t).toContain("on a DIFFERENT port than the app and its backend");
     expect(t).not.toContain("Do NOT start, stop or restart any server");
   });

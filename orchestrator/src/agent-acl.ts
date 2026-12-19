@@ -1,6 +1,6 @@
 // agent-acl — Merkezi ajan-tool ACL registry (v15.7, 2026-05-26).
 //
-// MyCL'de 3 ajan ailesi var:
+// MyGort'de 3 ajan ailesi var:
 //   1. Orchestrator agent — kullanıcı ile sohbet, faz tetikler, kapı bekçisi
 //   2. Translator agent — TR↔EN çeviri, stateless, tool YOK
 //   3. Main agents (phase controller'ları) — codegen / production / qa-askq
@@ -15,7 +15,7 @@
 
 /**
  * Tüm ajan kimlikleri — production readiness madde 01.
- * agent_id audit'te `caller` alanına eşlenmez (caller "mycl-orchestrator" / "user");
+ * agent_id audit'te `caller` alanına eşlenmez (caller "mygort-orchestrator" / "user");
  * bu id sadece registry içinde "hangi ajan hangi tool'ları kullanır" sorusunun
  * cevabıdır. Future: log enrichment için audit'e _agent_id alanı eklenebilir.
  */

@@ -6,7 +6,7 @@ import { computeMidPipeline, detectInterruptedPhase2To9Pure, decideBootQueueActi
 import type { AuditEvent, State } from "../src/types.js";
 
 function ev(ts: number, event: string): AuditEvent {
-  return { ts, phase: 0, event, caller: "mycl-orchestrator" };
+  return { ts, phase: 0, event, caller: "mygort-orchestrator" };
 }
 
 function task(status: string, id = "t1"): { id: string; status?: string } {

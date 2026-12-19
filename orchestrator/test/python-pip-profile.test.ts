@@ -1,5 +1,5 @@
 // Prompt 86 (koşu 69): stack python-pip olduktan sonra kapıların hepsi `missing_command` ile atlandı (ruff, pip-audit, pytest
-// yok; Mac'te sistem Python'una pip ile kurulum yasak). Profil artık projenin `.venv`'inde koşar ve MyCL kapı araçlarını oraya
+// yok; Mac'te sistem Python'una pip ile kurulum yasak). Profil artık projenin `.venv`'inde koşar ve MyGort kapı araçlarını oraya
 // kurar; kurulum yardımcısı zincirli komutu kabukla koşar.
 
 import { existsSync } from "node:fs";
@@ -47,7 +47,7 @@ describe("python-pip profili — projenin .venv'i", () => {
 
 describe("tryInstallDeps — kurulum komutu kabukla koşar", () => {
   it("zincirli komut çalışır", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "mycl-install-"));
+    const dir = await mkdtemp(join(tmpdir(), "mygort-install-"));
     try {
       const r = await tryInstallDeps(dir, "mkdir -p a && touch a/b");
       expect(r.ok).toBe(true);
@@ -62,7 +62,7 @@ describe("tryInstallDeps — kurulum komutu kabukla koşar", () => {
 // mahkeme kabulü kanıt fazında reddedildi, ~10 dk düzeltme turu geldi. Boş klasör, klasörün yokluğuyla aynı görünür atlama.
 describe("python-pip integration — boş ya da olmayan klasör görünür atlama (127), kırık test kapıyı düşürür", () => {
   const run = async (opts: { pytestRc: number; withDir: boolean }) => {
-    const dir = await mkdtemp(join(tmpdir(), "mycl-pip-int-"));
+    const dir = await mkdtemp(join(tmpdir(), "mygort-pip-int-"));
     try {
       await mkdir(join(dir, ".venv", "bin"), { recursive: true });
       // Sahte araçlar: ENSURE'un -x denetimlerini geçer; python yalnız `-m pytest` için FAKE_RC döner.

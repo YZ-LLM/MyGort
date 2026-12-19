@@ -1,5 +1,5 @@
 // Prompt 252 (deneme 273): Faz 9 çürütücüsü düşman testi bulgusunu yanlış alarm saydı, bulgu düştü ama kırmızı test diskte kalıp
-// takımı Faz 14'e kadar kırmızı taşıdı. Artık MyCL o testi prompt 218 C'nin geçersiz test deseniyle kaldırır; yalnız düşman testi
+// takımı Faz 14'e kadar kırmızı taşıdı. Artık MyGort o testi prompt 218 C'nin geçersiz test deseniyle kaldırır; yalnız düşman testi
 // ajanının bu istekte yarattığı dosyalar. Geçici klasör ve sahte test komutu; gerçek model yok.
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -83,7 +83,7 @@ describe("kaldırma kararı (saf)", () => {
 
 describe("kaldırma (geçici klasör)", () => {
   const setup = () => {
-    const root = mkdtempSync(join(tmpdir(), "mycl-adv-refuted-"));
+    const root = mkdtempSync(join(tmpdir(), "mygort-adv-refuted-"));
     mkdirSync(join(root, "tests/integration"), { recursive: true });
     writeFileSync(join(root, ADV), "test('AC4', () => { throw 1 })\n");
     writeFileSync(join(root, OLD), "test('list', () => {})\n");
@@ -91,8 +91,8 @@ describe("kaldırma (geçici klasör)", () => {
       { phase: 8, event: "adversarial-red-tests", ts: 10, detail: adversarialRedTestsDetail(rec({ failures: [T_ADV, T_OLD], files: [ADV, OLD] })) },
     ];
     const audit = () =>
-      existsSync(join(root, ".mycl/audit.log"))
-        ? readFileSync(join(root, ".mycl/audit.log"), "utf-8").trim().split("\n").map((l) => JSON.parse(l) as { event: string; detail: string })
+      existsSync(join(root, ".mygort/audit.log"))
+        ? readFileSync(join(root, ".mygort/audit.log"), "utf-8").trim().split("\n").map((l) => JSON.parse(l) as { event: string; detail: string })
         : [];
     return { root, events, audit };
   };

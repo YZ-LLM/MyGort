@@ -22,7 +22,7 @@ describe("relevance/chunk-store", () => {
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = await mkdtemp(join(tmpdir(), "mycl-chunks-"));
+    projectRoot = await mkdtemp(join(tmpdir(), "mygort-chunks-"));
   });
   afterEach(async () => {
     await rm(projectRoot, { recursive: true, force: true });
@@ -45,7 +45,7 @@ describe("relevance/chunk-store", () => {
         ts: 2000,
         phase: 8,
         event: "tdd-green",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       const chunks = await extractAuditChunks(projectRoot);
       expect(chunks).toHaveLength(2);
@@ -66,9 +66,9 @@ describe("relevance/chunk-store", () => {
     });
 
     it("splits spec.md by ## headings, one chunk per section", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       await writeFile(
-        join(projectRoot, ".mycl", "spec.md"),
+        join(projectRoot, ".mygort", "spec.md"),
         `# My App
 
 ## Scope
@@ -92,9 +92,9 @@ Existing app has no theme provider.
     });
 
     it("ignores content before the first ## heading", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       await writeFile(
-        join(projectRoot, ".mycl", "spec.md"),
+        join(projectRoot, ".mygort", "spec.md"),
         `# Title only\n\nIntro paragraph not under any section.\n\n## RealSection\nbody\n`,
       );
       const chunks = await extractSpecChunks(projectRoot);
@@ -106,9 +106,9 @@ Existing app has no theme provider.
   // Prompt 53: Faz 9 kapsam dışı bölümünü sınır olarak kullanır; 500 karakterde kesilen geç bir dışlama kaybolurdu.
   describe("getSpecSectionMarkdown full", () => {
     it("varsayılan 500 karakterde keser; full:true bölümün tamamını verir", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       const bullets = Array.from({ length: 30 }, (_, i) => `- deferred feature number ${i}`).join("\n");
-      await writeFile(join(projectRoot, ".mycl", "spec.md"), `## Out of Scope\n${bullets}\n- Login / authentication\n\n## Risks\nr\n`);
+      await writeFile(join(projectRoot, ".mygort", "spec.md"), `## Out of Scope\n${bullets}\n- Login / authentication\n\n## Risks\nr\n`);
       const cut = await getSpecSectionMarkdown(projectRoot, "Out of Scope");
       const full = await getSpecSectionMarkdown(projectRoot, "Out of Scope", undefined, { full: true });
       expect(cut).not.toContain("Login / authentication");
@@ -182,9 +182,9 @@ Existing app has no theme provider.
     });
 
     it("splits patterns.md by ## headings", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       await writeFile(
-        join(projectRoot, ".mycl", "patterns.md"),
+        join(projectRoot, ".mygort", "patterns.md"),
         `# Pattern Match\n\n## Reusable Modules\n- foo.ts\n\n## Idioms\n- naming: camelCase\n`,
       );
       const chunks = await extractPatternsChunks(projectRoot);
@@ -201,9 +201,9 @@ Existing app has no theme provider.
     });
 
     it("splits brief.md by ## headings (Summary/Tags/Stakeholders/Constraints)", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       await writeFile(
-        join(projectRoot, ".mycl", "brief.md"),
+        join(projectRoot, ".mygort", "brief.md"),
         `# Brief\n\n## Summary\nAdd dark mode toggle.\n\n## Tags\n- \`ui\`\n- \`theme\`\n\n## Constraints\n- No new deps\n`,
       );
       const chunks = await extractBriefChunks(projectRoot);
@@ -243,9 +243,9 @@ Existing app has no theme provider.
       expect(await extractFeatureChunks(projectRoot)).toEqual([]);
     });
     it("## heading başına bir chunk + stabil id", async () => {
-      await mkdir(join(projectRoot, ".mycl"), { recursive: true });
+      await mkdir(join(projectRoot, ".mygort"), { recursive: true });
       await writeFile(
-        join(projectRoot, ".mycl", "features.md"),
+        join(projectRoot, ".mygort", "features.md"),
         "# Özellikler\n## Ürün CRUD\nÜrün ekle/sil.\n## Arama\nCanlı filtre.\n",
         "utf-8",
       );

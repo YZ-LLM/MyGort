@@ -80,7 +80,7 @@ describe("4 — hata analizi iletisi dosyanın bu istekteki durumunu doğru söy
     expect(r).toContain("güncelledi ama eski test emniyeti onu istek öncesi hâline geri yükledi");
     expect(r).not.toContain("bir test değil");
     expect(wrongTestStatusText({ written: false, restored: false, unreadable: true })).toBe(
-      "bu, bu istekten önce var olan bir test; MyCL bu istekte onu yazmadı ya da değiştirmedi (dosya okunamadı)",
+      "bu, bu istekten önce var olan bir test; MyGort bu istekte onu yazmadı ya da değiştirmedi (dosya okunamadı)",
     );
   });
   it("geri yükleme bu isteğin kayıtlarından okunur (akış sonu ve Faz 8 olayları)", () => {

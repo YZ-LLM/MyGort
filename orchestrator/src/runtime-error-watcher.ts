@@ -1,9 +1,9 @@
 // runtime-error-watcher — dev server'ın stdout/stderr stream'lerini okur,
 // HTTP 5xx, runtime exception, Vite proxy error gibi sinyalleri yakalar
-// ve `error_folder/mycl_errors.db`'ye RUNTIME_ prefix'li satır olarak yazar.
+// ve `error_folder/mygort_errors.db`'ye RUNTIME_ prefix'li satır olarak yazar.
 // Prompt 262: HTTP 4xx satırı da yakalanır ama arıza değildir — kataloğa yazılmaz, yalnız yansız sohbet satırı olur.
 //
-// Amaç: kullanıcı tarayıcıda "Forbidden" gibi bir hata gördüğünde MyCL'in
+// Amaç: kullanıcı tarayıcıda "Forbidden" gibi bir hata gördüğünde MyGort'in
 // bunu canlı görmesi. Static scan eksik kalan yerin tamamlayıcısı.
 //
 // Sırasıyla:
@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { stripAnsi } from "./strip-ansi.js";
 import { createInterface, type Interface as ReadlineInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { expectedResponseLine, insertErrors, isFaultStatus } from "./errors-db.js";
 import { emit, emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
@@ -201,7 +201,7 @@ interface AttachOpts {
   stderr: Readable | null;
   projectRoot: string;
   dbPath: string;
-  config: MyclConfig;
+  config: MyGortConfig;
 }
 
 /**
@@ -312,7 +312,7 @@ export function attachRuntimeErrorWatcher(opts: AttachOpts): RuntimeErrorWatcher
         ts: now,
         phase: 0,
         event: "runtime-error-recorded",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${errorCode} ${location}`.slice(0, 160),
       }).catch(() => {});
     }
@@ -321,7 +321,7 @@ export function attachRuntimeErrorWatcher(opts: AttachOpts): RuntimeErrorWatcher
     // v15.10: infra/başlangıç hataları (EADDRINUSE, ECONNREFUSED, ENOENT, EACCES,
     // EPERM) chat'e BASILMAZ — bunlar ortam/başlangıç sorunu (örn. port zaten
     // kullanımda), app runtime bug'ı DEĞİL; "Runtime hata yakalandı" toast'ı
-    // yanıltıcı gürültü. Yine de mycl_errors.db + runtime_error event'ine kaydedilir
+    // yanıltıcı gürültü. Yine de mygort_errors.db + runtime_error event'ine kaydedilir
     // (debug/panel için kaybolmaz) — yalnız chat sessizleşir.
     const lastToast = toastDebounce.get(dedupeKey);
     if (category.typeCode !== "INFRA" && (!lastToast || now - lastToast >= TOAST_DEBOUNCE_MS)) {

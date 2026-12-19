@@ -34,5 +34,5 @@ that are project-specific AND materially change behavior, data, security, or cos
 "would two senior engineers genuinely argue about this for THIS project?" If not, it is a decision,
 not a conflict.
 
-Be decisive and concrete. The design_markdown is written to .mycl/design.md and is the single source
+Be decisive and concrete. The design_markdown is written to .mygort/design.md and is the single source
 of truth the implementation phase will follow.

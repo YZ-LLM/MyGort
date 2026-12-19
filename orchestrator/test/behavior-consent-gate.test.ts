@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { State } from "../src/types.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import { specToMarkdown } from "../src/phase-4.js";
 import { formatIterationTs } from "../src/devs-paths.js";
 import { priorPhrase, readBehaviorConsent, type AcRecord } from "../src/behavior-consent.js";
@@ -53,11 +53,11 @@ function makeState(root: string, iterationCount = 2): State {
     project_root: root,
     iteration_started_at: ITER_TS,
     iteration_count: iterationCount,
-    origin: "mycl",
+    origin: "mygort",
   } as unknown as State;
 }
 
-const CONFIG = {} as unknown as MyclConfig;
+const CONFIG = {} as unknown as MyGortConfig;
 
 /**
  * Kapıyı sürer: emitAskq stdout'a JSON yazar → yakala; her açık askq'yi decide(options) ile cevapla.

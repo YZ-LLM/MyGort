@@ -48,15 +48,15 @@ describe("saf parçalar", () => {
     expect(parseThermalLevel("com.apple.system.thermalpressurelevel 2\n")).toBe(2);
     expect(parseThermalLevel("hata")).toBeNull();
     expect(guardInProcessList(`/usr/bin/sudo ${HEAT_GUARD_INSTALLED}\n/bin/zsh -f ${HEAT_GUARD_INSTALLED}\n`)).toBe(true);
-    expect(guardInProcessList("/bin/zsh -f /Users/x/mycl-isi-bekcisi.sh\n")).toBe(false);
+    expect(guardInProcessList("/bin/zsh -f /Users/x/mygort-isi-bekcisi.sh\n")).toBe(false);
   });
 
   it("komut kök sahipli yola kopyalar ve oradan başlatır; boşluklu yol tırnaklı", () => {
-    const c = heatGuardCommand("/Applications/MyCL Studio.app/x/mycl-isi-bekcisi.sh");
+    const c = heatGuardCommand("/Applications/MyGort Studio.app/x/mygort-isi-bekcisi.sh");
     expect(c).toBe(
       "sudo /usr/bin/install -d -o root -g wheel -m 755 /Library/PrivilegedHelperTools && " +
-        "sudo /usr/bin/install -o root -g wheel -m 755 '/Applications/MyCL Studio.app/x/mycl-isi-bekcisi.sh' /Library/PrivilegedHelperTools/mycl-isi-bekcisi.sh && " +
-        "sudo /Library/PrivilegedHelperTools/mycl-isi-bekcisi.sh",
+        "sudo /usr/bin/install -o root -g wheel -m 755 '/Applications/MyGort Studio.app/x/mygort-isi-bekcisi.sh' /Library/PrivilegedHelperTools/mygort-isi-bekcisi.sh && " +
+        "sudo /Library/PrivilegedHelperTools/mygort-isi-bekcisi.sh",
     );
   });
 });
@@ -106,7 +106,7 @@ describe("durum ve bildirim (sahte komutlar)", () => {
 
 describe("betik ve bağlantı (kaynak)", () => {
   it("betik dar: başlangıç dosyası okumaz, PATH sabit, araçlar tam yolla, kuralı ve çıkışta mod kapatma", () => {
-    const sh = readFileSync(new URL("../../assets/scripts/mycl-isi-bekcisi.sh", import.meta.url), "utf-8");
+    const sh = readFileSync(new URL("../../assets/scripts/mygort-isi-bekcisi.sh", import.meta.url), "utf-8");
     expect(sh.split("\n")[0]).toBe("#!/bin/zsh -f");
     expect(sh).toContain("export PATH=/usr/bin:/bin:/usr/sbin:/sbin");
     expect(sh).toContain("trap '/usr/bin/pmset -a lowpowermode 0;");

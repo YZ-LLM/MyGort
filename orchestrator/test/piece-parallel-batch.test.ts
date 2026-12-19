@@ -55,10 +55,10 @@ function setupRepo(dir: string): void {
 describe("kuyruk kaydı: küme üyeliği ve bekleyen Faz 8 girdisi", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-p195-"));
-    await mkdir(join(root, ".mycl"), { recursive: true });
+    root = await mkdtemp(join(tmpdir(), "mygort-p195-"));
+    await mkdir(join(root, ".mygort"), { recursive: true });
     const lines = [piece("p1", 1), piece("p2", 2)].map((t) => JSON.stringify(t)).join("\n");
-    await writeFile(join(root, ".mycl", "task-queue.jsonl"), `${lines}\n`, "utf-8");
+    await writeFile(join(root, ".mygort", "task-queue.jsonl"), `${lines}\n`, "utf-8");
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -166,7 +166,7 @@ describe("combinePieceSpecs — birleşik spec (Faz 9–17 okur)", () => {
     expect(r.text.match(/^## Risks$/gm)).toHaveLength(1);
     expect(r.text).toContain("### İş parçası 2/2 «sipariş»\nBoş liste.");
     // Var olan bölüm okuyucusu (ilk eşleşen başlık) iki üyenin risklerini de görür.
-    const dir = await mkdtemp(join(tmpdir(), "mycl-p195-spec-"));
+    const dir = await mkdtemp(join(tmpdir(), "mygort-p195-spec-"));
     try {
       const path = join(dir, "iter-spec.md");
       await writeFile(path, r.text, "utf-8");
@@ -203,7 +203,7 @@ describe("combinePieceSpecs — birleşik spec (Faz 9–17 okur)", () => {
 describe("worktree çalışma ağacının anlık görüntüsünden kurulur (var olan projede kaydedilmemiş iş görünür)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-p195-git-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-p195-git-"));
     setupRepo(dir);
     await mkdir(join(dir, "ui"), { recursive: true });
     await writeFile(join(dir, "ui", "page.html"), "<p>önceki parçanın arayüzü</p>\n", "utf-8"); // commit'lenmedi
@@ -347,7 +347,7 @@ describe("düşen fazın parçaya bağlanması (madde 4)", () => {
 describe("birleşik sonucun ölçüt testi kanıtı (madde 3)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-ac-files-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-ac-files-"));
     await mkdir(join(dir, "tests"), { recursive: true });
     await mkdir(join(dir, "src"), { recursive: true });
     await writeFile(join(dir, "tests", "a.test.ts"), 'it("AC1 x")\nit("AC2 y")\n');

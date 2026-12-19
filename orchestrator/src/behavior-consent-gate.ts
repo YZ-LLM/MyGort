@@ -1,12 +1,12 @@
 // behavior-consent-gate — Faz 8 KURULMADAN ÖNCE çalışan orkestratör kapısı. YZLLM 2026-07-03.
 //
-// Sözleşme: MyCL var olan bir davranışı DEĞİŞTİRMEDEN ÖNCE kullanıcıya kısa/net, TEK TEK (sıralı)
+// Sözleşme: MyGort var olan bir davranışı DEĞİŞTİRMEDEN ÖNCE kullanıcıya kısa/net, TEK TEK (sıralı)
 // sorar. EVET → değişiklik + `.feature`+test+kod BİRLİKTE güncellenir (bayat artefakt yok). HAYIR →
 // o davranışın dosyalarına dokunulmaz, davranış olduğu gibi kalır, iterasyonun gerisi sürer.
 //
 // Tasarım (correct-by-construction): kapı değişiklik kümesini Faz 8 başında TAZE hesaplar
 // (behavior-consent.ts, deterministik spec farkı) → soru her Write'tan önce sorulur. Kararlar diske
-// yazılır (.mycl/behavior-consent.jsonl); kapı her Faz 8 kuruluşunda notu bu kayıtlardan yeniden üretir
+// yazılır (.mygort/behavior-consent.jsonl); kapı her Faz 8 kuruluşunda notu bu kayıtlardan yeniden üretir
 // → retry / sidebar yeniden-koş onay bağlamını KAYBETMEZ (mahkeme bulgusu #5). İmza içerikten türediğinden
 // spec değişince imza değişir → recall eşleşmez → taze sorar (bulgu #7 doğal çözüm).
 //
@@ -15,7 +15,7 @@
 
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import type { State } from "./types.js";
 import { requestIdentityOf } from "./resume-decision.js";
 import { emitAskq, emitChatMessage } from "./ipc.js";
@@ -81,7 +81,7 @@ export function isConsentAskqId(id: string): boolean {
   return id.startsWith(CONSENT_ID_PREFIX);
 }
 
-export async function trText(config: MyclConfig, en: string): Promise<string> {
+export async function trText(config: MyGortConfig, en: string): Promise<string> {
   if (!en.trim()) return en;
   try {
     return (await translate(config, en, "en-to-tr")).text;
@@ -92,7 +92,7 @@ export async function trText(config: MyclConfig, en: string): Promise<string> {
 
 async function askOneBehavior(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   ch: BehaviorChange,
 ): Promise<ConsentDecision> {
   const iter = state.iteration_count ?? 1;
@@ -142,7 +142,7 @@ export interface OldTestChangeQuestion {
  * yeni davranış, iki seçenek. Karar `behavior-consent.jsonl`'e `old-test-change` kapsamıyla yazılır (akış sonu emniyeti okur).
  * Tek dosyalık biçim; `askOldTestChangesConsent` ile aynı yoldur.
  */
-export async function askOldTestChangeConsent(state: State, config: MyclConfig, q: OldTestChangeQuestion): Promise<ConsentDecision> {
+export async function askOldTestChangeConsent(state: State, config: MyGortConfig, q: OldTestChangeQuestion): Promise<ConsentDecision> {
   return (await askOldTestChangesConsent(state, config, [q])).get(q.file) ?? "no";
 }
 
@@ -154,7 +154,7 @@ export async function askOldTestChangeConsent(state: State, config: MyclConfig, 
  */
 export async function askOldTestChangesConsent(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   qs: readonly OldTestChangeQuestion[],
 ): Promise<Map<string, ConsentDecision>> {
   const taskId = requestIdentityOf(state).taskId; // prompt 232: aynı işin sonraki denemesi bu kararı kullanır
@@ -270,7 +270,7 @@ const SUPPRESSION_NO = "Hayır, düzelt";
  * tip işaretleri için çağrılmaz (onay yolu yok).
  */
 export async function askRuleSuppressionConsent(
-  config: MyclConfig,
+  config: MyGortConfig,
   q: { file: string; rule: string; markers: readonly { line: number; text: string }[]; reason: string },
 ): Promise<ConsentDecision> {
   const reasonTr = await trText(config, q.reason);
@@ -326,7 +326,7 @@ export function isExpectationLossId(id: string): boolean {
  * birimlerle gösterilir; üç sabit seçenek. Davranış onayı sorularının yolu (otomatik cevap YOK).
  */
 export async function askImpactDecision(
-  config: MyclConfig,
+  config: MyGortConfig,
   q: {
     items: ReadonlyArray<{ effect: string; statement: string; why: string; unit?: string }>;
     indirectUnits: readonly string[] | null;
@@ -493,10 +493,10 @@ async function recordConsent(
 
 /**
  * Faz 8 KURULMADAN önce çalışır. Dönüş: DEVAM (true) / DUR (false — kullanıcı devre-kesicide
- * "spec'i gözden geçireceğim" dedi). Foreign kökende Layer B envanteri gelene dek MyCL spec geçmişi
+ * "spec'i gözden geçireceğim" dedi). Foreign kökende Layer B envanteri gelene dek MyGort spec geçmişi
  * olmadığından değişiklik kümesi boş kalır → sıfır soru (sessiz-atlama değil; genuinely korunacak yok).
  */
-export async function runBehaviorConsentGate(state: State, config: MyclConfig): Promise<boolean> {
+export async function runBehaviorConsentGate(state: State, config: MyGortConfig): Promise<boolean> {
   // Her koşuda geçici alanları temizle → önceki iterasyonun notu/yasak-yolu sızmaz.
   state.pending_behavior_consent_note = undefined;
   state.behavior_consent_no_paths = undefined;

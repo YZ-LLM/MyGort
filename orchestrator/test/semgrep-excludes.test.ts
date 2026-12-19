@@ -8,7 +8,7 @@ import { ensureSemgrepIgnore } from "../src/ensure-gate-configs.js";
 describe("SEMGREP_EXCLUDE_FLAGS (tek kaynak)", () => {
   it("build-dir + vendor + minified/bundle desenlerini içerir", () => {
     // Mevcut (regresyon): build çıktısı + paket dizinleri.
-    for (const d of [".next", "dist", "build", "node_modules", "vendor", "target", "mycl-audit*", ".venv", "venv", "site-packages"]) {
+    for (const d of [".next", "dist", "build", "node_modules", "vendor", "target", "mygort-audit*", ".venv", "venv", "site-packages"]) {
       expect(SEMGREP_EXCLUDE_FLAGS).toContain(`--exclude='${d}'`);
     }
     // YENİ (cave5 false-positive fix): minified + bundle vendor globları.
@@ -22,7 +22,7 @@ describe("SEMGREP_EXCLUDE_FLAGS (tek kaynak)", () => {
 describe("ensureSemgrepIgnore (vendor/bundle false-positive önleme)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-semgrepignore-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-semgrepignore-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -38,7 +38,7 @@ describe("ensureSemgrepIgnore (vendor/bundle false-positive önleme)", () => {
     expect(body).not.toContain("**/vendor/**");
     expect(body).not.toContain("**/vendors/**");
     // Görünür başlık (kullanıcı silebilsin — false-green güvenliği).
-    expect(body).toMatch(/MyCL Studio tarafından üretildi/);
+    expect(body).toMatch(/MyGort Studio tarafından üretildi/);
   });
 
   it("VAR olana DOKUNMAZ (kullanıcı .semgrepignore'u korunur — idempotent)", async () => {

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // bundle-budget-check — paket boyutu ölçümü + bütçe kapısı (stack bağımsız).
 //
-// NEDEN (2026-08-03): Faz 12 gerçek ölçüm yapmıyordu; MyCL'in kendi şablonu `perf` komutunu
+// NEDEN (2026-08-03): Faz 12 gerçek ölçüm yapmıyordu; MyGort'in kendi şablonu `perf` komutunu
 // `npm run build`'e eşitliyordu. Bu script build ÇIKTISINI ölçer: hangi klasöre üretildiğini bulur,
-// istemciye giden varlıkların (js/css/wasm) toplam boyutunu hesaplar ve `.mycl/perf-budget.json`
+// istemciye giden varlıkların (js/css/wasm) toplam boyutunu hesaplar ve `.mygort/perf-budget.json`
 // bütçesiyle kıyaslar.
 //
 // SESSİZ GEÇME YOK: build çıktısı bulunamazsa "temiz" demez — atlama bildirir (exit 3).
@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const projectRoot = process.argv[2] ?? process.cwd();
-const BUDGET_REL = join(".mycl", "perf-budget.json");
+const BUDGET_REL = join(".mygort", "perf-budget.json");
 // Yaygın build çıktı klasörleri — VAR OLAN + en son değişen seçilir (stack tahmin edilmez). Prompt 293: liste tek yerde
 // (perf-budget.ts `BUILD_OUTPUT_CANDIDATES`); sayfa skoru ölçümü de üretim derlemesini aynı listeden bulur.
 const { BUILD_OUTPUT_CANDIDATES: CANDIDATES } = await import(
@@ -78,7 +78,7 @@ if (total === 0) {
   process.exit(3);
 }
 
-// Bütçe dosyası: yoksa muhafazakâr varsayılanla oluşturulur (kullanıcı elle düzenleyebilir; MyCL EZMEZ).
+// Bütçe dosyası: yoksa muhafazakâr varsayılanla oluşturulur (kullanıcı elle düzenleyebilir; MyGort EZMEZ).
 const budgetPath = join(projectRoot, BUDGET_REL);
 const { DEFAULT_PERF_BUDGET, decidePerf, nextBaseline } = await import(
   pathToFileURL(join(import.meta.dirname, "dist", "perf-budget.js")).href
@@ -107,7 +107,7 @@ if (outcome.kind === "fail") {
 // Geçti / temel kaydedildi → temeli güncelle (ilk koşu asla düşmez sözleşmesi).
 budget.baseline = nextBaseline(measurement, budget);
 try {
-  await fs.mkdir(join(projectRoot, ".mycl"), { recursive: true });
+  await fs.mkdir(join(projectRoot, ".mygort"), { recursive: true });
   await fs.writeFile(budgetPath, JSON.stringify(budget, null, 2) + "\n", "utf-8");
 } catch (e) {
   process.stdout.write(`bundle-budget: uyarı — bütçe dosyası yazılamadı (${String(e).slice(0, 80)})\n`);

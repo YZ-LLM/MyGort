@@ -25,10 +25,10 @@ import { appendAudit } from "./audit.js";
 import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import type { State } from "./types.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 
 const execFileP = promisify(execFile);
-const VISUAL_DIR_REL = join(".mycl", "visual");
+const VISUAL_DIR_REL = join(".mygort", "visual");
 const STYLE_EXT = /\.(css|scss|sass|less|pcss|styl)$/i;
 
 /** IMPURE: dev-server route'unun fullPage screenshot'ını outPath'e yazar. Başarısızsa false (best-effort). */
@@ -83,7 +83,7 @@ async function gitWorkingChanges(root: string): Promise<string[]> {
   return out.split("\n").map((s) => s.trim()).filter(Boolean);
 }
 
-export const VISUAL_SYSTEM_PROMPT = `You are MyCL's Visual Design Agent. Your ONE job: make the already-built UI visually beautiful — nothing else.
+export const VISUAL_SYSTEM_PROMPT = `You are MyGort's Visual Design Agent. Your ONE job: make the already-built UI visually beautiful — nothing else.
 
 The UI already works; Phase 5 focused on logic, CSP, and accessibility. Now improve ONLY the visual aesthetics:
 color palette, spacing/alignment, typography, visual hierarchy, consistency, and modern polish.
@@ -98,15 +98,15 @@ color palette, spacing/alignment, typography, visual hierarchy, consistency, and
    - Components: buttons/inputs/cards with subtle radius, padding, and hover/focus states; group related items visually.
    - Modern feel: get rid of the raw unstyled browser-default look.
 
-## HARD CONSTRAINTS (non-negotiable — MyCL verifies and reverts violations)
+## HARD CONSTRAINTS (non-negotiable — MyGort verifies and reverts violations)
 - **Stylesheet files ONLY.** Do NOT edit .jsx/.tsx/.js/.ts/.html or any logic/markup/text. Do NOT change behavior or structure. (Any non-style change is git-reverted.)
-- **CSP: NO inline styles.** Never add a \`style="..."\` attribute, a React \`style={{...}}\` prop, or an inline \`<style>\` block — keep everything in external CSS classes. (MyCL re-scans CSP and reverts the ENTIRE retouch if you break it.)
+- **CSP: NO inline styles.** Never add a \`style="..."\` attribute, a React \`style={{...}}\` prop, or an inline \`<style>\` block — keep everything in external CSS classes. (MyGort re-scans CSP and reverts the ENTIRE retouch if you break it.)
 - **Accessibility: keep WCAG AA contrast** (normal text ≥ 4.5:1). Never trade readability for looks.
 - **No new dependencies / no UI libraries.** Pure hand-written CSS only. Do NOT touch package.json. Do NOT run commands.
 - Keep it tasteful and restrained: one clean, coherent, modern look — not flashy.
 
 ## When done
-Just stop (no further tool calls). MyCL verifies automatically: only stylesheets changed + CSP still clean. You signal nothing.`;
+Just stop (no further tool calls). MyGort verifies automatically: only stylesheets changed + CSP still clean. You signal nothing.`;
 
 function buildUserMessage(shotPath: string, root: string): string {
   return `The dev server is running and a full-page screenshot of the CURRENT UI is saved at:
@@ -123,7 +123,7 @@ Read that PNG to SEE the current design, then improve ONLY the stylesheet(s) to 
 export async function runVisualDesignAgent(
   state: State,
   port: number,
-  config: MyclConfig,
+  config: MyGortConfig,
 ): Promise<boolean> {
   const root = state.project_root;
   const visualDir = join(root, VISUAL_DIR_REL);
@@ -133,7 +133,7 @@ export async function runVisualDesignAgent(
   // 1) Ekran görüntüsü (ana sayfa). Alınamazsa görsel değerlendirme imkânsız → skip (non-blocking).
   // YZLLM 2026-06-18: captureScreenshot HANG edebilir (chromium launch / dev-server yanıt vermez) → 60s
   // timeout ile sınırla. Hang → skip (Faz 5'i KİLİTLEME — canlı bir app'i screenshot'larken 50s+ asıldığı
-  // gözlemlendi; try/catch throw'u yakalar ama HANG'i yakalamaz). MyCL'in tekrar eden hang-sınıfının biri.
+  // gözlemlendi; try/catch throw'u yakalar ama HANG'i yakalamaz). MyGort'in tekrar eden hang-sınıfının biri.
   const shotOk = await Promise.race([
     captureScreenshot(port, "/", beforeShot),
     new Promise<boolean>((r) => setTimeout(() => r(false), 60_000)),
@@ -216,7 +216,7 @@ export async function runVisualDesignAgent(
         `🎨 KRİTİK: görsel iyileştirme CSP ihlali doğurdu (${cspViol.length}) ve GERİ ALMA başarısız oldu — app HÂLÂ CSP ihlalli (${remaining.length}). Faz 6'ya bu hâliyle GİTMEMELİ; elle müdahale gerek.`,
       );
       await appendAudit(root, {
-        ts: Date.now(), phase: 5, event: "visual-design-csp-revert-FAILED", caller: "mycl-orchestrator",
+        ts: Date.now(), phase: 5, event: "visual-design-csp-revert-FAILED", caller: "mygort-orchestrator",
         detail: `${cspViol.length} ihlal, revert sonrası ${remaining.length} kaldı (hasGit=${hasGit})`,
       });
       return false;
@@ -226,7 +226,7 @@ export async function runVisualDesignAgent(
       `🎨 Görsel tasarım: iyileştirme CSP ihlali doğurdu (${cspViol.length}: inline-style) → GERİ ALINDI (doğrulandı: 0 ihlal). CSP %100 korunur, estetik bu sefer atlandı.`,
     );
     await appendAudit(root, {
-      ts: Date.now(), phase: 5, event: "visual-design-reverted-csp", caller: "mycl-orchestrator",
+      ts: Date.now(), phase: 5, event: "visual-design-reverted-csp", caller: "mygort-orchestrator",
       detail: `${cspViol.length} csp ihlali → revert (doğrulandı)`,
     });
     return false;
@@ -236,7 +236,7 @@ export async function runVisualDesignAgent(
   await captureScreenshot(port, "/", join(visualDir, "after.png")).catch(() => false);
   emitChatMessage("system", "🎨 Görsel tasarım: estetik iyileştirme uygulandı (renk/boşluk/tipografi — CSS-only, CSP korundu). ✅");
   await appendAudit(root, {
-    ts: Date.now(), phase: 5, event: "visual-design-complete", caller: "mycl-orchestrator",
+    ts: Date.now(), phase: 5, event: "visual-design-complete", caller: "mygort-orchestrator",
     detail: `model=${modelId} effort=${effort}`,
   });
   return true;

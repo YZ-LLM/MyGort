@@ -1,7 +1,7 @@
 // subscription-mode — saf abonelik tespiti + yan-çağrı atlama (API'ye sokmadan).
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
 // vi.hoisted: spy'lar, hoisted vi.mock factory'sinden ÖNCE init edilmeli.
 const { createSpy, runCliSpy } = vi.hoisted(() => ({ createSpy: vi.fn(), runCliSpy: vi.fn() }));
@@ -23,12 +23,12 @@ vi.mock("../src/cli-run.js", () => ({ runClaudeCli: runCliSpy }));
 import { isSubscriptionMode } from "../src/subscription-mode.js";
 import { classifyProjectType } from "../src/project-type-classifier.js";
 
-function cfg(o: string, t: string, m: string): MyclConfig {
+function cfg(o: string, t: string, m: string): MyGortConfig {
   return {
     selected_models: { translator: "x", main: "x" },
     api_keys: { translator: "k", main: "k" },
     agent_backends: { orchestrator: o, translator: t, main: m },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 }
 
 beforeEach(() => {

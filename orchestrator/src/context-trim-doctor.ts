@@ -1,6 +1,6 @@
 // context-trim-doctor — "bağlam sadeleştirme" (Claude Code 2.1.206 "Trim CLAUDE.md" /doctor uyarlaması, YZLLM 2026-07-11).
 //
-// MyCL her orkestratör turunda büyük bir bağlam enjekte eder (statik sistem-prompt ~62KB + iletişim rehberi + kullanıcı
+// MyGort her orkestratör turunda büyük bir bağlam enjekte eder (statik sistem-prompt ~62KB + iletişim rehberi + kullanıcı
 // yönergeleri). Bu doktor o bağlamı ÖLÇER ve "koddan/canlı-bağlamdan türetilebilir ya da tekrar eden" bölümleri KESMEZ,
 // ÖNERİR — kullanıcı/geliştirici karar verir (NON-DESTRUCTIVE; hiçbir dosyayı otomatik değiştirmez). save_memory_proposal
 // deseninin aynısı: öner → insan onaylar → (elle) uygula.
@@ -11,7 +11,7 @@ import { loadStaticSystemPrompt } from "./orchestrator-agent/context-builder.js"
 import { loadCommunicationGuide } from "./communication-guide.js";
 import { readUserDirectives } from "./user-directives.js";
 import { runReasoning } from "./llm-reasoning.js";
-import { orchestratorModelId, type MyclConfig } from "./config.js";
+import { orchestratorModelId, type MyGortConfig } from "./config.js";
 import { log } from "./logger.js";
 
 /** Enjekte edilen tek bir bağlam parçasının ölçüsü. */
@@ -50,7 +50,7 @@ export function measureContextPieces(pieces: {
   return [
     mk("Statik sistem-prompt (assets/agent-prompts/orchestrator-system.md)", pieces.staticPrompt, false),
     mk("İletişim rehberi (müfettiş.md)", pieces.commGuide, true),
-    mk("Kullanıcı yönergeleri (~/.mycl/directives.md)", pieces.directives, true),
+    mk("Kullanıcı yönergeleri (~/.mygort/directives.md)", pieces.directives, true),
   ];
 }
 
@@ -115,7 +115,7 @@ export function renderTrimReport(sizes: ContextPieceSize[], candidates: TrimCand
       lines.push(`  ${c.reason}`);
     }
   }
-  lines.push("", "> Not: Kesim ÖNERİSİDİR. İlgili dosyayı elle düzenle; gömülü (statik) prompt yalnız MyCL geliştiricisi tarafından değiştirilebilir.");
+  lines.push("", "> Not: Kesim ÖNERİSİDİR. İlgili dosyayı elle düzenle; gömülü (statik) prompt yalnız MyGort geliştiricisi tarafından değiştirilebilir.");
   return lines.join("\n");
 }
 
@@ -152,7 +152,7 @@ const TRIM_DOCTOR_SYSTEM =
 export function buildTrimReviewPrompt(staticPrompt: string, directives: string): string {
   return [
     "AŞAĞIDAKİ 'STATİK SİSTEM-PROMPT' her turda enjekte edilir. Ayrıca her turda CANLI olarak şunlar da enjekte edilir",
-    "(yani statik prompt'ta bunları TEKRARLAYAN bölümler GEREKSİZDİR): current_phase + state skalarleri, .mycl/features.md",
+    "(yani statik prompt'ta bunları TEKRARLAYAN bölümler GEREKSİZDİR): current_phase + state skalarleri, .mygort/features.md",
     "başlıkları, son 30 audit olayı, son ADR kararları, handoff/wtf, proje haritası (harita), ilgili bellek, proje gerçekleri",
     "(dil/framework), son kullanıcı mesajları. Kod tabanı da ajanın Read/Grep erişimindedir (pipeline/state/faz yapısı koddan türetilebilir).",
     "",
@@ -161,21 +161,21 @@ export function buildTrimReviewPrompt(staticPrompt: string, directives: string):
     "=== STATİK SİSTEM-PROMPT (incele) ===",
     staticPrompt,
     "",
-    directives.trim() ? "=== KULLANICI YÖNERGELERİ (~/.mycl/directives.md — bayat/tekrar olanı öner) ===" : "",
+    directives.trim() ? "=== KULLANICI YÖNERGELERİ (~/.mygort/directives.md — bayat/tekrar olanı öner) ===" : "",
     directives.trim(),
   ]
     .filter((s) => s !== "")
     .join("\n");
 }
 
-export const CONTEXT_TRIM_REPORT_FILE = ".mycl/context-trim-report.md";
+export const CONTEXT_TRIM_REPORT_FILE = ".mygort/context-trim-report.md";
 
 /**
- * IMPURE: doktoru koştur — ölç + LLM incele + rapor yaz (projeRoot/.mycl/) + özet döndür. NON-DESTRUCTIVE.
+ * IMPURE: doktoru koştur — ölç + LLM incele + rapor yaz (projeRoot/.mygort/) + özet döndür. NON-DESTRUCTIVE.
  * Fail-soft: LLM üretemezse yine ölçüm raporu yazılır (adaylar boş). Rapor yolu döner (caller chat'e özet basar).
  */
 export async function runContextTrimDoctor(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
 ): Promise<{ sizes: ContextPieceSize[]; candidates: TrimCandidate[]; reportPath: string; summary: string }> {
   const [staticPrompt, commGuide, directives] = await Promise.all([
@@ -204,7 +204,7 @@ export async function runContextTrimDoctor(
 
   const reportPath = join(projectRoot, CONTEXT_TRIM_REPORT_FILE);
   const report = renderTrimReport(sizes, candidates);
-  // .mycl/ dizinini garanti et (diğer .mycl-yazan modüllerle tutarlı — örtük logger-rotasyonu ön-koşuluna dayanma).
+  // .mygort/ dizinini garanti et (diğer .mygort-yazan modüllerle tutarlı — örtük logger-rotasyonu ön-koşuluna dayanma).
   let wrote = false;
   try {
     await mkdir(dirname(reportPath), { recursive: true });

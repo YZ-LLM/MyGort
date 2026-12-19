@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { State } from "../src/types.js";
 
 // translate + loadMessages + runClaudeCli mock (vi.hoisted — factory'den önce tanımlı).
@@ -23,7 +23,7 @@ const config = {
   selected_models: { translator: "m", main: "m" },
   api_keys: { translator: "k", main: "k" },
   agent_backends: { orchestrator: "api", translator: "api", main: "api" },
-} as unknown as MyclConfig;
+} as unknown as MyGortConfig;
 const state = { project_root: "/tmp/x" } as unknown as State;
 
 const TR = ["merhaba", "anket sayfası içinde", "şunu düzelt"];
@@ -48,7 +48,7 @@ describe("conversation-context · abonelik (CLI) özeti — parite", () => {
     selected_models: { translator: "m", main: "m" },
     api_keys: { translator: "k", main: "k" },
     agent_backends: { orchestrator: "cli", translator: "cli", main: "cli" },
-  } as unknown as MyclConfig;
+  } as unknown as MyGortConfig;
 
   it("8+ mesaj + saf-abonelik → özet runClaudeCli ile üretilir (atlanmaz)", async () => {
     // 8 user mesajı: 3 older + 5 recent → SUMMARY_TRIGGER(7) aşılır, özet tetiklenir.

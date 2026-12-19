@@ -167,12 +167,12 @@ export type ProjectType =
   | "unknown";
 
 /**
- * Projenin MyCL'e geliş yolu (non-destructive onboarding garantisi — "Proje Aç").
- *  - "mycl"    : MyCL'in ürettiği/yönettiği proje (eski/varsayılan davranış; kaynak düzenleme serbest).
- *  - "foreign" : "Proje Aç" ile entegre edilen YABANCI proje. MyCL kaynak dosyalarını onaysız DEĞİŞTİRMEZ.
- *  undefined = eski state'ler → "mycl" gibi davranır (backward-compat).
+ * Projenin MyGort'e geliş yolu (non-destructive onboarding garantisi — "Proje Aç").
+ *  - "mygort"    : MyGort'in ürettiği/yönettiği proje (eski/varsayılan davranış; kaynak düzenleme serbest).
+ *  - "foreign" : "Proje Aç" ile entegre edilen YABANCI proje. MyGort kaynak dosyalarını onaysız DEĞİŞTİRMEZ.
+ *  undefined = eski state'ler → "mygort" gibi davranır (backward-compat).
  */
-export type ProjectOrigin = "mycl" | "foreign";
+export type ProjectOrigin = "mygort" | "foreign";
 
 /**
  * UI karmaşıklık seviyesi (v15.13 spec gate). Faz 2 sınıflandırıcı üretir;
@@ -199,7 +199,7 @@ export type PhaseType =
   | "qa"           // AskUserQuestion (Haiku micro-call)
   | "production"   // JSON schema strict output
   | "codegen"      // Read/Edit/Write/Bash
-  | "mechanical";  // MyCL lokal komut, Claude'a gitmez
+  | "mechanical";  // MyGort lokal komut, Claude'a gitmez
 
 /** Faz hangi model tier'ını kullanır (config.selected_models.translator vs .main).
  *  NOT: Bu API key seçimi DEĞİL. Tüm Claude API çağrıları daima
@@ -268,7 +268,7 @@ export interface ProductionConfig {
   approval_tool_name: string;
   /** approval suffix i18n key. */
   approval_suffix_key?: string;
-  /** Çıktı dosyasının proje köküne göre yolu (örn. ".mycl/spec.md"). */
+  /** Çıktı dosyasının proje köküne göre yolu (örn. ".mygort/spec.md"). */
   output_artifact_path: string;
   /** spec.md gibi Markdown çıktı için audit event adı (örn. "spec-block"). */
   artifact_audit_event?: string;
@@ -442,15 +442,15 @@ export interface State {
    */
   project_type?: ProjectType;
   /**
-   * Projenin MyCL'e geliş yolu (non-destructive onboarding garantisi).
-   *  - undefined / "mycl": MyCL'in ürettiği/yönettiği proje — kaynak düzenleme serbest (eski davranış).
-   *  - "foreign": "Proje Aç" ile entegre edilen YABANCI proje. MyCL bu projenin KAYNAK dosyalarını
+   * Projenin MyGort'e geliş yolu (non-destructive onboarding garantisi).
+   *  - undefined / "mygort": MyGort'in ürettiği/yönettiği proje — kaynak düzenleme serbest (eski davranış).
+   *  - "foreign": "Proje Aç" ile entegre edilen YABANCI proje. MyGort bu projenin KAYNAK dosyalarını
    *    (vite.config gibi) ONAYSIZ DEĞİŞTİRMEZ (vite-injector kaynak-edit'i atlar) + mevcut .gitignore'a
    *    yalnız VARSA ekler (yeni .gitignore oluşturmaz). handleOpenProject 'foreign' sınıfında set eder.
    */
   origin?: ProjectOrigin;
   /**
-   * REZERVE forward-hook: yabancı-köken projede kullanıcı MyCL'in KAYNAK dosyalarını düzenlemesine (build
+   * REZERVE forward-hook: yabancı-köken projede kullanıcı MyGort'in KAYNAK dosyalarını düzenlemesine (build
    * config'e runtime-error plugin enjeksiyonu vb.) onay verdi mi? false/undefined → kaynak-edit ATLANIR.
    * origin!=="foreign" iken yok sayılır. Yabancı projede var olan davranış koruması davranış-onay kapısıyla
    * DEĞİL (fuzzy olurdu) baseline yüzeyiyle sağlanır (behavior-baseline; Faz 8 sonrası regresyon bayrağı) →
@@ -474,14 +474,14 @@ export interface State {
   behavior_consent_no_paths?: string[];
   /**
    * EDD (Entegrasyon Driven Define, yalnız foreign köken): Faz 8 codegen'e enjekte edilecek MEVCUT-davranış
-   * bağlam notu. EDD analizinin (`.mycl/edd-analysis.md` + edd-progress.jsonl) anahtar birimlerinin davranış
+   * bağlam notu. EDD analizinin (`.mygort/edd-analysis.md` + edd-progress.jsonl) anahtar birimlerinin davranış
    * sözleşmelerini + tam haritaya on-demand işareti içerir. GEÇİCİ + Faz 8'e özgü (consent-note deseni); her Faz 8
    * öncesi progress'ten yeniden üretilir. ÇERÇEVE: bu BAĞLAM'dır, kısıt değil — spec bir davranışı değiştirmek
    * istiyorsa SPEC KAZANIR (aktif consent "değiştir" kararı da EDD "koru"dan üstün). Kaynak: edd-progress.jsonl.
    */
   pending_edd_context_note?: string;
-  // NOT: onboarding "tamamlandı" işareti artık state alanı DEĞİL, `.mycl/onboarded.json` dosyasıdır
-  // (yalnız MyCL projeyi GERÇEKTEN okuyabildiyse yazılır). Eski `onboarded_at` (her denemede damgalanıyordu →
+  // NOT: onboarding "tamamlandı" işareti artık state alanı DEĞİL, `.mygort/onboarded.json` dosyasıdır
+  // (yalnız MyGort projeyi GERÇEKTEN okuyabildiyse yazılır). Eski `onboarded_at` (her denemede damgalanıyordu →
   // başarısız apology koşusu da "yapıldı" sanılıyordu, cave5 bug) KALDIRILDI. Bkz onboarding/onboard-existing.ts.
   /**
    * Frontend build tool (vite/webpack/next/astro/...). Phase 5 sonrası
@@ -565,11 +565,11 @@ export interface State {
   spec_hash?: string;
   /**
    * Prompt 193: Faz 4 onayı otomatikti, kör nokta merceği beklenmedi; sonucu bellekte tutuluyor ve henüz yazılmadı. Faz 8 ya da
-   * Faz 9 başlamadan sonuç yazılınca silinir. Bu spec ve yineleme için işaret var ama bellekte sonuç yoksa (MyCL arada yeniden
+   * Faz 9 başlamadan sonuç yazılınca silinir. Bu spec ve yineleme için işaret var ama bellekte sonuç yoksa (MyGort arada yeniden
    * başladı) kayıp görünür söylenir.
    */
   spec_lens_deferred?: { iteration_started_at?: number; spec_hash: string };
-  /** Prompt 180: bu yinelemenin mühürlü yapı planının özeti (`.mycl/structure-plan.json`; tek okuyucu `sealedStructurePlan`). */
+  /** Prompt 180: bu yinelemenin mühürlü yapı planının özeti (`.mygort/structure-plan.json`; tek okuyucu `sealedStructurePlan`). */
   structure_plan?: { iteration_started_at: number; spec_hash: string; hash: string };
   /** Prompt 180: yapı planı adımı bu yineleme ve onaylı spec için koştu (plan çıksa da çıkmasa da); rötuş, yeniden deneme ve
    *  sürdürme girişleri adımı yeniden koşturmaz. */
@@ -609,7 +609,7 @@ export interface State {
    */
   iteration_started_at?: number;
   /**
-   * Prompt 165: istek tabanı — isteğin başladığı andaki proje ağacını saran commit nesnesi (sha; `refs/mycl/iteration-base`).
+   * Prompt 165: istek tabanı — isteğin başladığı andaki proje ağacını saran commit nesnesi (sha; `refs/mygort/iteration-base`).
    * "Bu istekte değişenler" bununla şimdiki ağacın farkıdır. `iteration_base_ts` `iteration_started_at` ile eşleşmezse taban
    * başka bir isteğindir ve kullanılmaz (bayat taban sızmaz; her sıfırlama noktasında ayrıca temizlemeye gerek kalmaz).
    */
@@ -623,13 +623,13 @@ export interface State {
    */
   request_identity?: { task_id: string; ts: number; attempt_ts: number };
   /**
-   * Prompt 167: Faz 6 arayüz onayı anındaki proje ağacı (`refs/mycl/ui-review-base`; `ts` = bu isteğin `iteration_started_at`).
+   * Prompt 167: Faz 6 arayüz onayı anındaki proje ağacı (`refs/mygort/ui-review-base`; `ts` = bu isteğin `iteration_started_at`).
    * Kaydedilemediyse `ref` yok, `error` var (denetim noktası güvenli tarafta yeniden açar).
    */
   ui_review_base?: { ts: number; ref?: string; error?: string };
   /**
    * Prompt 200: risk incelemesinin (Faz 9 ve dağıtımı, ya da akış sonundaki odaklı incelemesi) en son gördüğü proje ağacı
-   * (`refs/mycl/risk-review-base`; `ts` = bu isteğin `iteration_started_at`, yoksa 0). Akış sonunda bu ağaçtan bu yana değişen
+   * (`refs/mygort/risk-review-base`; `ts` = bu isteğin `iteration_started_at`, yoksa 0). Akış sonunda bu ağaçtan bu yana değişen
    * ürün satırları odaklı risk incelemesine girer. Kaydedilemediyse `ref` yok, `error` var (akış sonu hükmü görünür KISMİ).
    * `at`: ağacın kaydedildiği an (odaklı incelemeye bu andan sonraki dış bulgular girer). `rounds`: bu istekte akış sonunda koşan
    * odaklı inceleme sayısı (en çok iki).
@@ -752,7 +752,7 @@ export interface State {
    * Prompt 75: hata analizinin seçtiği arka uç düzeltmesinin KÖKENİ — Faz 10+ kesin kapısının düşüşünden geldiyse düşen faz.
    * `fix_return`'den ayrı tutulur: o işaret hedef kapıda tüketilir (prompt 181), köken ise Faz 8 muafiyeti için düzeltme metnine bağlıdır. Yalnız `iteration` iterasyonunda ve `for_fix` metni o anki
    * `pending_backend_fix` ile AYNIYSA geçerlidir (başka düzeltmeye, ör. Faz 9 risk düzeltmesine, devredilmez). Faz 8 bunu
-   * "önce kırmızı" muafiyetine çevirir: kanıt, düzeltmeden sonra o kapının MyCL tarafından yeniden koşup geçmesidir.
+   * "önce kırmızı" muafiyetine çevirir: kanıt, düzeltmeden sonra o kapının MyGort tarafından yeniden koşup geçmesidir.
    */
   fix_origin?: { failed_phase: number; iteration: number; for_fix: string };
   /**
@@ -885,7 +885,7 @@ export interface State {
       };
 }
 
-export type AuditCaller = "mycl-orchestrator" | "mycl-bridge" | "user";
+export type AuditCaller = "mygort-orchestrator" | "mygort-bridge" | "user";
 
 export interface AuditEvent {
   ts: number;
@@ -897,7 +897,7 @@ export interface AuditEvent {
 
 /**
  * ADR (Architecture Decision Record) — dayanıklı, append-only "neden" kaydı.
- * Yer: <project_root>/.mycl/decisions.jsonl (audit.log'un kardeşi). Karar veren
+ * Yer: <project_root>/.mygort/decisions.jsonl (audit.log'un kardeşi). Karar veren
  * fazlar (Brief/Spec/DB) onay anında OTOMATİK yazar; bellek/agent bağımlılığı yok.
  * audit.log "ne oldu" (event) tutar; bu "neden öyle karar verildi" tutar.
  */
@@ -921,7 +921,7 @@ export interface ModelTokenUsage {
 }
 
 /**
- * Per-faz token gözlemi — `.mycl/cost.jsonl` (append-only, audit/decisions kardeşi).
+ * Per-faz token gözlemi — `.mygort/cost.jsonl` (append-only, audit/decisions kardeşi).
  * Faz tamamlanınca o fazın tüm turn'lerinin token toplamı yazılır. Maliyet
  * regresyonu (örn. Faz 0'ın 185k→90k optimizasyonu) bu kayıttan görünür.
  *
@@ -995,7 +995,7 @@ export interface Phase3ImpactItem {
   unit?: string;
   /**
    * Prompt 287: ölçütün yazıldığı önceki istekler (iter-spec etiketi ve AC kimliği). Bu isteğin istediği ya da kullanıcının kabul
-   * ettiği değişiklikte o isteğin MyCL imzalı doğrulama testindeki aynı AC bloğu şartname onayıyla güncellenir ya da silinir.
+   * ettiği değişiklikte o isteğin MyGort imzalı doğrulama testindeki aynı AC bloğu şartname onayıyla güncellenir ya da silinir.
    */
   sources?: Array<{ label: string; ac: string }>;
 }

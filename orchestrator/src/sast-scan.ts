@@ -3,7 +3,7 @@
 // STACK-AGNOSTİK: semgrep çok-dillidir; proje KÖKÜNÜ tarar (node_modules/.git semgrep'çe
 // auto-skip) — Faz 13 ile aynı kök tarama kapsamını paylaşır. Faz 13 de semgrep koşar
 // (extra_scans); buton aynı SAST sınıfını on-demand kapsar. Secret taraması semgrep p/secrets
-// iledir (MyCL kararı: gitleaks YERİNE — dil-agnostik, sürüm/scope kırılganlığı yok).
+// iledir (MyGort kararı: gitleaks YERİNE — dil-agnostik, sürüm/scope kırılganlığı yok).
 //
 // semgrep exit: 0=temiz, 1=bulgu, 2=tool-error/crash (registry fetch hatası vb. → SKIP, ceza yok).
 

@@ -241,30 +241,30 @@ const CONFIG_CANDIDATES = [
   "playwright.config.cjs",
 ];
 
-// MyCL'in kendi E2E klasörü + dosya eki (2026-11-28, koşu 42). Eskiden iskele `tests/smoke.spec.ts`
+// MyGort'in kendi E2E klasörü + dosya eki (2026-11-28, koşu 42). Eskiden iskele `tests/smoke.spec.ts`
 // yazıyor, ayar dosyası `testDir: './tests'` diyordu: projenin birim/entegrasyon testleri de oradaydı →
 // Playwright Vitest dosyalarını, Vitest de Playwright dosyasını topladı (iki koşucu birbirini kırdı).
 // Klasör adı ve `.e2e.` eki yaygın birim test koşucularının (Vitest/Jest/Bun/node --test/Mocha/Deno)
-// varsayılan desenlerine uymaz; MyCL ayar dosyası YALNIZ bu klasöre ve bu desene bakar.
+// varsayılan desenlerine uymaz; MyGort ayar dosyası YALNIZ bu klasöre ve bu desene bakar.
 // Prompt 151: tanım saf sınıflandırma modülüne taşındı (Faz 11 kopya ölçümü de kullanır; tek tanım).
-export { MYCL_E2E_DIR } from "./file-classify.js";
-import { MYCL_E2E_DIR } from "./file-classify.js";
+export { MYGORT_E2E_DIR } from "./file-classify.js";
+import { MYGORT_E2E_DIR } from "./file-classify.js";
 
 /**
- * Prompt 183 (deneme 155 ve 156): MyCL'in uçtan uca katmanı bir sözleşmedir. Faz 5 bildirime uçtan uca test betiğini ve
- * bağımlılığını bilerek koyar; ayar dosyası, `mycl-e2e/` klasörü ve kurulum Faz 16'da MyCL'den gelir. 155'te Faz 9 denetçisi
+ * Prompt 183 (deneme 155 ve 156): MyGort'in uçtan uca katmanı bir sözleşmedir. Faz 5 bildirime uçtan uca test betiğini ve
+ * bağımlılığını bilerek koyar; ayar dosyası, `mygort-e2e/` klasörü ve kurulum Faz 16'da MyGort'den gelir. 155'te Faz 9 denetçisi
  * Faz 16'dan önceki eksikliği "ölü yapılandırma" saydı, düzeltme betiği ve bağımlılığı sildi ve bunların varlığına bağlı bir
  * proje testi yazdı; Faz 16'nın kurulumu bağımlılığı geri yazınca test kırmızı kaldı. Tek metin (stack ve paket yöneticisi
  * adı yok); Playwright özelliği açıkken Faz 9 denetçisine (tek ajanlı ve çok ajanlı yol), Faz 9 bulgusundan açılan
  * düzeltme geçişine ve kapı içi düzelticiye (`runGateAutofix`) verilir.
  */
 export const E2E_CONTRACT_TEXT = [
-  "MYCL END-TO-END LAYER (a contract, not a defect):",
+  "MYGORT END-TO-END LAYER (a contract, not a defect):",
   "- The end-to-end test script and the end-to-end test dependency in the project's dependency manifest are placed there on",
   "  purpose while the UI is built.",
-  `- The end-to-end test configuration file, the \`${MYCL_E2E_DIR}/\` test folder and the installation of that dependency are`,
-  "  added by MyCL itself in a later end-to-end phase (Phase 16).",
-  "- These are MyCL-managed parts. Before Phase 16 a missing end-to-end configuration file or test folder is EXPECTED: do NOT",
+  `- The end-to-end test configuration file, the \`${MYGORT_E2E_DIR}/\` test folder and the installation of that dependency are`,
+  "  added by MyGort itself in a later end-to-end phase (Phase 16).",
+  "- These are MyGort-managed parts. Before Phase 16 a missing end-to-end configuration file or test folder is EXPECTED: do NOT",
   "  report it as dead, unused or broken configuration.",
   "- Do NOT remove the end-to-end test script or the end-to-end test dependency from the dependency manifest.",
   "- Do NOT write project tests that depend on whether these parts exist or not.",
@@ -286,13 +286,13 @@ export function e2eContractSection(text: string): string {
  * semgrep bunu (detect-non-literal-regexp) sonraki istekte buldu ve iş takıldı. Test yazan ve düzelten her istem bunu taşır.
  */
 export const PLAIN_TEXT_MATCH_RULE =
-  "Write that substring match with plain text — e.g. `getByRole(role, { name: value })` without `exact`, `locator(sel, { hasText: value })` or `toContainText(value)`. NEVER build a RegExp from a variable (`new RegExp(value)`, an escape helper and the like): MyCL's security scan rejects it.";
+  "Write that substring match with plain text — e.g. `getByRole(role, { name: value })` without `exact`, `locator(sel, { hasText: value })` or `toContainText(value)`. NEVER build a RegExp from a variable (`new RegExp(value)`, an escape helper and the like): MyGort's security scan rejects it.";
 
 /**
- * Prompt 128 (deneme 102): MyCL'in yazdırdığı uçtan uca testlerin veri kuralı (stack bağımsız). Uygulamanın kuralı "aynı tarih
+ * Prompt 128 (deneme 102): MyGort'in yazdırdığı uçtan uca testlerin veri kuralı (stack bağımsız). Uygulamanın kuralı "aynı tarih
  * ve saatte ikinci randevu alınmasın" iken iki test aynı SABİT yuvayı (2027-03-15 10:30) kullandı; veritabanı sıfırlanmadan
  * ikinci ve sonraki koşularda (ve paralel çalışanlarda) kayıt reddedildi, Faz 16 üç kez düştü. Eski yönerge yalnız METNİ
- * tekil yaptırıyordu. `mycl-e2e/` altına test yazdıran ya da düzelten her istem bunu taşır.
+ * tekil yaptırıyordu. `mygort-e2e/` altına test yazdıran ya da düzelten her istem bunu taşır.
  */
 export const E2E_UNIQUE_DATA_RULES = [
   "- **UNIQUE DATA PER RUN:** EVERY value the app may keep unique — date and time slot, email, username, code, name, title — is generated uniquely for each run (e.g. a random future day and minute drawn from a WIDE range — see below). NEVER hard-code a date, time or slot.",
@@ -310,10 +310,10 @@ export const E2E_UNIQUE_DATA_RULES = [
   // eklenen arama kutusunun etiketi de "owner name" içerdi → bulucu iki öğeyle eşleşti, eski test Faz 16'da düştü (~3,5 dk).
   "- **EXACT LOCATORS:** Find controls and fields by their FULL fixed label, name or text, not a substring — e.g. Playwright `getByLabel(name, { exact: true })`, `getByRole(role, { name, exact: true })`, `getByText(text, { exact: true })` or the equivalent. Where possible, narrow the locator to the test's own section of the page (the form, dialog or region it works in) before finding the element. A substring match on a fixed label will later collide with a similarly named element a later feature adds, and break this test. (This is about the app's fixed labels; when checking the test's OWN generated unique value inside longer text, a substring match is fine.) " + PLAIN_TEXT_MATCH_RULE,
 ].join("\n");
-export const MYCL_E2E_SUFFIX = ".e2e.ts";
-const MYCL_E2E_TEST_MATCH = "**/*.e2e.?(c|m)[jt]s?(x)";
+export const MYGORT_E2E_SUFFIX = ".e2e.ts";
+const MYGORT_E2E_TEST_MATCH = "**/*.e2e.?(c|m)[jt]s?(x)";
 
-const TEST_DIRS = [MYCL_E2E_DIR, "tests", "e2e", "playwright"];
+const TEST_DIRS = [MYGORT_E2E_DIR, "tests", "e2e", "playwright"];
 const TEST_FILE_RE = /\.(?:spec|test|e2e)\.(?:ts|tsx|js|mjs|cjs)$/i;
 // v15.7 (2026-05-27): @playwright/test import imzası — Vitest/Jest/Mocha
 // dosyalarını Playwright testi sanmamak için. ESM `from '@playwright/test'`
@@ -429,14 +429,14 @@ export async function checkPlaywrightScaffold(
 }
 
 // v15.7 (2026-05-27): Scaffold dosyalarına imza markeri. Mevcut imzalı bir
-// dosyayı MyCL "kendi yazdığı" olarak görür → refresh tarafından üzerine
-// yazılabilir. Kullanıcı manuel düzenlerse imzayı kaldırır → MyCL bir daha
+// dosyayı MyGort "kendi yazdığı" olarak görür → refresh tarafından üzerine
+// yazılabilir. Kullanıcı manuel düzenlerse imzayı kaldırır → MyGort bir daha
 // dokunmaz.
 //
-// MYCL_SCAFFOLD_MARKER = ŞU ANKİ sürümün markeri (YAZARKEN kullanılır).
-// MYCL_MARKER_PREFIX = sürümsüz önek (SAHİPLİK tespiti — düz substring, regex DEĞİL).
-//   Herhangi `// MyCL scaffold vX.Y` bu öneki içerir → eski (örn. v15.7) imzalı
-//   scaffold da MyCL-sahipli sayılır; yenilenip yenilenmeyeceğine sürüm karar verir.
+// MYGORT_SCAFFOLD_MARKER = ŞU ANKİ sürümün markeri (YAZARKEN kullanılır).
+// MYGORT_MARKER_PREFIX = sürümsüz önek (SAHİPLİK tespiti — düz substring, regex DEĞİL).
+//   Herhangi `// MyGort scaffold vX.Y` bu öneki içerir → eski (örn. v15.7) imzalı
+//   scaffold da MyGort-sahipli sayılır; yenilenip yenilenmeyeceğine sürüm karar verir.
 // v15.9 (2026-06-04): smoke spec'e axe a11y bloğu eklendi → marker bump ki eski
 // v15.8 imzalı smoke dosyaları güncel (a11y'li) şablona refresh edilsin.
 // 2026-11-28 (koşu 42): yenileme ölçütü İÇERİK EŞİTLİĞİ değil SÜRÜM. Eskiden imzalı dosyanın içeriği
@@ -444,15 +444,15 @@ export async function checkPlaywrightScaffold(
 // düzeltince düzeltme her girişte siliniyordu (aynı hata döngüsü). Artık YALNIZ imzadaki sürüm
 // bugünkünden ESKİYSE yenilenir; sürümü güncel ama içeriği farklı dosya (ajan/kullanıcı düzenlemiş) korunur.
 // ŞABLON (config ya da smoke) DEĞİŞİNCE BU SÜRÜMÜ ARTIR — yoksa eski dosyalar yenilenmez.
-// v16.0: E2E dosyaları `mycl-e2e/*.e2e.ts`, smoke ağın susmasını beklemiyor.
-// v16.1 (prompt 148): smoke'un giriş beklemesindeki boş catch işleyicisi gerekçe yorumlu oldu — MyCL'in kendi kalite kuralı
-// (`mycl-swallowed-error-js`) onu her projede Faz 10'da düşürüyordu; eski imzalı smoke dosyaları da yenilensin.
+// v16.0: E2E dosyaları `mygort-e2e/*.e2e.ts`, smoke ağın susmasını beklemiyor.
+// v16.1 (prompt 148): smoke'un giriş beklemesindeki boş catch işleyicisi gerekçe yorumlu oldu — MyGort'in kendi kalite kuralı
+// (`mygort-swallowed-error-js`) onu her projede Faz 10'da düşürüyordu; eski imzalı smoke dosyaları da yenilensin.
 // v16.2 (prompt 282): görünüm boyutu proje düzeyinde açık (1280x720); üst düzeydeki 1280x800 cihaz ayarıyla eziliyordu ve
 // yapılandırmayı okuyan doğrulama ajanını yanıltıyordu.
-const MYCL_SCAFFOLD_VERSION: readonly [number, number] = [16, 2];
+const MYGORT_SCAFFOLD_VERSION: readonly [number, number] = [16, 2];
 
 /**
- * Prompt 282 (deneme 301): MyCL'in Playwright iskelesinin tarayıcı penceresi; yapılandırma şablonu ve doğrulama ajanının istemi aynı
+ * Prompt 282 (deneme 301): MyGort'in Playwright iskelesinin tarayıcı penceresi; yapılandırma şablonu ve doğrulama ajanının istemi aynı
  * sabitten okur (ikisi ayrışmasın). 1280 masaüstü genişliği Playwright'ın `Desktop Chrome` varsayılanıyla aynıdır.
  */
 export const E2E_VIEWPORT = { width: 1280, height: 720 } as const;
@@ -460,19 +460,19 @@ export const E2E_VIEWPORT = { width: 1280, height: 720 } as const;
 /** SAF: doğrulama ajanının görünüm kuralı (İngilizce). Gizli öğe iddiası deneme 297 ve 301'de doğru uygulamayı düşürdü. */
 export function e2eViewportRule(): string {
   return (
-    `The test runs in a desktop browser window of ${E2E_VIEWPORT.width}x${E2E_VIEWPORT.height} (MyCL's Playwright config; a project's ` +
+    `The test runs in a desktop browser window of ${E2E_VIEWPORT.width}x${E2E_VIEWPORT.height} (MyGort's Playwright config; a project's ` +
     "own playwright.config may set another viewport — read it). Elements that CSS hides at that width (display:none, " +
     "visibility:hidden, e.g. a mobile menu button) are not found by getByRole/getByText/getByLabel, not even by toBeAttached: " +
     "do not assert, click or wait for them unless an approved criterion names that element."
   );
 }
-const MYCL_SCAFFOLD_MARKER = `// MyCL scaffold v${MYCL_SCAFFOLD_VERSION[0]}.${MYCL_SCAFFOLD_VERSION[1]}`;
-const MYCL_MARKER_PREFIX = "// MyCL scaffold v";
-const MYCL_MARKER_VERSION_RE = /\/\/ MyCL scaffold v(\d+)\.(\d+)/;
+const MYGORT_SCAFFOLD_MARKER = `// MyGort scaffold v${MYGORT_SCAFFOLD_VERSION[0]}.${MYGORT_SCAFFOLD_VERSION[1]}`;
+const MYGORT_MARKER_PREFIX = "// MyGort scaffold v";
+const MYGORT_MARKER_VERSION_RE = /\/\/ MyGort scaffold v(\d+)\.(\d+)/;
 
 /** İmzanın ilk 400 karakterde olup olmadığı (sürümden bağımsız, düz substring). */
-function hasMyclMarker(content: string): boolean {
-  return content.slice(0, 400).includes(MYCL_MARKER_PREFIX);
+function hasMyGortMarker(content: string): boolean {
+  return content.slice(0, 400).includes(MYGORT_MARKER_PREFIX);
 }
 
 /**
@@ -481,12 +481,12 @@ function hasMyclMarker(content: string): boolean {
  * kullanıcı/ajan düzenlemesini silebilir.
  */
 export function isScaffoldOutdated(content: string): boolean {
-  if (!hasMyclMarker(content)) return false;
-  const m = MYCL_MARKER_VERSION_RE.exec(content.slice(0, 400));
+  if (!hasMyGortMarker(content)) return false;
+  const m = MYGORT_MARKER_VERSION_RE.exec(content.slice(0, 400));
   if (!m) return false;
   const major = Number(m[1]);
   const minor = Number(m[2]);
-  const [curMajor, curMinor] = MYCL_SCAFFOLD_VERSION;
+  const [curMajor, curMinor] = MYGORT_SCAFFOLD_VERSION;
   return major < curMajor || (major === curMajor && minor < curMinor);
 }
 
@@ -517,10 +517,10 @@ interface ConfigInputs {
   dev: string | null;
   passPort: boolean;
 }
-const CONFIG_INPUTS_RE = /^\/\/ MyCL inputs: (\{.*\})\s*$/m;
+const CONFIG_INPUTS_RE = /^\/\/ MyGort inputs: (\{.*\})\s*$/m;
 
 function configInputsLine(inputs: ConfigInputs): string {
-  return `// MyCL inputs: ${JSON.stringify(inputs)}`;
+  return `// MyGort inputs: ${JSON.stringify(inputs)}`;
 }
 
 /**
@@ -547,7 +547,7 @@ function renderPlaywrightConfig(
   // Önden-doğru (YZLLM 2026-06-19, "sarı kalmasın"): dev komutu biliniyorsa webServer
   // bloğu ekle → Faz 16 E2E koşarken Playwright dev server'ı OTOMATİK başlatır (veya
   // ayaktaysa reuse eder) → "server yok" yüzünden fail-then-fix (sarı) OLMAZ. PORT env
-  // MyCL dev-launcher ile AYNI (Next.js/Rails/çoğu framework onurlandırır; Vite default
+  // MyGort dev-launcher ile AYNI (Next.js/Rails/çoğu framework onurlandırır; Vite default
   // zaten ${defaultPort}). Dev komutu yoksa blok eklenmez (eski davranış: server hazır beklenir).
   const webServerBlock = devCommand
     ? `
@@ -559,21 +559,21 @@ function renderPlaywrightConfig(
     timeout: 120_000,${passPort ? `\n    env: { PORT: '${defaultPort}' },` : ""}
   },`
     : "";
-  return `${MYCL_SCAFFOLD_MARKER} — bu dosya MyCL Studio tarafından oluşturuldu.
+  return `${MYGORT_SCAFFOLD_MARKER} — bu dosya MyGort Studio tarafından oluşturuldu.
 ${configInputsLine({ port: defaultPort, dev: devCommand ?? null, passPort })}
-// İlk satır durdukça MyCL dosyayı yalnız şablon sürümü yükselince ya da yukarıdaki girdiler (port, dev
+// İlk satır durdukça MyGort dosyayı yalnız şablon sürümü yükselince ya da yukarıdaki girdiler (port, dev
 // komutu) değişince yeniler; düzenlemeleriniz o zamana dek korunur. Hiç dokunulmasın istiyorsanız ilk satırı silin.
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
-  // MyCL'in E2E testleri kendi klasöründe ve birim test koşucularının varsayılan desenine uymayan
+  // MyGort'in E2E testleri kendi klasöründe ve birim test koşucularının varsayılan desenine uymayan
   // adla (*.e2e.ts) durur — projenin birim testleriyle çakışmaz.
-  testDir: './${MYCL_E2E_DIR}',
-  testMatch: '${MYCL_E2E_TEST_MATCH}',
+  testDir: './${MYGORT_E2E_DIR}',
+  testMatch: '${MYGORT_E2E_TEST_MATCH}',
   timeout: 30_000,
   retries: 0,
   reporter: 'list',${webServerBlock}
-  // v15.7 (2026-05-27): Kullanıcı kuralı — MyCL desktop ortamında çalışıyor,
+  // v15.7 (2026-05-27): Kullanıcı kuralı — MyGort desktop ortamında çalışıyor,
   // browser görünür olsun ("uygulamayı çalıştırıp playwright ile test
   // yapmıyor" şikâyeti). Headless'i kapat — kullanıcı testi gözleyebilsin.
   use: {
@@ -592,14 +592,14 @@ export default defineConfig({
 }
 
 function renderSmokeSpec(): string {
-  return `${MYCL_SCAFFOLD_MARKER} — bu dosya MyCL Studio tarafından oluşturuldu.
-// Bu satır durdukça MyCL dosyayı yalnız şablon sürümü yükselince yeniler; düzenlemeleriniz o zamana dek
+  return `${MYGORT_SCAFFOLD_MARKER} — bu dosya MyGort Studio tarafından oluşturuldu.
+// Bu satır durdukça MyGort dosyayı yalnız şablon sürümü yükselince yeniler; düzenlemeleriniz o zamana dek
 // korunur. Hiç dokunulmasın istiyorsanız bu satırı silin.
 import { test, expect } from '@playwright/test';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-// v15.8 (2026-05-28): Auth-aware smoke. .mycl/auth.json varsa login flow
+// v15.8 (2026-05-28): Auth-aware smoke. .mygort/auth.json varsa login flow
 // uygulanır (kullanıcı kuralı: "login sayfasını geçsin"). Yoksa direkt /
 // ziyaret edilir.
 //
@@ -625,13 +625,13 @@ interface AuthConfig {
 
 function loadAuth(): AuthConfig | null {
   const cwd = process.cwd();
-  const authPath = join(cwd, '.mycl', 'auth.json');
+  const authPath = join(cwd, '.mygort', 'auth.json');
   if (!existsSync(authPath)) return null;
   let raw: string;
   try {
     raw = readFileSync(authPath, 'utf-8');
   } catch (e) {
-    console.warn('[MyCL] auth.json okunamadı:', (e as Error).message);
+    console.warn('[MyGort] auth.json okunamadı:', (e as Error).message);
     return null;
   }
   let parsed: unknown;
@@ -641,7 +641,7 @@ function loadAuth(): AuthConfig | null {
     // v15.8 (2026-05-28): Sessiz fail yerine açık sinyal — kullanıcı bozuk
     // JSON'u fark etsin. Smoke yine login'siz devam eder ama log görünür.
     console.warn(
-      '[MyCL] auth.json bozuk JSON, login flow atlanıyor:',
+      '[MyGort] auth.json bozuk JSON, login flow atlanıyor:',
       (e as Error).message,
     );
     return null;
@@ -649,14 +649,14 @@ function loadAuth(): AuthConfig | null {
   // v15.8 (2026-05-28): Şema validation — credentials'lar string olmalı.
   // Yanlış tip → sessiz null değil, açık uyarı + skip.
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    console.warn('[MyCL] auth.json kök objesi nesne değil; login atlanıyor.');
+    console.warn('[MyGort] auth.json kök objesi nesne değil; login atlanıyor.');
     return null;
   }
   const obj = parsed as Record<string, unknown>;
   const stringFields = ['username', 'password', 'loginPath', 'usernameSelector', 'passwordSelector', 'submitSelector', 'successUrlPattern'];
   for (const k of stringFields) {
     if (obj[k] !== undefined && typeof obj[k] !== 'string') {
-      console.warn(\`[MyCL] auth.json "\${k}" field'ı string olmalı (tip: \${typeof obj[k]}); login atlanıyor.\`);
+      console.warn(\`[MyGort] auth.json "\${k}" field'ı string olmalı (tip: \${typeof obj[k]}); login atlanıyor.\`);
       return null;
     }
   }
@@ -677,7 +677,7 @@ test('smoke: app loads (auth-aware) with content and no console errors', async (
   const auth = loadAuth();
 
   if (auth) {
-    // Login flow — .mycl/auth.json'dan credentials
+    // Login flow — .mygort/auth.json'dan credentials
     const loginPath = auth.loginPath ?? '/login';
     const userSel =
       auth.usernameSelector ??
@@ -761,7 +761,7 @@ test('smoke: app loads (auth-aware) with content and no console errors', async (
     const mod = await import(axePkg);
     AxeBuilder = (mod.AxeBuilder ?? mod.default?.AxeBuilder ?? null) as AxeCtor | null;
   } catch {
-    console.log('[MyCL] @axe-core/playwright kurulu değil — a11y taraması atlandı (npm i -D @axe-core/playwright ile etkinleşir).');
+    console.log('[MyGort] @axe-core/playwright kurulu değil — a11y taraması atlandı (npm i -D @axe-core/playwright ile etkinleşir).');
   }
   if (AxeBuilder) {
     const results = await new AxeBuilder({ page }).analyze();
@@ -778,7 +778,7 @@ test('smoke: app loads (auth-aware) with content and no console errors', async (
 }
 
 /**
- * v15.7 (2026-05-28): Eski MyCL-generated scaffold tespiti (imza markeri
+ * v15.7 (2026-05-28): Eski MyGort-generated scaffold tespiti (imza markeri
  * eklenmeden önce yazılmış dosyalar). 5 invariant + size cap; user-written
  * config'i yanlışlıkla refresh etmemek için çoklu match gerekli.
  *
@@ -790,7 +790,7 @@ test('smoke: app loads (auth-aware) with content and no console errors', async (
  *   - reporter: 'list'
  *   - size < 800 char (kullanıcı-genişletilmiş config büyük olur)
  */
-function isLegacyMyclConfig(content: string): boolean {
+function isLegacyMyGortConfig(content: string): boolean {
   if (content.length > 800) return false;
   const hasTestDir = /testDir:\s*['"]\.\/tests['"]/.test(content);
   const hasChromium = /name:\s*['"]chromium['"]/.test(content);
@@ -801,7 +801,7 @@ function isLegacyMyclConfig(content: string): boolean {
 }
 
 /**
- * v15.7 (2026-05-28): Eski MyCL smoke test tespiti.
+ * v15.7 (2026-05-28): Eski MyGort smoke test tespiti.
  *
  * Match kriterleri:
  *   - @playwright/test import
@@ -809,17 +809,17 @@ function isLegacyMyclConfig(content: string): boolean {
  *   - toHaveTitle(/.+/)
  *   - size < 400 char
  */
-/** Prompt 174 B: MyCL'in kendi imzalı iskele dosyası (MyCL yeniler ya da taşır; kullanıcının eski testi sayılmaz). */
-export function isMyclScaffoldContent(content: string): boolean {
-  return hasMyclMarker(content) || isLegacyMyclSmoke(content);
+/** Prompt 174 B: MyGort'in kendi imzalı iskele dosyası (MyGort yeniler ya da taşır; kullanıcının eski testi sayılmaz). */
+export function isMyGortScaffoldContent(content: string): boolean {
+  return hasMyGortMarker(content) || isLegacyMyGortSmoke(content);
 }
 
 /**
- * SAF (prompt 176 B): içerik MyCL'in bugün yazdığı şablonun BİREBİR aynısı mı (smoke ya da içindeki girdilerle yeniden üretilen
- * Playwright ayarı). MyCL'in iskele yenilemesini ajan düzenlemesinden ayırır: imza satırını oynatmak yetmez, tek fark bile
- * dosyayı "MyCL yazdı" saymaz.
+ * SAF (prompt 176 B): içerik MyGort'in bugün yazdığı şablonun BİREBİR aynısı mı (smoke ya da içindeki girdilerle yeniden üretilen
+ * Playwright ayarı). MyGort'in iskele yenilemesini ajan düzenlemesinden ayırır: imza satırını oynatmak yetmez, tek fark bile
+ * dosyayı "MyGort yazdı" saymaz.
  */
-export function isPristineMyclScaffold(content: string): boolean {
+export function isPristineMyGortScaffold(content: string): boolean {
   if (content === renderSmokeSpec()) return true;
   const m = CONFIG_INPUTS_RE.exec(content.slice(0, 800));
   if (!m?.[1]) return false;
@@ -832,7 +832,7 @@ export function isPristineMyclScaffold(content: string): boolean {
   }
 }
 
-function isLegacyMyclSmoke(content: string): boolean {
+function isLegacyMyGortSmoke(content: string): boolean {
   if (content.length > 400) return false;
   return (
     /@playwright\/test/.test(content) &&
@@ -847,10 +847,10 @@ export interface E2eLayout {
   suffix: string;
 }
 
-/** MyCL'in kendi ayar dosyası geçerliyken E2E yerleşimi. */
-export const MYCL_E2E_LAYOUT: E2eLayout = { dir: MYCL_E2E_DIR, suffix: MYCL_E2E_SUFFIX };
+/** MyGort'in kendi ayar dosyası geçerliyken E2E yerleşimi. */
+export const MYGORT_E2E_LAYOUT: E2eLayout = { dir: MYGORT_E2E_DIR, suffix: MYGORT_E2E_SUFFIX };
 
-/** Proje köküne göre E2E dosya yolu (ör. `mycl-e2e/bug-x.e2e.ts`). */
+/** Proje köküne göre E2E dosya yolu (ör. `mygort-e2e/bug-x.e2e.ts`). */
 export function e2eSpecPath(layout: E2eLayout, base: string): string {
   return `${layout.dir}/${base}${layout.suffix}`;
 }
@@ -862,23 +862,23 @@ function normalizeDir(dir: string): string {
 
 /**
  * SAF: ayar dosyası içeriğinden E2E yerleşimi.
- *  - dosya yok ya da eski sürüm MyCL imzalı (yenilenecek) → MyCL yerleşimi;
- *  - güncel MyCL imzalı → MyCL eki, klasör dosyadaki testDir (ajan değiştirdiyse ona uyulur);
+ *  - dosya yok ya da eski sürüm MyGort imzalı (yenilenecek) → MyGort yerleşimi;
+ *  - güncel MyGort imzalı → MyGort eki, klasör dosyadaki testDir (ajan değiştirdiyse ona uyulur);
  *  - imzasız (kullanıcı/ajan dosyası, DOKUNULMAZ) → onun testDir'i (yoksa "tests") + `.spec.ts`
  *    (Playwright'ın varsayılan deseni; eski davranış).
  */
 export function layoutFromConfig(content: string | null): E2eLayout {
-  if (content === null) return MYCL_E2E_LAYOUT;
+  if (content === null) return MYGORT_E2E_LAYOUT;
   const m = content.match(/testDir\s*:\s*['"]([^'"]+)['"]/);
   const dir = m?.[1] ? normalizeDir(m[1]) : null;
-  if (hasMyclMarker(content)) {
-    if (isScaffoldOutdated(content)) return MYCL_E2E_LAYOUT;
-    return { dir: dir ?? MYCL_E2E_DIR, suffix: MYCL_E2E_SUFFIX };
+  if (hasMyGortMarker(content)) {
+    if (isScaffoldOutdated(content)) return MYGORT_E2E_LAYOUT;
+    return { dir: dir ?? MYGORT_E2E_DIR, suffix: MYGORT_E2E_SUFFIX };
   }
-  // İmzası silinmiş eski MyCL şablonu ya da `.e2e` deseni kuran kullanıcı dosyası: ek desene uymalı, yoksa
+  // İmzası silinmiş eski MyGort şablonu ya da `.e2e` deseni kuran kullanıcı dosyası: ek desene uymalı, yoksa
   // Playwright testMatch ile dosyayı eler ("No tests found").
   const testMatch = content.match(/testMatch\s*:\s*['"`]([^'"`]+)['"`]/)?.[1] ?? "";
-  const suffix = /\.e2e\b/.test(testMatch) ? MYCL_E2E_SUFFIX : ".spec.ts";
+  const suffix = /\.e2e\b/.test(testMatch) ? MYGORT_E2E_SUFFIX : ".spec.ts";
   return { dir: dir ?? "tests", suffix };
 }
 
@@ -890,7 +890,7 @@ export async function resolveE2eLayout(projectRoot: string): Promise<E2eLayout> 
 /**
  * Prompt 275: projede şu an duran E2E testleri (proje köküne göreli, sıralı). Faz 3'te, istek kod yazılmadan çağrılır: hepsi bu
  * istekten önce var olan testtir. E2E testleri ürün kodunu içe aktarmadığı için bağımlılık grafiği onları bulmaz (deneme 295:
- * eski E2E testleri eski test listesinde yoktu, Faz 8 güncellemedi). MyCL'in imzalı iskele içeriği eski test değildir. Klasör
+ * eski E2E testleri eski test listesinde yoktu, Faz 8 güncellemedi). MyGort'in imzalı iskele içeriği eski test değildir. Klasör
  * yoksa boş; başka okuma hatası fırlatılır (çağıran görünür yazar).
  */
 export async function listOldE2eTests(projectRoot: string): Promise<string[]> {
@@ -904,35 +904,35 @@ export async function listOldE2eTests(projectRoot: string): Promise<string[]> {
     const rel = `${layout.dir}/${String(n).split("\\").join("/")}`;
     if (!rel.endsWith(layout.suffix) || rel.includes("node_modules/")) continue;
     const text = await readFile(join(projectRoot, rel), "utf-8");
-    if (!isMyclScaffoldContent(text)) out.push(rel);
+    if (!isMyGortScaffoldContent(text)) out.push(rel);
   }
   return out.sort();
 }
 
 /** Doğrulama ajanının ürettiği E2E dosyalarının ilk satırı (verify-feature.ts sistem prompt'u). */
-export const MYCL_GENERATED_E2E_MARK = "// MyCL generated E2E";
+export const MYGORT_GENERATED_E2E_MARK = "// MyGort generated E2E";
 
 /**
- * SAF (prompt 287): MyCL'in imzalı gerçek uygulama doğrulama testinin yazıldığı isteğin iter-spec etiketi. Ad `bug-<istek damgası>`
- * ile başlar (`verifySpecSlug`), ilk satır MyCL imzasıdır; değilse null.
+ * SAF (prompt 287): MyGort'in imzalı gerçek uygulama doğrulama testinin yazıldığı isteğin iter-spec etiketi. Ad `bug-<istek damgası>`
+ * ile başlar (`verifySpecSlug`), ilk satır MyGort imzasıdır; değilse null.
  */
 export function verifySpecLabel(rel: string, content: string): string | null {
   const m = /^bug-(\d{12,})(?:[-.])/.exec(rel.split(/[\\/]/).pop() ?? "");
-  if (!m || !content.replace(/^﻿/, "").trimStart().startsWith(MYCL_GENERATED_E2E_MARK)) return null;
+  if (!m || !content.replace(/^﻿/, "").trimStart().startsWith(MYGORT_GENERATED_E2E_MARK)) return null;
   return formatIterationTs(Number(m[1]));
 }
 
 /**
- * Eski düzenden taşıma (2026-11-28, koşu 42). Eskiden MyCL E2E dosyalarını `tests/` altına `.spec.ts`
- * adıyla yazardı; orası projenin birim testleriyle ortak. YALNIZ MyCL imzalı dosyalara dokunulur:
+ * Eski düzenden taşıma (2026-11-28, koşu 42). Eskiden MyGort E2E dosyalarını `tests/` altına `.spec.ts`
+ * adıyla yazardı; orası projenin birim testleriyle ortak. YALNIZ MyGort imzalı dosyalara dokunulur:
  *  - scaffold imzalı (ya da imza öncesi sürümün kalıbına uyan) `tests/smoke.spec.ts` → silinir (yerine yeni
  *    klasöre güncel şablon yazılır);
- *  - doğrulama ajanının ürettiği testler (ilk satır `// MyCL generated E2E`) → yeni klasöre yeni ekle
+ *  - doğrulama ajanının ürettiği testler (ilk satır `// MyGort generated E2E`) → yeni klasöre yeni ekle
  *    taşınır (göreli importlar aynı derinlikte kalır); hedef zaten varsa yeni düzendeki kazanır, eski silinir.
- * İmzasız dosyalara dokunulmaz. Yalnız `tests/` klasörünün kendisi taranır (MyCL yalnız oraya yazardı).
+ * İmzasız dosyalara dokunulmaz. Yalnız `tests/` klasörünün kendisi taranır (MyGort yalnız oraya yazardı).
  * Dönüş: yapılan işlerin kısa listesi (log + kullanıcı mesajı).
  */
-async function migrateLegacyMyclE2e(projectRoot: string, layout: E2eLayout): Promise<string[]> {
+async function migrateLegacyMyGortE2e(projectRoot: string, layout: E2eLayout): Promise<string[]> {
   if (layout.dir === "tests") return [];
   const legacyDir = join(projectRoot, "tests");
   let entries: Array<{ name: string; isFile: boolean }>;
@@ -951,14 +951,14 @@ async function migrateLegacyMyclE2e(projectRoot: string, layout: E2eLayout): Pro
     } catch {
       continue;
     }
-    // İmzasız eski MyCL smoke'u (imza öncesi sürüm, isLegacyMyclSmoke) eski kod zaten MyCL'in sayıp üzerine
+    // İmzasız eski MyGort smoke'u (imza öncesi sürüm, isLegacyMyGortSmoke) eski kod zaten MyGort'in sayıp üzerine
     // yazıyordu; aynı güvenle silinir — yoksa birim test koşucusu onu toplamaya devam ederdi.
-    if (e.name === "smoke.spec.ts" && (hasMyclMarker(content) || isLegacyMyclSmoke(content))) {
+    if (e.name === "smoke.spec.ts" && (hasMyGortMarker(content) || isLegacyMyGortSmoke(content))) {
       await unlink(src);
       done.push(`tests/${e.name} silindi`);
       continue;
     }
-    if (content.replace(/^﻿/, "").trimStart().startsWith(MYCL_GENERATED_E2E_MARK)) {
+    if (content.replace(/^﻿/, "").trimStart().startsWith(MYGORT_GENERATED_E2E_MARK)) {
       const targetRel = e2eSpecPath(layout, e.name.slice(0, -".spec.ts".length));
       const target = join(projectRoot, targetRel);
       if (await pathExists(target)) {
@@ -974,7 +974,7 @@ async function migrateLegacyMyclE2e(projectRoot: string, layout: E2eLayout): Pro
   return done;
 }
 
-/** MyCL yerleşimi dışında kalan (artık Faz 16'da koşmayan) imzasız Playwright testlerinin klasörleri. */
+/** MyGort yerleşimi dışında kalan (artık Faz 16'da koşmayan) imzasız Playwright testlerinin klasörleri. */
 async function foreignPlaywrightDirs(projectRoot: string, layout: E2eLayout): Promise<string[]> {
   const out: string[] = [];
   for (const d of ["tests", "e2e", "playwright"]) {
@@ -990,9 +990,9 @@ async function foreignPlaywrightDirs(projectRoot: string, layout: E2eLayout): Pr
  * Kurallar:
  *  - İmzasız ayar dosyası (kullanıcı/ajan) KORUNUR; smoke onun testDir'ine `.spec.ts` adıyla yazılır
  *    (orada Playwright testi yoksa).
- *  - MyCL ayar dosyası `mycl-e2e/*.e2e.ts`'e bakar; smoke orada HER ZAMAN bulunur.
+ *  - MyGort ayar dosyası `mygort-e2e/*.e2e.ts`'e bakar; smoke orada HER ZAMAN bulunur.
  *  - İmzalı dosya YALNIZ imzadaki sürüm eskiyse yenilenir (bkz. isScaffoldOutdated).
- *  - MyCL ayar dosyası geçerliyse eski düzendeki (`tests/`) imzalı dosyalar taşınır/silinir.
+ *  - MyGort ayar dosyası geçerliyse eski düzendeki (`tests/`) imzalı dosyalar taşınır/silinir.
  *
  * Dev server `defaultPort`'ta çalışıyorsa smoke pass; çalışmıyorsa anlamlı fail.
  */
@@ -1026,9 +1026,9 @@ export async function ensurePlaywrightScaffold(
     passPort: shouldPassPortEnv(script, resolved?.scripts ?? {}),
   };
   if (existingConfig !== null) {
-    if (hasMyclMarker(existingConfig)) {
+    if (hasMyGortMarker(existingConfig)) {
       configIsStale = isScaffoldOutdated(existingConfig) || configInputsChanged(existingConfig, inputs);
-    } else if (isLegacyMyclConfig(existingConfig)) {
+    } else if (isLegacyMyGortConfig(existingConfig)) {
       configIsStale = true;
       legacyRefresh = true;
       log.info("playwright-setup", "legacy config detected — will refresh", { path: existingConfigPath });
@@ -1043,7 +1043,7 @@ export async function ensurePlaywrightScaffold(
   const layout: E2eLayout = configUnreadable
     ? { dir: "tests", suffix: ".spec.ts" }
     : layoutFromConfig(finalConfig);
-  const myclOwned = finalConfig !== null && hasMyclMarker(finalConfig);
+  const mygortOwned = finalConfig !== null && hasMyGortMarker(finalConfig);
   const specRel = e2eSpecPath(layout, "smoke");
   const specPath = join(projectRoot, specRel);
 
@@ -1051,9 +1051,9 @@ export async function ensurePlaywrightScaffold(
   if (specExists) {
     try {
       const existing = await readFile(specPath, "utf-8");
-      if (hasMyclMarker(existing)) {
+      if (hasMyGortMarker(existing)) {
         specIsStale = isScaffoldOutdated(existing);
-      } else if (isLegacyMyclSmoke(existing)) {
+      } else if (isLegacyMyGortSmoke(existing)) {
         specIsStale = true;
         legacyRefresh = true;
         log.info("playwright-setup", "legacy smoke detected — will refresh", { path: specPath });
@@ -1062,12 +1062,12 @@ export async function ensurePlaywrightScaffold(
       specIsStale = false;
     }
   }
-  // MyCL klasörü MyCL'indir → smoke her zaman orada olur. İmzasız ayar dosyasında eski kural: o testDir'de
+  // MyGort klasörü MyGort'indir → smoke her zaman orada olur. İmzasız ayar dosyasında eski kural: o testDir'de
   // çalışabilir bir Playwright testi yoksa smoke yazılır (genel hasTests Vitest dosyalarını da görebilir).
-  const hasTestInDir = myclOwned
+  const hasTestInDir = mygortOwned
     ? false
     : await scanForTests(join(projectRoot, layout.dir), 2, { reads: MAX_FILE_READS });
-  const writeSpec = specIsStale || (!specExists && (myclOwned || !hasTestInDir));
+  const writeSpec = specIsStale || (!specExists && (mygortOwned || !hasTestInDir));
 
   let migrated: string[] = [];
   try {
@@ -1080,9 +1080,9 @@ export async function ensurePlaywrightScaffold(
       await writeFile(specPath, renderSmokeSpec(), "utf-8");
       log.info("playwright-setup", `wrote ${specRel}`, { specPath, refresh: specIsStale });
     }
-    if (myclOwned) {
-      migrated = await migrateLegacyMyclE2e(projectRoot, layout);
-      if (migrated.length > 0) log.info("playwright-setup", "migrated legacy MyCL e2e files", { migrated });
+    if (mygortOwned) {
+      migrated = await migrateLegacyMyGortE2e(projectRoot, layout);
+      if (migrated.length > 0) log.info("playwright-setup", "migrated legacy MyGort e2e files", { migrated });
     }
   } catch (err) {
     const e = err as { message?: string };
@@ -1103,12 +1103,12 @@ export async function ensurePlaywrightScaffold(
     ? "Playwright test dosyaları güncellendi (yeni sürüme yükseltildi)."
     : "Playwright test kurulumu otomatik yapıldı (ayar dosyası + örnek test).";
   if (migrated.length > 0) message += ` Eski düzenden taşındı: ${migrated.join("; ")}.`;
-  // Görünür not (sessiz davranış değişikliği yok): MyCL ayar dosyası yalnız kendi klasörüne baktığından
+  // Görünür not (sessiz davranış değişikliği yok): MyGort ayar dosyası yalnız kendi klasörüne baktığından
   // başka klasörlerdeki imzasız Playwright testleri Faz 16'da koşmaz. Yalnız bir şey yazıldığında söylenir.
-  if (myclOwned && (writeConfig || migrated.length > 0)) {
+  if (mygortOwned && (writeConfig || migrated.length > 0)) {
     const foreign = await foreignPlaywrightDirs(projectRoot, layout);
     if (foreign.length > 0) {
-      message += ` Not: ${foreign.join(", ")} altındaki Playwright testleri Faz 16'da koşmaz — MyCL ayar dosyası yalnız \`${layout.dir}/*${layout.suffix}\` dosyalarını koşar; koşmaları için o klasöre o adla taşıyın.`;
+      message += ` Not: ${foreign.join(", ")} altındaki Playwright testleri Faz 16'da koşmaz — MyGort ayar dosyası yalnız \`${layout.dir}/*${layout.suffix}\` dosyalarını koşar; koşmaları için o klasöre o adla taşıyın.`;
     }
   }
   return { ok: true, action: "scaffolded", message };
@@ -1117,12 +1117,12 @@ export async function ensurePlaywrightScaffold(
 // ---------------------------------------------------------------------------
 // Auth template (v15.8, 2026-05-28)
 //
-// Smoke test login flow için credentials okur. Bu helper `<project>/.mycl/
+// Smoke test login flow için credentials okur. Bu helper `<project>/.mygort/
 // auth.json` template'i yazar (placeholder values). Kullanıcı dosyayı düzenler
 // → smoke test loginPath'e gider, formu doldurur, devam eder.
 //
-// Güvenlik: dosya chmod 0600 yazılır. `.mycl/.gitignore`'a otomatik ekleme
-// `ensureMyclGitignore` ile yapılır (auth.json secret'leri leak etmesin).
+// Güvenlik: dosya chmod 0600 yazılır. `.mygort/.gitignore`'a otomatik ekleme
+// `ensureMyGortGitignore` ile yapılır (auth.json secret'leri leak etmesin).
 // ---------------------------------------------------------------------------
 
 export type AuthTemplateAction = "written" | "exists" | "failed";
@@ -1136,8 +1136,8 @@ export interface AuthTemplateResult {
 
 function renderAuthTemplate(): string {
   return `{
-  "_comment": "MyCL Studio auth.json — Phase 16 smoke test login flow için credentials. Bu dosya .gitignore'da olmalı. chmod 0600.",
-  "_marker": "MyCL auth template v15.8 — placeholders are detected; replace them with real values to enable login.",
+  "_comment": "MyGort Studio auth.json — Phase 16 smoke test login flow için credentials. Bu dosya .gitignore'da olmalı. chmod 0600.",
+  "_marker": "MyGort auth template v15.8 — placeholders are detected; replace them with real values to enable login.",
   "username": "<EMAIL_OR_USERNAME>",
   "password": "<PASSWORD>",
   "loginPath": "/login",
@@ -1150,26 +1150,26 @@ function renderAuthTemplate(): string {
 }
 
 /**
- * `.mycl/auth.json` template yaz (yoksa). chmod 0600. .gitignore guard.
+ * `.mygort/auth.json` template yaz (yoksa). chmod 0600. .gitignore guard.
  */
 export async function ensureAuthTemplate(
   projectRoot: string,
 ): Promise<AuthTemplateResult> {
-  const myclDir = join(projectRoot, ".mycl");
-  const authPath = join(myclDir, "auth.json");
+  const mygortDir = join(projectRoot, ".mygort");
+  const authPath = join(mygortDir, "auth.json");
   try {
-    await mkdir(myclDir, { recursive: true });
+    await mkdir(mygortDir, { recursive: true });
     // v15.8 (2026-05-28): .gitignore koruması HER ÇAĞRIDA çalıştırılır
     // (QC bulgusu: manuel auth.json yazılırsa gitignore'a eklenmiyordu →
     // secret leak riski). Idempotent — dup entry eklemez.
-    await ensureMyclGitignore(projectRoot).catch((err: unknown) =>
+    await ensureMyGortGitignore(projectRoot).catch((err: unknown) =>
       log.warn("playwright-setup", "gitignore write failed (non-fatal)", err),
     );
     if (await pathExists(authPath)) {
       return {
         ok: true,
         action: "exists",
-        message: ".mycl/auth.json mevcut.",
+        message: ".mygort/auth.json mevcut.",
       };
     }
     // v15.8 (2026-05-28): Cross-platform chmod — Windows'ta `mode` field
@@ -1190,7 +1190,7 @@ export async function ensureAuthTemplate(
         log.warn("playwright-setup", "chmod 0600 failed (non-fatal)", err);
       }
     }
-    log.info("playwright-setup", "wrote .mycl/auth.json template", {
+    log.info("playwright-setup", "wrote .mygort/auth.json template", {
       authPath,
       platform: process.platform,
     });
@@ -1199,8 +1199,8 @@ export async function ensureAuthTemplate(
       action: "written",
       message:
         process.platform === "win32"
-          ? "🔐 `.mycl/auth.json` oluşturuldu — login varsa username/password alanlarını gerçek değerlerle güncelleyin, sonra Phase 16'yı tekrar çalıştırın. (Windows: dosya izinleri korunamıyor; secret'i public repo'ya commit etmeyin.)"
-          : "🔐 `.mycl/auth.json` oluşturuldu — login varsa username/password alanlarını gerçek değerlerle güncelleyin, sonra Phase 16'yı tekrar çalıştırın.",
+          ? "🔐 `.mygort/auth.json` oluşturuldu — login varsa username/password alanlarını gerçek değerlerle güncelleyin, sonra Phase 16'yı tekrar çalıştırın. (Windows: dosya izinleri korunamıyor; secret'i public repo'ya commit etmeyin.)"
+          : "🔐 `.mygort/auth.json` oluşturuldu — login varsa username/password alanlarını gerçek değerlerle güncelleyin, sonra Phase 16'yı tekrar çalıştırın.",
     };
   } catch (err) {
     const e = err as { message?: string };
@@ -1208,19 +1208,19 @@ export async function ensureAuthTemplate(
     return {
       ok: false,
       action: "failed",
-      message: ".mycl/auth.json yazılamadı.",
+      message: ".mygort/auth.json yazılamadı.",
       error: String(e.message ?? err).slice(0, 400),
     };
   }
 }
 
 /**
- * `.mycl/.gitignore` dosyası — auth.json + state backup'lar secret leak'ini
+ * `.mygort/.gitignore` dosyası — auth.json + state backup'lar secret leak'ini
  * engelle. Idempotent — mevcut dosyaya append eder, dup kontrol yapar.
  */
-async function ensureMyclGitignore(projectRoot: string): Promise<void> {
-  const myclDir = join(projectRoot, ".mycl");
-  const gitignorePath = join(myclDir, ".gitignore");
+async function ensureMyGortGitignore(projectRoot: string): Promise<void> {
+  const mygortDir = join(projectRoot, ".mygort");
+  const gitignorePath = join(mygortDir, ".gitignore");
   const required = ["auth.json", "state.json.backup.*", "*.tmp"];
   let existing = "";
   try {
@@ -1240,27 +1240,27 @@ async function ensureMyclGitignore(projectRoot: string): Promise<void> {
   }
   if (!changed) return;
   const header =
-    "# MyCL Studio — auto-managed gitignore. Don't commit secrets (auth.json).\n";
+    "# MyGort Studio — auto-managed gitignore. Don't commit secrets (auth.json).\n";
   const content = header + Array.from(lines).join("\n") + "\n";
   await writeFile(gitignorePath, content, "utf-8");
-  log.info("playwright-setup", "wrote .mycl/.gitignore", { gitignorePath });
+  log.info("playwright-setup", "wrote .mygort/.gitignore", { gitignorePath });
 }
 
 // ---------------------------------------------------------------------------
 // Faz 16 doğrulama değerlendirmesi (v15.8, 2026-05-30)
 //
-// "Dürüst raporlama" için: Faz 16 (E2E) geçince MyCL'in ne doğruladığını
+// "Dürüst raporlama" için: Faz 16 (E2E) geçince MyGort'in ne doğruladığını
 // dürüstçe söyleyebilmek lazım. İki sinyal:
-//   - smokeKind: çalışan Playwright testi MyCL'in yer tutucu duman testi mi
+//   - smokeKind: çalışan Playwright testi MyGort'in yer tutucu duman testi mi
 //     yoksa kullanıcının gerçek testi mi.
-//   - authStatus: .mycl/auth.json gerçek mi, yer tutucu mu, yok mu (giriş
+//   - authStatus: .mygort/auth.json gerçek mi, yer tutucu mu, yok mu (giriş
 //     gerçekten yapıldı mı sinyali).
 //
 // ÖNEMLİ: test framework'ü dosya adından DEĞİL içerikten ayırt edilir
 // (`@playwright/test` imzası). Vitest `.test.js` dosyaları yanlışlıkla
 // "gerçek e2e testi" sayılmaz (eski memory kuralı).
 // ---------------------------------------------------------------------------
-// (MYCL_MARKER_PREFIX yukarıda MYCL_SCAFFOLD_MARKER ile birlikte tanımlı.)
+// (MYGORT_MARKER_PREFIX yukarıda MYGORT_SCAFFOLD_MARKER ile birlikte tanımlı.)
 
 export type SmokeKind = "placeholder" | "real" | "none";
 export type AuthStatus = "configured" | "placeholder" | "none";
@@ -1316,11 +1316,11 @@ async function collectTestFiles(
 }
 
 async function assessSmokeKind(projectRoot: string): Promise<SmokeKind> {
-  // MyCL ayar dosyası geçerliyse Faz 16 YALNIZ MyCL klasörünü koşar (2026-11-28) → yalnız orayı say;
+  // MyGort ayar dosyası geçerliyse Faz 16 YALNIZ MyGort klasörünü koşar (2026-11-28) → yalnız orayı say;
   // başka klasördeki koşmayan bir Playwright testi "gerçek test koştu" diye raporlanmasın (dürüst not).
   const cfg = await readPlaywrightConfig(projectRoot);
   const files =
-    cfg !== null && hasMyclMarker(cfg)
+    cfg !== null && hasMyGortMarker(cfg)
       ? await collectTestFiles(projectRoot, [layoutFromConfig(cfg).dir], false)
       : await collectTestFiles(projectRoot);
   let anyPlaywright = false;
@@ -1335,16 +1335,16 @@ async function assessSmokeKind(projectRoot: string): Promise<SmokeKind> {
     // Sadece gerçek Playwright testleri sayılır (içerik imzası — Vitest hariç).
     if (!/@playwright\/test/.test(content)) continue;
     anyPlaywright = true;
-    if (!hasMyclMarker(content)) anyReal = true;
+    if (!hasMyGortMarker(content)) anyReal = true;
   }
   if (!anyPlaywright) return "none";
-  // Kullanıcının gerçek (MyCL imzası olmayan) Playwright testi varsa "real".
-  // Yalnızca MyCL yer tutucu(lar) varsa "placeholder".
+  // Kullanıcının gerçek (MyGort imzası olmayan) Playwright testi varsa "real".
+  // Yalnızca MyGort yer tutucu(lar) varsa "placeholder".
   return anyReal ? "real" : "placeholder";
 }
 
 async function assessAuthStatus(projectRoot: string): Promise<AuthStatus> {
-  const authPath = join(projectRoot, ".mycl", "auth.json");
+  const authPath = join(projectRoot, ".mygort", "auth.json");
   try {
     const raw = await readFile(authPath, "utf-8");
     const cfg = JSON.parse(raw) as { username?: string; password?: string };
@@ -1376,13 +1376,13 @@ export async function assessPhase16Verification(
  * SAF: Playwright ayar dosyası dev sunucusunu KENDİSİ yönetiyor mu (`webServer` bloğu)?
  *
  * NEDEN (2026-09-19, canlı kanıt: cüzdan projesi): Faz 16 hazırlığı sunucuyu hiç kendisi başlatmıyor;
- * tek güvencesi ayar dosyasına `webServer` koymak. Ama dosya MyCL imzası taşımıyorsa — ki kod yazan
+ * tek güvencesi ayar dosyasına `webServer` koymak. Ama dosya MyGort imzası taşımıyorsa — ki kod yazan
  * ajan kendi ayar dosyasını yazdığında böyle olur — "kullanıcının dosyası" sayılıp ona dokunulmuyor.
  * Sonuç: sunucu yok, E2E her seferinde `ERR_CONNECTION_REFUSED` ile düşüyor ve kanıt taşıyan faz
  * olduğu için akış orada takılıyor. Uygulamada hiçbir sorun yokken.
  *
- * Bu fonksiyon yalnız "dosya sunucuyu yönetiyor mu" sorusunu cevaplar. Yönetiyorsa MyCL KARIŞMAZ
- * (aynı porta iki süreç çakışır); yönetmiyorsa sunucuyu MyCL garanti eder. Dosyaya dokunulmaz.
+ * Bu fonksiyon yalnız "dosya sunucuyu yönetiyor mu" sorusunu cevaplar. Yönetiyorsa MyGort KARIŞMAZ
+ * (aynı porta iki süreç çakışır); yönetmiyorsa sunucuyu MyGort garanti eder. Dosyaya dokunulmaz.
  */
 export function configManagesServer(configContent: string): boolean {
   return configContent.includes("webServer:") || configContent.includes("webServer :");

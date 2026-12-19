@@ -14,7 +14,20 @@ import type {
 } from "../types/events";
 import { isAutoUpdateOnBootEnabled } from "./UpdateButton";
 import { Phase8WriterSettings, type OllamaModelsState } from "./Phase8WriterSettings";
-import type { HeatGuardStatus, Phase8WriterConfig } from "../types/events";
+import {
+  buildMagnitudeTeamDefaults,
+  MAGNITUDE_TEAM,
+  MagnitudeOptGroup,
+  MagnitudeSettings,
+  useMagnitudeDraft,
+} from "./MagnitudeSettings";
+import type {
+  HeatGuardStatus,
+  MagnitudeConfig,
+  MagnitudeModelsState,
+  Phase8WriterConfig,
+  PhaseModels,
+} from "../types/events";
 
 /**
  * Hakkında tab'ında auto-update toggle — localStorage flag (L8).
@@ -26,7 +39,7 @@ function AutoUpdateToggle() {
     const v = e.target.checked;
     setEnabled(v);
     try {
-      localStorage.setItem("mycl.auto_update_on_boot", v ? "true" : "false");
+      localStorage.setItem("mygort.auto_update_on_boot", v ? "true" : "false");
     } catch {
       // localStorage erişimi başarısızsa sessizce yut
     }
@@ -78,6 +91,10 @@ interface Props {
       tierEffort?: TierEffortMap;
       /** Prompt 219: sınıf başına ultracode anahtarı; false o sınıfı kapatır. */
       tierUltracode?: TierUltracodeMap;
+      /** Faz bazlı model seçimi. */
+      phaseModels?: PhaseModels;
+      /** Magnitude lokal sunucu ayarları. */
+      magnitude?: MagnitudeConfig;
     },
   ) => void;
   /** v15.8: rol başına backend (api/cli) mevcut değerleri — seçiciler için. */
@@ -106,7 +123,7 @@ interface Props {
     parallel_task_batching?: boolean;
     turkish?: boolean;
   }) => void;
-  /** Bağlam sadeleştirme doktoru: enjekte-bağlamı ölç + kesim öner (non-destructive; chat + .mycl raporu). */
+  /** Bağlam sadeleştirme doktoru: enjekte-bağlamı ölç + kesim öner (non-destructive; chat + .mygort raporu). */
   onRunContextTrim?: () => void;
   /** Prompt 233: Faz 8 kod yazarı ayarı ve Ollama'nın model listesi. */
   phase8Writer?: Phase8WriterConfig | null;
@@ -131,6 +148,13 @@ interface Props {
   currentAgentTeamsOptIn?: boolean;
   /** v15.14 (F2): mevcut prompt cache ömrü (5m/1h). */
   currentCacheTtl?: "5m" | "1h";
+  /** Faz bazlı model seçimi. */
+  currentPhaseModels?: PhaseModels;
+  /** Magnitude lokal sunucu ayarları. */
+  currentMagnitude?: MagnitudeConfig;
+  /** Canlı Magnitude model listesi + durum. */
+  magnitudeModels?: MagnitudeModelsState | null;
+  onListMagnitudeModels?: (url?: string) => void;
 }
 
 function ModelDropdown({
@@ -140,6 +164,7 @@ function ModelDropdown({
   loading,
   onChange,
   onRefresh,
+  magnitudeLive = null,
 }: {
   label: string;
   selected: string | undefined;
@@ -147,6 +172,8 @@ function ModelDropdown({
   loading: boolean;
   onChange: (id: string) => void;
   onRefresh: () => void;
+  /** Canlı Magnitude model listesi; Magnitude seçenekleri yalnız buradan gelir. */
+  magnitudeLive?: MagnitudeModelsState | null;
 }) {
   // YZLLM 2026-06-16 ("merdiven kullanmıcaz"): model seçimi artık kullanıcıya AÇIK — picker kilidi kaldırıldı.
   // İş-türü hangi tier'ı kullanacağına karar verir (TASK_RELEVANCE), tier'ın modeli buradan seçilir (config kral).
@@ -170,6 +197,7 @@ function ModelDropdown({
           style={{ flex: 1, fontFamily: "var(--font-mono)", fontSize: 12 }}
         >
           {!selected && <option value="">— seçin —</option>}
+          <MagnitudeOptGroup live={magnitudeLive} selected={selected} />
           <optgroup label="Claude (Anthropic)">
             {models.map((m) => (
               <option key={m.id} value={m.id}>
@@ -232,13 +260,12 @@ export function Settings({
   currentTierEffort,
   currentTierUltracode,
   currentBackends,
-  currentDesignWorkflow,
-  currentAgentTeamsOptIn,
-  currentCacheTtl,
+  currentDesignWorkflow, currentAgentTeamsOptIn, currentCacheTtl,
+  currentPhaseModels, currentMagnitude, magnitudeModels, onListMagnitudeModels,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [translatorSel, setTranslatorSel] = useState<string>(
-    currentSelected?.translator ?? "",
+    currentSelected?.translator || MAGNITUDE_TEAM.E4B,
   );
   const [mainSel, setMainSel] = useState<string>(currentSelected?.main ?? "");
   // v15.5 Orkestrator agent — opsiyonel; boş bırakılırsa main model fallback.
@@ -277,6 +304,7 @@ export function Settings({
   const [agentTeamsOptInSel] = useState<boolean>(currentAgentTeamsOptIn ?? false);
   // v15.14 (F2): prompt cache ömrü (5m/1h).
   const [cacheTtlSel, setCacheTtlSel] = useState<"5m" | "1h">(currentCacheTtl ?? "5m");
+  const { phaseModelsSel, setPhaseModelsSel, magnitudeSel, setMagnitudeSel, setPhaseModel } = useMagnitudeDraft(currentPhaseModels, currentMagnitude);
 
   // API Keys form state
   const [apiKeyTranslator, setApiKeyTranslator] = useState("");
@@ -296,16 +324,18 @@ export function Settings({
       if (modelsMain.models.length === 0 && !modelsMain.loading) {
         onFetchModels("main", false);
       }
+      if (!magnitudeModels) onListMagnitudeModels?.(magnitudeSel.url);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, tab]);
 
   // Current selected değişince form state'i güncelle.
   useEffect(() => {
-    setTranslatorSel(currentSelected?.translator ?? "");
+    setTranslatorSel(currentSelected?.translator || MAGNITUDE_TEAM.E4B);
     setMainSel(currentSelected?.main ?? "");
     setOrchestratorSel(currentSelected?.orchestrator ?? "");
   }, [currentSelected]);
+
   // v15.8: efor prop'u değişince senkronize et.
   useEffect(() => {
     if (effort) setEffortSel(effort);
@@ -427,31 +457,27 @@ export function Settings({
           {tab === "models" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>
-                Translator: Phase 1 (askq) + TR↔EN çeviri için kullanılır. Main: Phase 4/9
-                (production, codegen) için kullanılır. Liste Anthropic API'den çekilir; API anahtarı
-                yoksa MyCL'in yerleşik model kataloğu gösterilir.
+                Tercüman (Translator): yalnız seninle konuşurken senin dilin ile İngilizce arasında
+                çevirir; bunun dışında sistem İngilizce ilerler. Main: Phase 4/9 (production, codegen)
+                için kullanılır. Listelerde Magnitude lokal modelleri ve Claude modelleri birlikte
+                gösterilir; Claude listesi Anthropic API'den çekilir, API anahtarı yoksa MyGort'in
+                yerleşik model kataloğu gösterilir.
               </p>
               <div>
-                {/* YZLLM 2026-06-11: Translator modeli değiştirilemez. Prompt 214: dengeli sınıfın modeli (iş tablosunun
-                    çeviri satırı; teknik token'lar verbatim geçer). Backend (API/Abonelik) seçilebilir. */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <span style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                    Translator Modeli
-                  </span>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: "var(--fg-dim)",
-                      padding: "7px 9px",
-                      border: "1px solid var(--fg-dim)",
-                      borderRadius: 4,
-                      opacity: 0.7,
-                      fontFamily: "var(--font-mono)",
-                    }}
-                    title="Çeviri dengeli sınıfın modeliyle yapılır. Değiştirilemez."
-                  >
-                    🔒 Sabit — dengeli sınıfın modeli (otomatik, değiştirilemez)
-                  </div>
+                {/* Ümit 2026-12-19: Tercüman modeli seçilebilir; varsayılan gemma 4 E4B (Magnitude lokal). */}
+                <div>
+                  <ModelDropdown
+                    label="Tercüman (Translator) Modeli"
+                    selected={translatorSel || MAGNITUDE_TEAM.E4B}
+                    models={modelsTranslator.models.length ? modelsTranslator.models : modelsMain.models}
+                    loading={modelsTranslator.loading}
+                    onChange={setTranslatorSel}
+                    onRefresh={() => onFetchModels("translator", true)} magnitudeLive={magnitudeModels ?? null}
+                  />
+                  <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
+                    Yalnız seninle konuşurken senin dilin ile İngilizce arasında çevirir; onun dışında
+                    sistem İngilizce ilerler. Varsayılan: gemma 4 E4B (Magnitude lokal).
+                  </p>
                 </div>
               </div>
               {/* Rol-başına SAĞLAYICI combobox'ı.
@@ -478,7 +504,10 @@ export function Settings({
                 ))}
                 <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "2px 0 0" }}>
                   Default Otomatik: abonelik (CLI) ile başlar, limit dolunca API'ye geçer, limit açılınca CLI'ye döner.
-                  API anahtarı yoksa API'ye geçilmez: MyCL bekler ve limit açılınca kaldığı yerden devam eder.
+                  API anahtarı yoksa API'ye geçilmez: MyGort bekler ve limit açılınca kaldığı yerden devam eder.
+                  <br />
+                  Bu seçim yalnız Claude modelleri içindir. Bir rol (Tercüman, Main, Orkestratör) için Magnitude lokal
+                  modeli seçilirse o rol bu ayardan bağımsız olarak Magnitude üzerinden yerelde çalışır.
                 </p>
               </div>
               {/* YZLLM 2026-06-16 ("merdiven kullanmıcaz"): Main + Orkestrator model seçimi AÇIK (kilit kaldırıldı).
@@ -490,7 +519,7 @@ export function Settings({
                   models={modelsMain.models}
                   loading={modelsMain.loading}
                   onChange={setMainSel}
-                  onRefresh={() => onFetchModels("main", true)}
+                  onRefresh={() => onFetchModels("main", true)} magnitudeLive={magnitudeModels ?? null}
                 />
               </div>
               <div>
@@ -500,7 +529,7 @@ export function Settings({
                   models={modelsMain.models}
                   loading={modelsMain.loading}
                   onChange={setOrchestratorSel}
-                  onRefresh={() => onFetchModels("main", true)}
+                  onRefresh={() => onFetchModels("main", true)} magnitudeLive={magnitudeModels ?? null}
                 />
               </div>
               <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: 0 }}>
@@ -568,7 +597,7 @@ export function Settings({
                 >
                   İş-seviyesi modelleri (boş = main)
                 </p>
-                {/* Prompt 214: iş sınıfı yalnız strong ve balanced (MyCL hiçbir işi düşük modelle koşturmaz). */}
+                {/* Prompt 214: iş sınıfı yalnız strong ve balanced (MyGort hiçbir işi düşük modelle koşturmaz). */}
                 {(["strong", "balanced"] as const).map((tier) => (
                   <div key={tier} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                     <span style={{ fontSize: 11, width: 72, color: "var(--fg-dim)" }}>{tier}</span>
@@ -578,6 +607,7 @@ export function Settings({
                       style={{ flex: 1 }}
                     >
                       <option value="">(main)</option>
+                      <MagnitudeOptGroup live={magnitudeModels ?? null} selected={modelTiersSel[tier]} />
                       <optgroup label="Claude (Anthropic)">
                         {modelsMain.models.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -642,6 +672,7 @@ export function Settings({
                   data-testid="settings-plan-model"
                 >
                   <option value="">— varsayılan —</option>
+                  <MagnitudeOptGroup live={magnitudeModels ?? null} selected={planModelSel} />
                   <optgroup label="Claude (Anthropic)">
                     {modelsMain.models.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -678,30 +709,25 @@ export function Settings({
                   1 saat: tekrar eden istem önekleri daha uzun cache'te kalır (cache-write 2x, cache-read 0.1x).
                 </p>
               </div>
+              <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} onApplyTeamDefaults={() => { const d = buildMagnitudeTeamDefaults(magnitudeModels ?? null); if (!d.available) return; setPhaseModelsSel((prev) => ({ ...prev, ...d.phaseModels })); if (d.translator) setTranslatorSel(d.translator); if (d.main) setMainSel(d.main); if (d.orchestrator) setOrchestratorSel(d.orchestrator); if (d.planModel) setPlanModelSel(d.planModel); setModelTiersSel((prev) => ({ ...prev, ...(d.tiers.strong ? { strong: d.tiers.strong } : {}), ...(d.tiers.balanced ? { balanced: d.tiers.balanced } : {}) })); setMagnitudeSel((p) => ({ ...p, enabled: true, n_ctx: 16384, unload_on_phase_change: true })); }} />
               <button
                 type="button"
                 className="primary"
                 disabled={!modelsValid || savingModels}
                 onClick={() =>
                   onSaveModels(
-                    translatorSel,
-                    mainSel,
-                    orchestratorSel.trim() || undefined,
-                    effortSel,
-                    backends,
-                    modelTiersSel,
-                    designWorkflowSel,
-                    agentTeamsOptInSel,
-                    cacheTtlSel,
+                    translatorSel, mainSel, orchestratorSel.trim() || undefined,
+                    effortSel, backends, modelTiersSel,
+                    designWorkflowSel, agentTeamsOptInSel, cacheTtlSel,
                     {
                       planModel: planModelSel,
-                      // Boş metin BİLEREK gider: "(genel efor)" o sınıfı temizler.
                       tierEffort: { strong: tierEffortSel.strong ?? "", balanced: tierEffortSel.balanced ?? "" },
-                      // Prompt 219: false BİLEREK gider — boş kutu o sınıfın ultracode'unu kapatır.
                       tierUltracode: {
                         strong: tierUltracodeSel.strong === true,
                         balanced: tierUltracodeSel.balanced === true,
                       },
+                      phaseModels: phaseModelsSel,
+                      magnitude: magnitudeSel,
                     },
                   )
                 }
@@ -821,7 +847,7 @@ export function Settings({
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 13, color: "var(--fg-bright)" }}>🇹🇷 Türkçe</div>
                   <div style={{ fontSize: 11, color: "var(--fg-dim)", marginTop: 2 }}>
-                    Açıkken çevirmen atlanır, MyCL modellerle Türkçe konuşur. Kapalı: modeller İngilizce çalışır,
+                    Açıkken çevirmen atlanır, MyGort modellerle Türkçe konuşur. Kapalı: modeller İngilizce çalışır,
                     araya çevirmen girer.
                   </div>
                 </div>
@@ -991,7 +1017,7 @@ export function Settings({
               <Phase8WriterSettings
                 value={phase8Writer ?? null}
                 heatGuard={heatGuard ?? null}
-                models={ollamaModels ?? null}
+                models={ollamaModels ?? null} magnitudeModels={magnitudeModels ?? null} onListMagnitudeModels={onListMagnitudeModels}
                 onSave={(w) => onSavePhase8Writer?.(w)}
                 onListModels={(url) => onListOllamaModels?.(url)}
               />
@@ -1042,16 +1068,16 @@ export function Settings({
 
           {tab === "about" && (
             <div style={{ fontSize: 12, color: "var(--fg-dim)", lineHeight: 1.7 }}>
-              <p><strong style={{ color: "var(--fg-bright)" }}>MyCL Studio v14</strong> · 0.1.0-e1</p>
+              <p><strong style={{ color: "var(--fg-bright)" }}>MyGort Studio v14</strong> · 0.1.0-e1</p>
               <AutoUpdateToggle />
               <p style={{ marginTop: 12 }}>Log dosyaları:</p>
               <ul style={{ fontFamily: "var(--font-mono)", fontSize: 11, paddingLeft: 18 }}>
-                <li>~/.mycl/trace.log (boot)</li>
-                <li>&lt;project&gt;/.mycl/trace.log (per-proje)</li>
-                <li>~/.mycl/tauri-stderr.log (Tauri Rust stderr)</li>
+                <li>~/.mygort/trace.log (boot)</li>
+                <li>&lt;project&gt;/.mygort/trace.log (per-proje)</li>
+                <li>~/.mygort/tauri-stderr.log (Tauri Rust stderr)</li>
               </ul>
-              <p>Ayarlar: ~/.mycl/config.json (chmod 600)</p>
-              <p>Secrets: ~/.mycl/secrets.json (chmod 600)</p>
+              <p>Ayarlar: ~/.mygort/config.json (chmod 600)</p>
+              <p>Secrets: ~/.mygort/secrets.json (chmod 600)</p>
             </div>
           )}
         </div>

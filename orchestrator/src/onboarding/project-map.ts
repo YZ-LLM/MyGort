@@ -1,4 +1,4 @@
-// onboarding/project-map — YABANCI projeye hakimiyet (MyCL'in yaratmadığı, ilk gördüğü proje).
+// onboarding/project-map — YABANCI projeye hakimiyet (MyGort'in yaratmadığı, ilk gördüğü proje).
 //
 // Felsefe (hafıza: project_onboard_existing_codebase): yabancı projede "neden" yoktur (decisions/handoff yok),
 // yalnız KOD + git vardır → hakimiyeti KODDAN türet. Ağır graph DB / paralel "dijital ikiz" YOK (turbogrep dersi);

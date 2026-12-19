@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runReasoning } from "../llm-reasoning.js";
 import { extractKindBlock } from "../cli-json.js";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import { selectModelForTask } from "../model-catalog.js";
 
 const REVIEW_SYSTEM = [
@@ -57,7 +57,7 @@ export function parseReviewResponse(text: string): ReviewResult {
  * {ok:true, issues:[]} (bloklamaz — mekanik kapılar sert durak). SALT-OKUNUR (kod yazmaz).
  */
 export async function reviewMergedModules(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   files: string[],
 ): Promise<ReviewResult> {

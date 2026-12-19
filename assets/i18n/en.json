@@ -52,7 +52,7 @@
       "template_load_failed": "Template load failed",
       "claude_api_failed": "Claude API failed",
       "intent_summary_missing": "intent_summary missing — Phase 1 must complete first",
-      "spec_md_required": "Phase 8 requires .mycl/spec.md (Phase 4 output)",
+      "spec_md_required": "Phase 8 requires .mygort/spec.md (Phase 4 output)",
       "stale_askq_answer": "Stale askq answer",
       "unknown_tool": "Unknown tool",
       "approve_before_spec_saved": "Approve called before spec was saved — state inconsistent"

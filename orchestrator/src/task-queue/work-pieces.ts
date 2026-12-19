@@ -9,13 +9,13 @@
 // girdi, farklı kayıt ve farklı sıralama kuralı taşır; ortak olan model çağrısı tek yerde kaldı (intake.ts `runSplitModel`).
 
 import { extractKindBlock } from "../cli-json.js";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import type { RequestedLanguage } from "../types.js";
 import { runSplitModel, textSimilarity } from "./intake.js";
 import { isStagedPiece, taskStatus } from "./store.js";
 import { MAX_TASK_AUTO_RETRIES, MAX_WORK_PIECES, type TaskQueueItem } from "./types.js";
 
-export const PIECE_SPLIT_PROMPT = `Sen MyCL'in iş parçası ayrıştırma yardımcısısın. Sana bir işin kullanıcı isteği ve Faz 2'nin zenginleştirilmiş özeti verilecek. Görevin, özetin içindeki AYRI işleri bulmak.
+export const PIECE_SPLIT_PROMPT = `Sen MyGort'in iş parçası ayrıştırma yardımcısısın. Sana bir işin kullanıcı isteği ve Faz 2'nin zenginleştirilmiş özeti verilecek. Görevin, özetin içindeki AYRI işleri bulmak.
 
 1. İş parçası, kendi başına teslim edilip test edilebilen, kullanıcının ayrı bir özellik olarak tanıyacağı iştir (kendi spec'i ve kendi testleri olur). Aynı özelliğin katmanları (arayüz + sunucu + veritabanı), alt adımları (ekle/sil/düzenle) ve ayrıntıları TEK parçadır. Kuşkuda TEK parça döndür; bölme uğruna bölme yok.
 2. Parçaları uygulanma sırasına koy: her parça yalnız kendinden ÖNCEKİ parçalara dayanabilir (örn. önce giriş, sonra girişe dayanan sayfa).
@@ -175,7 +175,7 @@ export function pieceLabel(task: Pick<TaskQueueItem, "text" | "piece_index" | "p
 
 /** Faz 2 sonucunu modelle parçalara ayırır; hata ya da okunamayan çıktı → null (kapı tek parçaya düşer, görünür not). */
 export async function proposeWorkPieces(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   userRequest: string,
   enrichedSummary: string,
@@ -303,7 +303,7 @@ export function pieceCodeBrief(p: {
       : "",
     `Write ALL files (code and tests) inside your scope paths: ${p.scope.join(", ")}.`,
     "Dependency folders (node_modules, virtual environments) are NOT present in this isolated copy and you must not install " +
-      "anything. If a test command cannot run here, do not try to fix that — MyCL runs the full test suite and checks the " +
+      "anything. If a test command cannot run here, do not try to fix that — MyGort runs the full test suite and checks the " +
       "criterion tests on the merged result.",
     p.note.trim(),
     `APPROVED SPEC:\n${p.spec}`,

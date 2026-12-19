@@ -1,5 +1,5 @@
-/* MyCL Studio — dark theme.
-   GitHub stili paletten esinlenildi (mycl-studio PoC'den port). */
+/* MyGort Studio — dark theme.
+   GitHub stili paletten esinlenildi (mygort-studio PoC'den port). */
 
 :root {
   /* Background */
@@ -1120,7 +1120,7 @@ select:focus {
   border-color: var(--accent);
 }
 
-/* İlk Faz 1 prompt'u — MyCL panel'in üstünde sabit, scroll dışı kutu
+/* İlk Faz 1 prompt'u — MyGort panel'in üstünde sabit, scroll dışı kutu
    (YZLLM 2026-05-23). Pipeline ilerledikçe kullanıcı başta ne istediğini
    her zaman görür. Hover ile tam metin (title attr). */
 .first-prompt-box {
@@ -1319,7 +1319,7 @@ select:focus {
   color: var(--bubble-user-fg);
 }
 
-/* MyCL mesajları (assistant/system/error) sol balon. assistant teal,
+/* MyGort mesajları (assistant/system/error) sol balon. assistant teal,
    system mavi-tonlu info, error kırmızı (kullanıcı 2026-05-23 renkli istek). */
 .msg.assistant {
   align-self: flex-start;
@@ -1363,7 +1363,7 @@ select:focus {
 }
 .running-spinner {
   display: inline-block;
-  animation: mycl-spin 1.4s linear infinite;
+  animation: mygort-spin 1.4s linear infinite;
   font-size: 13px;
   flex-shrink: 0;
 }
@@ -1386,7 +1386,7 @@ select:focus {
   word-break: break-word;
   min-width: 0;
 }
-@keyframes mycl-spin {
+@keyframes mygort-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }

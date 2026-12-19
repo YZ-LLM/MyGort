@@ -261,14 +261,14 @@ describe("prompt 151 (koşu 143, 133): kopya kod ölçümü yalnız ürün kodu 
     const blocks = findDuplicateBlocks(files);
     return { filesScanned: files.length, totalLines: 0, duplicateLines: countDuplicateLines(blocks), duplicates: blocks, orphanCandidates: [] };
   };
-  it("test dosyaları ve MyCL'in uçtan uca test klasörü ölçüme girmez (isTestPath tek ölçüt)", () => {
+  it("test dosyaları ve MyGort'in uçtan uca test klasörü ölçüme girmez (isTestPath tek ölçüt)", () => {
     for (const p of [
       "tests/integration/animalSameDayConflict.test.ts",
       "tests/integration/animalSameDayConflict.adversarial.test.ts",
       "src/__tests__/a.ts",
       "app/test_models.py",
-      "mycl-e2e/bug-x.e2e.ts",
-      "mycl-e2e/helpers.ts",
+      "mygort-e2e/bug-x.e2e.ts",
+      "mygort-e2e/helpers.ts",
     ]) {
       expect(isMeasuredSourcePath(p), p).toBe(false);
     }

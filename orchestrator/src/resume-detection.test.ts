@@ -1,7 +1,7 @@
 // resume-detection — SAF boot karar fonksiyonları birim testi.
 //
 // decideBootQueueAction (YZLLM 2026-07-03, yarım-iterasyon resume) + shouldRunBootStatusCheck
-// (YZLLM 2026-07-06, "iş kuyruğundan işi aldı — MyCL akıllı olmalı") IO'suz saf fonksiyonlar → tam test.
+// (YZLLM 2026-07-06, "iş kuyruğundan işi aldı — MyGort akıllı olmalı") IO'suz saf fonksiyonlar → tam test.
 
 import { describe, expect, it } from "vitest";
 import { decideBootQueueAction, shouldRunBootStatusCheck } from "./resume-detection.js";
@@ -38,7 +38,7 @@ function mkState(o: Partial<BootState> = {}): BootState {
 }
 
 function ev(event: string, ts: number, phase = 1): AuditEvent {
-  return { ts, phase: phase as PhaseId, event, caller: "mycl-orchestrator" };
+  return { ts, phase: phase as PhaseId, event, caller: "mygort-orchestrator" };
 }
 
 const running = [{ id: "t1", status: "running" }];

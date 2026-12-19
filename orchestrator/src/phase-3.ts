@@ -1,7 +1,7 @@
 // phase-3 — Engineering Brief (production-schema).
 //
 // Faz 2'nin enriched intent_summary'sini alır, tag/stakeholder/constraint
-// yapısına dökerek `.mycl/brief.md` üretir ve onaylatır.
+// yapısına dökerek `.mygort/brief.md` üretir ve onaylatır.
 
 import { escalatedModelEffort } from "./escalation.js";
 import { phaseOutOfScope, requestIdentityOf } from "./resume-decision.js";
@@ -21,7 +21,7 @@ import { appendAudit, appendDecision } from "./audit.js";
 import type { ProductionBackend } from "./base/production-schema-controller.js";
 import { createProductionSchemaBackend } from "./base/production-schema-cli-backend.js";
 import type { ToolDef } from "./claude-api.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { emitError, emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
 import { approvalCaller } from "./revise-notes.js";
@@ -544,7 +544,7 @@ export function renderExistingMapForAgent(map: ExistingMap): string {
       ? `\nNote: ${map.total} existing criteria exist; the ${map.criteria.length} most related to this request are shown.\n`
       : "";
   return (
-    "## Existing project map (computed by MyCL from earlier requests)\n\n" +
+    "## Existing project map (computed by MyGort from earlier requests)\n\n" +
     `Units (name: files):\n${units.join("\n") || "- (no unit records)"}\n\n` +
     `Existing acceptance criteria:\n${crit.join("\n") || "- (none recorded)"}\n${note}`
   );
@@ -604,7 +604,7 @@ export function writeBriefTool(map: ExistingMap): ToolDef {
                     description:
                       "breaks = after this request the criterion no longer holds; changes = the behavior becomes different on purpose; at_risk = code it depends on is touched but it should still hold.",
                   },
-                  requested: { type: "boolean", description: "true only if the user EXPLICITLY asked for this change in the request. Also true for an existing criterion that pins the old state of something the request explicitly changes or removes (e.g. it states the old value the request replaces), including a criterion that only says existing tests or MyCL verification files follow an earlier state of that feature: updating them is part of the requested change." },
+                  requested: { type: "boolean", description: "true only if the user EXPLICITLY asked for this change in the request. Also true for an existing criterion that pins the old state of something the request explicitly changes or removes (e.g. it states the old value the request replaces), including a criterion that only says existing tests or MyGort verification files follow an earlier state of that feature: updating them is part of the requested change." },
                   why: { type: "string", description: "One sentence." },
                 },
               },
@@ -813,7 +813,7 @@ export function impactContextForAgent(state: Pick<State, "phase3_impact" | "iter
 
 /** Prompt 210: istenen değişiklik bölümünün üst sınırı ve kesim işareti. */
 export const REQUESTED_CHANGES_MAX_CHARS = 2500;
-export const REQUESTED_CHANGES_TRUNCATED = "… [truncated by MyCL]";
+export const REQUESTED_CHANGES_TRUNCATED = "… [truncated by MyGort]";
 const REQUESTED_CHANGES_RULE =
   "DIRECTION RULE: a test failing because it verifies the OLD form of a listed behavior is obsolete; do not revert app code to " +
   "the old behavior; fix that test's expectation.";
@@ -917,7 +917,7 @@ export function workPacketDetail(p: WorkPacket): string {
 }
 
 /**
- * SAF: istek sonunda paket kapsaması — bu istekte değişen dosyalar (istek tabanına göre; MyCL/ortam ve kaynak olmayan dizinler
+ * SAF: istek sonunda paket kapsaması — bu istekte değişen dosyalar (istek tabanına göre; MyGort/ortam ve kaynak olmayan dizinler
  * sayılmaz): pakette olan (dosya ya da eski test), yeni (tabanda yoktu), dışarıda (tabanda vardı, pakette yok).
  */
 export function workPacketCoverage(
@@ -963,7 +963,7 @@ export class Phase3Controller {
   public statePatch: Partial<State> = {};
 
   private readonly state: State;
-  private readonly config: MyclConfig;
+  private readonly config: MyGortConfig;
   private readonly spec: PhaseSpec;
   constructor(deps: PhaseDeps) {
     this.state = deps.state;
@@ -1117,14 +1117,14 @@ export class Phase3Controller {
         ts: Date.now(),
         phase: 3,
         event: "phase-3-brief-approve",
-        caller: approvalCaller(outcome), // prompt 270: onay sorulmadıysa karar MyCL'in
+        caller: approvalCaller(outcome), // prompt 270: onay sorulmadıysa karar MyGort'in
         detail: `sha256=${outcome.artifact_hash} scope=${proposed.join(",")}`,
       });
       await appendAudit(this.state.project_root, {
         ts: Date.now(),
         phase: 3,
         event: "phase-3-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       // ADR: bu iterasyonun kapsam kararı + gerekçesi (otomatik, non-blocking).
       try {

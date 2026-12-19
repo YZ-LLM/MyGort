@@ -42,19 +42,19 @@ import {
   runInspectorPass,
   type InspectorContext,
 } from "../src/inspector.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 
 /** CLI/abonelik: inspectorClaudeEnv undefined → claude binary yolu. */
-const cliCfg = { agent_backends: { main: "cli" }, api_keys: { main: "", translator: "t" } } as unknown as MyclConfig;
+const cliCfg = { agent_backends: { main: "cli" }, api_keys: { main: "", translator: "t" } } as unknown as MyGortConfig;
 /** API kipi + Claude anahtarı → SDK araç döngüsü yolu. */
-const apiCfg = { agent_backends: { main: "api" }, api_keys: { main: "test-key", translator: "t" } } as unknown as MyclConfig;
+const apiCfg = { agent_backends: { main: "api" }, api_keys: { main: "test-key", translator: "t" } } as unknown as MyGortConfig;
 
 const ctx: InspectorContext = {
   intent: "niyet",
   trajectory: "yörünge",
   outcomes: "sonuçlar",
   decision: "karar",
-  projectRoot: "/tmp/mycl-court-wall-clock",
+  projectRoot: "/tmp/mygort-court-wall-clock",
 };
 
 /** cli-run'ın süre tavanında döndüğü sonuç (done(..., "wall")). */
@@ -160,7 +160,7 @@ describe("sınırda kesilen tur bugünkü 'değerlendirme üretilemedi' yoluna d
   it("netleştirme mahkemesi: kesilen tur → insana sorulur (bugünkü yol), özet nedeni söyler", async () => {
     h.runCli.mockResolvedValue(CUT_CLI);
     const r = await inspectClarify(cliCfg, {
-      projectRoot: "/tmp/mycl-court-wall-clock",
+      projectRoot: "/tmp/mygort-court-wall-clock",
       intent: "niyet",
       trajectory: "yörünge",
       question: "Hangisi?",

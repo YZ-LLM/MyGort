@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// scripts/function-size.mjs — MyCL'in kendi kaynağında fonksiyon boyu denetimi (prompt 258).
+// scripts/function-size.mjs — MyGort'in kendi kaynağında fonksiyon boyu denetimi (prompt 258).
 //
 // Kural (Ümit, 2026-12-15): yorum ve boş satırlar çıkınca hiçbir fonksiyon 200 kod satırını geçemez; eskiler de yeniler de.
-// Yalnız MyCL'in kendi kodunu ölçer: git'in izlediği .ts .tsx .mts .cts .js .jsx .mjs .cjs dosyaları, `prototypes/` altı
-// ve `.d.ts` hariç. MyCL'in hedef projelerde koşturduğu hiçbir kapıya, şablona ya da profile bu sınır eklenmez.
+// Yalnız MyGort'in kendi kodunu ölçer: git'in izlediği .ts .tsx .mts .cts .js .jsx .mjs .cjs dosyaları, `prototypes/` altı
+// ve `.d.ts` hariç. MyGort'in hedef projelerde koşturduğu hiçbir kapıya, şablona ya da profile bu sınır eklenmez.
 // `scripts/check.sh` 10. adımı bunu çağırır. Rust kabuğu (`src-tauri/src`) bu betikle ölçülmez.
 //
 // Boy: işlevin ilk simgesinin satırından (JSDoc ve baştaki yorum hariç) son satırına kadar, üzerinde en az bir simge
@@ -57,7 +57,7 @@ const FROZEN = [
   [210, "orchestrator/src/codegen/cli-backend.ts", "CliCodegenBackend.run"],
   [202, "orchestrator/src/base/qa-askq-cli-backend.ts", "CliQaAskqBackend.run"],
   [844, "src/App.tsx", "App"],
-  [797, "src/components/Settings.tsx", "Settings"],
+  [796, "src/components/Settings.tsx", "Settings"],
   [521, "src/components/ChatPanel.tsx", "ChatPanel"],
   [401, "src/App.tsx", "reduce"],
   [236, "src/components/LogsPanel.tsx", "LogsPanel"],

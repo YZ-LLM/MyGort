@@ -13,10 +13,10 @@ import { codeText } from "./helpers/source-text.js";
 import type { AuditEvent } from "../src/types.js";
 
 function ev(phase: number, event: string, detail?: string): AuditEvent {
-  return { ts: 1, phase, event, caller: "mycl-orchestrator", detail } as AuditEvent;
+  return { ts: 1, phase, event, caller: "mygort-orchestrator", detail } as AuditEvent;
 }
 function evAt(ts: number, phase: number, event: string): AuditEvent {
-  return { ts, phase, event, caller: "mycl-orchestrator" } as AuditEvent;
+  return { ts, phase, event, caller: "mygort-orchestrator" } as AuditEvent;
 }
 
 describe("eventsSince — çapraz-iterasyon sarı-gate kök fix (YZLLM 2026-06-20)", () => {
@@ -153,8 +153,8 @@ describe("harness-verdict · computeVerdict", () => {
     expect(r.gateFailures[0]!.event).toBe("security-fail");
   });
 
-  // Prompt 89 (koşu 69): MyCL'in otomatik kabulü ayrı ayrıntıyla yazılır; hüküm sınıfı kullanıcı kabulüyle aynı.
-  it("MyCL'in otomatik kabulü (security_accepted_auto) → 'accepted' sınıfı, security-fail durduğu için PARTIAL", () => {
+  // Prompt 89 (koşu 69): MyGort'in otomatik kabulü ayrı ayrıntıyla yazılır; hüküm sınıfı kullanıcı kabulüyle aynı.
+  it("MyGort'in otomatik kabulü (security_accepted_auto) → 'accepted' sınıfı, security-fail durduğu için PARTIAL", () => {
     expect(classifyCompletionDetail(13, "security_accepted_auto")).toBe("accepted");
     expect(classifyCompletionDetail(13, "security_accepted_by_user")).toBe("accepted");
     const r = computeVerdict([
@@ -222,7 +222,7 @@ describe("computeVerdict · Faz 17 sızma testi atlaması", () => {
     { ts: 1, phase: 17, event: "phase-17-complete" },
     ...extra,
   ];
-  it("tarama aracı eksik / tarama çöktü → KISMİ (MyCL'in düzeltebileceği gerçek eksik)", () => {
+  it("tarama aracı eksik / tarama çöktü → KISMİ (MyGort'in düzeltebileceği gerçek eksik)", () => {
     for (const detail of ['missing_command cmd="nuclei"', "scan_failed timeout"]) {
       const v = computeVerdict(base([{ ts: 2, phase: 17, event: "phase-17-skipped", detail }]), {
         deliverableExists: true,
@@ -256,8 +256,8 @@ describe("computeVerdict · Faz 17 sızma testi atlaması", () => {
 // geçmek yetiyordu. Kayıt kurcalanmışsa buradaki hiçbir hesap anlamlı değil.
 describe("kayıt bütünlüğü — kurcalanmış kayıt asla yeşil olamaz", () => {
   const yesilKosu = [
-    { ts: 1, phase: 13, event: "phase-13-complete", caller: "mycl-orchestrator" },
-    { ts: 2, phase: 17, event: "phase-17-complete", caller: "mycl-orchestrator" },
+    { ts: 1, phase: 13, event: "phase-13-complete", caller: "mygort-orchestrator" },
+    { ts: 2, phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" },
   ] as never[];
 
   it("kurcalanmışsa en yüksek öncelikli FAIL (gate'ler temiz görünse bile)", () => {
@@ -288,7 +288,7 @@ describe("kayıt bütünlüğü — kurcalanmış kayıt asla yeşil olamaz", ()
 describe("KARAKTERİZASYON: bugünkü hüküm semantiği", () => {
   const iter = 1_000;
   const tamam = (extra: AuditEvent[] = []): AuditEvent[] => [
-    { ts: iter + 1, phase: 17, event: "phase-17-complete", caller: "mycl-orchestrator" },
+    { ts: iter + 1, phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" },
     ...extra,
   ];
 
@@ -336,7 +336,7 @@ describe("KARAKTERİZASYON: bugünkü hüküm semantiği", () => {
   });
 });
 
-// S5 (2026-09-18): Faz 16 atlaması artık hükme yansıyor — AMA yalnız MyCL'in kapatabileceği boşluk.
+// S5 (2026-09-18): Faz 16 atlaması artık hükme yansıyor — AMA yalnız MyGort'in kapatabileceği boşluk.
 // Üç atlama yolu da `phase-16-skipped` + düz `phase-16-complete` yazıyordu; computeVerdict yalnız
 // `*-fail` aradığı için E2E hiç koşmasa bile hüküm temizdi.
 describe("Faz 16 atlaması hükme yansır (yalnız gerçek boşlukta)", () => {
@@ -351,7 +351,7 @@ describe("Faz 16 atlaması hükme yansır (yalnız gerçek boşlukta)", () => {
       { deliverableExists: true },
     );
 
-  it("araç kurulamadı → PARTIAL (MyCL'in kapatabileceği boşluk)", () => {
+  it("araç kurulamadı → PARTIAL (MyGort'in kapatabileceği boşluk)", () => {
     const v = kos("install_failed");
     expect(v.verdict).toBe("PARTIAL");
     expect(v.e2eSkipped).toContain("install_failed");
@@ -678,7 +678,7 @@ describe("gerçek uygulama doğrulamasının atlama nedeni (prompt 186)", () => 
     expect(idx).toContain(
       'const skipDetail = result.reason === "repair_changed_expectation" ? `${result.reason}: ${result.repairLoss.join(", ")}`.slice(0, 300) : result.reason; const why = realAppSkipPhrase([skipDetail]);',
     );
-    expect(idx).toContain('event: "realapp-verify-skipped", caller: "mycl-orchestrator", detail: skipDetail, });');
+    expect(idx).toContain('event: "realapp-verify-skipped", caller: "mygort-orchestrator", detail: skipDetail, });');
     expect(idx).toContain("`⚠️ Gerçek uygulama doğrulaması ${why} — fix yalnız birim testleriyle doğrulandı, çalışan uygulamada KANITLANMADI.");
     expect(idx).toContain('status: "pending", attempts: MAX_TASK_AUTO_RETRIES, last_fail: `gerçek-app doğrulaması ${why}`,');
     expect(idx).toContain("else skipped.push(`Gerçek uygulama doğrulaması ${realAppSkipPhrase([d])}`);");

@@ -1,15 +1,15 @@
 // config — API key + selected model + timeout resolution.
 //
 // İki tür dosya:
-//   - ~/.mycl/secrets.json — chmod 600, API key'leri tutar
-//   - ~/.mycl/config.json  — kullanıcı tercihleri (selected_models, timeouts)
+//   - ~/.mygort/secrets.json — chmod 600, API key'leri tutar
+//   - ~/.mygort/config.json  — kullanıcı tercihleri (selected_models, timeouts)
 //
 // Hardcoded model alias yok. Kullanıcı Settings ekranından iki model id seçer:
-//   - selected_models.translator: çalışma anında dengeli sınıfın modeliyle doldurulur; kayıtlı değer okunmaz (prompt 214)
+//   - selected_models.translator: Ayarlar'dan seçilebilir (Ümit 2026-12-19); kayıt yoksa varsayılan gemma 4 E4B (Magnitude)
 //   - selected_models.main: production/codegen fazları için
 //
 // API key arama sırası (her key için bağımsız):
-//   1. env MYCL_API_KEY_TRANSLATOR / MYCL_API_KEY_MAIN
+//   1. env MYGORT_API_KEY_TRANSLATOR / MYGORT_API_KEY_MAIN
 //   2. secrets.json api_keys.{translator,main}
 //   3. env ANTHROPIC_API_KEY (her ikisi için fallback)
 // Anahtar zorunlu değil: yoksa roller abonelikle (claude) çalışır (backendForRole).
@@ -20,6 +20,17 @@ import { join } from "node:path";
 import { cliCurrentlyLimited, resolveAuto } from "./cli-rate-limit.js";
 import { globalConfigDir } from "./paths.js";
 import { modelForTier, selectModelForTask, type WorkTier } from "./model-catalog.js";
+import {
+  DEFAULT_MAGNITUDE_CONFIG,
+  MAGNITUDE_DEFAULT_URL,
+  MAGNITUDE_TEAM_MODELS,
+  MODEL_USING_PHASE_KEYS,
+  resolveMagnitudeConfig,
+  setActiveMagnitudeConfig,
+  type MagnitudeConfig,
+  type ModelUsingPhaseKey,
+  type PhaseModels,
+} from "./magnitude.js";
 
 export interface ClaudeCodeFlags {
   /**
@@ -29,7 +40,7 @@ export interface ClaudeCodeFlags {
    * '{"ultracode": true}'` ile geçer ve o çağrıda `--effort` verilmez (eski yol, prompt 219'da aynen).
    * Prompt 219 (Claude Code belgesi, model-config "Ultracode"): ultracode ayarı eforu DEĞİŞTİRMEZ — açıkken Claude esaslı
    * işlerde dinamik iş akışı (Workflow aracı, alt ajanlar) planlar; eforu xhigh'a yalnız `--effort ultracode` bayrağı çeker,
-   * MyCL o bayrağı vermez → bu yolda çağrı Claude Code'un varsayılan eforuyla koşar. Koşul model adı değil: ultracode, iş akışları
+   * MyGort o bayrağı vermez → bu yolda çağrı Claude Code'un varsayılan eforuyla koşar. Koşul model adı değil: ultracode, iş akışları
    * kapalıysa ya da model xhigh eforu desteklemiyorsa kullanılamaz; xhigh dışındaki eforla birlikte açık kalması Claude Code
    * v2.1.284 ister. (Anthropic SDK/API'de "effort"/"ultracode" YOK — bunlar Claude Code CLI kavramı; API yolu `max` sayar.)
    */
@@ -58,7 +69,7 @@ export interface ClaudeCodeFlags {
   agent_sandbox_policy?: "enforce" | "warn" | "off";
   /**
    * v15.13: Faz 5 (UI) tasarım fan-out'u — çok-perspektifli tasarım paneli
-   * (architect/ux/security/data → synthesizer) MyCL-native paralel ile koşar
+   * (architect/ux/security/data → synthesizer) MyGort-native paralel ile koşar
    * (E1: API'de runTurn, abonelikte cli-run; iki modda da, deterministik).
    * "off" (default): mevcut tek-ajan davranışı (geriye uyum). "create-only":
    * yalnız yeni proje (CREATE, iteration 1) Faz 5'inde. "always": her Faz 5'te
@@ -69,7 +80,7 @@ export interface ClaudeCodeFlags {
    * v15.13 (Layer B): Faz 5 tasarım çatışmalarını GERÇEK Agent Teams peer-müzakeresiyle çöz.
    * false (default): synthesizer'ın provizyon kararı kullanılır (Faz A davranışı korunur). true:
    * design_workflow açık + conflicts[] varsa → abonelik (CLI) modunda kısa-ömürlü Agent Team
-   * (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS) çelişkileri müzakere eder; API modunda MyCL-simüle
+   * (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS) çelişkileri müzakere eder; API modunda MyGort-simüle
    * cross-critique turu. ~2.5-5x token → opt-in.
    * v15.13 (Faz 0): AYRICA debug hipotez fan-out'unu açar — Faz 0 D1'den önce 3 mercekten
    * (state/async/integration) paralel kök-neden hipotezi üretilir + D1'e rehber verilir (tünel-
@@ -114,8 +125,8 @@ export interface ApiKeys {
 
 export interface SelectedModels {
   /**
-   * Çevirmen modeli. Prompt 214: ÇALIŞMA ANINDA `resolveSelectedModels` doldurur — iş tablosunun çeviri satırından çözülen
-   * model (dengeli sınıf). Ayar dosyasındaki kayıtlı değer hiçbir çağrının modelini belirlemez; kullanıcı ayrı seçemez.
+   * Çevirmen (Tercüman) modeli. Ümit 2026-12-19: Ayarlar'dan seçilebilir (Magnitude lokal veya Claude). Kayıtlı değer
+   * çalışma anında kullanılır; kayıt yoksa varsayılan `MAGNITUDE_TEAM_MODELS.E4B`.
    */
   translator: string;
   /** Phase 4/9 (production, codegen) için Anthropic model id'si. */
@@ -143,7 +154,7 @@ export interface SelectedModels {
    * v15.13: Fan-out alt-ajan (subagent) rolleri için model id'leri. Her biri
    * opsiyonel — yoksa main model fallback (subagentModelId helper). Settings'te
    * kullanıcı seçer (örn. architect→Opus, ux/security/data→Sonnet). İş seviyesine
-   * göre model. MyCL hardcoded alias KOYMAZ.
+   * göre model. MyGort hardcoded alias KOYMAZ.
    */
   subagent_models?: {
     architect?: string;
@@ -154,11 +165,13 @@ export interface SelectedModels {
     hypothesis?: string;
     verifier?: string;
   };
+  /** Faz bazlı model seçimi ("0".."5", "7".."17"). Doluysa ilgili faz doğrudan bu modeli kullanır. */
+  phase_models?: PhaseModels;
   /**
    * v15.13 (auto-model — "yapılacak işe göre model seç"): iş-seviyesi katmanları. Fan-out
    * rolleri OTOMATİK olarak iş-seviyelerine göre bu katmanlara dağıtılır (architect/synthesizer/
    * verifier → strong; ux/security/data/hypothesis → balanced). Tam model id'leri kullanıcı
-   * Settings'te seçer → MyCL hardcoded SÜRÜM koymaz, dağıtımı otomatik yapar. Çözüm önceliği:
+   * Settings'te seçer → MyGort hardcoded SÜRÜM koymaz, dağıtımı otomatik yapar. Çözüm önceliği:
    * subagent_models[role] (açık override) > model_tiers[rolün tier'ı] > main.
    * Prompt 214: yalnız güçlü ve dengeli sınıf (`WorkTier`). Eski dosyadaki `cheap` hata vermez, okunmaz; kaydedilince düşer.
    */
@@ -185,7 +198,7 @@ export interface FeatureFlags {
    */
   claude_code_cli_enabled: boolean;
   /**
-   * v15.13 (YZLLM isteği): MyCL açılışında claude CLI'yı otomatik güncelle (`claude update`,
+   * v15.13 (YZLLM isteği): MyGort açılışında claude CLI'yı otomatik güncelle (`claude update`,
    * non-blocking). `true` (default): her açılışta arka planda günceller. `false`: kapalı.
    * Resmi + güvenli işlem; hata yutulur, boot'u bloklamaz. Bkz claude-updater.ts.
    */
@@ -239,7 +252,7 @@ export interface FeatureFlags {
   codebase_memory_mcp?: boolean;
   /**
    * cognee kalıcı çapraz-oturum hafızası (YZLLM 2026-07-13, Phase B): remember/recall/forget bilgi grafiği (gömülü
-   * SQLite+Kuzu+LanceDB, Docker'sız); codegen ajanına --mcp-config ile bağlanır; LLM = MyCL sağlayıcısı
+   * SQLite+Kuzu+LanceDB, Docker'sız); codegen ajanına --mcp-config ile bağlanır; LLM = MyGort sağlayıcısı
    * (anthropic — yalnız Claude). Opt-in default KAPALI (AĞIR: kaynak-klon+uv sync; salt-abonelik modunda key yok → görünür
    * fallback, KATI #4). Kurulum: `ensureCognee`. codebase-memory-mcp'nin (yapısal) semantik-kalıcı kardeşi.
    */
@@ -255,7 +268,7 @@ export interface FeatureFlags {
   parallel_task_batching?: boolean;
   /**
    * Prompt 157 (Ümit'in isteği: "turkish: on olsun default. bu ayar on ise translator katmanı atlanır. bütün modellerle türkçe
-   * konuşur mycl"). `true` (varsayılan): çevirmen çağrılmaz (`translate` girdiyi olduğu gibi döner), ajanlar kullanıcıya
+   * konuşur mygort"). `true` (varsayılan): çevirmen çağrılmaz (`translate` girdiyi olduğu gibi döner), ajanlar kullanıcıya
    * görünen her metni Türkçe yazar (`agent-language.ts`). `false`: bugünkü iki dilli çevirmen hattı aynen.
    */
   turkish?: boolean;
@@ -275,8 +288,10 @@ export function isTurkishMode(config: { features?: { turkish?: boolean } } | nul
  * analizi, test güçlendirme, düşman testi ve bütün düzeltmeler uzak modelde kalır. Model adı hiçbir yere sabit yazılmaz: Ollama'nın
  * kendi listesinden seçilir. Çağrı ayarlarının varsayılanları Ümit'in ölçtüğü değerlerdir.
  */
+export type Phase8WriterKind = "remote" | "ollama" | "magnitude";
+
 export interface Phase8WriterConfig {
-  kind: "remote" | "ollama";
+  kind: Phase8WriterKind;
   /** Ollama sunucusunun adresi (sonunda `/` yok). */
   ollama_url: string;
   /** Ollama'nın listesinden seçilen model adı; boş = seçilmedi. */
@@ -289,6 +304,10 @@ export interface Phase8WriterConfig {
   temperature: number;
   /** Bir çağrının girdi sınırı (token); her çağrıdan önce ölçülür, yeniden denemeler dahil. */
   input_limit: number;
+  /** Ümit 2026-12-19: "magnitude" seçilirse Magnitude sunucusunun adresi (sonunda `/` yok). */
+  magnitude_url: string;
+  /** "magnitude" seçilirse Magnitude model kimliği (varsayılan gemma 4 12B coder v1). */
+  magnitude_model: string;
 }
 
 export const DEFAULT_PHASE8_WRITER: Phase8WriterConfig = {
@@ -299,6 +318,8 @@ export const DEFAULT_PHASE8_WRITER: Phase8WriterConfig = {
   num_predict: 20000,
   temperature: 0,
   input_limit: 12000,
+  magnitude_url: MAGNITUDE_DEFAULT_URL,
+  magnitude_model: MAGNITUDE_TEAM_MODELS.CODER_V1,
 };
 
 const positiveInt = (x: unknown, dflt: number): number => (typeof x === "number" && Number.isInteger(x) && x > 0 ? x : dflt);
@@ -311,15 +332,19 @@ export function resolvePhase8Writer(raw: unknown): Phase8WriterConfig {
   const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const d = DEFAULT_PHASE8_WRITER;
   const url = typeof r.ollama_url === "string" ? r.ollama_url.trim().replace(/\/+$/, "") : "";
+  const magUrl = typeof r.magnitude_url === "string" ? r.magnitude_url.trim().replace(/\/+$/, "") : "";
+  const magModel = typeof r.magnitude_model === "string" ? r.magnitude_model.trim() : "";
   const temp = r.temperature;
   return {
-    kind: r.kind === "ollama" ? "ollama" : "remote",
+    kind: r.kind === "ollama" || r.kind === "magnitude" ? r.kind : "remote",
     ollama_url: /^https?:\/\/\S+$/.test(url) ? url : d.ollama_url,
     ollama_model: typeof r.ollama_model === "string" ? r.ollama_model.trim() : d.ollama_model,
     num_ctx: positiveInt(r.num_ctx, d.num_ctx),
     num_predict: positiveInt(r.num_predict, d.num_predict),
     temperature: typeof temp === "number" && Number.isFinite(temp) && temp >= 0 && temp <= 2 ? temp : d.temperature,
     input_limit: positiveInt(r.input_limit, d.input_limit),
+    magnitude_url: /^https?:\/\/\S+$/.test(magUrl) ? magUrl : d.magnitude_url,
+    magnitude_model: magModel || d.magnitude_model,
   };
 }
 
@@ -328,9 +353,9 @@ export function phase8WriterOf(config: { phase8_writer?: Phase8WriterConfig } | 
   return config?.phase8_writer ?? DEFAULT_PHASE8_WRITER;
 }
 
-/** Yerel (Ollama) yazar seçili mi. */
+/** Yerel yazar seçili mi: bilgisayardaki Ollama ya da Magnitude modeli (ikisi de yerel yazım yolunu kullanır). */
 export function isLocalWriterSelected(config: { phase8_writer?: Phase8WriterConfig } | null | undefined): boolean {
-  return phase8WriterOf(config).kind === "ollama";
+  return phase8WriterOf(config).kind !== "remote";
 }
 
 const DEFAULT_FEATURES: FeatureFlags = {
@@ -385,7 +410,7 @@ const DEFAULT_BACKENDS: AgentBackends = {
   main: "auto",
 };
 
-export interface MyclConfig {
+export interface MyGortConfig {
   api_keys: ApiKeys;
   selected_models: SelectedModels;
   /** Claude Code SDK çağrılarında effort/betas — main model için. */
@@ -403,6 +428,8 @@ export interface MyclConfig {
   declined_model_upgrades: string[];
   /** Prompt 233: Faz 8 kod yazarı (yoksa bugünkü uzak yazar; okuyucu `phase8WriterOf`). */
   phase8_writer?: Phase8WriterConfig;
+  /** Magnitude lokal sunucu ayarları (URL, n_ctx, faz geçişinde unload). */
+  magnitude?: MagnitudeConfig;
 }
 
 const DEFAULT_FLAGS: ClaudeCodeFlags = {
@@ -438,7 +465,7 @@ export class ModelSelectionMissingError extends ConfigError {
 }
 
 function configDir(): string {
-  // v15.8 (2026-05-30): Platform-aware (paths.ts). mac'te ~/.mycl korunur.
+  // v15.8 (2026-05-30): Platform-aware (paths.ts). mac'te ~/.mygort korunur.
   return globalConfigDir();
 }
 
@@ -455,12 +482,14 @@ export interface ConfigFile {
   claude_code_flags?: ClaudeCodeFlags;
   agent_backends?: Partial<AgentBackends>;
   features?: Partial<FeatureFlags>;
-  timeouts_ms?: Partial<MyclConfig["timeouts_ms"]>;
+  timeouts_ms?: Partial<MyGortConfig["timeouts_ms"]>;
   /** YZLLM 2026-06-13: kullanıcının "Hayır, kalsın" dediği model-upgrade id'leri — KALICI
    *  (eskiden bellek-içiydi → her oturum tekrar soruyordu = "kafasına göre seçiyor" hissi). */
   declined_model_upgrades?: string[];
   /** Prompt 233: Faz 8 kod yazarı (kısmi kayıt; `resolvePhase8Writer` varsayılanlarla birleştirir). */
   phase8_writer?: Partial<Phase8WriterConfig>;
+  /** Magnitude lokal sunucu ayarları. */
+  magnitude?: Partial<MagnitudeConfig>;
 }
 
 interface SecretsFile {
@@ -489,10 +518,10 @@ async function loadSecrets(): Promise<SecretsFile> {
 
 function resolveApiKeys(secrets: SecretsFile): ApiKeys {
   const envFallback = process.env.ANTHROPIC_API_KEY;
-  const envTranslator = process.env.MYCL_API_KEY_TRANSLATOR;
-  const envMain = process.env.MYCL_API_KEY_MAIN;
-  const envRelevance = process.env.MYCL_API_KEY_RELEVANCE;
-  const envOrchestrator = process.env.MYCL_API_KEY_ORCHESTRATOR;
+  const envTranslator = process.env.MYGORT_API_KEY_TRANSLATOR;
+  const envMain = process.env.MYGORT_API_KEY_MAIN;
+  const envRelevance = process.env.MYGORT_API_KEY_RELEVANCE;
+  const envOrchestrator = process.env.MYGORT_API_KEY_ORCHESTRATOR;
   const translatorKey =
     envTranslator ?? secrets.api_keys?.translator ?? envFallback;
   const mainKey = envMain ?? secrets.api_keys?.main ?? envFallback;
@@ -502,7 +531,7 @@ function resolveApiKeys(secrets: SecretsFile): ApiKeys {
   // Orchestrator agent (v15.5) opsiyonel — set edilmezse main key fallback
   // (orchestratorApiKey() helper'ı ile).
   const orchestratorKey = envOrchestrator ?? secrets.api_keys?.orchestrator;
-  // Anahtar ZORUNLU DEĞİL: MyCL yalnız Claude Code aboneliğiyle (claude komutu) de çalışır. Eksik anahtar boş
+  // Anahtar ZORUNLU DEĞİL: MyGort yalnız Claude Code aboneliğiyle (claude komutu) de çalışır. Eksik anahtar boş
   // dizgidir; hangi yolun kullanılacağına tek yerde, backendForRole karar verir (anahtar yoksa her rol abonelik).
   return {
     translator: translatorKey ?? "",
@@ -516,7 +545,7 @@ function resolveApiKeys(secrets: SecretsFile): ApiKeys {
  * Relevance API key — opsiyonel relevance ayarlanmadıysa **main** key fallback.
  * Kullanıcı talebi: "ek call için haiku 4.5 sabit olmasın, ana model olarak
  * hangisi seçili ise onu kullansın." Daha güçlü model = daha iyi sınıflandırma
- * = MyCL'in "hafıza" iddiasının desteklenmesi. Maliyet artışı kullanıcı kararı.
+ * = MyGort'in "hafıza" iddiasının desteklenmesi. Maliyet artışı kullanıcı kararı.
  */
 export function relevanceApiKey(keys: ApiKeys): string {
   return keys.relevance ?? keys.main;
@@ -528,7 +557,7 @@ export function relevanceApiKey(keys: ApiKeys): string {
  */
 export function relevanceModelId(models: SelectedModels): string {
   // ZAMAN-KAYBI (YZLLM 2026-07-07): ilgi puanlaması bir sınıflandırma işi; ana modele (Opus) düşmesi Faz 1 önsözünde ~27s yakıyordu.
-  // Prompt 214 (Ümit'in kararı: "düşük model kullanmasın mycl"): çevirmen alanı yedeği kaldırıldı — o alan bütün ayar dosyalarında
+  // Prompt 214 (Ümit'in kararı: "düşük model kullanmasın mygort"): çevirmen alanı yedeği kaldırıldı — o alan bütün ayar dosyalarında
   // düşük sınıf modeli taşıyordu. Model artık iş tablosundan (classification → dengeli) çözülür.
   return models.relevance ?? selectModelForTask("classification", models.model_tiers).modelId;
 }
@@ -709,10 +738,10 @@ const ROLE_TIER: Record<SubagentRole, WorkTier> = {
  * v15.13 (auto-model — "yapılacak işe göre model"): Fan-out alt-ajan rolü için model id'sini
  * OTOMATİK seçer (rolün iş-seviyesine göre). Çözüm sırası:
  *   1) subagent_models[role] — kullanıcının açık per-rol override'ı (en öncelikli).
- *   2) model_tiers[ROLE_TIER[role]] — iş-seviyesine göre OTOMATİK; MyCL rolü tier'a dağıtır,
+ *   2) model_tiers[ROLE_TIER[role]] — iş-seviyesine göre OTOMATİK; MyGort rolü tier'a dağıtır,
  *      tam model id kullanıcının Settings'te seçtiği değer (hardcoded sürüm YOK).
  *   3) main — hiçbiri yoksa güvenli fallback (mevcut davranış birebir korunur).
- * Kullanıcı 2 katman modelini BİR kez seçer; MyCL her rolü işine göre otomatik atar.
+ * Kullanıcı 2 katman modelini BİR kez seçer; MyGort her rolü işine göre otomatik atar.
  */
 export function subagentModelId(models: SelectedModels, role: SubagentRole): string {
   const explicit = models.subagent_models?.[role];
@@ -733,8 +762,7 @@ export function subagentModelId(models: SelectedModels, role: SubagentRole): str
  */
 export function resolveSelectedModels(file: ConfigFile): SelectedModels {
   const sel = file.selected_models;
-  // Çevirmen modeli arayüzde seçilemez (kilitli gösterilir); çalışma anında dengeli sınıfın modeliyle doldurulur (prompt 214).
-  // Kullanıcının seçmesi gereken tek model ana modeldir.
+  // Çevirmen modeli Ayarlar'dan seçilebilir (Ümit 2026-12-19). Zorunlu olan ana modeldir.
   if (!sel || !sel.main) {
     throw new ModelSelectionMissingError(
       `Model seçimi eksik. Settings → Modeller'den main için model seçin.`,
@@ -744,15 +772,40 @@ export function resolveSelectedModels(file: ConfigFile): SelectedModels {
   // gösterir; yoksa runtime'da main fallback uygulanır (helper'lar üzerinden).
   const modelTiers = sel.model_tiers ? workTiersOnly(sel.model_tiers) : undefined;
   return {
-    // Prompt 214: kayıtlı çevirmen değeri (eski dosyalarda düşük sınıf modeli) okunmaz — iş tablosunun çeviri satırı.
-    translator: selectModelForTask("translation", modelTiers).modelId,
+    // Ümit 2026-12-19: kayıtlı çevirmen seçimi kullanılır; yoksa varsayılan gemma 4 E4B (Magnitude lokal).
+    translator:
+      typeof sel.translator === "string" && sel.translator.trim().length > 0
+        ? sel.translator.trim()
+        : MAGNITUDE_TEAM_MODELS.E4B,
     main: sel.main,
     ...(sel.relevance ? { relevance: sel.relevance } : {}),
     ...(sel.orchestrator ? { orchestrator: sel.orchestrator } : {}),
     ...(sel.plan_model ? { plan_model: sel.plan_model } : {}),
     ...(sel.subagent_models ? { subagent_models: sel.subagent_models } : {}),
     ...(modelTiers ? { model_tiers: modelTiers } : {}),
+    ...(sel.phase_models ? { phase_models: cleanPhaseModels(sel.phase_models) } : {}),
   };
+}
+
+export function cleanPhaseModels(raw: PhaseModels | undefined): PhaseModels {
+  if (!raw || typeof raw !== "object") return {};
+  const out: PhaseModels = {};
+  for (const k of MODEL_USING_PHASE_KEYS) {
+    const v = raw[k];
+    if (typeof v === "string" && v.trim().length > 0) out[k] = v.trim();
+  }
+  return out;
+}
+
+/** Faz N için seçili modeli döner; faz ayarı boşsa verilen fallback modeli kullanılır. */
+export function resolvePhaseModel(
+  config: Pick<MyGortConfig, "selected_models">,
+  phaseId: number,
+  fallbackModelId: string,
+): string {
+  const key = String(phaseId) as ModelUsingPhaseKey;
+  const chosen = config.selected_models?.phase_models?.[key];
+  return typeof chosen === "string" && chosen.trim().length > 0 ? chosen.trim() : fallbackModelId;
 }
 
 /** Prompt 214: `model_tiers` yalnız güçlü ve dengeli sınıfı taşır; eski dosyadaki `cheap` okunmaz ve kaydedilince düşer. */
@@ -789,7 +842,7 @@ export function resolveAgentBackends(file: ConfigFile): AgentBackends {
  * zaman agent_backends'i doldurur; partial/cast config'lere karşı savunmacı — eksikse
  * "auto" (YZLLM 2026-06-12: varsayılan auto). Tek çözüm-noktası: 9 dispatch yeri bunu çağırır.
  */
-export function backendForRole(config: MyclConfig, role: AgentRole): "api" | "cli" {
+export function backendForRole(config: MyGortConfig, role: AgentRole): "api" | "cli" {
   // API anahtarı yoksa API yolu yoktur: ayar "auto" da "api" da olsa rol abonelikle çalışır. "auto" abonelik
   // limiti doluyken de API'ye DÖNMEZ; limit var olan bekle ve devam et yoluna düşer. Ayarı "api" olan rol için
   // görünür bildirimi emitConfigStatus verir (sessiz geçiş yok).
@@ -818,7 +871,7 @@ export interface LlmTarget {
  * MERKEZİ provider çözücü: rolün backend'ini + Claude key'ini TEK yerden döndürür.
  * Tüm LLM call-site'lar ham config.api_keys.* yerine bunu kullanmalı.
  */
-export function resolveProvider(config: MyclConfig, role: AgentRole): LlmTarget {
+export function resolveProvider(config: MyGortConfig, role: AgentRole): LlmTarget {
   return {
     backend: backendForRole(config, role), // api | cli
     apiKey: claudeKeyForRole(config.api_keys, role),
@@ -826,7 +879,7 @@ export function resolveProvider(config: MyclConfig, role: AgentRole): LlmTarget 
 }
 
 /** Rol Auto Mode'da mı (factory'ler görünür CLI→API fallback'i yalnız auto'da uygular). */
-export function isAutoMode(config: MyclConfig, role: AgentRole): boolean {
+export function isAutoMode(config: MyGortConfig, role: AgentRole): boolean {
   // Anahtar yokken geçilecek ikinci kanal da yoktur → auto sayılmaz; fabrikalar yalnız abonelik dalını kurar
   // (anahtarsız bir API denemesi asıl abonelik hatasını örtüp altı kez boşuna dönerdi).
   return hasApiKeys(config) && (config.agent_backends?.[role] ?? "auto") === "auto";
@@ -836,7 +889,7 @@ export function isAutoMode(config: MyclConfig, role: AgentRole): boolean {
  * `claude` bulunamadığında kullanıcıya söylenecek ÇIKIŞ YOLU. Anahtar yokken "sağlayıcıyı API yap" önerisi işe
  * yaramaz (backendForRole yine abonelik der) ve kullanıcıyı aynı hataya döndürür → o durumda doğru iki yol söylenir.
  */
-export function cliMissingRemedy(config: MyclConfig, roleLabel: string): string {
+export function cliMissingRemedy(config: MyGortConfig, roleLabel: string): string {
   return hasApiKeys(config)
     ? `\`claude\` kur ya da Ayarlar → Modeller'den ${roleLabel} 'API' yap.`
     : `API anahtarı da yok: \`claude\` kur ve \`claude auth login\` ile oturum aç, ya da Ayarlar → API Keys'ten ` +
@@ -844,12 +897,12 @@ export function cliMissingRemedy(config: MyclConfig, roleLabel: string): string 
 }
 
 /** Kullanılabilir API anahtarı var mı (çevirmen VE ana; kayıt doğrulamasındaki ölçütün aynısı). */
-export function hasApiKeys(config: MyclConfig): boolean {
+export function hasApiKeys(config: MyGortConfig): boolean {
   return hasUsableKeys(config.api_keys ?? {}, {});
 }
 
 /** Anahtar yokken ayarı açıkça "api" olan roller (görünür bildirim için). Anahtar varsa boş. */
-export function rolesForcedToSubscription(config: MyclConfig): AgentRole[] {
+export function rolesForcedToSubscription(config: MyGortConfig): AgentRole[] {
   if (hasApiKeys(config)) return [];
   return (["main", "translator", "orchestrator"] as AgentRole[]).filter(
     (r) => config.agent_backends?.[r] === "api",
@@ -860,7 +913,7 @@ export function rolesForcedToSubscription(config: MyclConfig): AgentRole[] {
  * Tüm config'i yükler. API key veya model seçimi eksikse spesifik hata fırlatır;
  * UI bu hata türlerine göre ayarlar ekranının ilgili tab'ını açar.
  */
-export async function loadConfig(): Promise<MyclConfig> {
+export async function loadConfig(): Promise<MyGortConfig> {
   const fileConfig = await loadConfigFile();
   const secrets = await loadSecrets();
 
@@ -885,7 +938,27 @@ export async function loadConfig(): Promise<MyclConfig> {
       ? fileConfig.declined_model_upgrades.filter((m): m is string => typeof m === "string")
       : [],
     phase8_writer: resolvePhase8Writer(fileConfig.phase8_writer),
+    magnitude: (() => {
+      const m = resolveMagnitudeConfig(fileConfig.magnitude);
+      setActiveMagnitudeConfig(m);
+      return m;
+    })(),
   };
+}
+
+export async function readMagnitudeConfig(): Promise<MagnitudeConfig> {
+  const file = await loadConfigFile();
+  return resolveMagnitudeConfig(file.magnitude);
+}
+
+export async function persistMagnitudeConfig(patchCfg: Partial<MagnitudeConfig>): Promise<MagnitudeConfig> {
+  await fs.mkdir(configDir(), { recursive: true, mode: 0o700 });
+  const existing = await loadConfigFile();
+  const merged = resolveMagnitudeConfig({ ...(existing.magnitude ?? DEFAULT_MAGNITUDE_CONFIG), ...patchCfg });
+  const next: ConfigFile = { ...existing, magnitude: merged };
+  await fs.writeFile(configPath(), JSON.stringify(next, null, 2) + "\n", { encoding: "utf-8", mode: 0o600 });
+  setActiveMagnitudeConfig(merged);
+  return merged;
 }
 
 /**
@@ -978,6 +1051,7 @@ export async function persistSelectedModels(
   for (const k of opts?.clear ?? []) delete merged[k];
   // Prompt 214: kaydedilen `model_tiers` yalnız güçlü ve dengeli sınıfı taşır (eski dosyadaki `cheap` de burada düşer).
   if (merged.model_tiers) merged.model_tiers = workTiersOnly(merged.model_tiers);
+  if (sel.phase_models !== undefined) merged.phase_models = cleanPhaseModels(sel.phase_models);
   const next: ConfigFile = { ...existing, selected_models: merged };
   const raw = JSON.stringify(next, null, 2) + "\n";
   await fs.writeFile(configPath(), raw, { encoding: "utf-8", mode: 0o600 });

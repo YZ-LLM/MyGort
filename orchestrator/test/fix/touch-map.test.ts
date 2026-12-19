@@ -15,7 +15,7 @@ async function write(root: string, rel: string, content: string): Promise<void> 
 describe("fix/touch-map · buildTouchpointSummary", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-tm-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-tm-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

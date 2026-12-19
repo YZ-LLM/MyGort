@@ -48,7 +48,7 @@ describe("resolvePublicDir (gerçek dosya sistemi)", () => {
   });
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-pub-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-pub-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

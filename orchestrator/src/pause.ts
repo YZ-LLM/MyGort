@@ -1,5 +1,5 @@
 // pause — operatör "Duraklat/Devam" denetimi (YZLLM 2026-06-13: "sen çalışırken
-// MyCL gereksiz token yakmasın").
+// MyGort gereksiz token yakmasın").
 //
 // Semantik: Duraklat → bir sonraki LLM-çağrı SINIRINDA durur (yeni çağrı
 // başlatılmaz). IN-FLIGHT çağrı İPTAL EDİLMEZ — mevcut tur tamamlanır ("LLM

@@ -1,5 +1,5 @@
 // browser-bridge/start.mjs — `npm run dev:browser` girişi.
-// Köprüyü (in-process) + vite'ı (MYCL_BROWSER=1 → tauri-shim alias) birlikte
+// Köprüyü (in-process) + vite'ı (MYGORT_BROWSER=1 → tauri-shim alias) birlikte
 // başlatır. Tek süreç ikisini de sahiplenir; SIGINT/SIGTERM ikisini de kapatır.
 
 import { spawn } from "node:child_process";
@@ -15,7 +15,7 @@ const bridge = startBridge();
 const viteBin = path.join(ROOT, "node_modules", ".bin", "vite");
 const vite = spawn(viteBin, [], {
   cwd: ROOT,
-  env: { ...process.env, MYCL_BROWSER: "1" },
+  env: { ...process.env, MYGORT_BROWSER: "1" },
   stdio: "inherit",
 });
 
@@ -41,8 +41,8 @@ process.on("SIGTERM", () => shutdown(0));
 vite.on("exit", (code) => shutdown(code ?? 0));
 
 process.stdout.write(
-  "\n  MyCL Studio — TARAYICI MODU\n" +
-    "  → http://localhost:1420   (uygulama; Playwright/tarayıcı buraya bağlanır)\n" +
+  "\n  MyGort Studio — TARAYICI MODU\n" +
+    "  → http://localhost:1430   (uygulama; Playwright/tarayıcı buraya bağlanır)\n" +
     `  → http://localhost:${bridge.port}/__bridge/health   (köprü sağlık)\n\n` +
     "  Proje açmak için: ?project=/mutlak/yol  veya  Splash'ta klasör gir.\n" +
     "  Durdurmak için Ctrl-C.\n\n",

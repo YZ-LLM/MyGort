@@ -91,8 +91,8 @@ describe("olay ve kablolama", () => {
   it("olay adı hüküm soneki taşımaz ve hükmü değiştirmez (iki ayrıntıda da)", () => {
     expect(PHASE_BUDGET_VERIFY_RUN_EVENT).toBe("phase-budget-verify-run");
     expect(/-(fail|pass|skipped|complete)$/.test(PHASE_BUDGET_VERIFY_RUN_EVENT)).toBe(false);
-    const complete = { ts: 1, phase: 16 as const, event: "phase-16-complete", caller: "mycl-orchestrator" as const };
-    const ev = { ts: 2, phase: 16 as const, event: PHASE_BUDGET_VERIFY_RUN_EVENT, caller: "mycl-orchestrator" as const, detail: "elapsed=1178s budget=600s | düzeltme dönüşü: kapı bir kez koşuyor" };
+    const complete = { ts: 1, phase: 16 as const, event: "phase-16-complete", caller: "mygort-orchestrator" as const };
+    const ev = { ts: 2, phase: 16 as const, event: PHASE_BUDGET_VERIFY_RUN_EVENT, caller: "mygort-orchestrator" as const, detail: "elapsed=1178s budget=600s | düzeltme dönüşü: kapı bir kez koşuyor" };
     expect(computeVerdict([complete, ev]).verdict).toBe(computeVerdict([complete]).verdict);
     const ev2 = { ...ev, detail: "elapsed=726s budget=600s | yeniden giriş: kapı yalnız ölçülüyor" };
     expect(computeVerdict([complete, ev2]).verdict).toBe(computeVerdict([complete]).verdict);

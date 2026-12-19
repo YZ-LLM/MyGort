@@ -4,7 +4,7 @@
 // gitti. sıfırdan entegrasyon başlatırsam yeni id ile yeni kopya oluştursun. ordan ilerlesin. önceki
 // kopyanın işleri gelmez bu sayede iş listesine."
 //
-// Yaşanan akış: kullanıcı ORİJİNAL klasörü seçiyor → orijinalde `.mycl` olmadığı için "yabancı"
+// Yaşanan akış: kullanıcı ORİJİNAL klasörü seçiyor → orijinalde `.mygort` olmadığı için "yabancı"
 // sınıflanıyor → onboarding koşuyor → kum havuzu erişim engeline takılıyor → copyProjectToAccessible
 // çağrılıyor → hedef adı kaynak yolunun hash'inden DETERMİNİSTİK üretildiği ve "hedef varsa re-copy yok"
 // kısa devresi olduğu için ESKİ kopyanın yolu dönüyor → o kopya açılıyor ve eski iş kuyruğu sürülüyor.
@@ -17,8 +17,8 @@ import { promises as fs } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import {
   copyHashFor,
-  isUnderMyclProjeler,
-  myclProjelerDir,
+  isUnderMyGortProjeler,
+  mygortProjelerDir,
   parseCopyDirName,
 } from "./copy-to-accessible.js";
 import { log } from "../logger.js";
@@ -27,7 +27,7 @@ import { log } from "../logger.js";
 export interface PriorCopy {
   path: string;
   generation: number;
-  /** Onboarding o kopyada BAŞARIYLA tamamlanmış mı (.mycl/onboarded.json). */
+  /** Onboarding o kopyada BAŞARIYLA tamamlanmış mı (.mygort/onboarded.json). */
   onboarded: boolean;
   /** Kuyrukta bekleyen/koşan iş sayısı — "kaldığın yerden devam" seçeneğini anlamlı kılar. */
   pendingTasks: number;
@@ -36,7 +36,7 @@ export interface PriorCopy {
 export interface PriorIntegration {
   /** GERÇEK kaynak: kopya seçildiyse copied-from.json'daki origin, yoksa seçilen yolun kendisi. */
   source: string;
-  /** Seçilen yolun kendisi bir MyCL kopyası mı? */
+  /** Seçilen yolun kendisi bir MyGort kopyası mı? */
   selectedIsCopy: boolean;
   /** Seçilen yol DIŞINDAKİ kopyalar, en yeni kuşak başta. */
   copies: PriorCopy[];
@@ -50,10 +50,10 @@ async function readJson(path: string): Promise<Record<string, unknown> | null> {
   }
 }
 
-/** `.mycl/task-queue.jsonl` içinde bekleyen/koşan iş sayısı. Dosya yoksa/bozuksa 0 (asla throw etmez). */
+/** `.mygort/task-queue.jsonl` içinde bekleyen/koşan iş sayısı. Dosya yoksa/bozuksa 0 (asla throw etmez). */
 async function countPendingTasks(root: string): Promise<number> {
   try {
-    const raw = await fs.readFile(join(root, ".mycl", "task-queue.jsonl"), "utf-8");
+    const raw = await fs.readFile(join(root, ".mygort", "task-queue.jsonl"), "utf-8");
     const status = new Map<string, string>();
     for (const line of raw.split("\n")) {
       if (!line.trim()) continue;
@@ -72,18 +72,18 @@ async function countPendingTasks(root: string): Promise<number> {
 
 /**
  * Seçilen yol için önceki entegrasyonları bulur. `baseDir` ENJEKTE EDİLEBİLİR → testler geçici dizinde
- * koşar, gerçek "MyCL Projeler" klasörü asla kirlenmez.
+ * koşar, gerçek "MyGort Projeler" klasörü asla kirlenmez.
  *
  * Eşleşme İKİ kanıta dayanır: klasör adındaki kaynak hash'i VE `copied-from.json` içindeki `origin`.
  * Yalnız hash'e güvenmek (teorik) çakışmada yanlış projeyi "önceki kopya" gösterebilirdi.
  */
 export async function findPriorIntegrations(
   selectedRoot: string,
-  baseDir: string = myclProjelerDir(),
+  baseDir: string = mygortProjelerDir(),
 ): Promise<PriorIntegration> {
   const selected = selectedRoot.replace(/\/+$/, "");
-  const selectedIsCopy = isUnderMyclProjeler(selected) || dirname(selected) === baseDir;
-  const copiedFrom = await readJson(join(selected, ".mycl", "copied-from.json"));
+  const selectedIsCopy = isUnderMyGortProjeler(selected) || dirname(selected) === baseDir;
+  const copiedFrom = await readJson(join(selected, ".mygort", "copied-from.json"));
   const origin = typeof copiedFrom?.origin === "string" ? copiedFrom.origin : undefined;
   const source = selectedIsCopy && origin ? origin : selected;
   const wantHash = copyHashFor(source);
@@ -94,7 +94,7 @@ export async function findPriorIntegrations(
       .filter((e) => e.isDirectory())
       .map((e) => e.name);
   } catch {
-    entries = []; // "MyCL Projeler" henüz yok → önceki kopya da yok
+    entries = []; // "MyGort Projeler" henüz yok → önceki kopya da yok
   }
 
   const copies: PriorCopy[] = [];
@@ -104,12 +104,12 @@ export async function findPriorIntegrations(
     const path = join(baseDir, name);
     if (path === selected) continue; // seçilen kopyanın kendisi "başka kopya" değildir
     // İKİNCİ KANIT: bu klasör gerçekten aynı kaynağın kopyası mı?
-    const meta = await readJson(join(path, ".mycl", "copied-from.json"));
+    const meta = await readJson(join(path, ".mygort", "copied-from.json"));
     if (typeof meta?.origin === "string" && meta.origin !== source) continue;
     copies.push({
       path,
       generation: parsed.generation,
-      onboarded: !!(await readJson(join(path, ".mycl", "onboarded.json"))),
+      onboarded: !!(await readJson(join(path, ".mygort", "onboarded.json"))),
       pendingTasks: await countPendingTasks(path),
     });
   }

@@ -121,7 +121,7 @@ describe("profile-loader schema validation (QC B4)", () => {
   let tmpDir: string;
 
   beforeEach(async () => {
-    tmpDir = await mkdtemp(join(tmpdir(), "mycl-profile-"));
+    tmpDir = await mkdtemp(join(tmpdir(), "mygort-profile-"));
   });
 
   afterEach(async () => {

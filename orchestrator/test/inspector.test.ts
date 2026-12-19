@@ -17,7 +17,7 @@ import {
   type DebateResolution,
 } from "../src/inspector.js";
 import type { Lesson } from "../src/experience-layer.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import type { InterventionSignals } from "../src/inspector-trigger.js";
 
 describe("inspector · parseVerdict (robust ajan-çıktısı parse)", () => {
@@ -80,7 +80,7 @@ describe("inspector · parseClarifyVerdict (netleştirme gerekli mi; fail-closed
 });
 
 describe("inspector · runInspectorCheckpoint (köprü; 'none' → müfettiş KOŞMAZ)", () => {
-  const dummyCfg = {} as MyclConfig;
+  const dummyCfg = {} as MyGortConfig;
   const dummyCtx = {} as InspectorContext;
   const quiet: InterventionSignals = {
     isStuck: false,

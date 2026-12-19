@@ -1,19 +1,19 @@
-// planned-deletion — MyCL'in TEK dosya silme yolu (prompt 279).
+// planned-deletion — MyGort'in TEK dosya silme yolu (prompt 279).
 //
 // CANLI KANIT (deneme 298, otopark-289, "Yardım düğmesini kaldır"): yapı planı ve dört onarım planı "HelpButton.jsx dosyasını sil"
 // dedi; yazar ajanlar yedi kez `rm` denedi, kabuk kuralı (`tool-policy.ts` `Bash(rm *)`) her seferinde reddetti, dosya hiç silinmedi
-// ve iş Faz 8'de kaldı. Ajanların meşru silme yolu yoktu. `rm` yasağı gevşemez; silme, planın bildirdiği yolu MyCL'in kendisinin
-// silmesiyle olur: yapı planında `"action":"delete"`, onarım planında `MYCL_DELETE: <yol>` satırı. MyCL dosyayı yazar ajan
+// ve iş Faz 8'de kaldı. Ajanların meşru silme yolu yoktu. `rm` yasağı gevşemez; silme, planın bildirdiği yolu MyGort'in kendisinin
+// silmesiyle olur: yapı planında `"action":"delete"`, onarım planında `MYGORT_DELETE: <yol>` satırı. MyGort dosyayı yazar ajan
 // başlamadan önce siler.
 //
-// Şartlar (hepsi kesin): yol yapı planının yol kuralına uyar (proje kökü içinde, `.mycl/`, `.git/`, `devs/`, bağımlılık ve
+// Şartlar (hepsi kesin): yol yapı planının yol kuralına uyar (proje kökü içinde, `.mygort/`, `.git/`, `devs/`, bağımlılık ve
 // derleme klasörleri dışında); Faz 8'in yazma sınırı o yola yazmaya izin verir (ajan talimat dosyaları ve fazın yasak yolları
 // silinemez: silme yazmanın izin verildiği yerde serbesttir, başka yerde değil); kapı dosyayı dondurmamıştır; dosya düzenli
 // dosyadır (ya da içinde dosya ve bağlantı olmayan klasör, prompt 281); dosya alınmış yedekte vardır (geri alınabilir). Silme denetim kaydına girer; yedeğe göre değişen dosya listesinde
 // (git farkı ya da kopya karşılaştırması) silinmiş görünür. Test dosyası da bu yoldan silinir ve var olan "silinmiş test"
 // korumalarına aynen tabidir (düzeltme kipinde bütünlük ölçüsü ve geri alma kararı, Faz 9).
 //
-// Kural 15: yeni bir kapı türü ya da ajan rolü değil; MyCL'de dosya silen başka modül yoktu (yazma araçları silemez, kabuk silmesi
+// Kural 15: yeni bir kapı türü ya da ajan rolü değil; MyGort'de dosya silen başka modül yoktu (yazma araçları silemez, kabuk silmesi
 // kapalı). Bildirim var olan iki planın içindedir (yapı planı, onarım planı).
 
 import { lstat, readdir, readFile, rmdir, unlink } from "node:fs/promises";
@@ -26,8 +26,8 @@ import { planPathError } from "./structure-plan.js";
 import type { PhaseId } from "./types.js";
 
 /** Onarım planında silinecek dosyayı bildiren satır öneki. */
-export const DELETE_MARKER = "MYCL_DELETE:";
-/** Olay: MyCL dosyayı sildi (`<yol> kaynak=<plan> yedek=<yedek>`) ya da dosya zaten yoktu (`<yol> zaten yok`). */
+export const DELETE_MARKER = "MYGORT_DELETE:";
+/** Olay: MyGort dosyayı sildi (`<yol> kaynak=<plan> yedek=<yedek>`) ya da dosya zaten yoktu (`<yol> zaten yok`). */
 export const PLANNED_DELETE_EVENT = "planned-file-delete";
 /** Olay: silme reddedildi (`<yol>: <neden>`); faz düşer. */
 export const PLANNED_DELETE_REFUSED_EVENT = "planned-file-delete-refused";
@@ -48,12 +48,12 @@ export interface PlannedDeletion {
 }
 
 /**
- * SAF: metindeki `MYCL_DELETE: <yol>` bildirimleri (satır içinde de geçebilir; ters tırnak ve sondaki noktalama atılır, `./`
+ * SAF: metindeki `MYGORT_DELETE: <yol>` bildirimleri (satır içinde de geçebilir; ters tırnak ve sondaki noktalama atılır, `./`
  * öneki kalkar). Sıra korunur, tekrarlar atılır.
  */
 export function parseDeleteMarkers(text: string): string[] {
   const out: string[] = [];
-  for (const m of text.matchAll(/MYCL_DELETE:\s*`?([^\s`]+)`?/g)) {
+  for (const m of text.matchAll(/MYGORT_DELETE:\s*`?([^\s`]+)`?/g)) {
     const path = m[1]!.replace(/[.,;:)\]]+$/, "").replace(/^\.\//, "");
     if (path !== "" && !out.includes(path)) out.push(path);
   }
@@ -135,7 +135,7 @@ function reportDeletions(out: DeletionOutcome): void {
   if (out.deleted.length > 0 || out.removedDirs.length > 0)
     emitChatMessage(
       "system",
-      `🗑️ Plandaki ${out.deleted.length} dosyayı MyCL sildi (yedekte duruyor): ${out.deleted.join(", ")}` +
+      `🗑️ Plandaki ${out.deleted.length} dosyayı MyGort sildi (yedekte duruyor): ${out.deleted.join(", ")}` +
         (out.removedDirs.length > 0 ? `; boş kalan klasörler de kaldırıldı: ${out.removedDirs.join(", ")}` : ""),
     );
   if (out.refused.length > 0)
@@ -159,7 +159,7 @@ export async function applyPlannedDeletions(p: {
 }): Promise<DeletionOutcome> {
   const out: DeletionOutcome = { deleted: [], removedDirs: [], absent: [], refused: [] };
   const audit = (event: string, detail: string) =>
-    appendAudit(p.projectRoot, { ts: Date.now(), phase: p.phase, event, caller: "mycl-orchestrator", detail: detail.slice(0, 600) });
+    appendAudit(p.projectRoot, { ts: Date.now(), phase: p.phase, event, caller: "mygort-orchestrator", detail: detail.slice(0, 600) });
   for (const item of p.items) {
     const refuse = async (reason: string) => {
       out.refused.push({ path: item.path, reason });
@@ -222,18 +222,18 @@ export async function applyPlannedDeletions(p: {
   return out;
 }
 
-/** SAF: düzeltme kipi notuna eklenen satır (Türkçe; fix notunun dili): silmeyi MyCL yapar, ajan silmez. */
+/** SAF: düzeltme kipi notuna eklenen satır (Türkçe; fix notunun dili): silmeyi MyGort yapar, ajan silmez. */
 export function fixDeleteNote(paths: readonly string[]): string {
   return (
-    `- Plandaki silinecek dosyaları (${paths.join(", ")}) MyCL sen başlamadan yedekli siler; sen başladığında yoklar. Sen dosya ` +
+    `- Plandaki silinecek dosyaları (${paths.join(", ")}) MyGort sen başlamadan yedekli siler; sen başladığında yoklar. Sen dosya ` +
     "silemezsin (kabukta `rm` kapalı) ve başka yolla da deneme. Bu dosyaların içe aktarmalarını ve kullanımlarını kaldır. Başka " +
-    "bir dosyanın da silinmesi gerekiyorsa son raporunda yolunu ve nedenini yaz ve işin kalanını bitir; MyCL o dosyayı bu geçişte silmez, onu dolanmaya çalışma."
+    "bir dosyanın da silinmesi gerekiyorsa son raporunda yolunu ve nedenini yaz ve işin kalanını bitir; MyGort o dosyayı bu geçişte silmez, onu dolanmaya çalışma."
   );
 }
 
 /**
  * SAF (prompt 279, deneme 298): dosya silen onarım planı arayüz ince ayar yoluna (Faz 5) gitmez — ince ayar ajanı silemez ve
- * silme Faz 8 düzeltme kipinde ajandan önce yapılır. Plan `MYCL_DELETE` satırı taşıyorsa `ui-only` → `backend-only`; öteki
+ * silme Faz 8 düzeltme kipinde ajandan önce yapılır. Plan `MYGORT_DELETE` satırı taşıyorsa `ui-only` → `backend-only`; öteki
  * türler (`full-stack`, `new-iteration`, `backend-only`) aynen kalır.
  */
 export function kindForPlanWithDeletion<K extends string>(kind: K, plan: string): K | "backend-only" {
@@ -247,8 +247,8 @@ export function kindForPlanWithDeletion<K extends string>(kind: K, plan: string)
  */
 export const RISK_DELETE_RULE =
   "When the fix is deleting a file (e.g. a component left with no user), START detail with one line per file: " +
-  "`MYCL_DELETE: <path relative to the project root>` and use fix_phase 'code'. Code-writing agents can not delete files; " +
-  "MyCL deletes the file with a backup before the Phase 8 fix agent starts. Prose such as \"delete the file\" without that line is not applied.";
+  "`MYGORT_DELETE: <path relative to the project root>` and use fix_phase 'code'. Code-writing agents can not delete files; " +
+  "MyGort deletes the file with a backup before the Phase 8 fix agent starts. Prose such as \"delete the file\" without that line is not applied.";
 
 /** SAF (prompt 280): silme bildiren risk bulgusu Faz 8 düzeltme kipine gider (silmeyi yalnız orası yapar); öteki bulgular aynen. */
 export function fixPhaseForDeletion(fixPhase: string | undefined, detail: string | undefined): string | undefined {
@@ -524,7 +524,7 @@ function blockAddsAssertion(
 
 /**
  * I/O (prompt 291, deneme 314): bu isteğin şartnamesinin kaldırdığı ya da değiştirdiği önceki ölçütlerin (`removed`: etiket → AC
- * kimlikleri, `specRemovedAcsByLabel`) MyCL doğrulama testlerinde HÂLÂ duran blokları: `<dosya> :: <etiket> <AC> — <başlık>`. Bağ
+ * kimlikleri, `specRemovedAcsByLabel`) MyGort doğrulama testlerinde HÂLÂ duran blokları: `<dosya> :: <etiket> <AC> — <başlık>`. Bağ
  * yapısaldır (prompt 287): dosya damgası → etiket (`verifySpecLabel`), test başlığındaki AC kimliği → ölçüt. Deneme 314'te Faz 9
  * yalnız birini (konusu sütunun kendisi olanı) şans eseri buldu; öteki ("tablo sütunları korunur") Faz 16'da düştü. Liste Faz 8
  * yazarına ve Faz 9 gerileme merceğine verilir. Okunamazsa görünür hata fırlatır (çağıran görünür kılar; sessiz boş yok).
@@ -550,10 +550,10 @@ export async function supersededVerifyBlocks(projectRoot: string, removed: Reado
 export function supersededVerifySection(blocks: readonly string[]): string {
   if (blocks.length === 0) return "";
   return (
-    "\n\n## Earlier verification tests of criteria this request removes or changes (MyCL structural link)\n" +
+    "\n\n## Earlier verification tests of criteria this request removes or changes (MyGort structural link)\n" +
     blocks.slice(0, 40).map((b) => `- ${b}`).join("\n") +
     (blocks.length > 40 ? `\n- … (+${blocks.length - 40} more)` : "") +
     "\nEach listed test block asserts a criterion this request's approved spec removes or changes. Update the block to the new " +
-    "behavior or delete it, in this request — do not leave it for the E2E phase to fail. MyCL approves these edits without asking.\n"
+    "behavior or delete it, in this request — do not leave it for the E2E phase to fail. MyGort approves these edits without asking.\n"
   );
 }

@@ -15,9 +15,9 @@ export type ChunkSource =
   | "brief"
   | "git"
   | "agent-decisions"  // v15.6 — orkestrator ajan recurring topic dedup için
-  | "features"  // v15.11 — yaşayan özellik dökümantasyonu (.mycl/features.md)
-  | "decisions"  // ADR — mimari karar kayıtları (.mycl/decisions/ADR-*.md)
-  | "code-map";  // 2026-11-27 — kod haritası senaryo kayıtları (~/.mycl/modules/map; code-map.ts)
+  | "features"  // v15.11 — yaşayan özellik dökümantasyonu (.mygort/features.md)
+  | "decisions"  // ADR — mimari karar kayıtları (.mygort/decisions/ADR-*.md)
+  | "code-map";  // 2026-11-27 — kod haritası senaryo kayıtları (~/.mygort/modules/map; code-map.ts)
 
 export interface ChunkMetadata {
   ts?: number;
@@ -27,7 +27,7 @@ export interface ChunkMetadata {
   heading?: string;
   /** audit event'i için event name (örn. "tdd-green", "phase-1-intent-approve"). */
   event?: string;
-  /** audit event'i için caller (mycl-orchestrator | mycl-bridge | user). */
+  /** audit event'i için caller (mygort-orchestrator | mygort-bridge | user). */
   caller?: string;
 }
 

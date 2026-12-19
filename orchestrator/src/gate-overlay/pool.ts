@@ -22,7 +22,7 @@ import { repoRootFile } from "../phase-registry.js";
 /**
  * Gate'in NEREDE uygulandığı:
  * - "tool_deny": araç çağrısı anında engel (dosyaya dokunma girişimi reddedilir).
- * - "phase_end": iterasyon/faz sonunda MyCL'in koştuğu mekanik kontrol.
+ * - "phase_end": iterasyon/faz sonunda MyGort'in koştuğu mekanik kontrol.
  */
 export type GateExecutor = "tool_deny" | "phase_end";
 

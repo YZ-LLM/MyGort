@@ -6,7 +6,7 @@
 // kapsamadığı kuyrukta duruyor. Bu iterasyonda yazılmış bir `-fail` satırını `-complete` yapmak ya da
 // sahte bir kanıt satırı eklemek çapayı hiç bozmuyordu.
 //
-// İkinci neden: çapa dosyası `~/.mycl` altında ve ajanın KUM HAVUZU onu kapatıyor, ama MyCL'in
+// İkinci neden: çapa dosyası `~/.mygort` altında ve ajanın KUM HAVUZU onu kapatıyor, ama MyGort'in
 // kendisinin koşturduğu proje komutları (test/lint/build/dev sunucu — ajanın yazdığı kod) ve API arka
 // ucundaki Bash işletim sistemi hapsinde DEĞİL; aynı kullanıcı olarak hem deftere hem çapaya
 // yazabilirler.
@@ -22,14 +22,14 @@
 // dosyada bu sürecin yazmadığı satır olmamalı.
 //
 // KAPSAM / DÜRÜST SINIR:
-//  - Tanık süreçle birlikte doğar. MyCL yeniden başlatılırsa o andan öncesi için yalnız disk çapası
+//  - Tanık süreçle birlikte doğar. MyGort yeniden başlatılırsa o andan öncesi için yalnız disk çapası
 //    konuşur (ikisi birbirinin yerine değil, üst üste çalışır).
 //  - Taban, bu sürecin o dosyaya İLK yazımında ölçülür; proje açılışı ile ilk yazım arasındaki
 //    değişiklik tabana girer (o aralık için yine disk çapası konuşur).
 //  - Aynı kullanıcıyla koşan kod çalışan sürecin belleğine erişebilirse (hata ayıklayıcı) tanık da
 //    aşılır; bu, dosya değiştirmekten çok daha yüksek bir çıtadır ama sıfır değildir.
 //  - Tanık pipeline SONUNDA sorulur; faz içi ara kontroller defteri doğrulamadan okur.
-//  - Aynı proje aynı anda İKİ MyCL sürecinde açılırsa diğer sürecin satırları "yabancı" görünür.
+//  - Aynı proje aynı anda İKİ MyGort sürecinde açılırsa diğer sürecin satırları "yabancı" görünür.
 //    Bunu sahte satırdan ayırt etmek mümkün değil (ayırt edilebilseydi sahtesi de o kılığa girerdi);
 //    mesajda bu olasılık açıkça söylenir.
 
@@ -211,7 +211,7 @@ function take(m: Map<string, number>, k: string): boolean {
   return true;
 }
 
-const HINT = "(aynı proje ikinci bir MyCL penceresinde açık değilse ya da kayıt elle düzenlenmediyse bu bir kurcalamadır)";
+const HINT = "(aynı proje ikinci bir MyGort penceresinde açık değilse ya da kayıt elle düzenlenmediyse bu bir kurcalamadır)";
 
 /** SAF: dosya içeriği ↔ tanık anlık görüntüsü. `written`/`maybe` kopyadır, tüketilir. */
 function compare(
@@ -232,7 +232,7 @@ function compare(
       if (!led.baseLines.has(k) && !written.has(k) && !maybe.has(k)) foreign++;
     }
     return foreign > 0
-      ? { status: "tampered", reason: `MyCL'in yazmadığı ${foreign} satır eklenmiş ${HINT}` }
+      ? { status: "tampered", reason: `MyGort'in yazmadığı ${foreign} satır eklenmiş ${HINT}` }
       : { status: "ok", lines };
   }
 
@@ -253,8 +253,8 @@ function compare(
   for (const n of written.values()) missing += n;
   if (missing > 0 || foreign > 0) {
     const parts: string[] = [];
-    if (missing > 0) parts.push(`MyCL'in yazdığı ${missing} satır yok ya da değiştirilmiş`);
-    if (foreign > 0) parts.push(`MyCL'in yazmadığı ${foreign} satır var`);
+    if (missing > 0) parts.push(`MyGort'in yazdığı ${missing} satır yok ya da değiştirilmiş`);
+    if (foreign > 0) parts.push(`MyGort'in yazmadığı ${foreign} satır var`);
     return { status: "tampered", reason: `${parts.join("; ")} ${HINT}` };
   }
   return { status: "ok", lines };

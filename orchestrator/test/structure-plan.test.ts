@@ -1,4 +1,4 @@
-// Prompt 180: yapı planı — spec onaylandıktan sonra, kod yazılmadan önce değişecek ve yeni açılacak dosyalar; MyCL doğrular,
+// Prompt 180: yapı planı — spec onaylandıktan sonra, kod yazılmadan önce değişecek ve yeni açılacak dosyalar; MyGort doğrular,
 // mühürler, Faz 5 / Faz 8 ajanına iş paketi yerine verir ve istek sonunda plana uyumu ölçer (hükme etkisi yok).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +28,7 @@ vi.mock("../src/ipc.js", async (orig) => ({
 
 import { readAuditLog } from "../src/audit.js";
 import { emitChatMessage } from "../src/ipc.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import { computeVerdict } from "../src/harness-verdict.js";
 import { workPacketForAgent } from "../src/phase-3.js";
 import type { State } from "../src/types.js";
@@ -98,7 +98,7 @@ describe("doğrulama (a–g)", () => {
     expect(errs(validateStructurePlan(raw([...many]), ctx)).some((e) => e.includes("at most 40"))).toBe(true);
   });
   it("(b) yol kuralları", () => {
-    for (const p of ["/abs/x.js", "src\\x.js", "../x.js", "src/../x.js", "./x.js", ".mycl/x.json", "devs/a.md", ".git/config", "node_modules/a/b.js", " src/x.js"]) {
+    for (const p of ["/abs/x.js", "src\\x.js", "../x.js", "src/../x.js", "./x.js", ".mygort/x.json", "devs/a.md", ".git/config", "node_modules/a/b.js", " src/x.js"]) {
       const e = errs(validateStructurePlan(raw([file({ path: p, action: "create" }), testFile()]), ctx));
       expect(e.some((x) => x.includes(`(${p})`)), p).toBe(true);
     }
@@ -211,7 +211,7 @@ describe("onarım döngüsü (sahte çağrı)", () => {
 describe("mühür, ajan bölümü, ölçüm", () => {
   let root: string;
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "mycl-structure-plan-"));
+    root = mkdtempSync(join(tmpdir(), "mygort-structure-plan-"));
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
   const st = (o: Partial<State> = {}) => ({ project_root: root, iteration_started_at: ITER, spec_hash: "h1", ...o }) as State;
@@ -238,7 +238,7 @@ describe("mühür, ajan bölümü, ölçüm", () => {
   });
   it("ajan bölümü: plan metni; plan yoksa iş paketi bölümüyle birebir", async () => {
     const t = structurePlanForAgent(PLAN, { iteration_started_at: ITER });
-    expect(t).toContain("## Structure plan (sealed by MyCL after spec approval)");
+    expect(t).toContain("## Structure plan (sealed by MyGort after spec approval)");
     expect(t).toContain("Files to modify:\n- src/app.js [AC1] — wire");
     expect(t).toContain("- src/feature.js [AC1, AC2] — feature (adds: makeFeature, FEATURE_KEY)");
     expect(t).toContain("New dependencies: left-pad (padding)");
@@ -326,7 +326,7 @@ describe("mühür, ajan bölümü, ölçüm", () => {
         { path: "src/gone.js", status: "D" },
         { path: "src/extra.js", status: "A" },
         { path: "package.json", status: "M" },
-        { path: ".mycl/state.json", status: "M" },
+        { path: ".mygort/state.json", status: "M" },
       ],
       (p) => (p === "src/feature.js" ? "export function makeFeature() {}" : null),
     );
@@ -349,20 +349,20 @@ describe("mühür, ajan bölümü, ölçüm", () => {
     expect(structurePlanChatLine(big)).toContain("(+3 dosya daha)");
   });
   it("üç olay hükmü değiştirmez (adlarında hüküm soneki yok)", () => {
-    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mycl-orchestrator" as const };
+    const complete = { ts: 1, phase: 17 as const, event: "phase-17-complete", caller: "mygort-orchestrator" as const };
     for (const event of [STRUCTURE_PLAN_EVENT, STRUCTURE_PLAN_NONE_EVENT, STRUCTURE_PLAN_COVERAGE_EVENT]) {
       expect(/-(fail|pass|skipped|complete)$/.test(event)).toBe(false);
-      const ev = { ts: 2, phase: 4 as const, event, caller: "mycl-orchestrator" as const, detail: "x" };
+      const ev = { ts: 2, phase: 4 as const, event, caller: "mygort-orchestrator" as const, detail: "x" };
       expect(computeVerdict([complete, ev]).verdict).toBe(computeVerdict([complete]).verdict);
     }
   });
 
   describe("denetim noktası", () => {
-    const cfg = {} as MyclConfig;
+    const cfg = {} as MyGortConfig;
     const SPEC = "# Spec\n\n## Acceptance criteria\n- **AC1**: one\n- **AC2**: two\n";
     const approved = () => {
-      mkdirSync(join(root, ".mycl"), { recursive: true });
-      writeFileSync(join(root, ".mycl", "approved-spec.md"), SPEC);
+      mkdirSync(join(root, ".mygort"), { recursive: true });
+      writeFileSync(join(root, ".mygort", "approved-spec.md"), SPEC);
       return createHash("sha256").update(SPEC, "utf-8").digest("hex");
     };
     beforeEach(() => {

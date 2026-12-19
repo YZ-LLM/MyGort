@@ -40,8 +40,8 @@ async function addDone(unit: string, behavior: Behavior, opts: { mutateAfter?: b
 
 /** edd-analysis.md'yi (render çıktısı) simüle et — on-demand işaret yolunu test etmek için. */
 async function writeAnalysisMd() {
-  await mkdir(join(root, ".mycl"), { recursive: true });
-  await writeFile(join(root, ".mycl", "edd-analysis.md"), "# EDD Analiz\n", "utf-8");
+  await mkdir(join(root, ".mygort"), { recursive: true });
+  await writeFile(join(root, ".mygort", "edd-analysis.md"), "# EDD Analiz\n", "utf-8");
 }
 
 describe("edd/codegen-note · Faz 8 enjeksiyon notu", () => {
@@ -61,7 +61,7 @@ describe("edd/codegen-note · Faz 8 enjeksiyon notu", () => {
     const note = await buildEddCodegenNote(root);
     expect(note).toBeDefined();
     expect(note!).toContain("1/1 unit documented");
-    expect(note!).toContain(".mycl/edd-analysis.md"); // on-demand tam harita işareti (dosya VAR)
+    expect(note!).toContain(".mygort/edd-analysis.md"); // on-demand tam harita işareti (dosya VAR)
     expect(note!).toContain("SPEC WINS"); // öncelik çerçevesi (bağlam-kısıt değil)
     expect(note!).toContain("src/auth.ts");
     expect(note!).toContain("401 when no token"); // invariant inline
@@ -139,12 +139,12 @@ describe("edd/codegen-note · Faz 8 enjeksiyon notu", () => {
     expect(note!).toContain("10/10 unit documented"); // inline bounded ama coverage gerçek
   });
 
-  it("attachEddCodegenNote: MyCL kökeninde no-op; foreign'de not kurulur", async () => {
+  it("attachEddCodegenNote: MyGort kökeninde no-op; foreign'de not kurulur", async () => {
     await addDone("src/a.ts", { what_it_does: "x", invariants: ["keep me"], side_effects: [] });
 
-    const mycl = { project_root: root, origin: "mycl" } as unknown as State;
-    await attachEddCodegenNote(mycl);
-    expect(mycl.pending_edd_context_note).toBeUndefined(); // EDD yalnız foreign
+    const mygort = { project_root: root, origin: "mygort" } as unknown as State;
+    await attachEddCodegenNote(mygort);
+    expect(mygort.pending_edd_context_note).toBeUndefined(); // EDD yalnız foreign
 
     const foreign = { project_root: root, origin: "foreign" } as unknown as State;
     await attachEddCodegenNote(foreign);

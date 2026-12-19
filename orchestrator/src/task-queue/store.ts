@@ -23,11 +23,11 @@ import {
   type TaskStatus,
 } from "./types.js";
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const QUEUE_FILE = "task-queue.jsonl";
 
 function queuePath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, QUEUE_FILE);
+  return join(projectRoot, MYGORT_DIR, QUEUE_FILE);
 }
 
 async function appendLine<T extends object>(
@@ -287,7 +287,7 @@ export function isStagedPiece(item: TaskQueueItem): boolean {
 }
 
 /**
- * Prompt 235: MyCL'in kendi yazdığı "elle incele" notu. Kuyrukta bekleyen olarak GÖRÜNÜR ama kendiliğinden başlamaz — var olan
+ * Prompt 235: MyGort'in kendi yazdığı "elle incele" notu. Kuyrukta bekleyen olarak GÖRÜNÜR ama kendiliğinden başlamaz — var olan
  * kural: deneme tavanındaki bekleyen iş otomatik seçilmez (`nextPendingTask`), listede "Bekliyor (otomatik denenmez)" ve
  * "Tekrar Dene" ile görünür. Yeni durum, alan ya da kaynak türü yok. Deneme 253: not kullanıcı isteği gibi Faz 1'den koşuyordu.
  */

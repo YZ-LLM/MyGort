@@ -1,7 +1,7 @@
 // Prompt 283 (denemeler 297, 301, 302; otopark-289 "Kılavuz kaldırma"): Faz 8 son koşusu 6 kez düştü. Düşen testler isteğin AC5
-// testleriydi (mycl-e2e altında adında "kilavuz" geçen dosya kalmamalı); MyCL'in kendi doğrulama dosyası adını niyetten aldığı için
+// testleriydi (mygort-e2e altında adında "kilavuz" geçen dosya kalmamalı); MyGort'in kendi doğrulama dosyası adını niyetten aldığı için
 // "kilavuz" taşıyordu. Hata analizi düşen test adlarını görmedi, eski Menü testini onardı; onarımlar geri alındı. Artık: doğrulama
-// dosyasının adı istek sözcüğü taşımaz; düşen test adları hata analizine gider; analiz yapıda "uygulama / test yanlış" der; MyCL'in
+// dosyasının adı istek sözcüğü taşımaz; düşen test adları hata analizine gider; analiz yapıda "uygulama / test yanlış" der; MyGort'in
 // bu istekte yazdığı yanlış doğrulama testi kaldırılır (gerçek uygulama doğrulaması onu bağımsız yeniden yazar); kırık test varken
 // "kabul et" önerilmez; çalışan işin metninin birebir yeniden gönderimi ikinci iş eklemez, geri alma noktasını silmez.
 
@@ -23,10 +23,10 @@ const block = (finding: Record<string, unknown>) =>
 
 describe("hata analizi: yapısal hüküm (fault, test_file)", () => {
   it("fault=test ve test_file ayrıştırılır; kayıt satırı hükmü taşır", () => {
-    const a = parseErrorAnalysisBlock(block({ fault: "test", test_file: "mycl-e2e/bug-1-2.e2e.ts" }));
+    const a = parseErrorAnalysisBlock(block({ fault: "test", test_file: "mygort-e2e/bug-1-2.e2e.ts" }));
     expect(a?.findings[0]?.fault).toBe("test");
-    expect(a?.findings[0]?.test_file).toBe("mycl-e2e/bug-1-2.e2e.ts");
-    expect(faultAuditTag(a!.findings)).toBe(" fault=test test_file=mycl-e2e/bug-1-2.e2e.ts");
+    expect(a?.findings[0]?.test_file).toBe("mygort-e2e/bug-1-2.e2e.ts");
+    expect(faultAuditTag(a!.findings)).toBe(" fault=test test_file=mygort-e2e/bug-1-2.e2e.ts");
   });
   it("fault=app test_file taşımaz; tanımsız ya da yanlış değer hükümsüz sayılır (kayıt bugünkü gibi)", () => {
     const app = parseErrorAnalysisBlock(block({ fault: "app", test_file: "x.test.ts" }));
@@ -61,30 +61,30 @@ describe("hata analizi: yapısal hüküm (fault, test_file)", () => {
   });
 });
 
-describe("yanlış doğrulama testi: MyCL'in bu istekte yazdığı test kaldırılır, faz yeniden koşar", () => {
+describe("yanlış doğrulama testi: MyGort'in bu istekte yazdığı test kaldırılır, faz yeniden koşar", () => {
   const REQ = 1797423325184;
   const TS = 1797427939231;
-  const MARK = "// MyCL generated E2E\nimport { test } from '@playwright/test';\n";
+  const MARK = "// MyGort generated E2E\nimport { test } from '@playwright/test';\n";
   const state = (root: string) =>
     ({ project_root: root, iteration_started_at: TS, request_identity: { ts: REQ, attempt_ts: TS, task_id: "t1" } }) as never;
 
-  it("istek damgalı ad ve MyCL imzası gerekir", () => {
-    expect(isRequestVerifySpec(`mycl-e2e/bug-${REQ}.e2e.ts`, MARK, REQ)).toBe(true); // 283 adı
-    expect(isRequestVerifySpec(`mycl-e2e/bug-${REQ}-independent.e2e.ts`, MARK, REQ)).toBe(true);
-    expect(isRequestVerifySpec(`mycl-e2e/bug-${REQ}-123.e2e.ts`, MARK, REQ)).toBe(true); // 283 öncesi ad
-    expect(isRequestVerifySpec(`mycl-e2e/bug-${REQ}-123-independent.e2e.ts`, `﻿${MARK}`, REQ)).toBe(true);
-    expect(isRequestVerifySpec(`mycl-e2e/bug-${REQ + 1}-123.e2e.ts`, MARK, REQ)).toBe(false); // başka istek: eski test
-    expect(isRequestVerifySpec("mycl-e2e/verify-123.e2e.ts", MARK, REQ)).toBe(false); // Full Test
-    expect(isRequestVerifySpec(`mycl-e2e/bug-${REQ}-123.e2e.ts`, "import x;\n", REQ)).toBe(false); // MyCL yazmadı
+  it("istek damgalı ad ve MyGort imzası gerekir", () => {
+    expect(isRequestVerifySpec(`mygort-e2e/bug-${REQ}.e2e.ts`, MARK, REQ)).toBe(true); // 283 adı
+    expect(isRequestVerifySpec(`mygort-e2e/bug-${REQ}-independent.e2e.ts`, MARK, REQ)).toBe(true);
+    expect(isRequestVerifySpec(`mygort-e2e/bug-${REQ}-123.e2e.ts`, MARK, REQ)).toBe(true); // 283 öncesi ad
+    expect(isRequestVerifySpec(`mygort-e2e/bug-${REQ}-123-independent.e2e.ts`, `﻿${MARK}`, REQ)).toBe(true);
+    expect(isRequestVerifySpec(`mygort-e2e/bug-${REQ + 1}-123.e2e.ts`, MARK, REQ)).toBe(false); // başka istek: eski test
+    expect(isRequestVerifySpec("mygort-e2e/verify-123.e2e.ts", MARK, REQ)).toBe(false); // Full Test
+    expect(isRequestVerifySpec(`mygort-e2e/bug-${REQ}-123.e2e.ts`, "import x;\n", REQ)).toBe(false); // MyGort yazmadı
   });
 
   it("fault=test ve bu isteğin doğrulama testi → dosya silinir, kayıt düşer; öteki her durumda dokunulmaz", async () => {
-    const root = await mkdtemp(join(tmpdir(), "mycl-283-retire-"));
+    const root = await mkdtemp(join(tmpdir(), "mygort-283-retire-"));
     try {
-      await mkdir(join(root, "mycl-e2e"), { recursive: true });
-      await mkdir(join(root, ".mycl"), { recursive: true });
-      const own = `mycl-e2e/bug-${REQ}-55.e2e.ts`;
-      const old = `mycl-e2e/bug-${REQ - 9}-55.e2e.ts`;
+      await mkdir(join(root, "mygort-e2e"), { recursive: true });
+      await mkdir(join(root, ".mygort"), { recursive: true });
+      const own = `mygort-e2e/bug-${REQ}-55.e2e.ts`;
+      const old = `mygort-e2e/bug-${REQ - 9}-55.e2e.ts`;
       await writeFile(join(root, own), MARK, "utf-8");
       await writeFile(join(root, old), MARK, "utf-8");
       expect(await retireWrongVerifySpec(state(root), { fault: "app", test_file: own }, 16)).toBeNull();
@@ -95,7 +95,7 @@ describe("yanlış doğrulama testi: MyCL'in bu istekte yazdığı test kaldır�
       expect(await retireWrongVerifySpec(state(root), { fault: "test", test_file: `${join(root, own)}:12:3` }, 16)).toBe(own);
       expect(existsSync(join(root, own))).toBe(false);
       expect(existsSync(join(root, old))).toBe(true);
-      const audit = await readFile(join(root, ".mycl", "audit.log"), "utf-8").catch(() => "");
+      const audit = await readFile(join(root, ".mygort", "audit.log"), "utf-8").catch(() => "");
       expect(audit).toContain(WRONG_VERIFY_SPEC_RETIRED_EVENT);
     } finally {
       await rm(root, { recursive: true, force: true });

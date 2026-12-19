@@ -23,7 +23,7 @@ export interface Phase17Input {
   sourceUnchanged?: boolean;
   /**
    * 2026-11-28 (prompt 30): uygulamayı açma DENENDİ ve olmadı (arayüzü boru hattı kurmuş projede) → neden.
-   * Bu atlama nötr değildir: MyCL'in kapatabileceği boşluk (hüküm sayar). Verilmezse eski `no_dev_server`.
+   * Bu atlama nötr değildir: MyGort'in kapatabileceği boşluk (hüküm sayar). Verilmezse eski `no_dev_server`.
    */
   devServerStartFailed?: string;
 }

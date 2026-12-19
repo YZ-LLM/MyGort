@@ -44,7 +44,7 @@ describe("1. yasak metni tek kaynaktan düşman testi ajanına da gider", () => 
     expect(ADVERSARIAL_SYSTEM).toContain("## NO RULE-SUPPRESSION MARKERS — in your test files too\n");
     expect(ADVERSARIAL_SYSTEM).toContain(`\n- ${RULE_SUPPRESSION_BAN}\n${SUPPRESSION_FIX_GUIDANCE.join("\n")}\n`);
     expect(RULE_SUPPRESSION_BAN).toContain("`# noqa`");
-    expect(RULE_SUPPRESSION_BAN).toContain("MyCL counts the markers added in this request and fails the phase; fix the rule's cause instead.");
+    expect(RULE_SUPPRESSION_BAN).toContain("MyGort counts the markers added in this request and fails the phase; fix the rule's cause instead.");
     expect(SUPPRESSION_FIX_GUIDANCE.join("\n")).toContain("- ruff BLE001 (broad except): log with `logger.exception(...)` or re-raise.");
     // Bilinmeyen 2: kendi yasağı olmayan öteki kod yazan ajan yerel yazardı; aynı metni alır.
     expect(LOCAL_WRITER_SYSTEM.endsWith(`No rule-suppression markers: ${RULE_SUPPRESSION_BAN}`)).toBe(true);
@@ -121,10 +121,10 @@ describe("3. bu istekte yazılmış test dosyasındaki işareti kaldırmak eski 
     `def test_withdraw_adversarial():\n    try:\n        withdraw(-1)\n    except Exception as e:${marker}\n        assert str(e)\n`;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-adv-supp-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-adv-supp-"));
     git(dir, "init", "-q");
     await mkdir(join(dir, "tests"), { recursive: true });
-    await writeFile(join(dir, ".gitignore"), ".mycl/\n");
+    await writeFile(join(dir, ".gitignore"), ".mygort/\n");
     await writeFile(join(dir, "tests", "test_old.py"), OLD);
     git(dir, "add", "-A");
     git(dir, "commit", "-q", "-m", "base");

@@ -36,7 +36,7 @@ const writingWorker =
 describe("runParallelModules (paralel codegen dispatch motoru)", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-par-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-par-"));
     setupRepo(dir);
   });
   afterEach(async () => {
@@ -66,7 +66,7 @@ describe("runParallelModules (paralel codegen dispatch motoru)", () => {
       "src/ui/page.tsx",
     ]);
     // worktree'ler temizlendi
-    expect(existsSync(join(dir, ".mycl/worktrees/auth"))).toBe(false);
+    expect(existsSync(join(dir, ".mygort/worktrees/auth"))).toBe(false);
   });
 
   it("worker hatası → ok:false (seri fallback) + worktree temizlenir", async () => {
@@ -75,7 +75,7 @@ describe("runParallelModules (paralel codegen dispatch motoru)", () => {
     const r = await runParallelModules(dir, [A, B], { enabled: true }, worker);
     expect(r.parallel).toBe(true);
     expect(r.ok).toBe(false);
-    expect(existsSync(join(dir, ".mycl/worktrees/ui"))).toBe(false);
+    expect(existsSync(join(dir, ".mygort/worktrees/ui"))).toBe(false);
   });
 
   it("kapsam-DIŞI yazım → entegrasyon reddeder (defense-in-depth)", async () => {

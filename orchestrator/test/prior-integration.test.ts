@@ -4,7 +4,7 @@
 // kaynak yolunun hash'inden deterministik üretilip "hedef varsa re-copy yok" kısa devresine takıldığı
 // için ESKİ kopya açılıyor ve eski iş kuyruğu sürülüyordu.
 //
-// TÜM testler geçici dizinde koşar (baseDir enjekte edilir) — gerçek "MyCL Projeler" klasörüne ve
+// TÜM testler geçici dizinde koşar (baseDir enjekte edilir) — gerçek "MyGort Projeler" klasörüne ve
 // kullanıcının projelerine DOKUNULMAZ.
 
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
@@ -16,8 +16,8 @@ import {
   copyHashFor,
   copyPathForGeneration,
   copyProjectToAccessible,
-  isUnderMyclProjeler,
-  myclProjelerDir,
+  isUnderMyGortProjeler,
+  mygortProjelerDir,
   parseCopyDirName,
   plannedCopyPath,
 } from "../src/onboarding/copy-to-accessible.js";
@@ -32,8 +32,8 @@ let baseDir = "";
 let src = "";
 
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), "mycl-prior-"));
-  baseDir = join(tmp, "MyCL Projeler");
+  tmp = await mkdtemp(join(tmpdir(), "mygort-prior-"));
+  baseDir = join(tmp, "MyGort Projeler");
   src = join(tmp, "kaynak-proje");
   await fs.mkdir(baseDir, { recursive: true });
   await fs.mkdir(src, { recursive: true });
@@ -44,21 +44,21 @@ afterEach(async () => {
   await rm(tmp, { recursive: true, force: true });
 });
 
-/** Sahte bir kopya klasörü kur (belirli kuşak + istenen .mycl içeriği). */
+/** Sahte bir kopya klasörü kur (belirli kuşak + istenen .mygort içeriği). */
 async function makeCopy(
   origin: string,
   generation: number,
   opts?: { onboarded?: boolean; tasks?: Array<{ id: string; status: string }> },
 ): Promise<string> {
   const dir = copyPathForGeneration(origin, generation, baseDir);
-  await fs.mkdir(join(dir, ".mycl"), { recursive: true });
-  await fs.writeFile(join(dir, ".mycl", "copied-from.json"), JSON.stringify({ origin, generation }));
+  await fs.mkdir(join(dir, ".mygort"), { recursive: true });
+  await fs.writeFile(join(dir, ".mygort", "copied-from.json"), JSON.stringify({ origin, generation }));
   if (opts?.onboarded) {
-    await fs.writeFile(join(dir, ".mycl", "onboarded.json"), JSON.stringify({ at: 1 }));
+    await fs.writeFile(join(dir, ".mygort", "onboarded.json"), JSON.stringify({ at: 1 }));
   }
   if (opts?.tasks) {
     await fs.writeFile(
-      join(dir, ".mycl", "task-queue.jsonl"),
+      join(dir, ".mygort", "task-queue.jsonl"),
       opts.tasks.map((t) => JSON.stringify(t)).join("\n") + "\n",
     );
   }
@@ -84,11 +84,11 @@ describe("saf ad matematiği", () => {
     expect(parseCopyDirName("rastgele-klasor")).toBeNull();
   });
 
-  it("isUnderMyclProjeler yeni -rN adlarında da çalışır", () => {
+  it("isUnderMyGortProjeler yeni -rN adlarında da çalışır", () => {
     // Kök dizin PLATFORMA göre değişir (macOS /Users/Shared, Linux /var/tmp) → sabit yol yazma:
     // yerelde geçen, CI'da düşen bir test olur (2026-08-04'te tam bunu yaşadı).
-    expect(isUnderMyclProjeler(join(myclProjelerDir(), "app-abcdef12-r2"))).toBe(true);
-    expect(isUnderMyclProjeler(join(myclProjelerDir(), "app-abcdef12"))).toBe(true);
+    expect(isUnderMyGortProjeler(join(mygortProjelerDir(), "app-abcdef12-r2"))).toBe(true);
+    expect(isUnderMyGortProjeler(join(mygortProjelerDir(), "app-abcdef12"))).toBe(true);
   });
 });
 
@@ -110,16 +110,16 @@ describe("copyProjectToAccessible", () => {
   });
 
   // KULLANICININ ASIL ŞARTI: "önceki kopyanın işleri gelmez bu sayede iş listesine."
-  it("fresh kopya BOŞ iş listesiyle doğar — KAYNAKTA iş listesi olsa bile (.mycl kopyalanmaz)", async () => {
-    // Kaynağın kendisi yerinde entegre edilmiş olabilir → .mycl + dolu kuyruk taşır.
-    await fs.mkdir(join(src, ".mycl"), { recursive: true });
-    await fs.writeFile(join(src, ".mycl", "task-queue.jsonl"), '{"id":"t1","status":"pending"}\n');
+  it("fresh kopya BOŞ iş listesiyle doğar — KAYNAKTA iş listesi olsa bile (.mygort kopyalanmaz)", async () => {
+    // Kaynağın kendisi yerinde entegre edilmiş olabilir → .mygort + dolu kuyruk taşır.
+    await fs.mkdir(join(src, ".mygort"), { recursive: true });
+    await fs.writeFile(join(src, ".mygort", "task-queue.jsonl"), '{"id":"t1","status":"pending"}\n');
     const first = await copyProjectToAccessible(src, { baseDir });
-    await fs.mkdir(join(first, ".mycl"), { recursive: true });
-    await fs.writeFile(join(first, ".mycl", "task-queue.jsonl"), '{"id":"t9","status":"pending"}\n');
+    await fs.mkdir(join(first, ".mygort"), { recursive: true });
+    await fs.writeFile(join(first, ".mygort", "task-queue.jsonl"), '{"id":"t9","status":"pending"}\n');
 
     const second = await copyProjectToAccessible(src, { baseDir, fresh: true });
-    await expect(fs.access(join(second, ".mycl", "task-queue.jsonl"))).rejects.toThrow();
+    await expect(fs.access(join(second, ".mygort", "task-queue.jsonl"))).rejects.toThrow();
     await expect(fs.access(join(second, "index.js"))).resolves.toBeUndefined(); // kaynak kodu GELDİ
     // Eski kopyanın işleri yerinde duruyor (silinmedi, yalnız taşınmadı).
     const prior = await findPriorIntegrations(second, baseDir);
@@ -129,7 +129,7 @@ describe("copyProjectToAccessible", () => {
   it("soy bağı kaydedilir (origin + generation + previous_copy)", async () => {
     await copyProjectToAccessible(src, { baseDir });
     const second = await copyProjectToAccessible(src, { baseDir, fresh: true });
-    const meta = JSON.parse(await fs.readFile(join(second, ".mycl", "copied-from.json"), "utf-8"));
+    const meta = JSON.parse(await fs.readFile(join(second, ".mygort", "copied-from.json"), "utf-8"));
     expect(meta.origin).toBe(src);
     expect(meta.generation).toBe(2);
     expect(meta.previous_copy).toBe(copyPathForGeneration(src, 1, baseDir));
@@ -172,16 +172,16 @@ describe("findPriorIntegrations", () => {
 
   it("YANLIŞ PROJE KORUMASI: hash aynı ama origin farklıysa eşleşmez", async () => {
     const dir = copyPathForGeneration(src, 1, baseDir);
-    await fs.mkdir(join(dir, ".mycl"), { recursive: true });
+    await fs.mkdir(join(dir, ".mygort"), { recursive: true });
     // Aynı klasör adı ama BAŞKA bir kaynağın kopyası olduğunu söylüyor → ikinci kanıt tutmuyor.
-    await fs.writeFile(join(dir, ".mycl", "copied-from.json"), JSON.stringify({ origin: "/baska/proje" }));
+    await fs.writeFile(join(dir, ".mygort", "copied-from.json"), JSON.stringify({ origin: "/baska/proje" }));
     const prior = await findPriorIntegrations(src, baseDir);
     expect(prior.copies).toEqual([]);
   });
 
   it("bozuk task-queue.jsonl sayımı PATLATMAZ", async () => {
     const dir = await makeCopy(src, 1);
-    await fs.writeFile(join(dir, ".mycl", "task-queue.jsonl"), "bu json degil\n{yarim\n");
+    await fs.writeFile(join(dir, ".mygort", "task-queue.jsonl"), "bu json degil\n{yarim\n");
     const prior = await findPriorIntegrations(src, baseDir);
     expect(prior.copies[0]?.pendingTasks).toBe(0);
   });
@@ -198,7 +198,7 @@ describe("findPriorIntegrations", () => {
     expect(prior.copies[0]?.pendingTasks).toBe(1);
   });
 
-  it("'MyCL Projeler' klasörü hiç yoksa patlamaz", async () => {
+  it("'MyGort Projeler' klasörü hiç yoksa patlamaz", async () => {
     const prior = await findPriorIntegrations(src, join(tmp, "hic-yok"));
     expect(prior.copies).toEqual([]);
   });

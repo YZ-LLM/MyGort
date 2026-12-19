@@ -35,5 +35,5 @@ export async function once<T>(
 }
 
 export async function emit(_event: string, _payload?: unknown): Promise<void> {
-  // MyCL frontend→backend emit kullanmıyor; tarayıcıda no-op.
+  // MyGort frontend→backend emit kullanmıyor; tarayıcıda no-op.
 }

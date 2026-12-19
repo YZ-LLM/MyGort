@@ -10,7 +10,7 @@
 // (yumuşak bilgi notu) + log.warn, boş array döner. Caller (Phase 2 injector vs.) sentinel ile
 // devam eder. Faz çökmez; relevance opsiyonel yan-yarar.
 
-import { relevanceApiKey, relevanceModelId, type MyclConfig } from "../config.js";
+import { relevanceApiKey, relevanceModelId, type MyGortConfig } from "../config.js";
 import { isSubscriptionMode } from "../subscription-mode.js";
 import { emitChatMessage } from "../ipc.js";
 import { log } from "../logger.js";
@@ -128,13 +128,13 @@ async function gatherChunks(
  * Fail-safe: classifier fail → emitChatMessage (yumuşak bilgi notu) + log.warn, boş array döner.
  */
 export async function getRelevantChunks(
-  config: MyclConfig,
+  config: MyGortConfig,
   state: State,
   options: RelevanceQueryOptions,
 ): Promise<ScoredChunk[]> {
   // v15.x (2026-06-04): saf abonelik modunda relevance ARTIK atlanmaz — text-JSON
   // CLI ile skorlanır (scoreChunksViaCli, project-type deseni). Önceden boş sentinel
-  // dönüyordu → abonelik kullanıcısı recall sıralaması alamıyordu (MyCL "hiçbir şeyi
+  // dönüyordu → abonelik kullanıcısı recall sıralaması alamıyordu (MyGort "hiçbir şeyi
   // unutmuyor" + "sessiz fallback yok" ihlali). Backend seçimi scoring adımında.
   const maxChunks = options.max_chunks ?? 5;
   const minScore = options.min_score ?? 6;

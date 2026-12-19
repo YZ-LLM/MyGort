@@ -74,7 +74,7 @@ describe("parkta bekleyen işin arkasına eklenen istek için ileti", () => {
   });
 });
 
-// Prompt 113 (koşu 86): esbuild'in kurulum betiği ikiliyi çalıştırdı, Santa onu başlar başlamaz öldürdü; MyCL bunu bildirim
+// Prompt 113 (koşu 86): esbuild'in kurulum betiği ikiliyi çalıştırdı, Santa onu başlar başlamaz öldürdü; MyGort bunu bildirim
 // dosyası hatası sanıp ~20 dk döngüye girdi. Yoklama sahtelenir; gerçek program koşmaz.
 import { osBlockedInstallProgram, osBlockedInstallText, osKilledProgram } from "../src/service-provision.js";
 import { execErrorResult } from "../src/base/mechanical-runner.js";

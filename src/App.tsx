@@ -1,9 +1,10 @@
-// App — MyCL Studio v14 entry. Splash ↔ Main layout state machine.
+// App — MyGort Studio v14 entry. Splash ↔ Main layout state machine.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { Splash } from "./components/Splash";
 import { Settings } from "./components/Settings";
+import { useAppMagnitudeState } from "./components/MagnitudeSettings";
 import type { OllamaModelsState } from "./components/Phase8WriterSettings";
 import { GuideModal } from "./components/GuideModal";
 import { CodeModal } from "./components/CodeModal";
@@ -37,6 +38,8 @@ import type {
   TaskQueueItem,
   ChatSummaryState,
   LogViewState,
+  MagnitudeConfig,
+  PhaseModels,
 } from "./types/events";
 import type { AskqEvent, HeatGuardStatus, Phase8WriterConfig, ReviseNote } from "./types/events";
 import { MAX_TASK_AUTO_RETRIES } from "./types/events";
@@ -828,34 +831,34 @@ function App() {
   // saklanır; backend'e config_status ready'de (restore) + her değişimde komutla bildirilir.
   // YZLLM 2026-06-20: DEFAULT AÇIK — yalnız kullanıcı açıkça kapattıysa ("0") kapalı; ilk açılışta açık.
   const [autoAnswer, setAutoAnswer] = useState<boolean>(
-    () => localStorage.getItem("mycl_auto_answer") !== "0",
+    () => localStorage.getItem("mygort_auto_answer") !== "0",
   );
   const handleAutoAnswerToggle = (enabled: boolean): void => {
     setAutoAnswer(enabled);
-    localStorage.setItem("mycl_auto_answer", enabled ? "1" : "0");
+    localStorage.setItem("mygort_auto_answer", enabled ? "1" : "0");
     void orch.send({ kind: "set_auto_answer", data: { enabled } });
   };
 
   // 🗺️ PLAN MODU toggle (2026-07-16): açıkken yazılanlar önce iş planına çevrilir; onay
   // korumalı askq ile İNSANDA kalır. DEFAULT KAPALI (opt-in). localStorage'da saklanır.
   const [planMode, setPlanMode] = useState<boolean>(
-    () => localStorage.getItem("mycl_plan_mode") === "1",
+    () => localStorage.getItem("mygort_plan_mode") === "1",
   );
   const handlePlanModeToggle = (enabled: boolean): void => {
     setPlanMode(enabled);
-    localStorage.setItem("mycl_plan_mode", enabled ? "1" : "0");
+    localStorage.setItem("mygort_plan_mode", enabled ? "1" : "0");
     void orch.send({ kind: "set_plan_mode", data: { enabled } });
   };
 
   // YZLLM 2026-07-03: Cevap-bekleme sesi (askq geldiğinde bip). DEFAULT AÇIK — yalnız kullanıcı
   // açıkça kapattıysa ("0") kapalı. Saf ön-yüz tercihi (backend'e bildirilmez); localStorage'da saklanır.
   const [soundOn, setSoundOn] = useState<boolean>(
-    () => localStorage.getItem("mycl_sound_on") !== "0",
+    () => localStorage.getItem("mygort_sound_on") !== "0",
   );
   const handleSoundToggle = (): void => {
     setSoundOn((on) => {
       const next = !on;
-      localStorage.setItem("mycl_sound_on", next ? "1" : "0");
+      localStorage.setItem("mygort_sound_on", next ? "1" : "0");
       if (next) primeAudio(); // user-gesture içinde AudioContext'i aç (ilk bip autoplay'e takılmasın)
       return next;
     });
@@ -905,7 +908,7 @@ function App() {
         if (focused) return; // odakta → bildirme
         if (!(await isPermissionGranted())) return;
         sendNotification({
-          title: "MyCL — yanıtın bekleniyor",
+          title: "MyGort — yanıtın bekleniyor",
           body: askq.question.slice(0, 140),
         });
       } catch {
@@ -920,14 +923,14 @@ function App() {
   const [savingModels, setSavingModels] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // YZLLM 2026-06-15: Proje teknik dökümanı ("Proje Dökümanı" butonu) — içerik
-  // tech_doc event'inden (.mycl/tech-doc.md). Kullanım kılavuzu artık projenin
-  // İÇİNDE (Faz 17 in-app kılavuz sayfaları), MyCL'de Kılavuz butonu kaldırıldı.
+  // tech_doc event'inden (.mygort/tech-doc.md). Kullanım kılavuzu artık projenin
+  // İÇİNDE (Faz 17 in-app kılavuz sayfaları), MyGort'de Kılavuz butonu kaldırıldı.
   const [projectDoc, setProjectDoc] = useState("");
   const [projectDocOpen, setProjectDocOpen] = useState(false);
   // 2026-06-11 (YZLLM, #6): Spec okuma kapısı popup — onaydan önce spec'i biçimli gösterir.
   const [specReviewOpen, setSpecReviewOpen] = useState(false);
   const [specReviewText, setSpecReviewText] = useState("");
-  // YZLLM 2026-07-05 (Feature B): MyCL kodla ilgili cevap verdiğinde chat'teki "Kodu göster" butonu bu
+  // YZLLM 2026-07-05 (Feature B): MyGort kodla ilgili cevap verdiğinde chat'teki "Kodu göster" butonu bu
   // salt-okunur kod popup'ını açar (kodun ilgili kısmı).
   const [codeModal, setCodeModal] = useState<{
     open: boolean;
@@ -979,6 +982,7 @@ function App() {
   const [currentDesignWorkflow, setCurrentDesignWorkflow] = useState<DesignWorkflowMode | undefined>(undefined);
   const [currentAgentTeamsOptIn, setCurrentAgentTeamsOptIn] = useState<boolean | undefined>(undefined);
   const [currentCacheTtl, setCurrentCacheTtl] = useState<"5m" | "1h" | undefined>(undefined);
+  const mag = useAppMagnitudeState();
   /**
    * Boot history load guard: request yolda iken effect re-fire ederse 2.
    * send'i bloklar. onProjectSelected'ta reset (yeni proje = fresh request).
@@ -1029,9 +1033,9 @@ function App() {
           // v15.13 (saha 3/5): oto-cevap tercihini (localStorage) backend'e geri yükle.
           void orch.send({ kind: "set_auto_answer", data: { enabled: autoAnswer } });
           // Prompt 242: "hiçbir şey sorma" modu kaldırıldı. Eski sürümden kalan kayıt silinir; açık kaldıysa bir kez söylenir.
-          const legacyNeverAsk = localStorage.getItem("mycl_never_ask");
+          const legacyNeverAsk = localStorage.getItem("mygort_never_ask");
           if (legacyNeverAsk !== null) {
-            localStorage.removeItem("mycl_never_ask");
+            localStorage.removeItem("mygort_never_ask");
             if (legacyNeverAsk === "1") {
               setMainState((s) => ({
                 ...s,
@@ -1089,6 +1093,8 @@ function App() {
         if (typeof ev.data.agent_teams_optin === "boolean")
           setCurrentAgentTeamsOptIn(ev.data.agent_teams_optin);
         if (ev.data.cache_ttl) setCurrentCacheTtl(ev.data.cache_ttl);
+        if (ev.data.phase_models) mag.setCurrentPhaseModels(ev.data.phase_models); if (ev.data.magnitude) mag.setCurrentMagnitude(ev.data.magnitude);
+      } else if (ev.kind === "magnitude_models") { mag.setMagnitudeModels(ev.data);
       } else if (ev.kind === "phases_list") {
         setPhasesList(ev.data.phases);
       } else if (ev.kind === "needed_phases") {
@@ -1122,6 +1128,7 @@ function App() {
           ev.kind === "features_value" ||
           ev.kind === "phase8_writer_value" ||
           ev.kind === "ollama_models" ||
+          ev.kind === "magnitude_models" ||
           ev.kind === "tech_doc"
         ) {
           continue;
@@ -1170,30 +1177,23 @@ function App() {
     });
   };
 
-  const handleSaveModels = (
-    translator: string,
-    main: string,
-    orchestrator?: string,
-    effort?: string,
-    backends?: AgentBackends,
-    modelTiers?: ModelTiers,
-    designWorkflow?: DesignWorkflowMode,
-    agentTeamsOptIn?: boolean,
-    cacheTtl?: "5m" | "1h",
+  const handleSaveModels = (translator: string, main: string, orchestrator?: string, effort?: string, backends?: AgentBackends, modelTiers?: ModelTiers, designWorkflow?: DesignWorkflowMode, agentTeamsOptIn?: boolean, cacheTtl?: "5m" | "1h",
     // Yeni alanlar buraya değil, bu nesnenin İÇİNE eklenir — konumsal liste 10'a dayandı, 11.'si
     // sırası karışabilecek bir tuzak olurdu (YZLLM 2026-08-04).
     opts?: {
       planModel?: string;
       /** Prompt 213: sınıf başına efor; boş metin o sınıfı temizler. */
       tierEffort?: TierEffortMap;
-      /** Prompt 219: sınıf başına ultracode anahtarı; false o sınıfı kapatır. */
       tierUltracode?: TierUltracodeMap;
+      phaseModels?: PhaseModels;
+      magnitude?: MagnitudeConfig;
     },
   ) => {
     setSavingModels(true);
     if (typeof opts?.planModel === "string") setCurrentPlanModel(opts.planModel);
     if (opts?.tierEffort) setCurrentTierEffort(opts.tierEffort);
     if (opts?.tierUltracode) setCurrentTierUltracode(opts.tierUltracode);
+    if (opts?.phaseModels) mag.setCurrentPhaseModels(opts.phaseModels); if (opts?.magnitude) mag.setCurrentMagnitude(opts.magnitude);
     if (effort) setCurrentEffort(effort);
     if (backends) setCurrentBackends(backends);
     if (modelTiers) setCurrentModelTiers(modelTiers);
@@ -1218,6 +1218,7 @@ function App() {
         ...(opts?.tierEffort ? { tier_effort: opts.tierEffort } : {}),
         // Prompt 219: false BİLEREK gönderilir — kapalı kutu o sınıfın açık kapatma sinyalidir.
         ...(opts?.tierUltracode ? { tier_ultracode: opts.tierUltracode } : {}),
+        ...(opts?.phaseModels ? { phase_models: opts.phaseModels } : {}), ...(opts?.magnitude ? { magnitude: opts.magnitude } : {}),
       },
     });
     // config_status sonrası modal kapanır
@@ -1388,7 +1389,7 @@ function App() {
    * `command_direct` IPC → orchestrator handleCommandIntent direkt çağrılır.
    * Chat'e user balon optimistic eklenir (sendUserMessage paraleli).
    */
-  // Duraklat/Devam (YZLLM 2026-06-13): MyCL'i geçici askıya al — yeni LLM çağrısı
+  // Duraklat/Devam (YZLLM 2026-06-13): MyGort'i geçici askıya al — yeni LLM çağrısı
   // başlatmaz (mevcut tur biter), token yakmaz; tekrar tıkla → kaldığı yerden devam.
   const [paused, setPausedState] = useState(false);
   const handlePauseToggle = (): void => {
@@ -1553,6 +1554,7 @@ function App() {
       currentDesignWorkflow={currentDesignWorkflow}
       currentAgentTeamsOptIn={currentAgentTeamsOptIn}
       currentCacheTtl={currentCacheTtl}
+      currentPhaseModels={mag.currentPhaseModels} currentMagnitude={mag.currentMagnitude} magnitudeModels={mag.magnitudeModels} onListMagnitudeModels={(url) => void orch.send({ kind: "list_magnitude_models", data: { url } })}
       modelsTranslator={modelsTranslator}
       modelsMain={modelsMain}
       onFetchModels={handleFetchModels}
@@ -1594,7 +1596,7 @@ function App() {
     return (
       <div className="app">
         <header className="app-header" data-tauri-drag-region>
-          <span className="app-title" data-tauri-drag-region>MyCL Studio</span>
+          <span className="app-title" data-tauri-drag-region>MyGort Studio</span>
           <span className="app-version" data-tauri-drag-region title="Çalışan build zamanı (yerel)">
             {__BUILD_TIME__}
           </span>
@@ -1609,7 +1611,7 @@ function App() {
     return (
       <div className="app">
         <header className="app-header" data-tauri-drag-region>
-          <span className="app-title" data-tauri-drag-region>MyCL Studio</span>
+          <span className="app-title" data-tauri-drag-region>MyGort Studio</span>
           <span className="app-version" data-tauri-drag-region title="Çalışan build zamanı (yerel)">
             {__BUILD_TIME__}
           </span>

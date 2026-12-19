@@ -1,6 +1,6 @@
 // system-task — SİSTEM kaynaklı iş açmanın TEK kapısı: kanonik anahtar + tekrar önleme + kanıtlı metin.
 //
-// KÖK NEDEN (canlı cave kanıtı 2026-07-30, 17 gün): kuyruk işlerinin ~%68'i MyCL'in kendi arızasından
+// KÖK NEDEN (canlı cave kanıtı 2026-07-30, 17 gün): kuyruk işlerinin ~%68'i MyGort'in kendi arızasından
 // doğuyordu ve HİÇBİRİNDE tekrar kontrolü yoktu → aynı iş defalarca açıldı ("Faz 8 hatası (çözülmeden
 // ertelendi): —" 4 kez, "Faz 16 hatası" 3 kez, aynı Full Test bölümleri ve aynı semgrep etiketleri her
 // turda yeniden). Kullanıcı 37 iş görüyor ama bunların çoğu aynı üç sorunun kopyası; hiçbiri bitmiyor.
@@ -152,7 +152,7 @@ export function buildDeferredErrorTaskText(p: {
   if (why) lines.push(`Son hata: ${why.slice(0, 300)}`);
   if (p.auditEvent) {
     const when = p.auditTs ? new Date(p.auditTs).toISOString().slice(0, 16).replace("T", " ") : "";
-    lines.push(`Kanıt: .mycl/audit.log · ${p.auditEvent}${when ? ` · ${when}` : ""} (faz ${p.phase})`);
+    lines.push(`Kanıt: .mygort/audit.log · ${p.auditEvent}${when ? ` · ${when}` : ""} (faz ${p.phase})`);
   }
   lines.push(
     "Yapılacak: hatayı yeniden üret, kök nedeni bul ve düzelt; düzeltmeyi doğrulayan testi koştur.",

@@ -40,7 +40,7 @@ const UNITTEST_FAIL = /^\s*(?:FAIL|ERROR):\s+(\S+)\s+\(([\w.]+)\)\s*$/;
 const PYTEST_NODE_WITH_MSG = /^(\S+?::[^\s[]+(?:\[.*?\])?) - /;
 
 /**
- * SAF (prompt 115): pytest kimliğinden özet iletisini at. Diske yazılmış eski biçimli kimlikler (`.mycl/behavior-baseline.json`)
+ * SAF (prompt 115): pytest kimliğinden özet iletisini at. Diske yazılmış eski biçimli kimlikler (`.mygort/behavior-baseline.json`)
  * yeni biçimle karşılaştırılmadan önce bundan geçer; yoksa önceden kırık her test bir kez sahte regresyon görünürdü.
  */
 export function withoutPytestMessage(id: string): string {

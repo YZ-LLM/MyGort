@@ -27,7 +27,7 @@ import {
   readGeneralMemory,
 } from "../agent-memory/store.js";
 import type { AgentMemoryEntry } from "../agent-memory/types.js";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import {
   buildConversationContext,
   renderConversationSection,
@@ -41,7 +41,7 @@ const __dirname = dirname(__filename);
 /**
  * Asset path resolve — phase-registry.ts ile aynı pattern (ASSETS_ROOT).
  * Bundle'da `dist/orchestrator-agent/context-builder.js` → `..` → dist →
- * `..` → orchestrator → `..` → mycl-v14 root → `assets/agent-prompts/`.
+ * `..` → orchestrator → `..` → mygort-v14 root → `assets/agent-prompts/`.
  * Dev mode'da da aynı yapı.
  */
 const ASSETS_ROOT = resolve(__dirname, "..", "..", "..", "assets");
@@ -119,7 +119,7 @@ export interface AgentContextSnapshot {
   project_memory: AgentMemoryEntry[];
   /** v15.6: Genel hafıza son N girişi. */
   general_memory: AgentMemoryEntry[];
-  /** v15.11: .mycl/features.md başlık-indeksi — orkestratör mevcut özellikleri
+  /** v15.11: .mygort/features.md başlık-indeksi — orkestratör mevcut özellikleri
    * görüp grounded soru sorar. Detay için features.md'yi kendi Read'ler. */
   feature_headings: string[];
   /** Modül-stoğu (discover): bu stack için stoklu reuse-edilebilir modüller. Orkestratör
@@ -354,16 +354,16 @@ export function renderContextSection(ctx: AgentContextSnapshot): string {
   lines.push(`- **dev_server_pid**: ${ctx.dev_server_pid ?? "null"}`);
   lines.push(`- **tdd_compliance_score**: ${ctx.tdd_compliance_score ?? "null"}`);
   // v15.11: Mevcut özellikler — orkestratör "X var mı?" diye sormak yerine bilir.
-  lines.push("", "### Mevcut özellikler (.mycl/features.md başlıkları)", "");
+  lines.push("", "### Mevcut özellikler (.mygort/features.md başlıkları)", "");
   if (ctx.feature_headings.length === 0) {
     lines.push("(henüz dökümante edilmiş özellik yok)");
   } else {
     for (const h of ctx.feature_headings) lines.push(`- ${h}`);
-    lines.push("", "(detay için .mycl/features.md'yi Read et)");
+    lines.push("", "(detay için .mygort/features.md'yi Read et)");
   }
-  // Kod haritası (2026-11-27): bu stack'in yeniden kullanılabilir senaryoları. Yerleştirmeyi Faz 5/8 başında MyCL
+  // Kod haritası (2026-11-27): bu stack'in yeniden kullanılabilir senaryoları. Yerleştirmeyi Faz 5/8 başında MyGort
   // KENDİSİ yapar (spec'e karşı ilgililik araması); orkestratör yalnız bilir.
-  lines.push("", "### Kod haritası (~/.mycl/modules — bu stack)", "");
+  lines.push("", "### Kod haritası (~/.mygort/modules — bu stack)", "");
   if (ctx.available_modules.length === 0) {
     lines.push("(kayıt yok)");
   } else {
@@ -371,7 +371,7 @@ export function renderContextSection(ctx: AgentContextSnapshot): string {
       const kind = m.kind === "scenario" ? "senaryo" : "eski biçim modül";
       lines.push(`- **${m.name}** (${kind}, ${m.parts} parça, kaynak: ${m.source_project || "?"})`);
     }
-    lines.push("", "(Faz 5/8 başında MyCL ilgili senaryoyu kendisi bulur ve dosyalarını yerleştirir; elle kopyalama yok)");
+    lines.push("", "(Faz 5/8 başında MyGort ilgili senaryoyu kendisi bulur ve dosyalarını yerleştirir; elle kopyalama yok)");
   }
   lines.push("", "### Recent audit events (last 30)", "");
   if (ctx.recent_audit.length === 0) {
@@ -524,7 +524,7 @@ export function renderActiveAskqSection(askq: ActiveAskqSnapshot | null): string
  */
 export async function buildAgentSystemPrompt(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   userMessage?: string,
   opts?: { hideActiveAskq?: boolean },
 ): Promise<string> {
@@ -543,7 +543,7 @@ export async function buildAgentSystemPrompt(
       log.error("context-builder", "proje-gerçekleri (dil/framework/paket) kurulamadı — bağlam EKSİK", { error: String(e) });
       return null;
     }),
-    // YZLLM 2026-06-26 (req 4): kullanıcının orkestra panelinden benimsettiği KALICI YÖNERGELER (~/.mycl/directives.md).
+    // YZLLM 2026-06-26 (req 4): kullanıcının orkestra panelinden benimsettiği KALICI YÖNERGELER (~/.mygort/directives.md).
     readUserDirectives().catch(() => ""),
     // YZLLM 2026-06-27: kullanıcının iletişim rehberi (müfettiş.md) — orkestratör kullanıcıyla KONUŞAN ajan,
     // bu ilkelere TAM uyar (sade Türkçe, varsayım tuzağı, görünür filtre, anti-sycophancy, tek soru/tur...).

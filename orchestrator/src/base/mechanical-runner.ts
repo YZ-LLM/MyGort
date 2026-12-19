@@ -95,7 +95,7 @@ export type MechanicalOutcome =
 // Skip reason SINIFLANDIRMASI (YZLLM 2026-07-01, "sarı olanların sebebi"): bir gate atlandığında iki AYRI durum var:
 //   (a) UYGULANAMAZ (N/A) — araç bu proje tipine KAVRAMSAL olarak uygulanamaz (TS aracı JS projesinde).
 //       Bu bir eksiklik DEĞİL → nötr sunulur (sarı "aracı ekle" uyarısı YANLIŞ alarm olurdu).
-//   (b) DOĞRULANMADI — araç kurulabilirdi ama yok / stub / MyCL-aracı bozuk / girdi eksik / profilde komut yok →
+//   (b) DOĞRULANMADI — araç kurulabilirdi ama yok / stub / MyGort-aracı bozuk / girdi eksik / profilde komut yok →
 //       GERÇEK boşluk, sarı uyar. Şüpheli reason'ı (a)'ya koyma → false-green (kontrol edilmedi ama "geçerli değil" sanılır).
 // MAHKEME (2026-07-01, çapraz-aile): `profile_resolve_null` BİLEREK N/A'DAN ÇIKARILDI — profilde komut null olması
 // (ör. dart/deno `security: null`) "bu stack güvenli" DEMEK DEĞİL; Faz 13 güvenlik boyutu null iken nötr sunmak
@@ -146,7 +146,7 @@ export function collectToolGaps(
 /**
  * SAF (prompt 117): ana komut atlanmış ama ek taramalar koşmuşsa (`covered-by-extras`) doğrulama özeti boyutu "ölçüldü"
  * sayar mı? Faz 11-13'te EVET (2026-08-03 kararı: ek taramalar boyutu ölçer; "aracı kur" işi yanlış alarm olurdu). Faz
- * 10'da HAYIR: MyCL'in ek kontrolleri (kod kalitesi, mimari, giriş zinciri) dilin lint aracının yerini tutmaz → özet
+ * 10'da HAYIR: MyGort'in ek kontrolleri (kod kalitesi, mimari, giriş zinciri) dilin lint aracının yerini tutmaz → özet
  * bugünkü gibi "atlandı" der ve eksik lint aracının kurulum işi aynen açılır (inceleme bulgusu: aksi hâlde iş kaybolurdu).
  */
 export function extrasCoverMainDimension(phase: number): boolean {
@@ -164,10 +164,10 @@ export function mainSkipIsInfoWhenCovered(phase: number): boolean {
 
 /**
  * Prompt 292 inceleme bulgusu: bu nedenler ek ölçümler koşsa da bilgiye çevrilmez, bugünkü atlama olarak yazılır. İşletim
- * sisteminin engellediği araç hükümde KISMİ'ye sayılır (`killedAtStartTool` yalnız `-skipped` okur); MyCL'in bozuk aracı
- * MyCL'in kendi hatasıdır ve görünür kalmalı.
+ * sisteminin engellediği araç hükümde KISMİ'ye sayılır (`killedAtStartTool` yalnız `-skipped` okur); MyGort'in bozuk aracı
+ * MyGort'in kendi hatasıdır ve görünür kalmalı.
  */
-export const MAIN_SKIP_STAYS_VISIBLE: ReadonlySet<string> = new Set(["killed_at_start", "mycl_tool_broken"]);
+export const MAIN_SKIP_STAYS_VISIBLE: ReadonlySet<string> = new Set(["killed_at_start", "mygort_tool_broken"]);
 
 /**
  * SAF (prompt 292): ölçüm aracının tek satırlık sonucu (ör. "perf-web: bütçe içinde — sayfa performans skoru 92/100").
@@ -180,7 +180,7 @@ export function measuredResultLine(stdout: string): string {
 
 /** SAF (YZLLM 2026-07-24 "aracı eklemeye karar vermesi ve çalıştırması gerekiyordu"): bir gate-skip'i
  *  ARAÇ KURULUMUYLA oto-çözülebilir mi? missing_command (araç/komut sistemde yok) + stub_script (echo-stub,
- *  gerçek kontrol yok) → EVET (kuyruğa "aracı kur + gate'i koştur" işi açılır). mycl_tool_broken (MyCL'in
+ *  gerçek kontrol yok) → EVET (kuyruğa "aracı kur + gate'i koştur" işi açılır). mygort_tool_broken (MyGort'in
  *  KENDİ paketleme bug'ı — proje işi değil), aborted (kullanıcı iptali), profile_resolve_null (stack bu
  *  boyutu tanımlamıyor — profil işi) ve N/A sınıfı → HAYIR (yalnız görünür kalır). */
 export function isToolInstallableSkip(reason: string | undefined | null): boolean {
@@ -507,7 +507,7 @@ export function shellKilledCommand(stderr: string): string | null {
 
 /**
  * SAF (prompt 108): kabuk komutunun reddedilen sonucunu sınıfla. Üç durum ayrı:
- * - Node `killed === true` → MyCL'in kendi zaman aşımı (bugünkü metin aynen).
+ * - Node `killed === true` → MyGort'in kendi zaman aşımı (bugünkü metin aynen).
  * - SIGKILL/SIGTERM ile ölüm ama `killed` yok, ya da çıkış 137 (kabuk dilinde SIGKILL ile ölen çocuk) → dışarıdan
  *   gelen sinyal; öldürülen komut (kabuğun `Killed` satırından, yoksa çalıştırılan komut) metne girer.
  * - Dize errno → spawn faultu.
@@ -528,7 +528,7 @@ export function execErrorResult(
     stderr = `[ENV] command timed out / process killed after ${timeoutMs}ms (no exit code) — ${stderr}`;
   } else if (signal) {
     const killedCmd = (shellKilledCommand(stderr) ?? cmd).replace(/\s+/g, " ").trim();
-    stderr = `[ENV] killed by signal ${signal} (not MyCL's timeout) — killed command: ${killedCmd} — ${stderr}`;
+    stderr = `[ENV] killed by signal ${signal} (not MyGort's timeout) — killed command: ${killedCmd} — ${stderr}`;
   } else if (spawnErrno) stderr = `[ENV] spawn failed (${spawnErrno}) — ${stderr}`;
   return {
     code: numericCode ? (e.code as number) : 1,
@@ -539,7 +539,7 @@ export function execErrorResult(
 
 /** SAF (prompt 108): sonuç dışarıdan gelen sinyalle öldürülme işareti taşıyorsa sinyal ve öldürülen komut; yoksa null. */
 export function signalKillOf(result: { stderr: string }): { signal: string; command: string } | null {
-  const m = /\[ENV\] killed by signal (\S+) \(not MyCL's timeout\) — killed command: ([^\n]*?) — /.exec(result.stderr);
+  const m = /\[ENV\] killed by signal (\S+) \(not MyGort's timeout\) — killed command: ([^\n]*?) — /.exec(result.stderr);
   return m ? { signal: m[1], command: m[2] } : null;
 }
 
@@ -577,35 +577,35 @@ export function killedAtStartSkip(
 }
 
 /**
- * 2026-06-10 (YZLLM logları): MyCL'in KENDİ node aracı (csp-check.mjs / headers-check.mjs) bundle'da
- * kendi modülünü bulamayınca "Cannot find module '/Applications/MyCL Studio.app/...'" ile çöküyordu →
- * MyCL bunu PROJE güvenlik hatası sanıp sqlite3'ü v6'ya (kırıcı!) yükseltmeye çalıştı. Bu MyCL'in
- * paketleme bug'ı, projenin sorunu DEĞİL. Tespit: modül-çözüm hatası + yolun MyCL kurulumunu (app
+ * 2026-06-10 (YZLLM logları): MyGort'in KENDİ node aracı (csp-check.mjs / headers-check.mjs) bundle'da
+ * kendi modülünü bulamayınca "Cannot find module '/Applications/MyGort Studio.app/...'" ile çöküyordu →
+ * MyGort bunu PROJE güvenlik hatası sanıp sqlite3'ü v6'ya (kırıcı!) yükseltmeye çalıştı. Bu MyGort'in
+ * paketleme bug'ı, projenin sorunu DEĞİL. Tespit: modül-çözüm hatası + yolun MyGort kurulumunu (app
  * bundle / _up_ / Applications) işaret etmesi. SAF. Projenin KENDİ "Cannot find module"'ı (bare paket /
  * proje yolu) bundle işaretçisi taşımaz → yanlışlıkla skip edilmez (gerçek proje hatası fail kalır).
  */
-export function isMyclToolBroken(
+export function isMyGortToolBroken(
   result: { code: number; stdout: string; stderr: string },
   cmd: string,
   toolDir?: string,
 ): boolean {
-  // Yalnız MyCL'in KENDİ aracı koşturulduysa (orchestrator kökündeki .mjs betiği) sorulur. Projenin test ya da
+  // Yalnız MyGort'in KENDİ aracı koşturulduysa (orchestrator kökündeki .mjs betiği) sorulur. Projenin test ya da
   // lint komutunun çıktısında "Cannot find module … Applications" geçmesi bu sınıfa SOKMAZ (çıktı serbest metindir).
-  if (result.code === 0 || !invokesMyclTool(cmd, toolDir)) return false;
+  if (result.code === 0 || !invokesMyGortTool(cmd, toolDir)) return false;
   const s = `${result.stderr}\n${result.stdout}`;
   const moduleNotFound = /Cannot find module/i.test(s) || /ERR_MODULE_NOT_FOUND/.test(s);
-  const pointsAtMyclInstall = /(MyCL Studio\.app|\.app\/Contents|[/\\]_up_[/\\]|[/\\]Applications[/\\])/.test(s);
-  return moduleNotFound && pointsAtMyclInstall;
+  const pointsAtMyGortInstall = /(MyGort Studio\.app|\.app\/Contents|[/\\]_up_[/\\]|[/\\]Applications[/\\])/.test(s);
+  return moduleNotFound && pointsAtMyGortInstall;
 }
 
-/** MyCL'in gömülü araçlarının durduğu dizin: orchestrator kökü (bu dosya src/base ya da dist/base altında). */
-const MYCL_TOOL_DIR = resolvePath(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** MyGort'in gömülü araçlarının durduğu dizin: orchestrator kökü (bu dosya src/base ya da dist/base altında). */
+const MYGORT_TOOL_DIR = resolvePath(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /**
- * SAF: komut MyCL'in KENDİ gömülü aracını mı çağırıyor (`node "<orchestrator kökü>/x.mjs" …`).
+ * SAF: komut MyGort'in KENDİ gömülü aracını mı çağırıyor (`node "<orchestrator kökü>/x.mjs" …`).
  * Biçime değil KONUMA bakılır: projenin kendi `node scripts/x.mjs` betiği bu sınıfa girmez. REGEX YOK.
  */
-export function invokesMyclTool(cmd: string, toolDir: string = MYCL_TOOL_DIR): boolean {
+export function invokesMyGortTool(cmd: string, toolDir: string = MYGORT_TOOL_DIR): boolean {
   const t = cmd.trimStart();
   if (!t.startsWith("node ")) return false;
   let rest = t.slice(5).trimStart();
@@ -645,7 +645,7 @@ export function invokesTsOnlyTool(cmd: string): boolean {
 /**
  * 2026-06-10 (YZLLM): TypeScript-only bir araç (ts-prune/ts-morph/tsc) JS projesinde (tsconfig yok) çöktüğünde
  * bu PROJE hatası DEĞİL — araç bu proje tipine UYGULANAMAZ. Eski davranış: ts-prune ts-morph FileNotFoundError
- * ile patlıyor → MyCL "proje hatası" sanıp "tsconfig oluştur + yeni iterasyon" gibi saçma fix'e gidiyordu.
+ * ile patlıyor → MyGort "proje hatası" sanıp "tsconfig oluştur + yeni iterasyon" gibi saçma fix'e gidiyordu.
  * Tespit: ts-morph/ts-prune/tsc imzası + (FileNotFoundError | tsconfig bulunamadı). SAF.
  */
 /**
@@ -701,7 +701,7 @@ export function toolErrorSkipMessage(
 /**
  * SAF (2026-08-03): "anlamsız eşitlik" stub'ı — bir kapının komutu BAŞKA bir kapının komutunun aynısı mı?
  *
- * CANLI KANIT: MyCL'in kendi Faz 5 şablonu codegen'e `"perf": "npm run build"` yazmayı ZORUNLU tutuyordu
+ * CANLI KANIT: MyGort'in kendi Faz 5 şablonu codegen'e `"perf": "npm run build"` yazmayı ZORUNLU tutuyordu
  * ("prod build başarılı = performans temeli tamam" varsayımı). Sonuç: performans kapısı yalnız build'i
  * TEKRAR çalıştırıyordu — hiçbir performans ölçümü yok, ama kapı yeşil. `isStubGateCommand` yalnız
  * `echo "passed"` desenini yakaladığı için bu sessizce geçiyordu.
@@ -831,7 +831,7 @@ export class MechanicalRunnerBase {
         ts: Date.now(),
         phase: opts.phaseId,
         event: `phase-${opts.phaseId}-skipped`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail,
       });
       if (shouldAnnounceSkip(skipKey, reason)) emitChatMessage("system", message);
@@ -856,13 +856,13 @@ export class MechanicalRunnerBase {
       ts: Date.now(),
       phase: opts.phaseId,
       event: `phase-${opts.phaseId}-main-not-run`,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${p.detail} measured_by=${ranExtras.join(",")}`.slice(0, 400),
     });
     const values = ranExtras.map((n) => this.measuredLines.get(n)).filter((v): v is string => Boolean(v));
     emitChatMessage(
       "system",
-      `ℹ️ ${this.label}: projenin kendi ölçüm komutu yok ya da bu projeye uymuyor; ölçümü MyCL yaptı (${ranExtras.join(", ")}).` +
+      `ℹ️ ${this.label}: projenin kendi ölçüm komutu yok ya da bu projeye uymuyor; ölçümü MyGort yaptı (${ranExtras.join(", ")}).` +
         (values.length > 0 ? `\n${values.map((v) => `• ${v}`).join("\n")}` : ""),
     );
   }
@@ -952,7 +952,7 @@ export class MechanicalRunnerBase {
         ts: Date.now(),
         phase: opts.phaseId,
         event: `phase-${opts.phaseId}-covered-by-extras`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: ranExtras.join(","),
       }).catch(() => {});
     }
@@ -984,7 +984,7 @@ export class MechanicalRunnerBase {
         ts: Date.now(),
         phase: opts.phaseId,
         event,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: detail.slice(0, 300),
       }).catch(() => {});
     const skipKey = `${opts.state.project_root}|${opts.phaseId}|build`;
@@ -1056,7 +1056,7 @@ export class MechanicalRunnerBase {
             ts: Date.now(),
             phase: opts.phaseId,
             event: `${extra.name}-access-error`,
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `code=${code} file="${extra.require_file}"`,
           });
           emitChatMessage(
@@ -1070,7 +1070,7 @@ export class MechanicalRunnerBase {
           ts: Date.now(),
           phase: opts.phaseId,
           event: `${extra.name}-skipped`,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `missing_file file="${extra.require_file}"`,
         });
         if (shouldAnnounceSkip(skipKey, "missing_file"))
@@ -1111,7 +1111,7 @@ export class MechanicalRunnerBase {
             ts: Date.now(),
             phase: opts.phaseId,
             event: "security-tool-install",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `${bin} ${success ? "installed" : "failed"} (for ${extra.name})`,
           }),
         );
@@ -1129,7 +1129,7 @@ export class MechanicalRunnerBase {
         ts: Date.now(),
         phase: opts.phaseId,
         event: `${extra.name}-skipped`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `missing_command cmd="${extra.cmd}"${installFailedTool ? ` install_failed=${installFailedTool}` : ""}`,
       });
       if (shouldAnnounceSkip(skipKey, "missing_command"))
@@ -1151,27 +1151,27 @@ export class MechanicalRunnerBase {
         ts: Date.now(),
         phase: opts.phaseId,
         event: `${extra.name}-skipped`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: skip.detail,
       });
       if (shouldAnnounceSkip(skipKey, "killed_at_start")) emitChatMessage("system", skip.message);
       return "skipped";
     }
 
-    // MyCL'in KENDİ aracı bozuk (bundle path module-not-found) → PROJE hatası DEĞİL → skip + dürüst rapor.
+    // MyGort'in KENDİ aracı bozuk (bundle path module-not-found) → PROJE hatası DEĞİL → skip + dürüst rapor.
     // Proje koduna/bağımlılığına DOKUNMA (sqlite3-v6 felaketi buradan çıktı). Güvenlik açığı anlamına gelmez.
-    if (isMyclToolBroken(result, effectiveCmd)) {
+    if (isMyGortToolBroken(result, effectiveCmd)) {
       await appendAudit(opts.state.project_root, {
         ts: Date.now(),
         phase: opts.phaseId,
         event: `${extra.name}-skipped`,
-        caller: "mycl-orchestrator",
-        detail: `mycl_tool_broken code=${result.code} cmd="${extra.cmd}"`,
+        caller: "mygort-orchestrator",
+        detail: `mygort_tool_broken code=${result.code} cmd="${extra.cmd}"`,
       });
-      if (shouldAnnounceSkip(skipKey, "mycl_tool_broken"))
+      if (shouldAnnounceSkip(skipKey, "mygort_tool_broken"))
         emitChatMessage(
           "system",
-          `⏭ ${extra.name} atlandı — MyCL'in kendi tarama aracı çalışmadı (paketleme bug'ım, proje sorunu DEĞİL; güvenlik açığı anlamına GELMEZ). Bunu kendi tarafımda düzelteceğim.`,
+          `⏭ ${extra.name} atlandı — MyGort'in kendi tarama aracı çalışmadı (paketleme bug'ım, proje sorunu DEĞİL; güvenlik açığı anlamına GELMEZ). Bunu kendi tarafımda düzelteceğim.`,
         );
       return "skipped";
     }
@@ -1181,7 +1181,7 @@ export class MechanicalRunnerBase {
         ts: Date.now(),
         phase: opts.phaseId,
         event: `${extra.name}-skipped`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `ts_tool_not_applicable code=${result.code} cmd="${extra.cmd}"`,
       });
       if (shouldAnnounceSkip(skipKey, "ts_tool_not_applicable"))
@@ -1201,7 +1201,7 @@ export class MechanicalRunnerBase {
         ts: Date.now(),
         phase: opts.phaseId,
         event: `${extra.name}-skipped`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `tool_error code=${result.code} cmd="${extra.cmd}"`,
       });
       if (shouldAnnounceSkip(skipKey, "tool_error"))
@@ -1228,7 +1228,7 @@ export class MechanicalRunnerBase {
         ts: Date.now(),
         phase: opts.phaseId,
         event: `${extra.name}-pass`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `cmd="${extra.cmd}"` + (measured ? ` result="${measured.replace(/"/g, "'")}"` : ""),
       });
       const passOut = extra.show_output_on_pass ? result.stdout.trim() : "";
@@ -1247,7 +1247,7 @@ export class MechanicalRunnerBase {
       ts: Date.now(),
       phase: opts.phaseId,
       event: `${extra.name}-fail`,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: extraSnippet,
     });
     emitChatMessage(
@@ -1394,15 +1394,15 @@ export class MechanicalRunnerBase {
         await this.recordMainSkip(`missing_command cmd="${scanCmd}"`, "missing_command", missingCommandSkipMessage(this.label, scanResult));
         return { kind: "skipped", reason: "missing_command" };
       }
-      // MyCL'in kendi aracı bozuk (bundle module-not-found) → proje hatası DEĞİL → skip.
-      if (isMyclToolBroken(scanResult, scanCmd)) {
-        log.warn(opts.tag, "mycl tool broken — skipping (own packaging bug)", { cmd: scanCmd });
+      // MyGort'in kendi aracı bozuk (bundle module-not-found) → proje hatası DEĞİL → skip.
+      if (isMyGortToolBroken(scanResult, scanCmd)) {
+        log.warn(opts.tag, "mygort tool broken — skipping (own packaging bug)", { cmd: scanCmd });
         await this.recordMainSkip(
-          `mycl_tool_broken cmd="${scanCmd}"`,
-          "mycl_tool_broken",
-          `⏭ ${this.label} atlandı — MyCL'in kendi aracı çalışmadı (paketleme bug'ım, proje sorunu DEĞİL).`,
+          `mygort_tool_broken cmd="${scanCmd}"`,
+          "mygort_tool_broken",
+          `⏭ ${this.label} atlandı — MyGort'in kendi aracı çalışmadı (paketleme bug'ım, proje sorunu DEĞİL).`,
         );
-        return { kind: "skipped", reason: "mycl_tool_broken" };
+        return { kind: "skipped", reason: "mygort_tool_broken" };
       }
       // TS-only araç (ts-prune/ts-morph/tsc) JS projesinde (tsconfig yok) → uygulanamaz → skip.
       // YZLLM vakası: Faz 11 ts-prune JS projesinde çöküp "tsconfig oluştur + yeni iterasyon" saçmalığına yol açtı.
@@ -1436,7 +1436,7 @@ export class MechanicalRunnerBase {
           ts: Date.now(),
           phase: opts.phaseId,
           event: opts.fail_event ?? `phase-${opts.phaseId}-fail`,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `spawn_env_fault cmd="${scanCmd}" ${why.slice(0, 160)}`,
         });
         emitChatMessage(
@@ -1451,7 +1451,7 @@ export class MechanicalRunnerBase {
           ts: Date.now(),
           phase: opts.phaseId,
           event: opts.pass_event,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `cmd="${scanCmd}" rescans=${rescans}`,
         });
         // "geçti" mesajı BURADA atılmaz (YZLLM 2026-06-11: Faz 13 'geçti' dedi, semgrep sonra fail oldu —
@@ -1477,7 +1477,7 @@ export class MechanicalRunnerBase {
           ts: Date.now(),
           phase: opts.phaseId,
           event: opts.fail_event ?? `phase-${opts.phaseId}-fail`,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: snippet,
         });
         emitChatMessage(
@@ -1532,7 +1532,7 @@ export class MechanicalRunnerBase {
       // ortam-faultunu sessiz "proje-fail"e çevirir → boşuna fix_cmd retry + orkestratör codegen-rollback
       // döngüsü (adminpanel 21-iter Faz 8 KÖKÜ, 2026-06-23 denetimi). stderr [ENV] işaretlenir ki
       // isSpawnEnvFailure (scan loop) + isEnvironmentError (failPhase) yakalayıp döngüyü retry'sız durdursun.
-      // Sınıflama `execErrorResult`ta (prompt 108: MyCL zaman aşımı ile dışarıdan gelen sinyal ayrı).
+      // Sınıflama `execErrorResult`ta (prompt 108: MyGort zaman aşımı ile dışarıdan gelen sinyal ayrı).
       return execErrorResult(err as Parameters<typeof execErrorResult>[0], timeout_ms, cmd);
     }
   }
@@ -1591,7 +1591,7 @@ async function defaultScanExec(cmd: string, cwd: string): Promise<{ code: number
   }
 }
 
-/** Prompt 289: MyCL'in yazdığı yeni test ve doğrulama dosyalarının yazıldığı adımda geçtiği taramalar — Faz 10 kalite ve Faz 13 güvenlik. */
+/** Prompt 289: MyGort'in yazdığı yeni test ve doğrulama dosyalarının yazıldığı adımda geçtiği taramalar — Faz 10 kalite ve Faz 13 güvenlik. */
 export const NEW_TEST_SCAN_PHASES: readonly PhaseId[] = [10, 13];
 
 /** Prompt 294: taramanın bir kuralı (kural dosyasından: ad, diller, ileti). */
@@ -1609,7 +1609,7 @@ function fileScopedSemgrepScans(phases: readonly PhaseId[]): Array<{ name: strin
 }
 
 /**
- * SAF (prompt 294): semgrep kural dosyasındaki kurallar. MyCL'in kural dosyaları tek biçimde yazılır (`- id:`, `languages: [...]`,
+ * SAF (prompt 294): semgrep kural dosyasındaki kurallar. MyGort'in kural dosyaları tek biçimde yazılır (`- id:`, `languages: [...]`,
  * `message:` satır içi ya da `>`/`|` blok); okunamayan alan boş kalır.
  */
 export function parseSemgrepRules(yml: string): ScanRule[] {
@@ -1647,7 +1647,7 @@ const SEMGREP_LANGUAGE_BY_EXT: Readonly<Record<string, string>> = {
 
 /**
  * I/O (prompt 294, deneme 317): yazılacak dosyaya uygulanacak tarama kuralları — tek kaynak taramanın kendisi: `scanFilesForSecurity`'nin
- * koştuğu semgrep komutlarındaki MyCL kural dosyaları okunur (kural eklenince yazar da görür), dosyanın diline uymayanlar düşer.
+ * koştuğu semgrep komutlarındaki MyGort kural dosyaları okunur (kural eklenince yazar da görür), dosyanın diline uymayanlar düşer.
  * Kayıt deposundan (`auto`, `p/…`) koşan paketler adıyla döner: kuralları önceden listelenemez (semgrep onları tarama anında indirir).
  */
 export async function scanRulesForFile(
@@ -1657,7 +1657,7 @@ export async function scanRulesForFile(
   const lang = SEMGREP_LANGUAGE_BY_EXT[extname(rel).toLowerCase()];
   const rules: ScanRule[] = [];
   const registryPacks: string[] = [];
-  const localIds: string[] = []; // bütün MyCL kural adları (dil süzgecinden önce): kayıttaki bulgunun kaynağını ayırmak için
+  const localIds: string[] = []; // bütün MyGort kural adları (dil süzgecinden önce): kayıttaki bulgunun kaynağını ayırmak için
   for (const scan of fileScopedSemgrepScans(phases)) {
     const config = /--config\s+("([^"]+)"|(\S+))/.exec(scan.scoped_cmd_template ?? "");
     const target = config?.[2] ?? config?.[3];
@@ -1686,13 +1686,13 @@ export async function scanFilesForSecurity(
   cwd: string,
   files: readonly string[],
   exec: (cmd: string, cwd: string) => Promise<{ code: number; stdout: string; stderr: string }> = defaultScanExec,
-  // Prompt 289 (deneme 312): MyCL'in yazdığı yeni testler Faz 10'un engelleyici kalite kuralından da (`code-quality`) geçsin diye
+  // Prompt 289 (deneme 312): MyGort'in yazdığı yeni testler Faz 10'un engelleyici kalite kuralından da (`code-quality`) geçsin diye
   // çağıran fazları seçer; varsayılan bugünkü gibi yalnız Faz 13.
   phases: readonly PhaseId[] = [13],
 ): Promise<FileSecurityScan> {
   const scans = fileScopedSemgrepScans(phases);
   if (scans.length === 0 || files.length === 0) return { kind: "skipped", skipped: [`Faz ${phases.join(", ")}'te dosyaya daraltılabilen tarama yok`] };
-  // Faz 13 ile aynı dışlama dosyası (semgrep'in varsayılanı `tests/` klasörünü atlar; MyCL'inki atlamaz).
+  // Faz 13 ile aynı dışlama dosyası (semgrep'in varsayılanı `tests/` klasörünü atlar; MyGort'inki atlamaz).
   await ensureSemgrepIgnore(cwd).catch(() => "present" as const);
   const results = await Promise.all(
     scans.map(async (e) => ({ name: e.name, r: await exec(`${expandFilesPlaceholder(e.scoped_cmd_template!, [...files])} --json`, cwd) })),

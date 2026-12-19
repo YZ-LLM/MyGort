@@ -2,7 +2,7 @@
 //
 // NEDEN (2026-09-17): bugün bir artefaktın yeri ÜÇ ayrı yerde biliniyordu — yazıcı (`withDevsPath` →
 // production-schema controller), okuyucu (`currentSpecPath`) ve önkoşul mesajı. Üçü ayrışabildiği
-// için mesaj `.mycl/spec.md` derken kontrol `devs/_pending/<ts>/iter-spec.md` yapıyordu; var olan
+// için mesaj `.mygort/spec.md` derken kontrol `devs/_pending/<ts>/iter-spec.md` yapıyordu; var olan
 // bir dosya yanlış yerde arandı ve "spec kayboldu" diye yanlış teşhis üretildi. Tek çözücü, bu
 // ayrışmayı yapısal olarak imkânsızlaştırır.
 //
@@ -64,17 +64,17 @@ export async function artifactExists(
 // Kanıt: kargo-iter-98'de Faz 8 ajanı onaylı spec'in "Risks" bölümünü Edit ile yeniden yazdı; `spec_hash` onayda yazılıyor ama
 // hiçbir yerde karşılaştırılmıyordu. Faz 8 kapısı kabul ölçütlerini kapı anında dosyadan okuduğu için ajan ölçütü değiştirerek
 // kapının ölçtüğü şeyi değiştirebiliyordu. Önleme kaynağında: kod yazan ajanlar yineleme klasörüne yazamaz (`isPendingDevsRel`,
-// iki arka uç ve kabuk denetimi). Emniyet ağı: onaylı içeriğin `.mycl/` altındaki kopyası (ajan yazamaz) ve fazların başındaki karşılaştırma.
+// iki arka uç ve kabuk denetimi). Emniyet ağı: onaylı içeriğin `.mygort/` altındaki kopyası (ajan yazamaz) ve fazların başındaki karşılaştırma.
 
 /** Onaylı spec kopyasının proje köküne göre yolu. Tek kopya: her Faz 4 onayı üzerine yazar; `spec_hash` bu içeriğin özetidir. */
-export const APPROVED_SPEC_REL = join(".mycl", "approved-spec.md");
+export const APPROVED_SPEC_REL = join(".mygort", "approved-spec.md");
 
 function sha256(text: string): string {
   return createHash("sha256").update(text, "utf-8").digest("hex");
 }
 
 /**
- * Faz 4 onayında: diskteki (kullanıcının onayladığı) spec içeriğini `.mycl/approved-spec.md`'ye kopyalar, içeriğin özetini döner.
+ * Faz 4 onayında: diskteki (kullanıcının onayladığı) spec içeriğini `.mygort/approved-spec.md`'ye kopyalar, içeriğin özetini döner.
  * Okuma ya da yazma düşerse fırlatır; çağıran görünür yazar.
  */
 export async function saveApprovedSpec(state: Pick<State, "project_root" | "iteration_started_at">): Promise<string> {
@@ -107,7 +107,7 @@ const notedUnverified = new Set<string>();
 /**
  * Onaylı spec'in diskteki dosyayla karşılaştırılması — Faz 5, Faz 8 ve Faz 9 başında, Faz 8 kapısı ölçütleri okumadan önce
  * ve hükümden önce çağrılır. Hükümden SONRA çağrılmaz: akış sonu belge adımları (`devs-finalize` dosyayı birim klasörüne
- * taşır, `devs-spec-refresh` `.mycl/spec.md`'yi yazar) onaylı spec'i değiştirmez, yeni onaylı sürüm de üretmez.
+ * taşır, `devs-spec-refresh` `.mygort/spec.md`'yi yazar) onaylı spec'i değiştirmez, yeni onaylı sürüm de üretmez.
  *  - "ok": özet uyuşuyor (ileti yok, ek iş yok).
  *  - "restored": dosya değişmiş ya da silinmiş → onaylı içerik geri yazıldı, görünür ileti + `spec-integrity-restored`.
  *  - "unverified": onaylı özet ya da kopya yok, ya da okunamadı → görünür not (yineleme başına bir kez) + `spec-integrity-unverified`.
@@ -131,14 +131,14 @@ export async function verifyApprovedSpec(
         ts: Date.now(),
         phase: phaseId,
         event: "spec-integrity-unverified",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `phase=${phaseId} ${why}`.slice(0, 300),
       }).catch((e) => log.warn("spec-integrity", "iz kaydı yazılamadı", e));
     }
     return "unverified";
   };
   // Yineleme damgası da onaylı özet de yoksa korunacak onay yoktur (ör. yarıda kalan iş sıfırlamasından sonra toplu koşu; yol
-  // genel `.mycl/spec.md`'ye düşer): denetim yok, ileti yok.
+  // genel `.mygort/spec.md`'ye düşer): denetim yok, ileti yok.
   if (!state.spec_hash && !state.iteration_started_at) return "absent";
   let current: string | null;
   try {
@@ -175,7 +175,7 @@ export async function verifyApprovedSpec(
     ts: Date.now(),
     phase: phaseId,
     event: "spec-integrity-restored",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `phase=${phaseId} file=${rel} ${current === null ? "deleted" : "modified"}`,
   }).catch((e) => log.warn("spec-integrity", "iz kaydı yazılamadı", e));
   return "restored";

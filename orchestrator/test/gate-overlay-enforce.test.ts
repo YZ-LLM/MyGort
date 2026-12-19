@@ -35,9 +35,9 @@ const BASE = {
 };
 
 const HOOKS: OverlayHooks = {
-  guardPath: "/opt/mycl/overlay-guard.mjs",
+  guardPath: "/opt/mygort/overlay-guard.mjs",
   rulesB64: "eyJhIjoxfQ==",
-  ackPath: "/Users/umit/proje/.mycl/overlays/ack/1-1-2.json",
+  ackPath: "/Users/umit/proje/.mygort/overlays/ack/1-1-2.json",
 };
 
 const TOOL_DENY_OVERLAY: CompiledOverlay = {
@@ -55,7 +55,7 @@ const TOOL_DENY_OVERLAY: CompiledOverlay = {
 let root = "";
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "mycl-enforce-"));
+  root = await mkdtemp(join(tmpdir(), "mygort-enforce-"));
   setActiveOverlay(null);
 });
 
@@ -156,7 +156,7 @@ describe("C3 · kanarya", () => {
     const inj = (await overlaySettingsFor({ projectRoot: root, phase: 8 }))!;
     const err = await verifyOverlayCanary(inj);
     expect(err).not.toBeNull();
-    const audit = await fs.readFile(join(root, ".mycl", "audit.log"), "utf-8");
+    const audit = await fs.readFile(join(root, ".mygort", "audit.log"), "utf-8");
     expect(audit).toContain("overlay-canary-fail");
     // `-fail` soneki BİLİNÇLİ: hüküm makinesi gate başarısızlığı sayar → kapısız koşu "tamamlandı" olmaz.
     expect(audit).not.toContain("overlay-canary-skipped");
@@ -214,7 +214,7 @@ describe("C4 · API/SDK yolu paritesi (executeTool)", () => {
     expect(res.content).toContain("file_immutable");
     // Engel gerçek: dosya DEĞİŞMEMİŞ olmalı.
     expect(await fs.readFile(join(root, "config.ts"), "utf-8")).toBe("eski\n");
-    const audit = await fs.readFile(join(root, ".mycl", "audit.log"), "utf-8");
+    const audit = await fs.readFile(join(root, ".mygort", "audit.log"), "utf-8");
     expect(audit).toContain("overlay_gate_triggered");
   });
 

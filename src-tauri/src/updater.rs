@@ -206,7 +206,7 @@ fn apply_full_update(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// `std::env::current_exe()` → `.../MyCL Studio.app/Contents/MacOS/<bin>` → 3
+/// `std::env::current_exe()` → `.../MyGort Studio.app/Contents/MacOS/<bin>` → 3
 /// ata yukarı `.app`. Yol `.app` ile bitmiyorsa Err (dev mode).
 fn current_app_bundle_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("current_exe: {}", e))?;
@@ -279,7 +279,7 @@ fn walk(dir: &Path, cb: &mut dyn FnMut(&Path, &fs::Metadata)) {
 /// UPDATING AtomicBool zaten apply_update'i serialize ettiği için ek kilit yok.
 fn write_helper_script() -> Result<PathBuf, String> {
     let dir = std::env::temp_dir();
-    let path = dir.join("mycl-update-helper.sh");
+    let path = dir.join("mygort-update-helper.sh");
     let mut f = fs::File::create(&path).map_err(|e| format!("script create: {}", e))?;
     f.write_all(HELPER_SCRIPT.as_bytes())
         .map_err(|e| format!("script write: {}", e))?;
@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn newest_mtime_returns_none_for_missing() {
-        let p = Path::new("/tmp/__mycl_nonexistent_xyz__");
+        let p = Path::new("/tmp/__mygort_nonexistent_xyz__");
         assert!(newest_mtime(p).is_none());
     }
 

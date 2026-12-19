@@ -1,4 +1,4 @@
-// Prompt 240 (Ümit, 2026-12-12: "evet versin tabi. mycl projenin herşeyine hakim olmalı"): aynı isteğin iki kez gelmesi dört
+// Prompt 240 (Ümit, 2026-12-12: "evet versin tabi. mygort projenin herşeyine hakim olmalı"): aynı isteğin iki kez gelmesi dört
 // denemede dört ayrı gerekçeyle yazılmadı (deneme 260: "Two withdrawals from the same request each deduct legitimately, so I'm not
 // treating replay as a double-apply bug"). Hata ve uç yollar bulucusu artık zorunlu bir döküm verir (giriş noktası, koruma ya da
 // "none"); korumasız satırı kesin kod bulguya çevirir. CLI sahtelenir; gerçek ajan koşmaz.
@@ -79,7 +79,7 @@ describe("parseDuplicateInventory — alan zorunlu, sessiz geçme yok", () => {
 });
 
 describe("duplicateInventoryFindings — korumasız satır bulguya", () => {
-  it("'none' ve eş bulgu yok → MyCL bulguyu üretir (aynı mercek, kanıtı döküm satırı, fix/code/high)", () => {
+  it("'none' ve eş bulgu yok → MyGort bulguyu üretir (aynı mercek, kanıtı döküm satırı, fix/code/high)", () => {
     const r = duplicateInventoryFindings([NONE_ROW], [], always);
     expect(r.unguarded).toBe(1);
     expect(r.findings).toHaveLength(1);
@@ -118,7 +118,7 @@ describe("duplicateInventoryFindings — korumasız satır bulguya", () => {
     expect(r.missingGuard).toBe(1);
     expect(r.findings[0].detail).toContain("the guard the finder named (app/db.py:999) does not exist in the project");
   });
-  it("gösterilen koruma varsa bulgu yok (korumanın işe yarayıp yaramadığını MyCL yargılamaz); boş döküm bulgu vermez", () => {
+  it("gösterilen koruma varsa bulgu yok (korumanın işe yarayıp yaramadığını MyGort yargılamaz); boş döküm bulgu vermez", () => {
     const row: DuplicateInventoryRow = { ...NONE_ROW, guard: { file: "app/db.py", line: 17 }, guardRaw: "app/db.py:17" };
     const none = { findings: [], unguarded: 0, missingGuard: 0, unguardedEntries: [], generatedEntries: [] };
     expect(duplicateInventoryFindings([row], [], always)).toEqual(none);
@@ -127,7 +127,7 @@ describe("duplicateInventoryFindings — korumasız satır bulguya", () => {
 });
 
 describe("guardLocationExists — kesin denetim (dosya var, satır aralıkta)", () => {
-  const root = mkdtempSync(join(tmpdir(), "mycl-p240-"));
+  const root = mkdtempSync(join(tmpdir(), "mygort-p240-"));
   mkdirSync(join(root, "app"));
   writeFileSync(join(root, "app", "db.py"), "a\nb\nc\n");
   it("var olan dosya ve aralıktaki satır doğru; aralık dışı, olmayan dosya ve kökün dışı yanlış", () => {
@@ -152,9 +152,9 @@ describe("guardLocationExists — kesin denetim (dosya var, satır aralıkta)", 
 describe("görünürlük — phase-9-complete ayrıntısı ve Faz 9 özeti", () => {
   it("sayılar ayrıntının sonuna; alan yoksa eski metin aynen", () => {
     const ok = { status: "ok", rows: 3, unguarded: 1, missingGuard: 0, generated: 1, unguardedEntries: ["POST /withdraw"] } as const;
-    expect(duplicateInventoryCounts(ok)).toBe("yinelenen istek dökümü: 3 giriş noktası, 1 korumasız, 1 bulgu MyCL üretti");
+    expect(duplicateInventoryCounts(ok)).toBe("yinelenen istek dökümü: 3 giriş noktası, 1 korumasız, 1 bulgu MyGort üretti");
     expect(reviewCheckCounts({ duplicateInventory: ok })).toBe(
-      "kapsam etiketi: 0 düzeltmeye döndü, 0 not kaldı; okunamayan hüküm: 0; yinelenen istek dökümü: 3 giriş noktası, 1 korumasız, 1 bulgu MyCL üretti",
+      "kapsam etiketi: 0 düzeltmeye döndü, 0 not kaldı; okunamayan hüküm: 0; yinelenen istek dökümü: 3 giriş noktası, 1 korumasız, 1 bulgu MyGort üretti",
     );
     expect(reviewCheckCounts({ duplicateInventory: { status: "unreadable", why: "duplicate_request_inventory alanı yok" } })).toContain(
       "; yinelenen istek dökümü okunamadı (duplicate_request_inventory alanı yok)",
@@ -284,17 +284,17 @@ describe("prompt 244: çürütülen üretilmiş bulgu sessiz düşmez", () => {
       refuted: [{ name: "POST /deposit", entry: "POST /deposit (main.py:92)", reason: WHY }],
     });
   });
-  it("sayım sonucu taşır: N bulgu MyCL üretti (K doğrulandı, M çürütüldü); okunamayan ayrı sayılır", () => {
+  it("sayım sonucu taşır: N bulgu MyGort üretti (K doğrulandı, M çürütüldü); okunamayan ayrı sayılır", () => {
     const base = { status: "ok", rows: 4, unguarded: 4, missingGuard: 0, generated: 4, unguardedEntries: ["a", "b", "c", "d"] } as const;
     const refuted = ["a", "b", "c"].map((n) => ({ name: n, entry: n, reason: WHY }));
     expect(duplicateInventoryCounts({ ...base, confirmed: 0, refuted: [...refuted, { name: "d", entry: "d", reason: WHY }] })).toBe(
-      "yinelenen istek dökümü: 4 giriş noktası, 4 korumasız, 4 bulgu MyCL üretti (0 doğrulandı, 4 çürütüldü)",
+      "yinelenen istek dökümü: 4 giriş noktası, 4 korumasız, 4 bulgu MyGort üretti (0 doğrulandı, 4 çürütüldü)",
     );
     expect(duplicateInventoryCounts({ ...base, confirmed: 0, refuted })).toBe(
-      "yinelenen istek dökümü: 4 giriş noktası, 4 korumasız, 4 bulgu MyCL üretti (0 doğrulandı, 3 çürütüldü, 1 hükmü okunamadı)",
+      "yinelenen istek dökümü: 4 giriş noktası, 4 korumasız, 4 bulgu MyGort üretti (0 doğrulandı, 3 çürütüldü, 1 hükmü okunamadı)",
     );
     // Çürütücüler koşmadıysa (sonuç yok) parantez yok — bugünkü metin.
-    expect(duplicateInventoryCounts(base)).toBe("yinelenen istek dökümü: 4 giriş noktası, 4 korumasız, 4 bulgu MyCL üretti");
+    expect(duplicateInventoryCounts(base)).toBe("yinelenen istek dökümü: 4 giriş noktası, 4 korumasız, 4 bulgu MyGort üretti");
   });
   it("özet satırı adları sayar, çürütülenler için ne olduğunu ve çürütücünün ilk cümlesini aynen söyler; altıdan fazlası kısalır", () => {
     const names = ["POST /transfer", "POST /withdraw", "POST /refund", "POST /deposit"];

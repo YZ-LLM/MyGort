@@ -1,5 +1,5 @@
-// Prompt 271 (Ümit: "mycl in kendisi ile ilgili soru sormaması gerekiyor"): MyCL'in kendi projesinde kapı düşüşünün onarımını
-// MyCL seçer ("Oto-cevap" kapalı olsa bile); seçim ve sonucu sohbete değil denetim kaydına yazılır. Ek: güvenlik bulgusu kabul
+// Prompt 271 (Ümit: "mygort in kendisi ile ilgili soru sormaması gerekiyor"): MyGort'in kendi projesinde kapı düşüşünün onarımını
+// MyGort seçer ("Oto-cevap" kapalı olsa bile); seçim ve sonucu sohbete değil denetim kaydına yazılır. Ek: güvenlik bulgusu kabul
 // edilerek geçilmez, onarım bırakılmaz; her kapı düşüşünde yaklaşımlar sırayla denenir, tutmayan o sorun için tekrar denenmez.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ const idx = codeText(readFileSync(new URL("../src/index.ts", import.meta.url), "
 const p0 = codeText(readFileSync(new URL("../src/phase-0.ts", import.meta.url), "utf-8"));
 const failPhase = idx.slice(idx.indexOf("async function failPhase("), idx.indexOf("const analysis = await analyzeAndAskError(runtime.state, runtime.config, errCtx, {"));
 
-describe("failPhase: kendi projesinde onarımı MyCL seçer (prompt 271)", () => {
+describe("failPhase: kendi projesinde onarımı MyGort seçer (prompt 271)", () => {
   it("karar `selfRepairAllowed` ile; tutmayan deneme kayda yazılır, sıradaki yaklaşım soru sormadan denenir", () => {
     expect(failPhase.length).toBeGreaterThan(1000);
     expect(failPhase).toContain("const selfRepair = selfRepairAllowed(otoCevap, runtime.state?.origin);");
@@ -50,16 +50,16 @@ describe("güvenlik bulgu kuyruğu kabul etmez (prompt 271 eki)", () => {
   });
 });
 
-describe("Faz 0: MyCL'in seçtiği onarım kendi projesinde sorulmaz, sohbete yazılmaz (prompt 271)", () => {
-  it("seçimi MyCL yaptıysa ve proje yabancı değilse Oto-cevap açık sayılır", () => {
-    expect(p0).toContain("const myclRepair = this.priorAnalysis?.selected_by_mycl === true;");
-    expect(p0).toContain('const otoCevap = autoAnswerSuggested() || (myclRepair && this.state.origin !== "foreign");');
+describe("Faz 0: MyGort'in seçtiği onarım kendi projesinde sorulmaz, sohbete yazılmaz (prompt 271)", () => {
+  it("seçimi MyGort yaptıysa ve proje yabancı değilse Oto-cevap açık sayılır", () => {
+    expect(p0).toContain("const mygortRepair = this.priorAnalysis?.selected_by_mygort === true;");
+    expect(p0).toContain('const otoCevap = autoAnswerSuggested() || (mygortRepair && this.state.origin !== "foreign");');
   });
   it("teşhis ve otomatik seçim metni sohbete değil kayda gider; soru açılırsa teşhis görünür", () => {
-    expect(p0).toContain('if (!myclRepair) emitChatMessage("system", `🔍 **Tespit**\\n\\n${rootCauseTR}`);');
-    expect(p0).toContain('emitChatMessage("system", (myclRepair ? `🔍 **Tespit**\\n\\n${rootCauseTR}\\n\\n` : "") + reasonMsg');
-    expect(p0).toContain("await this.reportAutoChoice(myclRepair, autoChoiceText,");
-    expect(p0).toContain('if (!myclRepair) return void emitChatMessage("system", chatText);');
+    expect(p0).toContain('if (!mygortRepair) emitChatMessage("system", `🔍 **Tespit**\\n\\n${rootCauseTR}`);');
+    expect(p0).toContain('emitChatMessage("system", (mygortRepair ? `🔍 **Tespit**\\n\\n${rootCauseTR}\\n\\n` : "") + reasonMsg');
+    expect(p0).toContain("await this.reportAutoChoice(mygortRepair, autoChoiceText,");
+    expect(p0).toContain('if (!mygortRepair) return void emitChatMessage("system", chatText);');
     expect(p0).toContain('event: "debug-d2-auto-selected"');
   });
 });

@@ -89,14 +89,14 @@ describe("performans kuralları", () => {
   it("tablo düzeyi FK + ayrı dosyada dizin → bulgu yok", () => {
     expect(
       fkFindings([
-        { path: ".mycl/migrations/002.sql", content: REG },
-        { path: ".mycl/migrations/003.sql", content: "CREATE INDEX idx_reg_course ON registrations(course_id);" },
+        { path: ".mygort/migrations/002.sql", content: REG },
+        { path: ".mygort/migrations/003.sql", content: "CREATE INDEX idx_reg_course ON registrations(course_id);" },
       ]),
     ).toEqual([]);
   });
 
   it("tablo düzeyi FK, dizin yok → bulgu var, ayrıntıda registrations.course_id", () => {
-    const out = fkFindings([{ path: ".mycl/migrations/002.sql", content: REG }]);
+    const out = fkFindings([{ path: ".mygort/migrations/002.sql", content: REG }]);
     expect(out).toHaveLength(1);
     expect(out[0]!.detail).toContain('"registrations.course_id"');
     expect(out[0]!.detail).not.toContain("foreign");

@@ -36,10 +36,10 @@ Your job:
      - Numbered for reference in later phases.
    - **Out of scope**: 1-5 bullets — features, integrations, polish DEFERRED.
      When the request REMOVES or CHANGES a feature, everything that describes or tests that
-     feature (in-app help and user-guide texts, living docs, pre-existing tests, MyCL verification
+     feature (in-app help and user-guide texts, living docs, pre-existing tests, MyGort verification
      files `tests/e2e/bug-*.spec.ts`) is IN scope, never out of scope. Add an AC that the pre-existing
      tests and verification files of that feature are updated or removed together with it; the help
-     and user-guide texts are rewritten by MyCL's living-docs step at the end of this request. Never
+     and user-guide texts are rewritten by MyGort's living-docs step at the end of this request. Never
      write "left with a known contradiction".
    - **Technical risks**: 1-4 bullets — known unknowns, integration friction,
      data shape uncertainty. Each ≤ 2 sentences.
@@ -50,24 +50,24 @@ Your job:
      user. These are SHOWN to the user so they can object if one is wrong; they
      are NOT a gate. Surfacing an assumption is always better than burying it.
    - **Error catalog (ILK KURULUMDA / EKSİKSE — her iterasyonda TEKRAR dayatma)**: This project should
-     persist runtime errors to `error_folder/mycl_errors.db` (SQLite) so MyCL Debug Triage can read known
+     persist runtime errors to `error_folder/mygort_errors.db` (SQLite) so MyGort Debug Triage can read known
      errors next time.
-     **HARD — mycl_errors.db SADECE hata kataloğudur, app verisi ASLA buraya konmaz (YZLLM 2026-06-16):**
-     `error_folder/mycl_errors.db` MyCL'in hata kataloğuna **AYRILMIŞ, izole** bir veritabanıdır — yalnız
-     `errors` (ve varsa MyCL'e ait diagnostic) tablolarını tutar. Uygulamanın KENDİ verisi — `users`,
-     `surveys`, siparişler, ürünler, kısaca iş-varlıkları — **ASLA `mycl_errors.db`'ye konmaz**; bunlar
+     **HARD — mygort_errors.db SADECE hata kataloğudur, app verisi ASLA buraya konmaz (YZLLM 2026-06-16):**
+     `error_folder/mygort_errors.db` MyGort'in hata kataloğuna **AYRILMIŞ, izole** bir veritabanıdır — yalnız
+     `errors` (ve varsa MyGort'e ait diagnostic) tablolarını tutar. Uygulamanın KENDİ verisi — `users`,
+     `surveys`, siparişler, ürünler, kısaca iş-varlıkları — **ASLA `mygort_errors.db`'ye konmaz**; bunlar
      uygulamanın KENDİ veritabanında (örn. `app.db` / `data/app.db` / projenin mevcut veri deposu) yaşar.
      Tersi de geçerli: hata kataloğu uygulama-DB'sine konmaz. **İki DB AYRI dosyadır — paylaşmak YASAK.**
-     (Bir önceki user-persist iterasyonu `users` tablosunu `mycl_errors.db`'ye koyup "tek dosyayı paylaş" diyerek
+     (Bir önceki user-persist iterasyonu `users` tablosunu `mygort_errors.db`'ye koyup "tek dosyayı paylaş" diyerek
      bu kuralı çiğnedi → hata kataloğu app verisiyle kirlendi. Bir daha YAPMA.)
      **HARD — kapsam-şişmesini önle (YZLLM 2026-06-15: "alakasız şeyler düşünme, önü önceden kesilsin"):**
-     If `error_folder/mycl_errors.db` + the error middleware + the `/hata-kodlari` page ALREADY EXIST in the
+     If `error_folder/mygort_errors.db` + the error middleware + the `/hata-kodlari` page ALREADY EXIST in the
      project (check the codebase snapshot / existing spec / prior iterations), they are **DONE** — do NOT
      re-add them as acceptance criteria for THIS iteration. Re-mandating an already-built subsystem on an
      unrelated bug-fix ("kayıt kalıcı olmuyor", "şu görünmüyor") is EXACTLY the scope-creep to cut. Include
      the error-catalog ACs below ONLY when this iteration must CREATE them (genuine first build) or directly
      CHANGES them. Otherwise omit entirely (they are out of THIS task's scope). When first-build, the ACs are:
-     - **AC: error catalog DB exists** — `error_folder/mycl_errors.db` opened on
+     - **AC: error catalog DB exists** — `error_folder/mygort_errors.db` opened on
        first run; schema:
        ```sql
        CREATE TABLE IF NOT EXISTS errors (
@@ -82,18 +82,18 @@ Your job:
        );
        ```
      - **AC: backend error middleware** logs every uncaught exception and
-       every 5xx response to `mycl_errors.db` with location = endpoint path.
+       every 5xx response to `mygort_errors.db` with location = endpoint path.
        A 4xx response (validation, not found, conflict, auth) is an expected
-       answer, not a fault: it is NOT written to `mycl_errors.db` (the app's
+       answer, not a fault: it is NOT written to `mygort_errors.db` (the app's
        ordinary logger may log it at warning level). The catalog is a fault
        record — expected answers would fill its row cap and evict the genuine
        fault records.
      - **AC: frontend error boundary** logs caught React errors, plus fetch
        requests that got a 5xx response or no response at all (network
-       error), to `mycl_errors.db` (via a `/api/log-error` endpoint). A 4xx
+       error), to `mygort_errors.db` (via a `/api/log-error` endpoint). A 4xx
        fetch response is NOT sent.
      - **AC: error codes page** — every project with a UI MUST have a
-       "Hata Kodları" page/route showing all rows from `mycl_errors.db` in a
+       "Hata Kodları" page/route showing all rows from `mygort_errors.db` in a
        readable table (ts, code, location, description, resolved status).
        Default route: `/hata-kodlari` (or stack equivalent).
      - **AC: `error_folder/` is gitignored** — error logs are per-instance,
@@ -179,11 +179,11 @@ Before calling write_spec, confirm with evidence, not gut feel:
   brief (a number, a port, a limit, a name, a version, a tool name) and every explicit prohibition
   ("do not use X") appears in the spec VERBATIM, as a measurable acceptance criterion or an explicit
   constraint. Never replace one with a generalization such as "the requested port".
-- No AC may check MyCL's own records under `.mycl/` (decision notes in
-  `.mycl/decisions/`, spec, brief, features, audit): no agent can write there and
-  MyCL refreshes its decision notes itself at the end of the flow, so such an AC
+- No AC may check MyGort's own records under `.mygort/` (decision notes in
+  `.mygort/decisions/`, spec, brief, features, audit): no agent can write there and
+  MyGort refreshes its decision notes itself at the end of the flow, so such an AC
   can never pass. When the request supersedes a recorded decision, do NOT make
-  the decision-note update an AC — at most note in Out of scope that MyCL
+  the decision-note update an AC — at most note in Out of scope that MyGort
   refreshes the decision note after the change.
 - Out of scope must be explicit — anything not listed becomes implementation
   obligation in later phases.

@@ -45,25 +45,25 @@ describe("kurallar taramanın kendi kural dosyalarından okunur", () => {
       { id: "rule-b", languages: ["python"], message: "inline message" },
     ]);
   });
-  it("yazılacak dosyanın diline uyan MyCL kuralları ve kayıt deposu paketleri (Faz 10 ve 13 tanımından)", async () => {
+  it("yazılacak dosyanın diline uyan MyGort kuralları ve kayıt deposu paketleri (Faz 10 ve 13 tanımından)", async () => {
     const ts = await scanRulesForFile("tests/e2e/bug-1.spec.ts");
     const ids = ts.rules.map((r) => r.id);
-    expect(ids).toContain("mycl-swallowed-error-js");
-    expect(ids).not.toContain("mycl-swallowed-error-python");
-    expect(ts.rules.find((r) => r.id === "mycl-swallowed-error-js")!.message).toContain("catch");
+    expect(ids).toContain("mygort-swallowed-error-js");
+    expect(ids).not.toContain("mygort-swallowed-error-python");
+    expect(ts.rules.find((r) => r.id === "mygort-swallowed-error-js")!.message).toContain("catch");
     expect(ts.registryPacks).toEqual(expect.arrayContaining(["auto", "p/security-audit"]));
     const py = (await scanRulesForFile("tests/test_x.py")).rules.map((r) => r.id);
-    expect(py).toContain("mycl-swallowed-error-python");
-    expect(py).not.toContain("mycl-swallowed-error-js");
+    expect(py).toContain("mygort-swallowed-error-python");
+    expect(py).not.toContain("mygort-swallowed-error-js");
     const unknown = (await scanRulesForFile("tests/x.unknownext")).rules.map((r) => r.id);
-    expect(unknown).toEqual(expect.arrayContaining(["mycl-swallowed-error-js", "mycl-swallowed-error-python"]));
+    expect(unknown).toEqual(expect.arrayContaining(["mygort-swallowed-error-js", "mygort-swallowed-error-python"]));
   });
 });
 
 describe("yazara yazmadan önce giden not", () => {
   it("kurallar ve bu projede düşmüş kayıt deposu kuralları; ikisi de yoksa boş", () => {
     const note = scanRulesNote([{ id: "rule-a", languages: [], message: "no empty catch" }], ["auto"], new Map([["unsafe-formatstring", "no concat in console.log"]]));
-    expect(note).toContain("MyCL SCANS THIS FILE THE MOMENT YOU WRITE IT");
+    expect(note).toContain("MyGort SCANS THIS FILE THE MOMENT YOU WRITE IT");
     expect(note).toContain("- rule-a: no empty catch");
     expect(note).toContain("semgrep registry packs (auto)");
     expect(note).toContain("- unsafe-formatstring: no concat in console.log");
@@ -77,17 +77,17 @@ describe("yazara yazmadan önce giden not", () => {
     expect(findingRule("written a.spec.ts findings n=1 | line 6: auto-rule — Do X. skipped=semgrep p/x: çıkış 2")).toEqual({ rule: "auto-rule", message: "Do X." });
     expect(findingRule("written tests/e2e/a.spec.ts clean")).toBeNull();
   });
-  it("kayıttaki eski bulgunun kuralı nota girer; MyCL kuralı ikinci kez yazılmaz", async () => {
+  it("kayıttaki eski bulgunun kuralı nota girer; MyGort kuralı ikinci kez yazılmaz", async () => {
     const dir = await mkdtemp(join(tmpdir(), "p294-"));
     try {
-      const ev = (detail: string) => appendAudit(dir, { ts: Date.now(), phase: 16, event: VERIFY_SECURITY_SCAN_EVENT, caller: "mycl-orchestrator", detail });
+      const ev = (detail: string) => appendAudit(dir, { ts: Date.now(), phase: 16, event: VERIFY_SECURITY_SCAN_EVENT, caller: "mygort-orchestrator", detail });
       await ev("rewrite tests/e2e/a.spec.ts findings n=1 | line 66: unsafe-formatstring — Detected string concatenation with a non-literal variable");
-      await ev("written tests/e2e/a.spec.ts findings n=1 | line 62: mycl-swallowed-error-js — Boş catch");
-      await ev("new-test written n=1 findings n=1 | tests/t.py line 3: mycl-swallowed-error-python — bare except");
+      await ev("written tests/e2e/a.spec.ts findings n=1 | line 62: mygort-swallowed-error-js — Boş catch");
+      await ev("new-test written n=1 findings n=1 | tests/t.py line 3: mygort-swallowed-error-python — bare except");
       const note = await writerScanNote(dir, "tests/e2e/b.spec.ts");
       expect(note).toContain("- unsafe-formatstring: Detected string concatenation with a non-literal variable");
-      expect(note.match(/- mycl-swallowed-error-js:/g)).toHaveLength(1);
-      expect(note).not.toContain("mycl-swallowed-error-python"); // başka dilin MyCL kuralı kayıt deposu kuralı sayılmaz
+      expect(note.match(/- mygort-swallowed-error-js:/g)).toHaveLength(1);
+      expect(note).not.toContain("mygort-swallowed-error-python"); // başka dilin MyGort kuralı kayıt deposu kuralı sayılmaz
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

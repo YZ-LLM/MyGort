@@ -1,4 +1,4 @@
-// code-map — kod haritası (ilk sürüm, sade). `module-stock.ts`'in YERİNE geçer (tek depo: `~/.mycl/modules`).
+// code-map — kod haritası (ilk sürüm, sade). `module-stock.ts`'in YERİNE geçer (tek depo: `~/.mygort/modules`).
 //
 // Geliştiricinin isteği (Ümit, 2026-11-27): "aynı kodları tekrar yazmak yerine … haritadan bakar ve sonra review eder";
 // "projeye özel yerleri binding ile". 2026-11-27 sadeleştirme ("over engineering kontrolü"): ilk sürümde yalnız İKİ kayıt
@@ -6,7 +6,7 @@
 // dosyalar, TEK bağlama listesi). Düzeyler (sembol/blok/modül), sürüm zinciri ve kanıt satırları koşuda ihtiyaç görülünce
 // eklenir.
 //
-//   • Kayıt dosyaları değişmez (`~/.mycl/modules/map/records/<id>.json`, `wx` — üzerine yazılmaz). Aynı proje yeniden
+//   • Kayıt dosyaları değişmez (`~/.mygort/modules/map/records/<id>.json`, `wx` — üzerine yazılmaz). Aynı proje yeniden
 //     kayıt alırsa yeni kayıt eklenir; aramada aynı adlı senaryolardan EN YENİSİ kullanılır.
 //   • Kesin denetim: dosya, senaryonun bağlamalarının kaynak değerleriyle yerine konunca kaynak metin ve yol BİREBİR
 //     çıkmalı; çıkmazsa kayda girmez, nedeni görünür yazılır.
@@ -22,7 +22,7 @@ import { appendAudit, wasPipelineCompleted } from "./audit.js";
 import { resolveLlmClient } from "./claude-api.js";
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
-import { relevanceApiKey, relevanceModelId, type MyclConfig } from "./config.js";
+import { relevanceApiKey, relevanceModelId, type MyGortConfig } from "./config.js";
 import { getHeadSha } from "./git.js";
 import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
@@ -52,7 +52,7 @@ interface Provenance {
   project_root_sha: string;
   iteration: number;
   phase: number;
-  mycl_commit: string;
+  mygort_commit: string;
   gates_passed: string[];
   /** Kayıt anında fazın kendi kapısı geçti mi (2026-11-27: kapı geçmese de kayıt alınır). Eski kayıtlarda yok → geçti
    *  sayılır (o zaman yalnız kapı geçince kayıt alınıyordu). */
@@ -60,7 +60,7 @@ interface Provenance {
   created_at: number;
 }
 
-/** DOSYA kaydı: bütün dosya. Yer tutucular senaryonun bağlamalarıdır (`{{mycl:<ad>}}`). */
+/** DOSYA kaydı: bütün dosya. Yer tutucular senaryonun bağlamalarıdır (`{{mygort:<ad>}}`). */
 export interface FileRecord {
   id: string;
   level: "file";
@@ -101,7 +101,7 @@ export interface CodeMapReport {
   scenarios: ReportScenario[];
   /**
    * Prompt 63: bu geçişte haritadan yerleşip ajanın KULLANMADIĞI dosyalar (proje-göreli). Ajan dosya silemez (`rm` yasak);
-   * MyCL bu geçişte kendi yerleştirdiği dosyalardan bunları kapıdan önce kaldırır. İsteğe bağlı; yoksa boş.
+   * MyGort bu geçişte kendi yerleştirdiği dosyalardan bunları kapıdan önce kaldırır. İsteğe bağlı; yoksa boş.
    */
   unused_placed: string[];
 }
@@ -123,7 +123,7 @@ function usageFile(): string {
   return join(mapRoot(), "usage.json");
 }
 
-const TOKEN_PREFIX = "{{mycl:";
+const TOKEN_PREFIX = "{{mygort:";
 const TOKEN_SUFFIX = "}}";
 const MAX_FILE_BYTES = 200 * 1024;
 const MAX_SCENARIO_FILES = 100;
@@ -233,7 +233,7 @@ function token(name: string): string {
 /**
  * SAF (2026-11-29, prompt 61): yerleştirmede değeri KAYNAK değerde kalması gereken ("kilitli") bağlamalar. `deriveTemplate`
  * değeri düz alt dize olarak yer tutucuya çevirir (sözcük sınırı yok): 558 dosya kaydının 53'ünde yer tutucu bir
- * tanımlayıcıya yapışık (`{{mycl:lang_storage_key}}uageOptions`, `setStatus("{{mycl:field_read}}y")`) ya da değer harfsiz
+ * tanımlayıcıya yapışık (`{{mygort:lang_storage_key}}uageOptions`, `setStatus("{{mygort:field_read}}y")`) ya da değer harfsiz
  * (`route_home` = `"/"` → bütün eğik çizgiler yer tutucu). Farklı bir değerle yerleştirme dosyayı sessizce bozar.
  * Kilitli: yer tutucusunun herhangi bir dosya metninde ya da yol şablonunda hemen önünde ya da arkasında tanımlayıcı
  * karakteri (Unicode harf/rakam, `_`, `$`) ya da başka bir yer tutucu olan bağlama; ya da kaynak değeri hiç harf veya rakam
@@ -258,9 +258,9 @@ export function lockedBindings(
           const before = i > 0 ? text[i - 1]! : "";
           const after = text[i + tok.length] ?? "";
           if (ident.test(before) || ident.test(after)) return true;
-          // Başka bir yer tutucuya bitişik (`{{mycl:a}}{{mycl:b}}`): kaynakta iki değer tek sözcük oluşturmuş olabilir →
+          // Başka bir yer tutucuya bitişik (`{{mygort:a}}{{mygort:b}}`): kaynakta iki değer tek sözcük oluşturmuş olabilir →
           // ikisi de kilitli (inceleme bulgusu; komşunun kaynak değerine bakmak yerine güvenli taraf).
-          if (text.slice(0, i).endsWith(TOKEN_SUFFIX) && /\{\{mycl:[a-zA-Z][a-zA-Z0-9_]*\}\}$/.test(text.slice(0, i))) return true;
+          if (text.slice(0, i).endsWith(TOKEN_SUFFIX) && /\{\{mygort:[a-zA-Z][a-zA-Z0-9_]*\}\}$/.test(text.slice(0, i))) return true;
           if (text.startsWith(TOKEN_PREFIX, i + tok.length)) return true;
         }
         return false;
@@ -288,7 +288,7 @@ export function pinLockedValues(
 /** SAF: şablondaki yer tutucuları değerlerle doldur. Eksik değer → null. */
 export function renderTemplate(template: string, values: Record<string, string>): string | null {
   let out = template;
-  const names = [...template.matchAll(/\{\{mycl:([a-zA-Z][a-zA-Z0-9_]*)\}\}/g)].map((m) => m[1]!);
+  const names = [...template.matchAll(/\{\{mygort:([a-zA-Z][a-zA-Z0-9_]*)\}\}/g)].map((m) => m[1]!);
   for (const n of new Set(names)) {
     const v = values[n];
     if (typeof v !== "string") return null;
@@ -298,7 +298,7 @@ export function renderTemplate(template: string, values: Record<string, string>)
 }
 
 /**
- * SAF: kaynak metinden şablon türet — her bağlama değerinin geçtiği yerler `{{mycl:<ad>}}` olur (uzun değer önce).
+ * SAF: kaynak metinden şablon türet — her bağlama değerinin geçtiği yerler `{{mygort:<ad>}}` olur (uzun değer önce).
  * Ara işaretler Unicode özel alan karakterleridir: kısa bir değer önceki yer tutucunun içine eşleşemez.
  * Döner: şablon ya da red nedeni. Kesin denetim (`renderTemplate(şablon, kaynak değerler) === kaynak`) çağıranda.
  */
@@ -359,7 +359,7 @@ export const CODE_MAP_REPORT_INSTRUCTION = [
   "",
   "---",
   "",
-  "## CODE MAP REPORT (MyCL records reusable code — REQUIRED at the very end of your work)",
+  "## CODE MAP REPORT (MyGort records reusable code — REQUIRED at the very end of your work)",
   "After your last file change, end your final message with EXACTLY ONE JSON block (nothing after it):",
   '{"kind":"code_map","frameworks":["<main framework names>"],"scenarios":[{"name":"<use case, English>","description":"<what it does>",',
   ' "acceptance_criteria":["AC1"],"files":["<project-relative path>", "..."],',
@@ -371,27 +371,27 @@ export const CODE_MAP_REPORT_INSTRUCTION = [
   "  paths). value must be the exact text as it appears. Generic code is NOT a binding. One list per use case.",
   '- Never list secrets or .env files. If nothing is reusable, emit {"kind":"code_map","scenarios":[]}.',
   '- "unused_placed":["<project-relative path>", …] (TOP LEVEL, next to "scenarios" — not inside a scenario; [] if none): files the CODE MAP placed for you in this phase that you did NOT',
-  "  use. MyCL removes them before the gate (you cannot delete files). Never list a file MyCL did not place.",
-  "  List a placed path only if your finished project does not need that path at all — MyCL deletes it. If you rewrote or",
+  "  use. MyGort removes them before the gate (you cannot delete files). Never list a file MyGort did not place.",
+  "  List a placed path only if your finished project does not need that path at all — MyGort deletes it. If you rewrote or",
   "  edited a placed file, it is yours: do NOT list it.",
 ].join("\n");
 
 // ───────── Depo ─────────
 
-let _myclCommit: string | null = null;
-async function myclCommit(): Promise<string> {
-  if (_myclCommit !== null) return _myclCommit;
+let _mygortCommit: string | null = null;
+async function mygortCommit(): Promise<string> {
+  if (_mygortCommit !== null) return _mygortCommit;
   try {
     const here = dirname(fileURLToPath(import.meta.url));
-    _myclCommit = (await getHeadSha(resolve(here, "..", ".."))) ?? "bilinmiyor";
+    _mygortCommit = (await getHeadSha(resolve(here, "..", ".."))) ?? "bilinmiyor";
   } catch {
-    _myclCommit = "bilinmiyor";
+    _mygortCommit = "bilinmiyor";
   }
-  return _myclCommit;
+  return _mygortCommit;
 }
 
 /** Kayıtlar değişmez → ayrıştırılmış hâli dosya yoluyla önbellekte (her orkestratör turunda bütün dosyalar yeniden
- *  okunmasın). Anahtar tam yol: `MYCL_HOME` değişirse (testler) karışmaz. */
+ *  okunmasın). Anahtar tam yol: `MYGORT_HOME` değişirse (testler) karışmaz. */
 const _recordCache = new Map<string, CodeMapRecord>();
 
 /** Bütün kayıtlar (bozuk dosya görünür atlanır). Klasör yoksa []. */
@@ -679,7 +679,7 @@ export async function recordCodeMapAfterGate(opts: {
       project_root_sha: sha256(state.project_root).slice(0, 16),
       iteration: state.iteration_count ?? 1,
       phase,
-      mycl_commit: await myclCommit(),
+      mygort_commit: await mygortCommit(),
       gates_passed: opts.gatesPassed,
       gate_passed: opts.gatePassed,
       created_at: Date.now(),
@@ -694,7 +694,7 @@ export async function recordCodeMapAfterGate(opts: {
         out.rejected.push({ key: label, reason: "senaryonun adı yok" });
         continue;
       }
-      // Bağlamalar: senaryo başına TEK liste. Adı MyCL düzeltir (koşu 29: ajan 'tasks endpoint' gibi doğal dille yazıyor,
+      // Bağlamalar: senaryo başına TEK liste. Adı MyGort düzeltir (koşu 29: ajan 'tasks endpoint' gibi doğal dille yazıyor,
       // senaryolar "geçersiz bağlama adı" diye reddediliyordu); yalnız düzeltilince boş kalan ad ve boş değer reddedilir.
       const norm = normalizeBindingNames(s.bindings);
       if ("reason" in norm) {
@@ -809,14 +809,14 @@ export async function refreshCodeMapAtPipelineEnd(
       if (await writeRecordOnce(rec)) out.recorded.push(rec.id);
       else out.reused.push(rec.id);
     };
-    const commit = await myclCommit();
+    const commit = await mygortCommit();
     for (const phase of [5, 8]) {
       const provenance: Provenance = {
         project: basename(state.project_root),
         project_root_sha: sha256(state.project_root).slice(0, 16),
         iteration: state.iteration_count ?? 1,
         phase,
-        mycl_commit: commit,
+        mygort_commit: commit,
         gates_passed: [`pipeline-end: verdict=${verdict.verdict ?? "?"} gate_failures=0`],
         gate_passed: true,
         created_at: Date.now(),
@@ -850,7 +850,7 @@ async function visible(state: State, phase: number, event: string, text: string)
     ts: Date.now(),
     phase: phase as PhaseId,
     event,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: text.slice(0, 500),
   }).catch((e) => log.error("code-map", "denetim satırı yazılamadı", { error: String(e) }));
 }
@@ -858,7 +858,7 @@ async function visible(state: State, phase: number, event: string, text: string)
 // ───────── Kod yazmadan önce: ara + yerleştir ─────────
 
 /**
- * SAF (2026-11-29, prompt 63): ajanın `unused_placed` listesinden kaldırılabilecek yollar — yalnız bu geçişte MyCL'in
+ * SAF (2026-11-29, prompt 63): ajanın `unused_placed` listesinden kaldırılabilecek yollar — yalnız bu geçişte MyGort'in
  * yerleştirdiği listede olanlar (yerleştirme var olanın üzerine yazmaz → kaldırmak projeyi yerleştirme öncesine döndürür,
  * kullanıcı dosyasına dokunmaz). Öteki yollar nedeniyle döner. Yollar `./` ve ters eğik çizgi açısından normalleşir.
  */
@@ -881,7 +881,7 @@ export function selectUnplaceable(
 export const UNPLACE_CHANGED_REASON = "ajan dosyayı değiştirmiş — kaldırılmadı";
 
 /**
- * Prompt 63: ajanın iş sonu bildirimindeki `unused_placed` dosyalarını, bu geçişte MyCL yerleştirdiyse, hâlâ normal bir
+ * Prompt 63: ajanın iş sonu bildirimindeki `unused_placed` dosyalarını, bu geçişte MyGort yerleştirdiyse, hâlâ normal bir
  * dosya olarak duruyorsa ve içeriği yerleştirildiği gibi kaldıysa (prompt 104: sha256 eşit) kaldır (kapıdan ÖNCE çağrılır). Her silme `code-map-unplaced` denetim satırına, özet sohbete düşer;
  * yok sayılan yollar nedeniyle yazılır. Liste boşsa hiçbir şey yapmaz. ASLA throw etmez.
  */
@@ -935,7 +935,7 @@ export async function removeUnusedPlaced(
         ts: Date.now(),
         phase: phase as PhaseId,
         event: "code-map-unplaced",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: rel,
       }).catch(() => {});
     } catch (e) {
@@ -956,7 +956,7 @@ export interface PlacedFile {
   path: string;
   recordId: string;
   /**
-   * Prompt 104 (koşu 79): MyCL'in yazdığı içeriğin sha256 özeti. `removeUnusedPlaced` dosyayı yalnız şimdiki içeriği bununla
+   * Prompt 104 (koşu 79): MyGort'in yazdığı içeriğin sha256 özeti. `removeUnusedPlaced` dosyayı yalnız şimdiki içeriği bununla
    * AYNIYSA kaldırır — ajanın yeniden yazdığı dosya onundur (koşu 79'da silinen `app/factory.py` Faz 8'i düşürdü).
    */
   sha256: string;
@@ -1082,7 +1082,7 @@ export function latestScenarios(all: CodeMapRecord[]): ScenarioRecord[] {
 }
 
 /**
- * Senaryonun dosyalarını projeye YERLEŞTİR — MyCL'in kendisi yazar. Var olan dosyanın üzerine YAZMAZ, proje dışına
+ * Senaryonun dosyalarını projeye YERLEŞTİR — MyGort'in kendisi yazar. Var olan dosyanın üzerine YAZMAZ, proje dışına
  * YAZMAZ, güvensiz/gizli/talimat yoluna YAZMAZ. Aynı metinle zaten var olan dosya "mevcut" listelenir.
  */
 export async function placeScenarioFiles(
@@ -1154,7 +1154,7 @@ export function buildBindingValuesMessage(intent: string, bindings: CodeMapBindi
 const BINDING_SYSTEM =
   "You adapt project-specific names in a reusable code template to a new project. You only choose values; you never write code.";
 
-async function chooseBindingValues(config: MyclConfig, intent: string, bindings: CodeMapBinding[]): Promise<Record<string, string> | null> {
+async function chooseBindingValues(config: MyGortConfig, intent: string, bindings: CodeMapBinding[]): Promise<Record<string, string> | null> {
   if (bindings.length === 0) return {};
   const user = buildBindingValuesMessage(intent, bindings);
   let text: string;
@@ -1225,13 +1225,13 @@ export function mandatoryTemplateSections(templateText: string): string[] {
 }
 
 /**
- * SAF (prompt 78; koşu 62, 63): harita kayıtları MyCL'in şu anki şablon kurallarından ESKİ olabilir (koşu 63'ün senaryosu
+ * SAF (prompt 78; koşu 62, 63): harita kayıtları MyGort'in şu anki şablon kurallarından ESKİ olabilir (koşu 63'ün senaryosu
  * prompt 67 ve 71'den önce kaydedilmişti; yerleşen hata kaydı ucu güvenli varsayılanları eksik getirdi, Faz 9 iki düzeltme
  * bulgusu çıkardı). Ajana giden bölüm, dosyaların fazın şablonundaki zorunlu bölümlere göre de gözden geçirilmesini ister.
  */
 export function templateReviewLine(sections: readonly string[]): string {
   return (
-    "These files may be OLDER than MyCL's current template rules: review them ALSO against the MANDATORY sections of THIS " +
+    "These files may be OLDER than MyGort's current template rules: review them ALSO against the MANDATORY sections of THIS " +
     `phase's instructions (your system prompt)${sections.length > 0 ? ` — ${sections.join("; ")}` : ""} — and add what is ` +
     "missing. Adding a missing mandatory rule is NOT rewriting from scratch."
   );
@@ -1247,7 +1247,7 @@ export function skippedLintConfigLine(phase: number, skipped: ReadonlyArray<{ pa
   const paths = skipped.filter((s) => s.reason === LINT_CONFIG_SKIP_REASON).map((s) => s.path);
   if (paths.length === 0) return "";
   return (
-    `NOT placed: ${paths.join(", ")} (MyCL's lint config comes from the template, not the map). If this project has no ESLint ` +
+    `NOT placed: ${paths.join(", ")} (MyGort's lint config comes from the template, not the map). If this project has no ESLint ` +
     "config, WRITE the one from the template's ESLint section (\"ESLint ayarı\")."
   );
 }
@@ -1288,10 +1288,10 @@ export function scenarioIdAfterRemoval(
  * puanlayıcısıyla tara. İsabet yoksa bugünkü akış (promptAddition ""). İsabet varsa bağlama değerlerini tek araçsız
  * çağrıyla seç, dosyaları yerleştir, ajana toplu inceleme talimatı ver. ASLA throw etmez.
  */
-export async function prepareFromCodeMap(state: State, config: MyclConfig, phase: number, intent: string): Promise<PlacementResult> {
+export async function prepareFromCodeMap(state: State, config: MyGortConfig, phase: number, intent: string): Promise<PlacementResult> {
   const none: PlacementResult = { promptAddition: "", placed: [] };
   try {
-    // Prompt 123 (deneme 97): VAR OLAN projeye (MyCL dışından açılmış ya da daha önce bir akışı tamamlanmış) başka projelerin
+    // Prompt 123 (deneme 97): VAR OLAN projeye (MyGort dışından açılmış ya da daha önce bir akışı tamamlanmış) başka projelerin
     // senaryoları yerleştirilmez — 4 yinelemenin 4'ünde ilgisiz senaryolar (kitap ödünç, görev listesi API'si) yerleşti, ajana
     // geri alma işi çıkardı, bir kısmı (başka uygulamanın .feature'ı ve testleri) projede kaldı. "Projede kod var" ölçüt
     // DEĞİLDİR: yeni web projesinde Faz 8 başında Faz 5'in kodu durur ve harita orada arka uç senaryosunu doğru yerleştirir.
@@ -1318,7 +1318,7 @@ export async function prepareFromCodeMap(state: State, config: MyclConfig, phase
     const byId = new Map(all.map((r) => [r.id, r]));
     // Stack bilinmiyorsa: proje boşsa (yeni proje) bütün stack'lerde aranır, puanlayıcı adayın stack'ini görür; projede kod
     // varsa aranmaz (başka dilin dosyaları yerleşmesin). "Boş" yalnız proje KAYNAĞINA bakar (2026-11-28, prompt 31; koşu 40):
-    // Faz 4'ün yazdığı `.mycl/spec.md` "kod var" sayılıyordu → her yeni projede Faz 5'te arama yapılmıyordu.
+    // Faz 4'ün yazdığı `.mygort/spec.md` "kod var" sayılıyordu → her yeni projede Faz 5'te arama yapılmıyordu.
     const allStacks = stack === "unknown";
     if (allStacks && (await hasProjectSource(state.project_root))) {
       await visible(state, phase, "code-map-search", "🗺️ Kod haritası: projenin stack'i bilinmiyor ve projede kod var — aranmadı, haritasız devam (bugünkü akış).");
@@ -1410,15 +1410,15 @@ export async function prepareFromCodeMap(state: State, config: MyclConfig, phase
     const promptAddition = [
       "",
       "",
-      "## CODE MAP — reused code (placed by MyCL before you started)",
-      `Use case found in MyCL's code map: "${scenario.name}" (from project ${scenario.provenance.project}).`,
+      "## CODE MAP — reused code (placed by MyGort before you started)",
+      `Use case found in MyGort's code map: "${scenario.name}" (from project ${scenario.provenance.project}).`,
       res.placed.length > 0 ? `These files were placed from the map: ${res.placed.map((p) => p.path).join(", ")}.` : "",
       res.present.length > 0 ? `These files from the map were already present with the same content: ${res.present.join(", ")}.` : "",
       "FIRST review ALL of them together against the spec (bird's-eye: names, labels, keys, routes, behaviour), fix what differs,",
       "then write ONLY what is still missing. Do not rewrite these files from scratch.",
       templateReviewLine(await phaseMandatorySections(phase)),
       "If you will NOT use a placed file, do NOT turn it into a redirect, stub or placeholder: list it under \"unused_placed\" in",
-      "your final code_map report and MyCL removes it before the gate.",
+      "your final code_map report and MyGort removes it before the gate.",
       locked.length > 0
         ? `These bindings KEPT their source value (they occur inside identifiers or paths, or contain no letters, so replacing them would corrupt the files): ${locked.map((l) => `${l.name} = ${JSON.stringify(placeValues[l.name])}`).join(", ")}. Adapt those names yourself where the spec needs different ones.`
         : "",
@@ -1466,7 +1466,7 @@ export async function listCodeMapSummaries(stack?: string, projectRoot?: string)
 }
 
 /**
- * ESKİ BİÇİM (module-stock, `~/.mycl/modules/<token>/module.json`): okunmaya DEVAM eder (yalnız orkestratör özeti için;
+ * ESKİ BİÇİM (module-stock, `~/.mygort/modules/<token>/module.json`): okunmaya DEVAM eder (yalnız orkestratör özeti için;
  * bağlaması olmadığı için yerleştirilmez). Dönüştürülmez: bağlama ve senaryo bilgisi yok, uydurulamaz.
  */
 async function listLegacyModules(stack?: string): Promise<CodeMapSummary[]> {

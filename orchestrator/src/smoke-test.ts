@@ -7,7 +7,7 @@
 // Kullanıcı UI'yi ancak uygulama ayaktayken inceleyebilir → Phase6Controller ve
 // handleUserMessage Faz 6 reask yolu ikisi de buradan geçer (tek doğruluk kaynağı).
 
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import {
   buildDevServerFailMessage,
   devServerFailFacts,
@@ -97,7 +97,7 @@ export async function uiBuiltByPipeline(state: State): Promise<boolean> {
  */
 export async function ensureDevServerForReview(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   /** `openBrowser: false` → sunucu ayağa kalkar ama tarayıcı açılmaz (E2E gibi insan-dışı tüketiciler).
    *  `phaseLabel` → başlatma hatası iletisindeki faz adı (varsayılan "Faz 6"; 2026-11-28: Faz 12/16/17 de çağırıyor). */
   opts: { openBrowser?: boolean; phaseLabel?: string } = {},
@@ -121,7 +121,7 @@ export async function ensureDevServerForReview(
  * taraması için URL kurmaya yeter; yanlışsa tarama görünür şekilde "taranamadı" der (blocking değil).
  */
 async function deriveDevPort(state: State): Promise<number | undefined> {
-  // Prompt 99: süreci MyCL bu oturumda başlattıysa başlatıcının bağladığı gerçek port (Faz 8 artık API sunucusunu da
+  // Prompt 99: süreci MyGort bu oturumda başlattıysa başlatıcının bağladığı gerçek port (Faz 8 artık API sunucusunu da
   // açık bırakıyor; birincil port doluyken beklenen port yanlış olurdu). Kayıt yoksa (ör. yeniden açılış) bugünkü türetme.
   const known = state.dev_server_pid !== undefined ? managedAppPortFor(state.dev_server_pid) : undefined;
   if (known !== undefined) return known;
@@ -141,9 +141,9 @@ export type AfterFixRestartStep = "restart" | "before-phase-10" | "no-edits" | "
 
 /**
  * SAF (prompt 69; koşu 59): Faz 9 sonrasındaki faz içi düzeltme (kapı düzeltmesi, mahkeme yönlendirmeli düzeltme, Faz 13
- * düzeltmesi) dosya değiştirdiyse ve MyCL'in başlattığı uygulama çalışıyorsa, kapı geçince uygulama yeniden başlatılır —
+ * düzeltmesi) dosya değiştirdiyse ve MyGort'in başlattığı uygulama çalışıyorsa, kapı geçince uygulama yeniden başlatılır —
  * yoksa sonraki fazlar ve son doğrulama ölü (izleme kipinde çökmüş) ya da eski koddaki arka uca karşı koşar. Kurulum
- * düştüyse düzeltme tutmamış sayılır (başlatma yok). Süreç MyCL'in değilse ya da çalışmıyorsa dokunulmaz (sonraki
+ * düştüyse düzeltme tutmamış sayılır (başlatma yok). Süreç MyGort'in değilse ya da çalışmıyorsa dokunulmaz (sonraki
  * başlatma güncel dosyayla koşar). Faz 8 kendi ölçümüyle yeniden başlatır; bu karar onu değiştirmez.
  */
 export function restartAfterFixStep(p: {
@@ -160,14 +160,14 @@ export function restartAfterFixStep(p: {
 }
 
 /**
- * MyCL'in başlattığı uygulamayı durdur ve var olan başlatıcıyla tarayıcı açmadan yeniden başlat; başlatıcı hazır olmasını
+ * MyGort'in başlattığı uygulamayı durdur ve var olan başlatıcıyla tarayıcı açmadan yeniden başlat; başlatıcı hazır olmasını
  * (port yanıtı) bekler. Eski süreç GRUBU (izleyicinin alt süreçleri dahil) var olan `killProcessGroupCounted` ile kapatılıp
  * sayılır (SIGTERM, bekleme, gerekirse SIGKILL) → port boşalır, kullanıcının açık sekmesi aynı adreste kalır. Kapanmayan
  * süreç kalırsa görünür yazılır (`remainingOld`), başlatma yine denenir (yeni bir kapı değil).
  */
 export async function restartManagedAppAfterFix(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   phaseLabel: string,
 ): Promise<RestartResult & { remainingOld: number | null }> {
   const oldPid = state.dev_server_pid;
@@ -192,15 +192,15 @@ export async function restartManagedAppAfterFix(
  */
 export async function restartDevServerSimple(
   state: State,
-  config: MyclConfig,
+  config: MyGortConfig,
   opts: { openBrowser?: boolean; phaseLabel?: string } = {},
 ): Promise<RestartResult> {
   stopActiveDevServer(state);
   // YZLLM 2026-06-15: dev-server'dan ÖNCE Vite runtime-error injection'ını GARANTİLE (idempotent).
   // Önceden bu yalnız Faz 5'te (UI üretimi) yapılıyordu; Faz 6 artık ZORUNLU (Faz 5 atlansa bile koşar)
-  // → Faz 5 atlanan işlerde `.mycl/runtime-error-plugin.cjs` yoktu ama vite.config.js onu import ediyordu
-  // → "Could not resolve ./.mycl/runtime-error-plugin.cjs" ile vite başlangıçta crash ediyordu. Burada
-  // her dev-server başlatmadan önce ensure → fresh-clone / .mycl temizliği / Faz-5-atlama hepsinde kendini onarır.
+  // → Faz 5 atlanan işlerde `.mygort/runtime-error-plugin.cjs` yoktu ama vite.config.js onu import ediyordu
+  // → "Could not resolve ./.mygort/runtime-error-plugin.cjs" ile vite başlangıçta crash ediyordu. Burada
+  // her dev-server başlatmadan önce ensure → fresh-clone / .mygort temizliği / Faz-5-atlama hepsinde kendini onarır.
   try {
     await ensureViteRuntimeInjection(state.project_root, {
       allowSourceEdit: viteSourceEditAllowed(state),
@@ -277,7 +277,7 @@ export async function restartDevServerSimple(
       stdout: result.handle.stdout,
       stderr: result.handle.stderr,
       projectRoot: state.project_root,
-      dbPath: `${state.project_root}/error_folder/mycl_errors.db`,
+      dbPath: `${state.project_root}/error_folder/mygort_errors.db`,
       config,
     });
     if (opts.openBrowser === false) {

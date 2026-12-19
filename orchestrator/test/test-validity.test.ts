@@ -22,7 +22,7 @@ import {
   type MutationAttempt,
 } from "../src/test-validity.js";
 import { probeStrengthenFor } from "../src/phase-8.js";
-import type { MyclConfig } from "../src/config.js";
+import type { MyGortConfig } from "../src/config.js";
 import { codeText } from "./helpers/source-text.js";
 describe("test-validity (mutasyon prob saf yardımcıları)", () => {
   it("pickCandidate: test/spec/d.ts DIŞLA, gerçek kaynak seç", () => {
@@ -35,7 +35,7 @@ describe("test-validity (mutasyon prob saf yardımcıları)", () => {
     expect(pickCandidate(["eslint.config.js", "server/app.ts"])).toBe("server/app.ts");
     expect(pickCandidate(["eslint.config.js", "vite.config.ts", "playwright.config.ts", "vitest.config.mjs", ".eslintrc.cjs"])).toBeUndefined();
     expect(pickCandidate(["src/config.ts"])).toBe("src/config.ts");
-    expect(pickCandidate(["mycl-e2e/x.e2e.ts", "src/a.test.ts", "tests/b.js"])).toBeUndefined();
+    expect(pickCandidate(["mygort-e2e/x.e2e.ts", "src/a.test.ts", "tests/b.js"])).toBeUndefined();
   });
   it("parseMutation: geçerli JSON → {old,new}; aynıysa/bozuksa null", () => {
     expect(parseMutation('{"old_line":"return true","new_line":"return false"}')).toEqual({ old_line: "return true", new_line: "return false" });
@@ -55,12 +55,12 @@ const mut = (file: string, line: number, rule: LineMutation["rule"] = "strict-eq
   after: `  if (a !== ${line}) {`,
 });
 const att = (m: M, outcome: MutationAttempt["outcome"]): MutationAttempt => ({ ...m, outcome, ms: 1 });
-const cfg = { selected_models: { model_tiers: {} } } as unknown as MyclConfig;
+const cfg = { selected_models: { model_tiers: {} } } as unknown as MyGortConfig;
 
 describe("prompt 261 A ve B: süre sınırı hedef sayıyı kesmez, kesilen aday görünür", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-p261-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-p261-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -294,7 +294,7 @@ describe("prompt 261 C ve D: saklanan kaçanlar ve 'hepsini yakaladı' sözü", 
 describe("prompt 266: yakalanan ve satırı değişmeyen aday taze listeden çıkar", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-p266-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-p266-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

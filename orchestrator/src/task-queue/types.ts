@@ -3,7 +3,7 @@
 // Kullanıcı talebi (v15.7, 2026-05-24): "çalışırken müşteriden yeni talepler
 // geliyor. o talepleri iş kuyruğuna atabilmek için..."
 //
-// Proje-spesifik kuyruk (`<project>/.mycl/task-queue.jsonl`). NDJSON append-
+// Proje-spesifik kuyruk (`<project>/.mygort/task-queue.jsonl`). NDJSON append-
 // only; silme tombstone ile (`_deleted: id`). v15.6 record-context metadata
 // (`_schema_v`, `_session`, `_iter`, `_phase`, `_record_ts`) otomatik eklenir.
 
@@ -16,7 +16,7 @@ import type { RequestedLanguage } from "../types.js";
  *  - running : şu an Faz 1'den itibaren işleniyor.
  *  - done    : tamamlandı (Faz 4 sonrasına geçip pipeline'ı bitirdi) → KİLİTLİ, tekrar uygulanamaz.
  *  - dropped : YALNIZ kullanıcı iptali (YZLLM 2026-07-18: "kuyrukta 'düştü' işaretleme seçeneğini kaldır —
- *              sorunları çözmeye çalışsın; çözemiyorsa bakış açısını değiştirsin"). MyCL kendi başarısızlığında
+ *              sorunları çözmeye çalışsın; çözemiyorsa bakış açısını değiştirsin"). MyGort kendi başarısızlığında
  *              işi ASLA düşürmez: iş `pending`'e döner (attempts+1, last_fail dolar) ve FARKLI yaklaşımla
  *              yeniden denenir; MAX_TASK_AUTO_RETRIES aşılırsa otomatik seçilmez ama kuyrukta GÖRÜNÜR bekler
  *              (kaybolmaz; kullanıcı yeni talimatla sürdürür). Eski kayıtlardaki dropped değerleri geçerli kalır.
@@ -86,7 +86,7 @@ export interface TaskQueueItem {
   resume_iter_ts?: number;
   /**
    * Prompt 232: işin isteğinin damgası (ilk denemenin `iteration_started_at`'i). İş kuyruğa dönerken yazılır, iş başlarken
-   * tüketilmez: sonraki deneme bu damgayı ve (`refs/mycl/iteration-base` hâlâ bu isteğin kaydıysa) ilk denemenin istek tabanını
+   * tüketilmez: sonraki deneme bu damgayı ve (`refs/mygort/iteration-base` hâlâ bu isteğin kaydıysa) ilk denemenin istek tabanını
    * kullanır. `resume_iter_ts` taşıyamaz: o sürdürme anahtarıdır, denemenin kendi damgasına eşit olmak zorundadır, kesintide o
    * damgayla yeniden yazılır ve iş başlarken sıfırlanır.
    */

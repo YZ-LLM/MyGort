@@ -1,6 +1,6 @@
 // project-facts — projenin TEMEL gerçekleri (dil JS/TS, framework, ana config'ler, paket yöneticisi).
 //
-// YZLLM (2026-06-10): MyCL "salak" davrandı çünkü ajanlara projenin temel doğası verilmiyordu — örn. hata-analizi
+// YZLLM (2026-06-10): MyGort "salak" davrandı çünkü ajanlara projenin temel doğası verilmiyordu — örn. hata-analizi
 // ajanı "tsconfig yok" görüp "tsconfig oluştur" dedi; projenin JS olduğunu BİLMİYORDU. detectStack ise yalnız
 // "node-npm" döndürüyor (JS/TS ayırmıyor). Bu modül ucuz + deterministik proje-gerçekleri çıkarır ve HER ajan
 // promptuna enjekte edilebilen kısa bir özet üretir. "Proje bilgisini cömertçe ver → daha iyi yanıt."

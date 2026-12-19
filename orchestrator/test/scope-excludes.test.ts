@@ -23,7 +23,7 @@ describe("isExcludedScopePath — yol bölütü eşleşmesi", () => {
     ["lib/python3.12/site-packages/pkg/m.py", true],
     [".venv/lib/x.py", true],
     ["src/__pycache__/m.py", true],
-    [".mycl/state.json", true],
+    [".mygort/state.json", true],
     ["error_folder/x.ts", true],
     ["src/build.ts", false],
     // inceleme bulgusu: derleme çıktısı adları yalnız kökte ya da çalışma alanı alt paket kökünde (gerçek kaynak düşmesin)
@@ -55,7 +55,7 @@ describe("geçici git deposu: derleme çıktısı değişenlerde yok", () => {
   let dir: string;
   const git = (...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-dist-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-dist-"));
     git("init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
     await writeFile(join(dir, "src", "a.ts"), "export const a = 1;\n");

@@ -1,6 +1,6 @@
 // prototype-cache — baseline allowlist (saf) + snapshot/apply round-trip.
-// MYCL_HOME env temp dir'e set edilir → gerçek ~/.mycl KİRLENMEZ (paths.ts:46
-// MYCL_HOME override hepsinin önünde). Conservative allowlist'in feature kodunu
+// MYGORT_HOME env temp dir'e set edilir → gerçek ~/.mygort KİRLENMEZ (paths.ts:46
+// MYGORT_HOME override hepsinin önünde). Conservative allowlist'in feature kodunu
 // DIŞARIDA bıraktığını (yeni projeleri kirletmez) + greenfield/stack guard'larını kanıtlar.
 
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
@@ -63,7 +63,7 @@ describe("prototype-cache · matchesBaseline (conservative allowlist)", () => {
       "src/components/Survey.tsx", "src/api/db.ts", "src/lib/calc.ts",
       "src/pages/Home.tsx", "README.md", "src/foo.test.ts",
       "node_modules/x/index.js", "dist/bundle.js", ".git/config",
-      ".mycl/state.json", "target/debug/app", "coverage/lcov.info",
+      ".mygort/state.json", "target/debug/app", "coverage/lcov.info",
     ]) {
       expect(matchesBaseline(p), `${p} baseline OLMAMALI`).toBe(false);
     }
@@ -84,29 +84,29 @@ describe("prototype-cache · isStale", () => {
   });
 });
 
-describe("prototype-cache · snapshot + apply round-trip (MYCL_HOME izole)", () => {
-  let myclHome: string;
+describe("prototype-cache · snapshot + apply round-trip (MYGORT_HOME izole)", () => {
+  let mygortHome: string;
   let src: string;
   let target: string;
-  const origHome = process.env.MYCL_HOME;
-  const origProtoDir = process.env.MYCL_PROTOTYPES_DIR;
+  const origHome = process.env.MYGORT_HOME;
+  const origProtoDir = process.env.MYGORT_PROTOTYPES_DIR;
 
   beforeEach(async () => {
-    myclHome = await mkdtemp(join(tmpdir(), "mycl-cache-"));
-    process.env.MYCL_HOME = myclHome;
-    // Prototipler artık repo-kökü tabanlı → testte MYCL_PROTOTYPES_DIR ile temp'e yönlendir
+    mygortHome = await mkdtemp(join(tmpdir(), "mygort-cache-"));
+    process.env.MYGORT_HOME = mygortHome;
+    // Prototipler artık repo-kökü tabanlı → testte MYGORT_PROTOTYPES_DIR ile temp'e yönlendir
     // (gerçek repo prototypes/'ını KİRLETME).
-    process.env.MYCL_PROTOTYPES_DIR = join(myclHome, "prototypes");
+    process.env.MYGORT_PROTOTYPES_DIR = join(mygortHome, "prototypes");
     src = await mkdtemp(join(tmpdir(), "proto-src-"));
     target = await mkdtemp(join(tmpdir(), "proto-tgt-"));
   });
   afterEach(async () => {
-    if (origHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = origHome;
-    if (origProtoDir === undefined) delete process.env.MYCL_PROTOTYPES_DIR;
-    else process.env.MYCL_PROTOTYPES_DIR = origProtoDir;
+    if (origHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = origHome;
+    if (origProtoDir === undefined) delete process.env.MYGORT_PROTOTYPES_DIR;
+    else process.env.MYGORT_PROTOTYPES_DIR = origProtoDir;
     await Promise.all([
-      rm(myclHome, { recursive: true, force: true }),
+      rm(mygortHome, { recursive: true, force: true }),
       rm(src, { recursive: true, force: true }),
       rm(target, { recursive: true, force: true }),
     ]).catch(() => {});
@@ -129,11 +129,11 @@ describe("prototype-cache · snapshot + apply round-trip (MYCL_HOME izole)", () 
   it("YEŞİL koşu → TAM proje kaydedilir (feature DAHİL); apply greenfield'e komple kopyalar", async () => {
     await seedSourceProject();
     // YEŞİL audit: tamamlandı + gate-fail yok → verdict PASS → TÜM dosyalar (YZLLM 2026-06-22).
-    await appendAudit(src, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mycl-orchestrator" });
+    await appendAudit(src, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" });
 
     await snapshotPrototype(fakeState(src, "node-npm"));
 
-    const cacheDir = join(myclHome, "prototypes", "node-npm");
+    const cacheDir = join(mygortHome, "prototypes", "node-npm");
     expect(existsSync(join(cacheDir, "package.json"))).toBe(true);
     expect(existsSync(join(cacheDir, "vite.config.ts"))).toBe(true);
     expect(existsSync(join(cacheDir, "src", "main.tsx"))).toBe(true);
@@ -142,8 +142,8 @@ describe("prototype-cache · snapshot + apply round-trip (MYCL_HOME izole)", () 
     expect(existsSync(join(cacheDir, "src", "components", "Survey.tsx"))).toBe(true);
     expect(existsSync(join(cacheDir, "README.md"))).toBe(true);
     // meta yazıldı:
-    expect(existsSync(join(myclHome, "prototypes", "node-npm.meta.json"))).toBe(true);
-    const meta = JSON.parse(await readFile(join(myclHome, "prototypes", "node-npm.meta.json"), "utf-8"));
+    expect(existsSync(join(mygortHome, "prototypes", "node-npm.meta.json"))).toBe(true);
+    const meta = JSON.parse(await readFile(join(mygortHome, "prototypes", "node-npm.meta.json"), "utf-8"));
     expect(meta.stack).toBe("node-npm");
 
     // apply: boş (greenfield) target'a komple kopyalar (full prototip → feature dahil).
@@ -156,24 +156,24 @@ describe("prototype-cache · snapshot + apply round-trip (MYCL_HOME izole)", () 
 
   it("gate-fail VAR ama TAMAMLANDI → snapshot YİNE kaydedilir (YZLLM: baseline kalite-fail'inden etkilenmez)", async () => {
     await seedSourceProject();
-    await appendAudit(src, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mycl-orchestrator" });
-    await appendAudit(src, { ts: Date.now(), phase: 13, event: "security-fail", caller: "mycl-orchestrator", detail: "csp" });
+    await appendAudit(src, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" });
+    await appendAudit(src, { ts: Date.now(), phase: 13, event: "security-fail", caller: "mygort-orchestrator", detail: "csp" });
     await snapshotPrototype(fakeState(src, "node-npm"));
-    expect(existsSync(join(myclHome, "prototypes", "node-npm"))).toBe(true);
+    expect(existsSync(join(mygortHome, "prototypes", "node-npm"))).toBe(true);
   });
 
   it("TAMAMLANMADI (yarım koşu, completion yok) → snapshot kaydetmez", async () => {
     await seedSourceProject();
     // phase-17-complete YOK → verdict.completed=false → yarım koşu prototip olmaz.
-    await appendAudit(src, { ts: Date.now(), phase: 8, event: "phase-8-complete", caller: "mycl-orchestrator" });
+    await appendAudit(src, { ts: Date.now(), phase: 8, event: "phase-8-complete", caller: "mygort-orchestrator" });
     await snapshotPrototype(fakeState(src, "node-npm"));
-    expect(existsSync(join(myclHome, "prototypes", "node-npm"))).toBe(false);
+    expect(existsSync(join(mygortHome, "prototypes", "node-npm"))).toBe(false);
   });
 
   it("force=true → verdict baypas, her durumda kaydeder", async () => {
     await seedSourceProject();
     await snapshotPrototype(fakeState(src, "node-npm"), { force: true });
-    expect(existsSync(join(myclHome, "prototypes", "node-npm"))).toBe(true);
+    expect(existsSync(join(mygortHome, "prototypes", "node-npm"))).toBe(true);
   });
 
   it("apply: stack için cache yoksa → false (no-op)", async () => {
@@ -189,7 +189,7 @@ describe("prototype-cache · snapshot + apply round-trip (MYCL_HOME izole)", () 
   it("apply: mevcut (greenfield-olmayan) projeye uygulaMAZ → false", async () => {
     // Önce cache oluştur.
     await seedSourceProject();
-    await appendAudit(src, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mycl-orchestrator" });
+    await appendAudit(src, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" });
     await snapshotPrototype(fakeState(src, "node-npm"));
     // target'ı "mevcut proje" yap (kaynak dosyalar + manifest).
     await writeFile(join(target, "package.json"), JSON.stringify({ name: "existing" }));

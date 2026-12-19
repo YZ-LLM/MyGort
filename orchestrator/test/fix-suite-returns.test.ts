@@ -1,6 +1,6 @@
 // Prompt 251 (deneme 273): Faz 9'un arayüz düzeltmesi on testi kırdı; "tweak verified" birim testlerini koşmuyordu, Faz 10'un
 // gerileme koruması kırıkları "önceden var olan" saydı, akış kırmızı takımla Faz 14'e kadar yürüdü. Artık Faz 9'un her düzeltme
-// geçişinden sonra MyCL takımı koşar, yeni kırılmada aynı düzeltmeye en çok 3 kez döner (prompt 280: sormaz, Faz 9 düşer); gerileme temeli isteğin
+// geçişinden sonra MyGort takımı koşar, yeni kırılmada aynı düzeltmeye en çok 3 kez döner (prompt 280: sormaz, Faz 9 düşer); gerileme temeli isteğin
 // çapasına göre. Sahte düzeltme ve sahte test koşusu; gerçek model yok.
 
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -36,9 +36,9 @@ import { codeText } from "./helpers/source-text.js";
 const CMD = "npm test";
 const red = (...names: string[]): FixSuiteRun => ({ cmd: CMD, code: 1, out: names.map((n) => ` × ${n}`).join("\n") });
 const green: FixSuiteRun = { cmd: CMD, code: 0, out: "all passed" };
-const tmp = () => mkdtempSync(join(tmpdir(), "mycl-fix-suite-"));
+const tmp = () => mkdtempSync(join(tmpdir(), "mygort-fix-suite-"));
 const events = (root: string) =>
-  readFileSync(join(root, ".mycl/audit.log"), "utf-8")
+  readFileSync(join(root, ".mygort/audit.log"), "utf-8")
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l) as { event: string; detail?: string });
@@ -74,7 +74,7 @@ describe("istek çapası (saf)", () => {
   it("gerileme koruması temeli çapayla alınır (sahte test koşusu, geçici klasör)", async () => {
     const root = tmp();
     h.cmd = `node -e "console.log(' × A'); console.log(' × B'); process.exit(1)"`;
-    await appendAudit(root, { ts: 100, phase: 8, event: "adversarial-red-tests", caller: "mycl-orchestrator", detail: JSON.stringify({ cmd: h.cmd, failures: ["A"], files: [] }) });
+    await appendAudit(root, { ts: 100, phase: 8, event: "adversarial-red-tests", caller: "mygort-orchestrator", detail: JSON.stringify({ cmd: h.cmd, failures: ["A"], files: [] }) });
     const base = await captureRegressionBaseline({ project_root: root, iteration_started_at: 50 } as never, 10);
     expect(base && [...base.failures]).toEqual(["A"]);
     expect(base?.brokenInRequest).toEqual(["B"]);

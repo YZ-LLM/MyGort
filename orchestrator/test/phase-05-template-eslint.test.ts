@@ -1,4 +1,4 @@
-// Faz 5 şablonunun ESLint ayarı (prompt 59 + 66). Faz 10 lint kapısı bu ayarla koşar; ayar MyCL'in tam yeşil
+// Faz 5 şablonunun ESLint ayarı (prompt 59 + 66). Faz 10 lint kapısı bu ayarla koşar; ayar MyGort'in tam yeşil
 // iskeletlerinden gelir. Koşu 58: React kodundaki `// eslint-disable-next-line react-hooks/exhaustive-deps` yorumu,
 // eklenti kayıtlı olmadığı için "Definition for rule 'react-hooks/exhaustive-deps' was not found" diye lint'i düşürdü.
 
@@ -33,7 +33,7 @@ describe("Faz 5 şablonu — ESLint ayarı", () => {
     expect(mixed).toContain('"react/jsx-uses-vars": "error",');
     expect(mixed).toContain('files: ["**/*.{ts,tsx,mts,cts}"],\n       extends: [...tseslint.configs.recommended],');
     expect(mixed).toContain('"no-undef": "off",');
-    expect(mixed).toContain('{ ignores: ["dist/", "node_modules/", "coverage/", ".mycl/"] },');
+    expect(mixed).toContain('{ ignores: ["dist/", "node_modules/", "coverage/", ".mygort/"] },');
     expect(tmpl).toContain("Projede TypeScript kaynak dosyası varsa (ör. JSX arayüz ve TS sunucu) `typescript-eslint` de eklenir.");
   });
   it("önerilen React kural seti yasağı yerinde (prompt 59)", () => {

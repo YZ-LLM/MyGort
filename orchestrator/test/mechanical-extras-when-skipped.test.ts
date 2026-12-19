@@ -30,7 +30,7 @@ const fakeState = (): State => ({
 });
 
 beforeEach(async () => {
-  projectRoot = await mkdtemp(join(tmpdir(), "mycl-extras-"));
+  projectRoot = await mkdtemp(join(tmpdir(), "mygort-extras-"));
 });
 afterEach(async () => {
   await rm(projectRoot, { recursive: true, force: true });
@@ -52,7 +52,7 @@ describe("ana tarama atlanınca ek taramalar", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("skipped");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).not.toContain("semgrep-pass"); // ek tarama hiç koşmadı (eski sözleşme korunuyor)
   });
 
@@ -71,7 +71,7 @@ describe("ana tarama atlanınca ek taramalar", () => {
       pass_event: "security-pass",
     });
     const out = await runner.run();
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("semgrep-pass"); // güvenlik taraması GERÇEKTEN koştu
     expect(audit).toContain("phase-13-skipped"); // ana boyutun atlandığı yine görünür (sahte "tarandı" yok)
     expect(out.kind).toBe("skipped"); // dürüst: ana boyut doğrulanmadı → özet sarı kalır
@@ -94,7 +94,7 @@ describe("ana tarama atlanınca ek taramalar", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("fail");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("semgrep-fail");
   });
 });
@@ -159,7 +159,7 @@ describe("faz kaydı sözleşmesi", () => {
     expect((toolReasonLine("x", "y".repeat(500), "") ?? "").length).toBe(160);
   });
 
-  // BİLEREK DEĞİŞTİ (prompt 117, deneme 91): Faz 10 bu kilidin içindeydi. İşletim sistemi ruff'ı engelleyince MyCL'in
+  // BİLEREK DEĞİŞTİ (prompt 117, deneme 91): Faz 10 bu kilidin içindeydi. İşletim sistemi ruff'ı engelleyince MyGort'in
   // stack'ten bağımsız kod kalitesi, mimari ve giriş zinciri denetimleri hiç koşmuyordu → bayrak açıldı (ayrıntı:
   // test/phase-10-extras-when-skipped.test.ts).
   it("Faz 10 bayrağı AÇIK (ana lint yoksa ya da engellenirse ek kontroller yine koşar)", () => {
@@ -192,7 +192,7 @@ describe("kapsama kanıtı", () => {
       pass_event: "perf-pass",
     });
     await runner.run();
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("phase-12-covered-by-extras");
     expect(audit).toContain("bundle-budget");
   });
@@ -212,7 +212,7 @@ describe("kapsama kanıtı", () => {
       pass_event: "perf-pass",
     });
     await runner.run();
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).not.toContain("phase-12-covered-by-extras");
   });
 });

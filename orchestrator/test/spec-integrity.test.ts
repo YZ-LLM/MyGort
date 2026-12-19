@@ -1,6 +1,6 @@
 // Prompt 176 A: onaylanmış spec onaydan sonra değiştirilemez. Kanıt: kargo-iter-98'de Faz 8 ajanı onaylı spec'in "Risks" bölümünü
 // Edit ile yeniden yazdı; `spec_hash` onayda yazılıyordu ama hiçbir yerde karşılaştırılmıyordu, Faz 8 kapısı kabul ölçütlerini
-// kapı anında dosyadan okuyordu. Geçici proje klasörleri; MyCL'in sohbet kanalı sahtelenir.
+// kapı anında dosyadan okuyordu. Geçici proje klasörleri; MyGort'in sohbet kanalı sahtelenir.
 
 import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -33,7 +33,7 @@ describe("onaylı spec bütünlüğü (prompt 176 A)", () => {
   const events = async (name: string) => (await readAuditLog(dir)).filter((e) => e.event === name);
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-spec-integrity-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-spec-integrity-"));
     state = { project_root: dir, iteration_started_at: 1_764_600_000_000 };
     await mkdir(dirname(specFile()), { recursive: true });
     await writeFile(specFile(), SPEC);
@@ -44,7 +44,7 @@ describe("onaylı spec bütünlüğü (prompt 176 A)", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("onayda kopya .mycl/ altına yazılır, özet o içeriğin özetidir; dosyaya dokunulmayan akışta ileti ve olay yok", async () => {
+  it("onayda kopya .mygort/ altına yazılır, özet o içeriğin özetidir; dosyaya dokunulmayan akışta ileti ve olay yok", async () => {
     expect(await readFile(join(dir, APPROVED_SPEC_REL), "utf-8")).toBe(SPEC);
     expect(await verifyApprovedSpec(state, 5)).toBe("ok");
     expect(await verifyApprovedSpec(state, 8)).toBe("ok");
@@ -118,8 +118,8 @@ describe("onaylı spec bütünlüğü (prompt 176 A)", () => {
   });
 
   it("korunacak onay yoksa (yineleme damgası ve özet yok; ör. sıfırlamadan sonra toplu koşu) ileti yok", async () => {
-    await mkdir(join(dir, ".mycl"), { recursive: true });
-    await writeFile(join(dir, ".mycl", "spec.md"), "# genel spec\n");
+    await mkdir(join(dir, ".mygort"), { recursive: true });
+    await writeFile(join(dir, ".mygort", "spec.md"), "# genel spec\n");
     expect(await verifyApprovedSpec({ project_root: dir }, 9)).toBe("absent");
     expect(h.chat).toEqual([]);
     expect(await readAuditLog(dir)).toEqual([]);
@@ -151,7 +151,7 @@ describe("kod yazan ajan spec dosyasına yazamaz (prompt 176 A)", () => {
   });
 
   it("CLI kum havuzu: var olan yineleme klasörü kabuk ve araç yazma yasağında", async () => {
-    const root = await mkdtemp(join(tmpdir(), "mycl-spec-sandbox-"));
+    const root = await mkdtemp(join(tmpdir(), "mygort-spec-sandbox-"));
     try {
       const d = join(root, "devs", "_pending");
       await mkdir(join(d, "2026-12-01-17-29-35"), { recursive: true });
@@ -171,7 +171,7 @@ describe("kod yazan ajan spec dosyasına yazamaz (prompt 176 A)", () => {
   });
 
   it("yineleme klasörü yoksa kum havuzu ayarı değişmez", () => {
-    expect(existingPendingDevsDir(join(tmpdir(), "mycl-yok-boyle-bir-klasor"))).toEqual([]);
+    expect(existingPendingDevsDir(join(tmpdir(), "mygort-yok-boyle-bir-klasor"))).toEqual([]);
   });
 
   const src = (f: string) => codeText(readFileSync(new URL(`../src/${f}`, import.meta.url), "utf-8"));
@@ -196,7 +196,7 @@ describe("kod yazan ajan spec dosyasına yazamaz (prompt 176 A)", () => {
     expect(v).toBeLessThan(idx.indexOf("await runOldTestGuard(state).catch((err) => {"));
     expect(v).toBeGreaterThan(idx.indexOf("async function emitPipelineEndSummary(state: State)"));
     // hüküm (ve içindeki denetim) akış sonu belge adımlarından önce
-    // Prompt 291: MyCL kayıtları (finalizeDevsArtifacts) tamamlanma kuyruğunun başında; o da hükümden sonra çağrılır.
+    // Prompt 291: MyGort kayıtları (finalizeDevsArtifacts) tamamlanma kuyruğunun başında; o da hükümden sonra çağrılır.
     expect(idx.indexOf("const endVerdict = await emitPipelineEndSummary(state)")).toBeLessThan(idx.indexOf("await runTaskCompletionSteps(state);"));
     expect(idx.slice(idx.indexOf("async function refreshDevsRecords("), idx.indexOf("async function refreshDevsRecords(") + 900)).toContain("await finalizeDevsArtifacts(state)");
     // hükümden önce bir, sürdürme ve elle faz çalıştırma yollarında birer (spec yok denmeden önce geri yazma); hükümden sonra yok

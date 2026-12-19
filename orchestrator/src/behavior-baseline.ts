@@ -14,7 +14,7 @@ import { resolveMechanicalCmd, isMissingCommand, isSpawnEnvFailure } from "./bas
 import { parseFailures, computeRegression, withoutPytestMessage } from "./regression-diff.js";
 
 const execAsync = promisify(exec);
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const BASELINE_FILE = "behavior-baseline.json";
 
 export interface BehaviorBaseline {
@@ -26,7 +26,7 @@ export interface BehaviorBaseline {
 }
 
 function baselinePath(root: string): string {
-  return join(root, MYCL_DIR, BASELINE_FILE);
+  return join(root, MYGORT_DIR, BASELINE_FILE);
 }
 
 /**
@@ -71,7 +71,7 @@ async function writeBaseline(root: string, baseline: BehaviorBaseline): Promise<
 }
 
 /**
- * Entegrasyon öncesi test temelini al + `.mycl/behavior-baseline.json`'a yaz. Güvenilmezse testCmd:null.
+ * Entegrasyon öncesi test temelini al + `.mygort/behavior-baseline.json`'a yaz. Güvenilmezse testCmd:null.
  * `ts` çağıran tarafından (Date.now üst katmanda). Fail-soft: exec hatası testCmd:null'a düşer.
  */
 export async function snapshotBehaviorBaseline(state: State, ts: number): Promise<BehaviorBaseline> {

@@ -376,7 +376,7 @@ function formatSummary(
   return (
     `⚠️ Güvenlik taraması tamam: ${target} (${scope}) — ${s.total} bulgu (${sevLine}).\n` +
     `${top}\n` +
-    `Tam liste .mycl/audit.log'da. (Aktif tarama — bazı bulgular yanlış-pozitif olabilir.)`
+    `Tam liste .mygort/audit.log'da. (Aktif tarama — bazı bulgular yanlış-pozitif olabilir.)`
   );
 }
 
@@ -605,7 +605,7 @@ export function stripNucleiStats(stderr: string): string {
 }
 
 /**
- * SAF (prompt 109; koşu 82): süreç MyCL'in zaman aşımı olmadan bir sinyalle mi öldü (ya da çıkış 137)? Zaman aşımı ve
+ * SAF (prompt 109; koşu 82): süreç MyGort'in zaman aşımı olmadan bir sinyalle mi öldü (ya da çıkış 137)? Zaman aşımı ve
  * başlatma hatası kendi yollarında kalır.
  */
 export function killedBySignal(r: Pick<SpawnCappedResult, "timedOut" | "spawnError" | "exitCode" | "exitSignal">): boolean {
@@ -644,7 +644,7 @@ export function nucleiSignalKillResult(r: SpawnCappedResult, routeCount: number,
     ok: false,
     error: "killed_by_signal",
     summary_tr:
-      `⏹ Güvenlik taraması MyCL dışından bir sinyalle durduruldu (${sig}; MyCL zaman aşımı değil; ${routeCount} route). ` +
+      `⏹ Güvenlik taraması MyGort dışından bir sinyalle durduruldu (${sig}; MyGort zaman aşımı değil; ${routeCount} route). ` +
       `Hedef: ${target}. Tarama tamamlanmadı, sonuç temiz DEĞİL.${progressTxt}${tail}`,
     ...(progress ? { progress } : {}),
   };
@@ -700,7 +700,7 @@ function runNucleiCapped(
 /** SAF: katana argümanları (pasif + on-host olduğunun kilidi testte). */
 export function buildKatanaArgs(url: string, profile: DastProfile, headers: string[] = []): string[] {
   return [
-    ...headers.flatMap((h) => ["-H", h]), // örn. Cookie: mycl_no_autologin=1 (autologin bypass)
+    ...headers.flatMap((h) => ["-H", h]), // örn. Cookie: mygort_no_autologin=1 (autologin bypass)
     "-u",
     url,
     "-silent",
@@ -802,9 +802,9 @@ export async function runDast(
   const picked = DAST_PROFILES[opts?.profile ?? "full"];
   // Prompt 286: düşük yüklü yeniden deneme yalnız nuclei eşzamanlılığını düşürür (şablonlar, hız ve süre aynı).
   const profile = opts?.lowLoad ? { ...picked, nuclei: { ...picked.nuclei, concurrency: DAST_LOW_LOAD_CONCURRENCY } } : picked;
-  // YZLLM 2026-06-20: login modülünü autologin BYPASS'lamadan test et — `mycl_no_autologin`
+  // YZLLM 2026-06-20: login modülünü autologin BYPASS'lamadan test et — `mygort_no_autologin`
   // çerezi katana+nuclei'ye eklenir → app otomatik dev-oturumu açmaz, gerçek login akışı taranır.
-  const headers = opts?.noAutologin ? ["Cookie: mycl_no_autologin=1"] : [];
+  const headers = opts?.noAutologin ? ["Cookie: mygort_no_autologin=1"] : [];
   const plat = platform();
   if (plat !== "darwin" && plat !== "linux") {
     return {
@@ -829,7 +829,7 @@ export async function runDast(
       ts: Date.now(),
       phase: state.current_phase,
       event: "dast-tool-missing",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
     }).catch(() => {});
     return {
       ok: false,
@@ -897,7 +897,7 @@ export async function runDast(
     } else {
       // I3(B) SAVUNMA: writeFileSync ENOSPC/EACCES atabilir → runDast "asla throw etmez"
       // sözleşmesini KORU (her çağıran için), throw etme — görünür hata DastResult'ı dön.
-      listFile = join(tmpdir(), `mycl-dast-${process.pid}-${Date.now()}.txt`);
+      listFile = join(tmpdir(), `mygort-dast-${process.pid}-${Date.now()}.txt`);
       try {
         writeFileSync(listFile, scanUrls.join("\n") + "\n", "utf-8");
       } catch (e) {
@@ -952,7 +952,7 @@ export async function runDast(
     // Prompt 109: sinyalle ölen nuclei (bulgu yok) "temiz" sayılmaz — tarama yapılmadı.
     const killed = nucleiSignalKillResult(result, cov.urlCount, target);
     if (killed) {
-      log.warn("dast-runner", "nuclei killed by signal (not MyCL timeout) — false-clean önlendi", {
+      log.warn("dast-runner", "nuclei killed by signal (not MyGort timeout) — false-clean önlendi", {
         error: killed.error,
         exitCode,
         signal: result.exitSignal,
@@ -1002,7 +1002,7 @@ export async function runDast(
 export const DAST_LOW_LOAD_CONCURRENCY = 5;
 
 /**
- * Prompt 286 (deneme 308): MyCL dışından kesilen hızlı taramanın yeniden deneme sırası — ilk denemeden sonra önce aynı ayarla (geçici
+ * Prompt 286 (deneme 308): MyGort dışından kesilen hızlı taramanın yeniden deneme sırası — ilk denemeden sonra önce aynı ayarla (geçici
  * kesinti), sonra düşük yükle (bellek darlığı). Her deneme `phase-17-scan-retry` olayıyla kayda yazılır.
  */
 export const PENTEST_RETRY_LOADS = ["same", "low"] as const;
@@ -1013,16 +1013,16 @@ const PENTEST_RETRY_WAIT_MS = 5_000;
 export function pentestRetriesExhaustedText(res: DastResult, attempts: number): string {
   const p = res.progress ? ` Son denemede taramanın yüzde ${res.progress.percent}'i tamamlanmıştı (${res.progress.requests}/${res.progress.total} istek).` : "";
   return (
-    `⏹ Güvenlik taraması ${attempts} kez denendi; her seferinde MyCL'in dışından gelen bir sinyalle durduruldu (son deneme düşük yükle).${p} ` +
-    "Bu MyCL'in ya da projenin hatası değil: genelde makinenin belleği daralınca ya da bir güvenlik yazılımı taramayı durdurunca olur. " +
+    `⏹ Güvenlik taraması ${attempts} kez denendi; her seferinde MyGort'in dışından gelen bir sinyalle durduruldu (son deneme düşük yükle).${p} ` +
+    "Bu MyGort'in ya da projenin hatası değil: genelde makinenin belleği daralınca ya da bir güvenlik yazılımı taramayı durdurunca olur. " +
     "Tarama tamamlanmadı, sonuç temiz DEĞİL; bu iş kısmî kaldı. Ne yapmalı: makinedeki ağır programları kapatıp 🛡️ Güvenlik Taraması " +
     "butonuyla taramayı yeniden başlat."
   );
 }
 
 /**
- * I/O (prompt 286): Faz 17'nin hızlı taraması. Tarama MyCL dışından bir sinyalle kesilirse (`killed_by_signal`; başlar başlamaz
- * durdurulan `killed_at_start` işletim sistemi engelidir, zaman aşımı MyCL'in kendi sınırıdır — ikisi yeniden denenmez) bu bir tarama
+ * I/O (prompt 286): Faz 17'nin hızlı taraması. Tarama MyGort dışından bir sinyalle kesilirse (`killed_by_signal`; başlar başlamaz
+ * durdurulan `killed_at_start` işletim sistemi engelidir, zaman aşımı MyGort'in kendi sınırıdır — ikisi yeniden denenmez) bu bir tarama
  * sonucu değildir: `PENTEST_RETRY_LOADS` sırasıyla yeniden koşulur, her deneme kayda ve sohbete yazılır. Tarama hiçbir biçimde
  * "geçti" sayılmaz; denemeler tükenirse sonuç yine `ok: false` (Faz 17 görünür atlama yazar, hüküm KISMİ) ve ileti düz Türkçedir.
  */
@@ -1044,11 +1044,11 @@ export async function runFastPentestWithRetries(
       ts: Date.now(),
       phase: 17,
       event: PENTEST_RETRY_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `attempt=${i + 2}/${total} load=${load} after=${pentestFailureDetail(res)}`.slice(0, 300),
     }).catch(() => {});
     deps.say?.(
-      `🔁 Sızma testi MyCL'in dışından kesildi; yeniden deneniyor (${i + 2}/${total}${load === "low" ? ", düşük yükle" : ", aynı ayarla"}).`,
+      `🔁 Sızma testi MyGort'in dışından kesildi; yeniden deneniyor (${i + 2}/${total}${load === "low" ? ", düşük yükle" : ", aynı ayarla"}).`,
     );
     await sleep(PENTEST_RETRY_WAIT_MS);
     res = await run(state, { profile: "fast", ...(load === "low" ? { lowLoad: true } : {}) });

@@ -1,6 +1,6 @@
 // perf-budget — performans kapısının SAF karar çekirdeği (eşik/temel karşılaştırması).
 //
-// KÖK NEDEN (2026-08-03): Faz 12 gerçek ölçüm yapmıyordu. MyCL'in KENDİ şablonu codegen'e
+// KÖK NEDEN (2026-08-03): Faz 12 gerçek ölçüm yapmıyordu. MyGort'in KENDİ şablonu codegen'e
 // `"perf": "npm run build"` yazmayı zorunlu tutuyordu → kapı yalnız build'i tekrar çalıştırıyordu
 // ("build geçti = performans tamam" varsayımı). Üstelik 19 stack'in 13'ünde `perf` komutu hiç yoktu.
 // Kullanıcının ürün amacı açıkça "performanslı" olduğu için bu, ölçmeden geçen bir kapıydı.

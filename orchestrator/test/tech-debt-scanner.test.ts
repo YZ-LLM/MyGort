@@ -184,7 +184,7 @@ describe("scanTechDebt — acceptedKeys ile KALICI kabul atlaması", () => {
 
 describe("updateLastTechDebtFindings / getLastTechDebtFindings (accept snippet erişimi)", () => {
   it("dosya bazlı per-path replace; boş findings dosyayı temizler", () => {
-    const root = "/tmp/mycl-test-proj-fixd";
+    const root = "/tmp/mygort-test-proj-fixd";
     updateLastTechDebtFindings(root, "a.js", [
       { category: "empty_catch", line: 3, excerpt: "catch {}", reason: "r" },
     ]);
@@ -200,7 +200,7 @@ describe("updateLastTechDebtFindings / getLastTechDebtFindings (accept snippet e
   });
 
   it("resetLastTechDebtFindings depoyu tamamen temizler (proje-değişim hijyeni)", () => {
-    const root = "/tmp/mycl-test-proj-reset";
+    const root = "/tmp/mygort-test-proj-reset";
     updateLastTechDebtFindings(root, "x.js", [
       { category: "todo_comment", line: 1, excerpt: "// TODO", reason: "r" },
     ]);

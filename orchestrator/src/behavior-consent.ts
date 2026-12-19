@@ -2,7 +2,7 @@
 // SAF çekirdeği: spec'lerden AC çıkar, iterasyonlar arası davranış farkını hesapla, kararı kalıcı
 // tut (append-only NDJSON). YZLLM 2026-07-03.
 //
-// Amaç (correct-by-construction): MyCL var olan davranışı sessizce değiştirmesin. Faz 8
+// Amaç (correct-by-construction): MyGort var olan davranışı sessizce değiştirmesin. Faz 8
 // kodgen BAŞLAMADAN önce, önceki iterasyonun spec'i ile bunun spec'ini deterministik karşılaştırıp
 // DEĞİŞEN/KALDIRILAN davranışları çıkarırız → kapı bunları kullanıcıya sorar (behavior-consent-gate.ts).
 //
@@ -12,14 +12,14 @@
 // kelime değişse bile davranış eşleşmesi bulunur → değişiklik NEW sanılıp sessizce kaçmaz.
 //
 // Depolama answer-memory.ts desenini yansıtır: O_APPEND atomic satır; bozuk satır atlanır; dosya
-// yoksa []; SON SATIR KAZANIR. Manuel sıfırlama: `.mycl/behavior-consent.jsonl` satırını sil.
+// yoksa []; SON SATIR KAZANIR. Manuel sıfırlama: `.mygort/behavior-consent.jsonl` satırını sil.
 
 import { promises as fs } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { join, dirname, basename, relative } from "node:path";
 import { formatIterationTs, isPendingDevsRel } from "./devs-paths.js";
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const CONSENT_FILE = "behavior-consent.jsonl";
 const SPEC_ARTIFACT_NAME = "iter-spec.md";
 const DEVS_DIR = "devs";
@@ -68,7 +68,7 @@ export interface BehaviorChange {
 export interface BehaviorChangeSet {
   iteration: number;
   ts: number;
-  origin: "mycl" | "foreign";
+  origin: "mygort" | "foreign";
   /** Boş → hiç soru yok. */
   changes: BehaviorChange[];
   /**
@@ -312,7 +312,7 @@ export async function findAllIterSpecs(
 /**
  * Güncel iterasyondan KESİN ÖNCE olan en yeni iter-spec.md'yi bulur. Klasör etiketi
  * "YYYY-MM-DD-HH-MM-SS" sabit genişlikli → sözlüksel sıra = kronolojik sıra. Yoksa null
- * (iterasyon 1 / önceki yok → boş değişiklik kümesi → sıfır soru). `.mycl/spec.md`'e DÜŞMEZ:
+ * (iterasyon 1 / önceki yok → boş değişiklik kümesi → sıfır soru). `.mygort/spec.md`'e DÜŞMEZ:
  * o çapraz-iterasyon hafızası Faz 4'te güncele tazelenir → güncel-güncel karşılaştırma yanıltır.
  * Prompt 232: `requestTs` (kuyruğa dönüp yeniden başlayan işte ilk denemenin damgası) verilirse bu isteğin önceki denemelerinin
  * bitmemiş taslakları (`devs/_pending`, etiketi istek damgasından eski değil) önceki spec sayılmaz: karşılaştırma bütün denemelerde
@@ -343,7 +343,7 @@ async function readFileOrNull(path: string): Promise<string | null> {
 }
 
 /**
- * MyCL-projesi yolu: güncel spec'i bir önceki iterasyon spec'iyle karşılaştırıp değişiklik kümesi üret.
+ * MyGort-projesi yolu: güncel spec'i bir önceki iterasyon spec'iyle karşılaştırıp değişiklik kümesi üret.
  * currentSpecMd çağıran tarafından okunur (currentSpecPath). Önceki yoksa → boş küme (sıfır soru).
  */
 export async function computeBehaviorChangeSet(args: {
@@ -357,7 +357,7 @@ export async function computeBehaviorChangeSet(args: {
   const empty: BehaviorChangeSet = {
     iteration: args.iteration,
     ts: args.iterationTs,
-    origin: "mycl",
+    origin: "mygort",
     changes: [],
   };
   if (args.iteration <= 1) return empty; // iterasyon 1 → her şey yeni, korunacak davranış yok
@@ -376,7 +376,7 @@ export async function computeBehaviorChangeSet(args: {
 // ============================ I/O: onay kaydı deposu (append-only NDJSON) ============================
 
 function consentPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, CONSENT_FILE);
+  return join(projectRoot, MYGORT_DIR, CONSENT_FILE);
 }
 
 /** Tek onay kaydı append eder (O_APPEND atomic; audit deseni). */

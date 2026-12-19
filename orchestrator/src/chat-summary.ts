@@ -10,7 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "./claude-api.js";
 import { runClaudeCli } from "./cli-run.js";
-import { backendForRole, effortBaseForModel, type MyclConfig } from "./config.js";
+import { backendForRole, effortBaseForModel, type MyGortConfig } from "./config.js";
 import { loadMessages, type HistoryEntry } from "./history-loader.js";
 import { emit } from "./ipc.js";
 import { log } from "./logger.js";
@@ -54,7 +54,7 @@ export function selectEntriesForSummary(
   return { selected: entries.slice(start), truncated: start > 0 };
 }
 
-const SUMMARY_SYSTEM = `Sen MyCL'in sohbet özetleyicisisin. Sana bir yazılım geliştirme oturumunun sohbet dökümü verilecek (kullanıcı + MyCL sistem/asistan mesajları, Türkçe).
+const SUMMARY_SYSTEM = `Sen MyGort'in sohbet özetleyicisisin. Sana bir yazılım geliştirme oturumunun sohbet dökümü verilecek (kullanıcı + MyGort sistem/asistan mesajları, Türkçe).
 
 Görev: dökümü SADE TÜRKÇE, madde işaretli olarak özetle. ÖNEMLİ HİÇBİR ŞEYİ ATLAMA. Şu başlıkları kullan (boş kalan başlığı yazma):
 ## Yapılan işler
@@ -111,7 +111,7 @@ let _running = false;
  * Tek uçuş (buton spam'i ikinci koşum başlatmaz); ASLA throw etmez.
  */
 export async function runChatSummary(
-  config: MyclConfig,
+  config: MyGortConfig,
   projectRoot: string,
   // MAHKEME CRITICAL (2026-07-19): özet sürerken kullanıcı PROJE DEĞİŞTİRİRSE sonuç yanlış projenin
   // paneline yazılırdı. Çağıran "hâlâ aynı proje mi" kapısını verir; değilse emit YOK + log.

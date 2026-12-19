@@ -1,4 +1,4 @@
-// Prompt 69 (koşu 59): Faz 9 sonrasındaki faz içi düzeltme dosya değiştirip kapı geçince MyCL'in başlattığı uygulama
+// Prompt 69 (koşu 59): Faz 9 sonrasındaki faz içi düzeltme dosya değiştirip kapı geçince MyGort'in başlattığı uygulama
 // yeniden başlatılır. Koşu 59'da Faz 13 düzeltmesi `server/app.ts`'e yeni paket ekledi; izleme kipindeki arka uç paket
 // kurulmadan yeniden başlayıp çöktü, kurulumdan sonra bir daha kalkmadı ve Faz 14–17 ölü arka uca karşı geçti.
 
@@ -9,7 +9,7 @@ import { restartAfterFixStep } from "../src/smoke-test.js";
 const base = { phase: 13, editedFiles: ["server/app.ts"], installFailed: false, managedAppAlive: true };
 
 describe("restartAfterFixStep — düzeltmeden sonra uygulama yeniden başlatılsın mı", () => {
-  it("Faz 9 sonrası, dosya değişti, kurulum düşmedi, MyCL'in uygulaması çalışıyor → yeniden başlat", () => {
+  it("Faz 9 sonrası, dosya değişti, kurulum düşmedi, MyGort'in uygulaması çalışıyor → yeniden başlat", () => {
     expect(restartAfterFixStep(base)).toBe("restart");
     expect(restartAfterFixStep({ ...base, phase: 10 })).toBe("restart");
     expect(restartAfterFixStep({ ...base, phase: 17 })).toBe("restart");
@@ -24,7 +24,7 @@ describe("restartAfterFixStep — düzeltmeden sonra uygulama yeniden başlatıl
   it("kurulum düştüyse → başlatma", () => {
     expect(restartAfterFixStep({ ...base, installFailed: true })).toBe("install-failed");
   });
-  it("uygulama MyCL'in değil ya da çalışmıyor → dokunma", () => {
+  it("uygulama MyGort'in değil ya da çalışmıyor → dokunma", () => {
     expect(restartAfterFixStep({ ...base, managedAppAlive: false })).toBe("not-managed");
   });
 });

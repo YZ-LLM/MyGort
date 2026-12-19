@@ -16,7 +16,7 @@ import {
 } from "./types.js";
 
 /**
- * v15.6 (2026-05-24): Genel hafıza cross-project (`~/.mycl/agent-memory-
+ * v15.6 (2026-05-24): Genel hafıza cross-project (`~/.mygort/agent-memory-
  * general.jsonl`). Bir projede yanlışlıkla credential / API key kaydedilirse
  * başka projelerde sızıntı olur. Bu regex'ler suspicious pattern yakalar,
  * log.warn'a düşer — BLOCK ETMEZ (advisory). İleride otomatik sanitize için
@@ -38,17 +38,17 @@ function scanForCredentials(entry: AgentMemoryEntry): string[] {
   return hits;
 }
 
-const MYCL_DIR = ".mycl";
+const MYGORT_DIR = ".mygort";
 const PROJECT_MEMORY_FILE = "agent-memory.jsonl";
 const PROJECT_DECISIONS_FILE = "agent-decisions.jsonl";
 const GENERAL_MEMORY_FILE = "agent-memory-general.jsonl";
 
 function projectMemoryPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, PROJECT_MEMORY_FILE);
+  return join(projectRoot, MYGORT_DIR, PROJECT_MEMORY_FILE);
 }
 
 function projectDecisionsPath(projectRoot: string): string {
-  return join(projectRoot, MYCL_DIR, PROJECT_DECISIONS_FILE);
+  return join(projectRoot, MYGORT_DIR, PROJECT_DECISIONS_FILE);
 }
 
 function generalMemoryPath(): string {

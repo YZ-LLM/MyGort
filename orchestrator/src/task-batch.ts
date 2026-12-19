@@ -1,7 +1,7 @@
 // task-batch — ⚡ Paralel iş kümeleme: kuyruktaki BAĞIMSIZ işlerin kod yazması paralel worktree'lerde.
 //
 // Neden (YZLLM 2026-07-16, "orta yol" KULLANICI KARARI): birden çok iş varken hız için farklı
-// worktree'lerde çalışılsın, biten ana ağaca birleştirilsin — AMA hiçbir MyCL kuralı atlanmasın.
+// worktree'lerde çalışılsın, biten ana ağaca birleştirilsin — AMA hiçbir MyGort kuralı atlanmasın.
 // Tasarım: bağımsız işlerin YALNIZ KOD YAZMA kısmı paralel (kanıtlanmış module-parallel motoru:
 // worktree + ayrık kapsam + kapsam-kontrollü kopya birleştirme); birleştirme sonrası TÜM kalite
 // fazları (9→17, Faz 6 dahil) birleşik sonuçta TEK SEFER, EKSİKSİZ koşar (kaldırılan Çoklu
@@ -16,7 +16,7 @@ import { selectModelForTask } from "./model-catalog.js";
 import { extractKindBlock } from "./cli-json.js";
 import { shouldParallelize } from "./module-parallel/independence.js";
 import type { ModuleWork } from "./module-parallel/dispatch.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import type { TaskQueueItem } from "./task-queue/types.js";
 import { taskOwnIntentText } from "./task-queue/store.js";
 
@@ -81,7 +81,7 @@ export function parseBatchResponse(raw: string, tasks: readonly TaskQueueItem[])
  * Hata/bölememe → null (SIRALI). Backend-aware (api/cli — runReasoning).
  */
 export async function judgeBatch(
-  config: MyclConfig,
+  config: MyGortConfig,
   tasks: readonly TaskQueueItem[],
   projectRoot: string,
   /** Prompt 195: hakeme ek bağlam (iş parçaları için `PIECE_JUDGE_NOTE`); yoksa bugünkü istem. */

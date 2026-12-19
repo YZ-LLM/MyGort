@@ -1,5 +1,5 @@
-// log-retention — YZLLM 2026-06-20: GLOBAL loglar (~/.mycl) 6 aydan eski satırlardan budanır;
-// PROJE logları (<proje>/.mycl) ASLA silinmez (bu modül yalnız globalDir dosyalarına dokunur).
+// log-retention — YZLLM 2026-06-20: GLOBAL loglar (~/.mygort) 6 aydan eski satırlardan budanır;
+// PROJE logları (<proje>/.mygort) ASLA silinmez (bu modül yalnız globalDir dosyalarına dokunur).
 //
 // Strateji: satır-bazlı ts-budama (JSON `ts` number/ISO veya pipe-ISO prefix) — datable + eski
 // satır atılır; tarihlenemeyen satır KORUNUR (veri kaybetme). Sonra güvenlik tavanı (son N satır).
@@ -16,7 +16,7 @@ const MAX_LINES = 100_000; // ts-budamadan sonra güvenlik tavanı (devasa dosya
 // satırlar korunur (kuyruktan biriktir); proje logları yine DOKUNULMAZ (2026-06-20 kuralı).
 export const MAX_BYTES_PER_LOG = 8 * 1024 * 1024;
 
-/** ~/.mycl altındaki budanacak GLOBAL loglar. Proje logları (<proje>/.mycl) burada YOK. */
+/** ~/.mygort altındaki budanacak GLOBAL loglar. Proje logları (<proje>/.mygort) burada YOK. */
 const GLOBAL_LOGS = ["trace.log", "session-transcripts.jsonl", "audit.log", "tauri-stderr.log"];
 
 /** SAF: bir satırdan ms-epoch zaman damgası çıkar (JSON ts number/ISO, veya pipe-ISO prefix). Yoksa null. */

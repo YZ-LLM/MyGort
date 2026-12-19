@@ -71,7 +71,7 @@ describe("selectModelForTask", () => {
   });
   // YZLLM 2026-08-04 — BİLİNÇLİ DAVRANIŞ DEĞİŞİKLİĞİ. Eski test "katalogda olmayan model katalog
   // varsayılanına DÜŞER" davranışını kilitliyordu. Canlıda bunun bedeli şuydu: kullanıcı Ayarlar'dan
-  // (canlı Anthropic listesinden) claude-opus-5 seçmişti, katalog 4.x'te kalmıştı, ve MyCL bunu HABER
+  // (canlı Anthropic listesinden) claude-opus-5 seçmişti, katalog 4.x'te kalmıştı, ve MyGort bunu HABER
   // VERMEDEN Opus 4.8'e çeviriyordu — yani ayar hiç uygulanmıyordu. Artık kullanıcının modeli aynen
   // kullanılır; "katalogda yok" bilgisi fromCatalog ile taşınır ve görünür uyarıya dönüşür (KATI #4).
   it("config'te KATALOG DIŞI model → sessizce DEĞİŞTİRİLMEZ, aynen kullanılır", () => {

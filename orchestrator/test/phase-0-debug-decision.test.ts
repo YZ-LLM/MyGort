@@ -85,13 +85,13 @@ describe("prompt 265: emin olmayan teşhis kendiliğinden uygulanmaz", () => {
     expect(src).toContain("const debugDecision = decideDebugFixApplication({ restartsPipeline, otoCevap, userChoiceHonored, confidence, });");
     expect(src).toContain('const uncertainAsk = confidence === "uncertain" && !appliedPriorSelection;');
     expect(src).toContain("...(uncertainAsk ? { protected: true } : {}),");
-    // MyCL'in kendi otomatik seçimi kullanıcının seçimi sayılmaz (hata çözümleme yolu, inceleme bulgusu)
-    expect(src).not.toContain("selected_by_mycl"); // karar D2 bloğunda değil, userPreChose'da
-    expect(raw).toContain("const userPreChose = !!this.priorAnalysis?.user_selected && !this.priorAnalysis.selected_by_mycl;");
+    // MyGort'in kendi otomatik seçimi kullanıcının seçimi sayılmaz (hata çözümleme yolu, inceleme bulgusu)
+    expect(src).not.toContain("selected_by_mygort"); // karar D2 bloğunda değil, userPreChose'da
+    expect(raw).toContain("const userPreChose = !!this.priorAnalysis?.user_selected && !this.priorAnalysis.selected_by_mygort;");
     // durum kaydına da yazılır: uygulama kapanıp açılınca yeniden sorulan soru da korunur
     expect(src).toContain("...(uncertainAsk ? { user_only: true } : {}),");
     const idx = oneLine(codeText(readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8")));
-    expect(idx).toContain("user_selected: selEn, failed_phase: cached.phase, ...(_autoAnsweredAskqIds.has(id) ? { selected_by_mycl: true } : {}), });");
+    expect(idx).toContain("user_selected: selEn, failed_phase: cached.phase, ...(_autoAnsweredAskqIds.has(id) ? { selected_by_mygort: true } : {}), });");
     expect(idx).toContain("if (pendingDiag.user_only) emitAskq({ ...restoredAskq, protected: true }); else emit(\"askq\", restoredAskq);");
   });
 

@@ -1,4 +1,4 @@
-// MyCL v14 orchestrator entry.
+// MyGort v14 orchestrator entry.
 //
 // Tauri shell bu process'i spawn eder. stdin'den NDJSON komutlar gelir,
 // stdout'a NDJSON event'ler yazılır. Bu modül komut yönlendiricisi ve
@@ -23,7 +23,9 @@ import {
   mergeTierEffort,
   mergeTierUltracode,
   tierUltracodeNotice,
+  persistMagnitudeConfig,
   readFeatures,
+  readMagnitudeConfig,
   readPhase8Writer,
   readSelectedModels,
   orchestratorModelId,
@@ -34,6 +36,12 @@ import {
   type SelectedModels,
 } from "./config.js";
 import { listOllamaModels } from "./ollama.js";
+import {
+  listMagnitudeModels,
+  MAGNITUDE_TEAM_MODELS,
+  magnitudeManager,
+  type MagnitudeConfig,
+} from "./magnitude.js";
 import { heatGuardStatus, type HeatGuardStatus } from "./heat-guard.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
@@ -267,7 +275,6 @@ import {
   modelChoiceLineIfChanged,
   MODEL_CATALOG,
   resetModelChoiceCache,
-  selectModelForTask,
 } from "./model-catalog.js";
 import {
   adjustPhase8ForAcceptanceCriteria,
@@ -495,7 +502,7 @@ import {
   persistSourcePrompt,
   sourceGapKey,
   type SourceGap,
-} from "./mycl-source-gap.js";
+} from "./mygort-source-gap.js";
 import { copyProjectToAccessible } from "./onboarding/copy-to-accessible.js";
 import {
   decideIntegrationRestart,
@@ -548,7 +555,7 @@ import {
   configManagesServer,
   ensurePlaywrightScaffold,
   readPlaywrightConfig,
-  isMyclScaffoldContent,
+  isMyGortScaffoldContent,
 } from "./playwright-setup.js";
 import {
   phase16RanThisIteration,
@@ -582,7 +589,7 @@ import { existsSync } from "node:fs";
 import { refreshCodeMapAtPipelineEnd } from "./code-map.js";
 import { dirname as pathDirname, join as pathJoin, relative as pathRelative } from "node:path";
 import type { CostRecord, PhaseId, PhaseSpec, PhaseStatus, RequestedLanguage, State } from "./types.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 
 /**
  * Phase 6 → Phase 5 UI tweak mini-loop'unun maksimum iter sayısı. Aşıldığında
@@ -601,7 +608,7 @@ import type { MyclConfig } from "./config.js";
 // ile bağlanır.
 interface OrchestratorRuntime {
   state: State | null;
-  config: MyclConfig | null;
+  config: MyGortConfig | null;
   controller: AnyPhaseController | null;
   // v15.7 (2026-05-25): pendingIntent kaldırıldı — classifier confirm askq
   // akışı yok artık (agent direkt karar veriyor).
@@ -765,7 +772,7 @@ const MAINTENANCE_RUNNING_LABEL = "🔧 Bakım Turu";
  * pipeline-e2e integration testi `advanceToNextPhase(0)`'ı sürebilsin diye.
  * Production akışı bunu ÇAĞIRMAZ (IPC handler'ları handleOpenProject kullanır).
  */
-export function __initRuntimeForTest(state: State, config: MyclConfig): void {
+export function __initRuntimeForTest(state: State, config: MyGortConfig): void {
   runtime.state = state;
   runtime.config = config;
   runtime.controller = null;
@@ -901,17 +908,17 @@ async function emitSecurityFixImpact(pending: PendingErrorAnalysis): Promise<voi
   if (msg) emitChatMessage("system", msg);
 }
 
-/** Prompt 89: şu an MyCL'in KENDİSİNİN cevapladığı askq kimlikleri (otomatik seçim, hatırlanan cevap). */
+/** Prompt 89: şu an MyGort'in KENDİSİNİN cevapladığı askq kimlikleri (otomatik seçim, hatırlanan cevap). */
 const _autoAnsweredAskqIds = new Set<string>();
 
 /**
- * Prompt 271 (Ümit: "mycl in kendisi ile ilgili soru sormaması gerekiyor"; "bütün legal yaklaşımları düşünecek. en yüksek
+ * Prompt 271 (Ümit: "mygort in kendisi ile ilgili soru sormaması gerekiyor"; "bütün legal yaklaşımları düşünecek. en yüksek
  * olasılığa göre sıralayacak. sıra sıra dener"; "o sorun için evet"; "herşeye uygulanabilir"): kapı düşüşünün kendiliğinden
  * onarımı. Var olan analiz çıktısı (`solutions_tr`, en iyisi başta, kalanlar sırasıyla) o sorunun deneme sırasıdır. Her denemeden
  * sonra kapı gerçekten yeniden ölçülür: faz tamamlanınca (`recordPhaseComplete`) "tuttu", aynı faz yine düşünce "tutmadı" denetim
  * kaydına yazılır (sohbete yazılmaz; Test Mühendisi okur). Tutmayan yaklaşım o sorun için bir daha denenmez, gerekçesiyle `tried`'a
  * geçer. Sorun kimliği hata imzasıdır (`sig`); imza değişince sıra sıfırlanır. Kayıt bellekte durur; faz geçince, yeni projede ve
- * yeni yinelemede silinir (proje ya da MyCL geneline yasak listesi yazılmaz). Durum geçişleri saf: `finding-queue.ts`.
+ * yeni yinelemede silinir (proje ya da MyGort geneline yasak listesi yazılmaz). Durum geçişleri saf: `finding-queue.ts`.
  */
 const _repairApproaches = new Map<number, RepairApproaches<PendingErrorAnalysis>>();
 
@@ -922,7 +929,7 @@ function auditAutoRepair(phase: number, r: RepairAttempt, result: "bekliyor" | "
     ts: Date.now(),
     phase: phase as PhaseId,
     event: "error-analysis",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: autoRepairAuditDetail({ ...r, head: `deneme=${r.attempt}${why}`, result }),
   }).catch(() => {});
 }
@@ -985,7 +992,7 @@ function isSecurityFailure(n: PhaseId, root: string | undefined): boolean {
 /**
  * Prompt 271 eki (Ümit: "kullanıcı güvenlik bulgusunu kabul et geç diyemez"; "çözülemezse diye bişey yok. çözülecek"): Faz 13
  * güvenlik kapısı, fazın kendi içindeki düzeltme denemelerinden sonra hâlâ düşük. Bulgu kabul edilmez, ertelenmez, bırakılmaz.
- * MyCL'in kendi projesinde (ya da "Oto-cevap" açıkken) o bulgunun sıradaki yaklaşımı denenir; sıra bitince tutmayanların
+ * MyGort'in kendi projesinde (ya da "Oto-cevap" açıkken) o bulgunun sıradaki yaklaşımı denenir; sıra bitince tutmayanların
  * gerekçeleriyle yeniden analiz edilir (yeni sıra). Kullanıcıya soru gitmez. Yabancı projede "Oto-cevap" kapalıyken (ya da bulgular
  * azalmıyorken) karar kullanıcıdadır; seçenekler yalnız çözen ya da durduran seçeneklerdir. Sınır: fazın süre bütçesi aşılınca faz
  * bugünkü gibi dürüstçe düşer (`failIfPhaseBudgetExceeded`, PASS değil); başka çıkış yok.
@@ -1014,7 +1021,7 @@ async function handleSecurityGateFail(state: State, stderr: string, regressionSt
   }
   if (!pending) {
     // Prompt 255 (deneme 277): çözümleme okunamadı → kapı kendiliğinden kabul EDİLMEZ, düşmüş kalır.
-    await appendAuditModule(state.project_root, { ts: Date.now(), phase: 13, event: SECURITY_AUTO_ACCEPT_REFUSED_EVENT, caller: "mycl-orchestrator", detail: "analysis-unreadable" }).catch(() => {});
+    await appendAuditModule(state.project_root, { ts: Date.now(), phase: 13, event: SECURITY_AUTO_ACCEPT_REFUSED_EVENT, caller: "mygort-orchestrator", detail: "analysis-unreadable" }).catch(() => {});
     if (autoApply) return void (await startPhase(13 as PhaseId, "security-reanalyze")); // soru yok: tarama ve çözümleme yeniden koşar
     const fbOptions = [OPT_REANALYZE, OPT_STOP_MANUAL];
     runtime.pendingErrorAnalysis = { id: `error_analysis_${randomUUID()}`, phase: 13, blocking: true, options: fbOptions, solutions_tr: [] };
@@ -1040,7 +1047,7 @@ async function handleSecurityGateFail(state: State, stderr: string, regressionSt
 
 
 /**
- * Prompt 89 (koşu 69): askq'yı MyCL adına cevapla — `handleAskqAnswer` ile aynı yol, ama cevap süresince kimlik
+ * Prompt 89 (koşu 69): askq'yı MyGort adına cevapla — `handleAskqAnswer` ile aynı yol, ama cevap süresince kimlik
  * işaretlenir; kendiliğinden seçilen onarımın sohbet satırları susar, seçim denetim kaydına yazılır (prompt 271).
  */
 async function answerAskqAutomatically(id: string, selected: string): Promise<void> {
@@ -1070,7 +1077,7 @@ async function advanceFindingQueue(): Promise<"asked" | "exhausted"> {
   const pending = emitQueuedFinding(queue);
   // Auto modda sonraki finding de otomatik çözülür (askq açılmadı) → dispatch et; concrete-solution dalı
   // awaitingRerun'ı tekrar set eder → intercept bir sonrakine ilerletir (tam otonom teker teker).
-  // Prompt 271: kuyruktaki bulgu kabul edilerek geçilmez (eski "kabul et + devam" güvenlik ağı silindi); MyCL'in kendi
+  // Prompt 271: kuyruktaki bulgu kabul edilerek geçilmez (eski "kabul et + devam" güvenlik ağı silindi); MyGort'in kendi
   // projesinde her bulgu otomatik çözülür, seçim denetim kaydına yazılır.
   if (pending.auto_selected_solution) {
     const rec = openAutoRepair(queue.phase, pending, queue.findings[queue.index]?.summary_tr);
@@ -1196,7 +1203,7 @@ function phaseFailMessage(phaseNum: number, controller?: FailReasonHolder): stri
     }
     return `Faz ${phaseNum} tamamlanamadı: ${reason.slice(0, 200)}`;
   }
-  return `Faz ${phaseNum} tamamlanamadı (detay ~/.mycl/orchestrator.log).`;
+  return `Faz ${phaseNum} tamamlanamadı (detay ~/.mygort/orchestrator.log).`;
 }
 
 /**
@@ -1364,7 +1371,7 @@ async function emitVerificationSummary(state: State): Promise<void> {
   // gerekiyordu ve ekleyip çalıştırması gerekiyordu") — kullanıcıya "bilerek kabul et veya aracı ekle"
   // deyip DURMAK yerine karar verilir: kuyruğa "aracı kur + gate'i gerçekten koştur" işi açılır.
   const installable: Array<{ n: number; dim: string; detail: string }> = [];
-  // Projede ÇÖZÜLEMEZ boşluklar (MyCL'in kendi kaynağı gerekiyor) — aşağıda prompta çevrilir.
+  // Projede ÇÖZÜLEMEZ boşluklar (MyGort'in kendi kaynağı gerekiyor) — aşağıda prompta çevrilir.
   const sourceGaps: SourceGap[] = [];
   // Prompt 255: hükmün kendi hesabı (`lastOutcomeByPhase`) — özet hükümle aynı şeyi söyler.
   const { blocking: openGates, userAccepted } = openGateSplit(thisIter);
@@ -1391,19 +1398,19 @@ async function emitVerificationSummary(state: State): Promise<void> {
       const label = `${dim}${reason ? ` (${reason})` : ""}`;
       // KESİN-N/A (ts-prune JS'te / profil null) → nötr; şüpheli/araç-eksik → sarı (false-green önleme).
       // 2026-09-11 (YZLLM): "uygulanamaz" damgası burada BİTMİYOR. Bazıları gerçekten uygulanamaz
-      // (stack o boyuta sahip değil), bazıları ise MyCL'in KENDİ aracının dar olmasından — boyut
+      // (stack o boyuta sahip değil), bazıları ise MyGort'in KENDİ aracının dar olmasından — boyut
       // geçerli ama ölçülemiyor. İkincisini projede çözmek İMKÂNSIZ; ayrı toplanıp geliştiriciye
       // yapıştırılabilir bir iş tanımına çevriliyor.
       if (isNotApplicableSkip(skip.detail)) {
         notApplicable.push(label);
-        if (classifyGapOwner(skip.detail) === "mycl-source") {
+        if (classifyGapOwner(skip.detail) === "mygort-source") {
           sourceGaps.push({ phase: n, dimension: dim, detail: String(skip.detail ?? "") });
         }
       }
       else {
         skipped.push(label);
         if (isToolInstallableSkip(skip.detail)) installable.push({ n, dim, detail: String(skip.detail ?? "") });
-        else if (classifyGapOwner(skip.detail) === "mycl-source") {
+        else if (classifyGapOwner(skip.detail) === "mygort-source") {
           sourceGaps.push({ phase: n, dimension: dim, detail: String(skip.detail ?? "") });
         }
       }
@@ -1542,7 +1549,7 @@ async function emitVerificationSummary(state: State): Promise<void> {
   emitChatMessage("system", lines.join("\n"));
 
   // PROJEDE ÇÖZÜLEMEZ BOŞLUKLAR → yapıştırılabilir iş tanımı (YZLLM 2026-09-11: "sadece görünür
-  // kılmakla kalmasın, çözümü için MyCL'de geliştirme gerekiyorsa onun promptunu da versin").
+  // kılmakla kalmasın, çözümü için MyGort'de geliştirme gerekiyorsa onun promptunu da versin").
   // Ayrı mesaj: özet karışmasın, kullanıcı promptu tek parça kopyalayabilsin.
   if (sourceGaps.length > 0) {
     const stack = state.stack ?? undefined;
@@ -1560,7 +1567,7 @@ async function emitVerificationSummary(state: State): Promise<void> {
         "system",
         `🧩 **Faz ${gap.phase} (${gap.dimension}) bu projede ölçülemiyor ve bunu proje tarafında çözmem mümkün değil** — ` +
           `düzeltme benim kaynağımda. Aşağıdaki iş tanımını kopyalayıp geliştiriciye (ya da Claude'a) ` +
-          `yapıştırabilirsin${file ? `; ayrıca \`${file.slice(file.indexOf(".mycl"))}\` dosyasına da yazdım` : ""}:\n\n` +
+          `yapıştırabilirsin${file ? `; ayrıca \`${file.slice(file.indexOf(".mygort"))}\` dosyasına da yazdım` : ""}:\n\n` +
           "```\n" + prompt + "\n```",
       );
     }
@@ -1580,7 +1587,7 @@ async function recordRungOutcome(_n: PhaseId, _success: boolean): Promise<void> 
 //  bulgu-azalması kırıcısı, aşağıdaki ikili onun kalıcı durumudur.)
 // (CASCADE-GUARD _iterationIsSecurityFix KALDIRILDI 2026-06-22 — Faz 17 otomatik pentest çıkarıldı;
 //  cascade riski yoktu artık. Manuel 🛡️ buton kendi cascade-guard'ını taşımaz, kullanıcı-tetikli.)
-// Yakınsama-kırıcı (YZLLM 2026-06-14: "MyCL'e yakınsama-kırıcı ekle"): güvenlik fix'leri bulguları AZALTMIYORSA
+// Yakınsama-kırıcı (YZLLM 2026-06-14: "MyGort'e yakınsama-kırıcı ekle"): güvenlik fix'leri bulguları AZALTMIYORSA
 // sonsuz döngüye girme. Bu ikili İTERASYONDAN BAĞIMSIZ kalıcı; yalnız proje açılışında / Faz 13 çözülünce sıfırlanır.
 let _securityFindingsPrev: number | null = null; // önceki güvenlik denemesindeki toplam bulgu sayısı
 let _securityNoProgress = 0; // art arda "bulgu azalmadı" deneme sayısı (≥2 → yakınsamıyor; mantık security-convergence.ts)
@@ -1641,14 +1648,14 @@ async function autoAcceptPhaseAfterLoop(p: PhaseId): Promise<void> {
     ts: Date.now(),
     phase: p,
     event: `phase-${p}-complete`,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: "soft_complete_after_fail",
   }).catch((e) => log.warn("orchestrator", "loop-accept complete audit fail", e));
   await appendAuditModule(runtime.state.project_root, {
     ts: Date.now(),
     phase: p,
     event: "phase-loop-break-accept",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `accepted_after_loop suite_green findings=${seen.size}`,
   }).catch((e) => log.warn("orchestrator", "loop-accept info audit fail", e));
   await advanceToNextPhase(p);
@@ -2081,7 +2088,7 @@ async function projectAgeSkipFor(projectRoot: string, phase: number): Promise<{ 
       ts: Date.now(),
       phase: phase as PhaseId,
       event: "age-gate-trial-bypass",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: t.detail,
     }).catch((e) => log.warn("orchestrator", "deneme anahtarı kaydı yazılamadı", { error: String(e) }));
     if (!_trialAgeBypassAnnounced) {
@@ -2313,7 +2320,7 @@ async function settleSpecLensBeforeCode(state: State): Promise<State> {
 }
 
 /**
- * Prompt 167: Faz 6'dan çıkarken onay anının proje ağacını kaydeder (arayüzlü, MyCL projesi, istek başlamış). Kaydedilemezse
+ * Prompt 167: Faz 6'dan çıkarken onay anının proje ağacını kaydeder (arayüzlü, MyGort projesi, istek başlamış). Kaydedilemezse
  * neden durumda kalır ve görünür yazılır; denetim noktası güvenli tarafta yeniden açar.
  */
 async function recordUiReviewBaseIfNeeded(state: State): Promise<State> {
@@ -2384,7 +2391,7 @@ async function maybeReopenUiReview(state: State): Promise<boolean> {
       ts: Date.now(),
       phase: 9,
       event: "ui-changed-after-review",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `files=${n} reopened=false`,
     }).catch((e) => log.warn("orchestrator", "ui-changed-after-review yazılamadı", e));
     return false;
@@ -2393,7 +2400,7 @@ async function maybeReopenUiReview(state: State): Promise<boolean> {
     ts: Date.now(),
     phase: 6,
     event: "phase-6-reopened",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `neden=ui-changed-after-review files=${impact === "unknown" ? `unknown (${why.slice(0, 80)})` : n}`,
   }).catch((e) => log.warn("orchestrator", "phase-6-reopened yazılamadı", e));
   const list = shown.slice(0, 6).join(", ") + (shown.length > 6 ? ` (+${shown.length - 6})` : "");
@@ -2410,7 +2417,7 @@ async function maybeReopenUiReview(state: State): Promise<boolean> {
 }
 
 /**
- * Prompt 165: istek tabanını kaydeder — projenin isteğin başladığı andaki hâli (geçici indeksle git ağacı → `refs/mycl/
+ * Prompt 165: istek tabanını kaydeder — projenin isteğin başladığı andaki hâli (geçici indeksle git ağacı → `refs/mygort/
  * iteration-base`; HEAD, dallar, kullanıcının indeksi ve dosyaları değişmez). Bu isteğe ait taban zaten varsa dokunmaz
  * (sürdürme). Kaydedilemezse bugünkü yol çalışır, nedeni görünür yazılır (istek başına bir kez).
  */
@@ -2435,7 +2442,7 @@ async function ensureIterationBase(): Promise<{ ok: true } | { ok: false; reason
     ts: Date.now(),
     phase: st.current_phase,
     event: "iteration-base-recorded",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `ref=${r.ref.slice(0, 12)} files=${r.files}`,
   }).catch((e) => log.warn("orchestrator", "iteration-base-recorded yazılamadı", e));
   return { ok: true };
@@ -2443,7 +2450,7 @@ async function ensureIterationBase(): Promise<{ ok: true } | { ok: false; reason
 
 /**
  * Prompt 232: denemenin istek kimliğini kurar, sonra istek tabanını (`ensureIterationBase`). Kuyruk dışı akışta kimlik kaydı
- * silinir (bugünkü davranış). Kuyruğa dönüp yeniden başlayan işte istek damgası ilk denemeninkidir; `refs/mycl/iteration-base`
+ * silinir (bugünkü davranış). Kuyruğa dönüp yeniden başlayan işte istek damgası ilk denemeninkidir; `refs/mygort/iteration-base`
  * hâlâ o isteğin kaydıysa istek tabanı da ilk denemeninkidir (ilk denemenin işi bu isteğin değişikliği sayılır). Arada başka bir
  * istek taban kaydettiyse ya da kayıt okunamazsa bugünkü gibi bu denemenin başındaki ağaç kaydedilir ve nedeni görünür yazılır:
  * ilk denemenin tabanı arada koşan isteğin değişikliklerini de bu isteğinmiş gibi gösterirdi.
@@ -2484,7 +2491,7 @@ async function beginRequestIdentity(task: { id: string; requestTs?: number } | u
         ts: Date.now(),
         phase: st.current_phase,
         event: "iteration-base-recorded",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `ref=${adopted.slice(0, 12)} ilk_deneme=${start.identity.ts} task=${start.identity.task_id}`,
       }).catch((e) => log.warn("orchestrator", "iteration-base-recorded yazılamadı", e));
   }
@@ -2537,7 +2544,7 @@ async function budgetVerifyRunAtReentry(st: State, next: PhaseId): Promise<{ sta
     ts: Date.now(),
     phase: next,
     event: PHASE_BUDGET_VERIFY_RUN_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `${spent} | ${fixReturnTarget ? "düzeltme dönüşü: kapı bir kez koşuyor" : "yeniden giriş: kapı yalnız ölçülüyor"}`,
   }).catch((e) => log.warn("orchestrator", "phase-budget-verify-run iz kaydı yazılamadı", e));
   return { state: st, verifyRun: true };
@@ -2561,7 +2568,7 @@ async function failIfPhaseBudgetExceeded(n: PhaseId, evidence: string): Promise<
     ts: Date.now(),
     phase: n,
     event: "phase-budget-exceeded",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `elapsed=${Math.round(b.elapsedMs / 1000)}s budget=${Math.round(b.budgetMs / 1000)}s | ${last.slice(0, 300)}`,
   }).catch((e) => log.warn("orchestrator", "phase-budget-exceeded iz kaydı yazılamadı", e));
   // İnceleme bulgusu: bayrak YALNIZ kuyruk işi (ya da paralel küme) varken kurulur — kuyruksuz akışta sonraki ilgisiz bir işin
@@ -2583,7 +2590,7 @@ async function failPhase(
   // değerler saklanır, ulaşılamama dalında geri konur.
   const loopCountersAtEntry = { streak: gateFailStreak.get(n), timeout: timeoutRetried.get(n) };
   // Kullanıcı çalışan fazı yönlendirmeyle durdurduysa bu bir HATA değil — analiz/oto-çözüm BAŞLATMA.
-  // (YZLLM: "beni dinlemedi" — durdurma sonrası MyCL kendi analizine dalmasın, kullanıcının isteğine geçsin.)
+  // (YZLLM: "beni dinlemedi" — durdurma sonrası MyGort kendi analizine dalmasın, kullanıcının isteğine geçsin.)
   const abortVerdict = decideUserAbortOnFail({ flag: isUserInitiatedAbort(), abortedPhase: _userAbortPhase, failedPhase: n });
   if (abortVerdict === "stale") {
     // 2026-11-28 (koşu 32): durdurma BAŞKA bir fazı hedeflemişti ve o faz durmadan bitti → bu düşüş kullanıcı
@@ -2738,7 +2745,7 @@ async function failPhase(
               ts: Date.now(),
               phase: n,
               event: "env-block-park",
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: `program="${osBlock.program}" signal=${osBlock.signal}`,
             }).catch(() => {});
           }
@@ -2801,11 +2808,11 @@ async function failPhase(
   // (Canlı kanıt: E2BIG yanlış-pozitifinde 3 tur boşa tırmandı.) Her faz iş-türüne uygun modelle TEK seferde çalışır
   // (escalatedModelEffort). Ortam/abort/API hataları yukarıda zaten return etti; geriye kalan gerçek proje/kod
   // hatası → doğrudan derin-çözüm (oto-çözüm) akışına düşülür (aşağıda, yalnız Oto-cevap açıkken).
-  // Oto-çözüm YALNIZ "Oto-cevap" açıkken (YZLLM: "oto-cevap işaretliyse yapar onları"). Kapalıyken MyCL
+  // Oto-çözüm YALNIZ "Oto-cevap" açıkken (YZLLM: "oto-cevap işaretliyse yapar onları"). Kapalıyken MyGort
   // otomatik kod değiştirmez — seçenekleri kullanıcıya sorar (otonomi = kullanıcı opt-in'i). Ek olarak
   // döngü-kıran: AYNI imza AUTO_SOLVE_MAX kez denendiyse yine sor (sahte-yeşil/sonsuz-döngü önleme).
   const otoCevap = autoAnswerSuggested();
-  const selfRepair = selfRepairAllowed(otoCevap, runtime.state?.origin); // prompt 271: kendi projesinde onarımı MyCL seçer
+  const selfRepair = selfRepairAllowed(otoCevap, runtime.state?.origin); // prompt 271: kendi projesinde onarımı MyGort seçer
   const sig = failSignature(n, ctrl);
   const security = isSecurityFailure(n, runtime.state?.project_root); // prompt 271 eki: kabul ve bırakma yok
   if (security) errCtx.securityGate = true;
@@ -2828,7 +2835,7 @@ async function failPhase(
         ts: Date.now(),
         phase: n,
         event: "phase-loop-break",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${streak} ardışık gate-fail; suiteGreen=${ctrl?.lastFailSuiteGreen ?? "?"} sig=${sig.slice(0, 80)}`,
       }).catch(() => {});
       const suiteGreen = ctrl?.lastFailSuiteGreen === true;
@@ -2909,7 +2916,7 @@ async function failPhase(
             ts: Date.now(),
             phase: n,
             event: "answer-recall-exhausted",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: recalled.answer.slice(0, 160),
           }).catch(() => {});
           await failPhase(n, ctrl, { forceFresh: true });
@@ -2924,7 +2931,7 @@ async function failPhase(
           ts: Date.now(),
           phase: n,
           event: "answer-recall-auto",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: recalled.answer.slice(0, 160),
         }).catch(() => {});
         await apply();
@@ -2935,7 +2942,7 @@ async function failPhase(
         ts: Date.now(),
         phase: n,
         event: "answer-recall-offer",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: recalled.answer.slice(0, 160),
       }).catch(() => {});
       await emitReuseConfirmAskq({
@@ -3031,7 +3038,7 @@ async function failPhase(
           ts: Date.now(),
           phase: n,
           event: "mahkeme-escalate-refused-provider",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail:
             cutMs === undefined
               ? `müfettişe ulaşılamadı (${_inspectorUnavailableChain}. kez) — kabul-devam reddedildi, gerçek çözüme yönlendirildi`
@@ -3059,7 +3066,7 @@ async function failPhase(
           ts: Date.now(),
           phase: n,
           event: "mahkeme-escalate-refused-proof-gate",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `kanıt taşıyan faz — kabul-devam reddedildi, gerçek çözüme yönlendirildi: ${ruling.summary.slice(0, 300)}`,
         }).catch(() => {}); // prompt 271: müfettiş okuması sohbete yazılmaz; gerçek çözüm sürer, hüküm bu kayıtta.
       }
@@ -3092,7 +3099,7 @@ async function failPhase(
               ts: Date.now(),
               phase: n,
               event: "escalate-accept-circuit-break",
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: `art arda ${_escalateAcceptChain} faz müfettiş-fail escalate → sistematik erişim sorunu; sahte-tamamlanma önlendi (halt)`,
             }).catch(() => {});
             emitChatMessage(
@@ -3112,7 +3119,7 @@ async function failPhase(
           ts: Date.now(),
           phase: n,
           event: `mahkeme-${ruling.action}-accept-continue`,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: ruling.summary.slice(0, 400),
         }).catch(() => {});
         // Sonnet müfettiş düzeltmesi: suppress (false-positive KANITLANDI) ile escalate (KUŞKULU/çözülmedi)
@@ -3145,7 +3152,7 @@ async function failPhase(
         : `ℹ️ Aynı hata ${AUTO_SOLVE_MAX} otomatik çözüm denemesine rağmen sürüyor — demek ki sorun değiştirdiğim yerde DEĞİL.`,
     );
   }
-  // YZLLM 2026-06-10: "oto-cevap açıksa ve geri almaktan başka çare yoksa MyCL kendi geri alsın."
+  // YZLLM 2026-06-10: "oto-cevap açıksa ve geri almaktan başka çare yoksa MyGort kendi geri alsın."
   // Tükenme = aynı hata MAX denemeye rağmen sürüyor → denemeler işe yaramadı, üstelik junk biriktirmiş olabilir.
   // Oto-cevap açıkken: dizinin EN TEMİZ snapshot'ına (ilk fix öncesi) otomatik GERİ DÖN, sonra seçenekleri sor.
   let mahkemeLoopSummary: string | null = null;
@@ -3195,7 +3202,7 @@ async function failPhase(
             ts: Date.now(),
             phase: n,
             event: `mahkeme-döngü-${ruling.action}`,
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: ruling.summary.slice(0, 400),
           }).catch(() => {});
           if (ruling.action === "suppress" && !timeoutDivertActive) {
@@ -3276,7 +3283,7 @@ async function failPhase(
  * yalnız boot'ta set ediliyordu → ayar değişince restart gerekiyordu. Artık her config-yüklemede yenilenir.
  * Tek nokta: emitConfigStatus + open_project bunu çağırır → yeni singleton eklenince TEK yerde güncellenir.
  */
-function applyConfigDerivedSettings(config: MyclConfig): void {
+function applyConfigDerivedSettings(config: MyGortConfig): void {
   setSandboxPolicy(config.claude_code_flags.agent_sandbox_policy ?? "enforce");
   setCacheTtl(config.claude_code_flags.cache_ttl);
   // Sohbet rozeti (YZLLM 2026-07-28): hangi cevabı hangi model verdi. Config'ten TÜRER → kullanıcı modeli
@@ -3296,7 +3303,7 @@ function applyConfigDerivedSettings(config: MyclConfig): void {
  * API anahtarı yokken ayarı açıkça "API" olan roller abonelikle çalışır; bunu SESSİZ yapma (KATI #4).
  * Aynı satır, ayar değişmedikçe bir kez yazılır (var olan model satırı tekilleştiricisiyle).
  */
-function emitKeylessBackendNotice(config: MyclConfig): void {
+function emitKeylessBackendNotice(config: MyGortConfig): void {
   // Yarım anahtar: biri girilmiş, öteki yok → girilen anahtar kullanılmıyor; bunu sessiz bırakma.
   const hasT = (config.api_keys?.translator ?? "").trim().length > 0;
   const hasM = (config.api_keys?.main ?? "").trim().length > 0;
@@ -3324,20 +3331,20 @@ function emitKeylessBackendNotice(config: MyclConfig): void {
  *
  * Eskiden bu modeller sessizce katalog varsayılanıyla değiştiriliyordu — kullanıcının `claude-opus-5`
  * ayarı hiç uygulanmıyor, hiçbir yerde de söylenmiyordu. Artık ayar aynen uygulanıyor; kullanıcı
- * MyCL'in o modeli tanımadığını bir kez görür (katalog bayatladıysa çözüm katalogu güncellemek).
+ * MyGort'in o modeli tanımadığını bir kez görür (katalog bayatladıysa çözüm katalogu güncellemek).
  * `modelChoiceLineIfChanged` süzgeci sayesinde satır proje başına bir kez basılır, faz başına değil.
  */
 function emitUnknownModelWarning(sel: SelectedModels): void {
   const unknown = auditConfiguredModels(sel);
   if (unknown.length === 0) return;
   const list = unknown.map((u) => `**${u.id}** (${u.role})`).join(", ");
-  const line = `ℹ️ ${list} MyCL kataloğunda yok — ayarın olduğu gibi kullanılıyor, değiştirilmiyor. Model geçersizse çağrı görünür hatayla düşer.`;
+  const line = `ℹ️ ${list} MyGort kataloğunda yok — ayarın olduğu gibi kullanılıyor, değiştirilmiyor. Model geçersizse çağrı görünür hatayla düşer.`;
   const once = modelChoiceLineIfChanged("unknown-model-audit", line);
   if (once) emitChatMessage("system", once);
 }
 
 /** Prompt 219: ✅ iletisindeki ultracode satırı — iki sınıfın kaydedilen hali. */
-function tierUltracodeSummary(config: MyclConfig): string {
+function tierUltracodeSummary(config: MyGortConfig): string {
   const byTier = config.claude_code_flags.ultracode_by_tier;
   const on = (t: "strong" | "balanced") => (byTier?.[t] === true ? "açık" : "kapalı");
   return `güçlü: ${on("strong")} · dengeli: ${on("balanced")}`;
@@ -3347,7 +3354,7 @@ function tierUltracodeSummary(config: MyclConfig): string {
  * Prompt 219 (D, KATI #4): sınıf ultracode'u açıksa hangi çağrı türüne verildiğini ve hangilerine neden verilmediğini sohbete
  * yazar. Çağrı başına DEĞİL: aynı satır proje açılışı başına bir kez, ayar değişince yeniden (`modelChoiceLineIfChanged`).
  */
-function emitTierUltracodeNotice(config: MyclConfig): void {
+function emitTierUltracodeNotice(config: MyGortConfig): void {
   const line = tierUltracodeNotice(config);
   if (!line) return;
   const once = modelChoiceLineIfChanged("tier-ultracode", line);
@@ -3416,7 +3423,7 @@ function consumeRestartDecision(path: string): "resume" | "fresh" | undefined {
 /**
  * Açılış AKIŞINDAN ÖNCE çalışır. `true` dönerse açılış ASKIYA alınmıştır (cevap bekleniyor).
  *
- * Neden burada: `loadOrInit`'ten önce (cevap beklerken orijinale `.mycl/state.json` yazılmaz),
+ * Neden burada: `loadOrInit`'ten önce (cevap beklerken orijinale `.mygort/state.json` yazılmaz),
  * `emitInitialTaskQueue`/`kickWorkQueue`'dan önce (eski kuyruk ne gösterilir ne sürülür — kullanıcının
  * asıl şikâyeti buydu) ve `runOnboarding`'den çok önce (pahalı iş boşuna başlamaz).
  */
@@ -3605,7 +3612,7 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       if (runtime.config) emitTierUltracodeNotice(runtime.config); // prompt 219: aynı kural, proje başına bir kez
     }
     // Onboarding (yabancı projeyi entegre et — "Proje Aç"): klasörü loadOrInit'ten ÖNCE sınıflandır.
-    // loadOrInit `.mycl/state.json` yazınca sınıf "mycl"e döner → foreign tespiti kaçardı (mahkeme Mercek-A/B/C).
+    // loadOrInit `.mygort/state.json` yazınca sınıf "mygort"e döner → foreign tespiti kaçardı (mahkeme Mercek-A/B/C).
     // classifyOpenedFolder fail-safe (erişim hatası → "empty", throw etmez) → her açılışı bozma riski yok.
     const folderClass = await classifyOpenedFolder(path);
     runtime.state = await loadOrInit(path);
@@ -3629,8 +3636,8 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
     if (runtime.config) applyConfigDerivedSettings(runtime.config);
     // YZLLM 2026-06-15: Açılışta mevcut proje teknik dökümanını "Proje Dökümanı"
     // butonuna push et (varsa). Yoksa sessiz — Faz 17 üretip sonra emit eder.
-    // (Kullanım kılavuzu artık projenin İÇİNDE; MyCL'de Kılavuz butonu kaldırıldı.)
-    void fsReadFile(pathJoin(path, ".mycl", "tech-doc.md"), "utf-8")
+    // (Kullanım kılavuzu artık projenin İÇİNDE; MyGort'de Kılavuz butonu kaldırıldı.)
+    void fsReadFile(pathJoin(path, ".mygort", "tech-doc.md"), "utf-8")
       .then((c) => {
         if (c.trim()) emitTechDoc(c);
       })
@@ -3643,8 +3650,8 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       phase: runtime.state.current_phase,
     });
     // v15.6: SCHEMA.md asset'i projeye kopyala — kullanıcı / analizci
-    // `.mycl/SCHEMA.md` ile dosya formatlarını görür. Her boot'ta overwrite
-    // (MyCL güncellenirse şema doc'u taze kalır). Sessiz fail (asset eksikse
+    // `.mygort/SCHEMA.md` ile dosya formatlarını görür. Her boot'ta overwrite
+    // (MyGort güncellenirse şema doc'u taze kalır). Sessiz fail (asset eksikse
     // boot'u bloklamasın).
     void copySchemaDocToProject(path).catch((err: unknown) =>
       log.warn("orchestrator", "SCHEMA.md copy failed", err),
@@ -3662,12 +3669,12 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       if (repoInit.status === "initialized") {
         emitChatMessage(
           "system",
-          "📦 Bu proje git deposu değildi — değişiklik takibi, geri alma noktaları ve hedefli taramalar için MyCL yerel bir git deposu başlattı. Uzak sunucuya bağlanmaz; istersen `.git` klasörünü silebilirsin.",
+          "📦 Bu proje git deposu değildi — değişiklik takibi, geri alma noktaları ve hedefli taramalar için MyGort yerel bir git deposu başlattı. Uzak sunucuya bağlanmaz; istersen `.git` klasörünü silebilirsin.",
         );
       } else if (repoInit.status === "failed") {
         emitChatMessage(
           "system",
-          `ℹ️ Proje git deposu değil ve MyCL yerel depo başlatamadı (${repoInit.reason ?? "bilinmeyen"}). Sorun değil — yedekler ~/.mycl/backups üzerinden sürer; yalnız taramalar tüm projeyi tarar.`,
+          `ℹ️ Proje git deposu değil ve MyGort yerel depo başlatamadı (${repoInit.reason ?? "bilinmeyen"}). Sorun değil — yedekler ~/.mygort/backups üzerinden sürer; yalnız taramalar tüm projeyi tarar.`,
         );
       }
     } catch (err) {
@@ -3688,10 +3695,10 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
     // v15.7 (2026-05-24): İş kuyruğunu frontend'e yolla
     void emitInitialTaskQueue(path);
     // Runtime HTTP server hedef proje bilgisini güncelle — UI'dan gelen
-    // POST /__mycl/runtime-error çağrıları bu projenin mycl_errors.db'sine yazar.
+    // POST /__mygort/runtime-error çağrıları bu projenin mygort_errors.db'sine yazar.
     setRuntimeHttpTarget({
       projectRoot: path,
-      dbPath: `${path}/error_folder/mycl_errors.db`,
+      dbPath: `${path}/error_folder/mygort_errors.db`,
     });
     log.info("orchestrator", "project loaded", {
       session_id: runtime.state.session_id,
@@ -3880,13 +3887,13 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       return; // boot check skip — phase zaten başladı
     }
 
-    // v15.11: Mevcut (MyCL-dışı) projeyi ilk açışta dökümante et — features.md
+    // v15.11: Mevcut (MyGort-dışı) projeyi ilk açışta dökümante et — features.md
     // yoksa + kod varsa arka planda (await'siz, open'ı bloklamaz) üretir.
     // İdempotent: sonraki açılışlarda no-op. Orkestratör/Faz 1-2 sonradan bu
     // belgelere bakıp grounded soru sorar (gereksiz "X var mı?" sormaz).
     //
     // boot-park FIX (YZLLM 2026-06-18 canlı remax_BO): first-open doc-gen YALNIZ GERÇEK ilk-açışta
-    // (proje MyCL pipeline'ından geçmemiş) koşmalı. mid-pipeline projede re-open (frontend-disconnect
+    // (proje MyGort pipeline'ından geçmemiş) koşmalı. mid-pipeline projede re-open (frontend-disconnect
     // sonrası) → resume kuyruk-bekleyen-iş yüzünden ATLANIYOR + buradaki doc-gen guard'sız çalışıp
     // pipeline'ı PARK ediyordu. current_phase>1 / kuyrukta-iş / yarıda-kalmış-faz / bekleyen-tweak/diag
     // → mid-pipeline → ilk-açış işlerini ATLA (queue-drain veya resume kendi yolunda sürer).
@@ -3899,7 +3906,7 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       pendingUiTweak: !!runtime.state.pending_ui_tweak,
       pendingDiagnostic: !!runtime.state.pending_diagnostic,
     });
-    // Onboarding kararı (yabancı projeyi MyCL'e entegre et — "Proje Aç"). classify loadOrInit'ten ÖNCE yapıldı.
+    // Onboarding kararı (yabancı projeyi MyGort'e entegre et — "Proje Aç"). classify loadOrInit'ten ÖNCE yapıldı.
     // İlk-açışta yabancı projeyi origin="foreign" diye İŞARETLE (integrate olmasa bile) → vite-injector
     // non-destructive guard'ı bu projede devreye girer (kaynağı onaysız ezmez).
     if (folderClass === "foreign" && runtime.state.origin == null) {
@@ -3918,7 +3925,7 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       emit("auto_answer_mode", { suppressed: integrateSuppress });
     }
     // integrate bayrağı (UI "Proje Aç") + foreign + henüz-BAŞARIYLA-onboard-edilmemiş → TAM onboarding.
-    // İdempotency BAŞARI işaretine (.mycl/onboarded.json) bakar — eski onboarded_at DEĞİL. Apology/no-access
+    // İdempotency BAŞARI işaretine (.mygort/onboarded.json) bakar — eski onboarded_at DEĞİL. Apology/no-access
     // koşusu işaret BIRAKMAZ → re-open yeniden dener (cave5 fix: eski apology features.md → bu sefer (A)-sandbox-
     // fix ile gerçek okunur). origin="foreign" yukarıda senkron set+save edildi; runOnboarding state'e dokunmaz.
     const onboardedOk = await onboardingSucceeded(path);
@@ -3959,14 +3966,14 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
         folderClass === "empty"
           ? "Bu klasör boş — entegre edilecek mevcut kod yok. Yeni proje için '📁 Yeni Klasör Seç' kullan."
           : onboardedOk
-            ? "Bu proje zaten başarıyla MyCL'e entegre edilmiş — doğrudan geliştirmeye devam edebilirsin."
-            : "Bu klasör zaten bir MyCL projesi gibi görünüyor — normal açıldı.";
+            ? "Bu proje zaten başarıyla MyGort'e entegre edilmiş — doğrudan geliştirmeye devam edebilirsin."
+            : "Bu klasör zaten bir MyGort projesi gibi görünüyor — normal açıldı.";
       emitChatMessage("system", `ℹ️ ${why}`);
     }
 
     if (wantOnboard && runtime.config) {
-      // runOnboarding YALNIZ .mycl/ dosyaları yazar (state.json'a DOKUNMAZ → stale-ref yarışı yok) ve BAŞARI
-      // işaretini (.mycl/onboarded.json) yalnız projeyi GERÇEKTEN okuyabildiyse bırakır → no-access koşu işaretsiz
+      // runOnboarding YALNIZ .mygort/ dosyaları yazar (state.json'a DOKUNMAZ → stale-ref yarışı yok) ve BAŞARI
+      // işaretini (.mygort/onboarded.json) yalnız projeyi GERÇEKTEN okuyabildiyse bırakır → no-access koşu işaretsiz
       // kalır, re-open yeniden dener. Aşağıdaki arka-plan bootstrap+map ATLANIR (eş-zamanlı yazım yarışı). Bloklamaz.
       // GAP'leri iş kuyruğuna ekleyip otomatik işle (YZLLM: onay bekleme). kickQueue inject (circular import
       // önler): onboarding başarılıysa gap-task'ları kuyruğa atar + bunu çağırır → emit + drain başlar.
@@ -4032,8 +4039,8 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       );
     }
     // cognee kalıcı hafıza AUTO-KURULUM (YZLLM 2026-07-13, Phase B): YALNIZ flag AÇIKKEN (opt-in AĞIR dış bağımlılık).
-    // Kaynak-klon+uv sync (dakikalar) arka planda → cli-backend --mcp-config ile remember/recall/forget bağlar. LLM=MyCL
-    // sağlayıcısı. Non-blocking, fail görünür (KATI #4: key/kurulum yoksa cognee devre dışı, MyCL mevcut hafızayla sürer).
+    // Kaynak-klon+uv sync (dakikalar) arka planda → cli-backend --mcp-config ile remember/recall/forget bağlar. LLM=MyGort
+    // sağlayıcısı. Non-blocking, fail görünür (KATI #4: key/kurulum yoksa cognee devre dışı, MyGort mevcut hafızayla sürer).
     if (runtime.config?.features.cognee_memory && runtime.state?.project_root) {
       void ensureCognee(runtime.config, runtime.state.project_root).catch((e: unknown) =>
         log.warn("orchestrator", "cognee kurulum hatası (non-fatal)", e),
@@ -4088,7 +4095,7 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       const st = runtime.state;
       // Boot-check narrator'ı yalnız GERÇEK devam-eden/biten iş varken çalışır (greenfield temiz açılışı ATLA:
       // YZLLM 2026-06-17 "yarım kalan iş yoksa ilk mesajı yazmasın"). YZLLM 2026-07-06 ("iş kuyruğundan işi aldı,
-      // ne istediğimiz kabak gibi ortada — MyCL akıllı olmalı"): kuyrukta bekleyen/koşan iş VARSA boot-check SUSAR —
+      // ne istediğimiz kabak gibi ortada — MyGort akıllı olmalı"): kuyrukta bekleyen/koşan iş VARSA boot-check SUSAR —
       // kuyruk sürücüsü (emitInitialTaskQueue) "İş başlıyor / 🔄 Yeni iterasyon / 📍 kaldığım yerden devam"ı zaten
       // anlatır; boot-check kuyruğu bilmediği için `cp=1 + intent boş → "Niyet bekleniyor"` deyip kullanıcıdan İKİNCİ
       // kez niyet istiyordu. Karar saf shouldRunBootStatusCheck'e taşındı (resume-detection.ts, birim-test'li).
@@ -4227,7 +4234,7 @@ async function restartPhase1WithIntent(intentText: string): Promise<void> {
 }
 
 /**
- * v15.6 (2026-05-24): SCHEMA.md asset'ini projeye `.mycl/SCHEMA.md` olarak
+ * v15.6 (2026-05-24): SCHEMA.md asset'ini projeye `.mygort/SCHEMA.md` olarak
  * kopyalar. Her boot'ta overwrite — kullanıcı manuel edit yapmamalı (kaybolur).
  * Kullanıcı talebi: "ilerde veriseti olarak kullanabileceğimiz bi yapıda
  * tutmak istiyorum" → şema dokümante edilsin.
@@ -4241,9 +4248,9 @@ async function copySchemaDocToProject(projectRoot: string): Promise<void> {
   const { dirname, resolve, join } = await import("node:path");
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = dirname(__filename);
-  // dist/index.js → ../../assets/mycl-schema.md (bundle + dev aynı)
-  const assetPath = resolve(__dirname, "..", "..", "assets", "mycl-schema.md");
-  const destPath = join(projectRoot, ".mycl", "SCHEMA.md");
+  // dist/index.js → ../../assets/mygort-schema.md (bundle + dev aynı)
+  const assetPath = resolve(__dirname, "..", "..", "assets", "mygort-schema.md");
+  const destPath = join(projectRoot, ".mygort", "SCHEMA.md");
   const content = await fs.readFile(assetPath, "utf-8");
   await fs.mkdir(dirname(destPath), { recursive: true });
   await fs.writeFile(destPath, content, "utf-8");
@@ -4251,7 +4258,7 @@ async function copySchemaDocToProject(projectRoot: string): Promise<void> {
 
 /**
  * v15.7 (2026-05-24): İş kuyruğu — composer'a yazılan metin "İş Ekle" ile
- * `<project>/.mycl/task-queue.jsonl`'a NDJSON satırı olarak eklenir. Sonra
+ * `<project>/.mygort/task-queue.jsonl`'a NDJSON satırı olarak eklenir. Sonra
  * `task_queue_changed` emit ile frontend güncellenir.
  */
 async function handleTaskQueueAdd({ text }: { text: string }): Promise<void> {
@@ -4308,7 +4315,7 @@ async function openRequestFromResume(placeholderIntent: string): Promise<void> {
         ts: Date.now(),
         phase: 1,
         event: "task-closed-replaced",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `task=${t.id} yerine=${task.id} metin="${t.text.replace(/\s+/g, " ").slice(0, 120)}"`,
       }).catch((e) => log.warn("orchestrator", "task-closed-replaced yazılamadı", e));
     }
@@ -4431,7 +4438,7 @@ async function dropStaleUiTweak(atPhase: PhaseId): Promise<void> {
     ts: Date.now(),
     phase: atPhase,
     event: "ui-tweak-dropped-stale",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: stale.slice(0, 200),
   }).catch(() => {});
   emitChatMessage(
@@ -4444,7 +4451,7 @@ async function dropStaleUiTweak(atPhase: PhaseId): Promise<void> {
  * Prompt 135 (deneme 111): yetim işin akışı bitmişti (Faz 17 bu iterasyonda ele alındı), yalnız akış sonunun tamamlanma
  * adımı ("done" damgası) yarıda kalmıştı — kullanıcı sonucu görüp o aralıkta uygulamayı kapatmış. Eskiden iş "pending"e
  * çevrilip Faz 1'den BAŞTAN koşuyordu. Artık iş bağlanır ve normal akış sonunun tamamlanma kuyruğu AYNEN koşar
- * (`runTaskCompletionSteps`; prompt 291: MyCL kayıtları da onun içinde, `refreshDevsRecords`). Yaşayan belge
+ * (`runTaskCompletionSteps`; prompt 291: MyGort kayıtları da onun içinde, `refreshDevsRecords`). Yaşayan belge
  * kesin kapılardan önce yazıldığı için burada koşmaz. Prototip ve raporlar açılışta yeniden koşmaz (fail-soft ekler;
  * bir sonraki akış sonu tazeler).
  *
@@ -4505,7 +4512,7 @@ async function finishCompletedTaskAtBoot(taskId: string): Promise<boolean> {
         "📍 Önceki işin akışı bitmişti, yalnız tamamlanma adımı yarıda kalmıştı — işi yeniden koşmuyorum, tamamlanma adımını bitiriyorum.",
       );
       if (gateStep === "run") await runRealAppGateFailClosed(runtime.state);
-      await runTaskCompletionSteps(runtime.state, { devsRecords: true }); // prompt 291: kesilen işin MyCL kayıtları da
+      await runTaskCompletionSteps(runtime.state, { devsRecords: true }); // prompt 291: kesilen işin MyGort kayıtları da
     }
   } catch (err) {
     if (!bound) {
@@ -4535,7 +4542,7 @@ async function finishCompletedTaskAtBoot(taskId: string): Promise<boolean> {
       ts: Date.now(),
       phase: 17 as PhaseId,
       event: "boot-finish-completed-task",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `task=${taskId}`,
     }).catch(() => {});
     emitPhaseChanged(17 as PhaseId, 17 as PhaseId, "complete");
@@ -4668,8 +4675,7 @@ async function handleSaveSelectedModels(
   },
 ): Promise<void> {
   log.info("orchestrator", "save_selected_models", payload);
-  // Çevirmen modeli arayüzde seçilemez ve kayıtlı değeri hiçbir çağrının modelini belirlemez (prompt 214: çalışma anında dengeli
-  // sınıfın modeli) → kaydetme ona sabit yazmaz. Zorunlu olan ana modeldir.
+  // Çevirmen modeli Ayarlar'dan seçilebilir (Ümit 2026-12-19); gelen translator değeri kaydedilir. Zorunlu olan ana modeldir.
   if (!payload || !payload.main) {
     emitError("Ayarlar kaydedilemedi: ana model gerekli", null);
     return;
@@ -4682,13 +4688,19 @@ async function handleSaveSelectedModels(
     // Prompt 219: sınıf ultracode anahtarı da modellerden ayrılır (selected_models'e yazılmaz).
     const { multi_agent_selection: _droppedMultiAgent, tier_ultracode, ...sel } = rest as typeof rest & {
       multi_agent_selection?: unknown;
+      magnitude?: Partial<MagnitudeConfig>;
     };
+    const magnitude = (sel as { magnitude?: Partial<MagnitudeConfig> }).magnitude;
+    delete (sel as { magnitude?: unknown }).magnitude;
     void _droppedMultiAgent;
     // "Plan Modeli" seçicisinde "— varsayılan —" seçilirse boş string gelir. Alan-bazlı merge boş değeri
     // "koru" saydığı için bu AÇIK temizleme olmadan alan bir kez set edildikten sonra geri alınamazdı —
     // "boş bırakılırsa bugünkü davranış" sözü uygulanamaz kalırdı (YZLLM 2026-08-04).
     const clear: Array<keyof SelectedModels> = payload.plan_model === "" ? ["plan_model"] : [];
     await persistSelectedModels(sel as SelectedModels, { clear });
+    if (magnitude && typeof magnitude === "object") {
+      await persistMagnitudeConfig(magnitude);
+    }
     // v15.8: Efor + v15.13: tasarım fan-out flag'leri — Modeller sekmesinde modellerle
     // birlikte kaydedilir. CLI backend aktifse efor `--effort` olarak kullanılır.
     const flagsPatch: Partial<ClaudeCodeFlags> = {};
@@ -4737,7 +4749,7 @@ async function handleSaveSelectedModels(
     const ok = await emitConfigStatus(); // runtime.config'i + singleton'ları YENİDEN yükler (restart'sız aktif)
     // Görünür onay (YZLLM 2026-06-10: "kapatıp açmadan da aktif olsun") — kullanıcı değişimin
     // anında geçerli olduğunu görür; bir sonraki iş/faz yeni backend+model+efor ile koşar.
-    const fresh = runtime.config as MyclConfig | null;
+    const fresh = runtime.config as MyGortConfig | null;
     if (ok && fresh) {
       const b = fresh.agent_backends;
       const keyless = !hasApiKeys(fresh);
@@ -4755,7 +4767,7 @@ async function handleSaveSelectedModels(
       // Katalog DIŞI model seçildiyse GERÇEKTEN çağrılabilir mi dene (YZLLM 2026-08-04). Ayar ne olursa
       // olsun KAYDEDİLDİ (kullanıcı ayarı kral) — bu yalnız erken uyarı: model yanlış yazıldıysa kullanıcı
       // ilk faz düşene kadar beklemesin. Doğrulama kararı DEĞİŞTİRMEZ; model yükseltme askq'sindeki
-      // "doğrulanmazsa geçme" davranışının tersi, çünkü orada öneren MyCL, burada seçen kullanıcı.
+      // "doğrulanmazsa geçme" davranışının tersi, çünkü orada öneren MyGort, burada seçen kullanıcı.
       const unknown = auditConfiguredModels(fresh.selected_models).slice(0, 2);
       for (const u of unknown) {
         const root = runtime.state?.project_root ?? process.cwd();
@@ -4763,7 +4775,7 @@ async function handleSaveSelectedModels(
         emitChatMessage(
           "system",
           callable
-            ? `✅ **${u.id}** (${u.role}) MyCL kataloğunda yok ama çağrı denemesi başarılı — olduğu gibi kullanılacak.`
+            ? `✅ **${u.id}** (${u.role}) MyGort kataloğunda yok ama çağrı denemesi başarılı — olduğu gibi kullanılacak.`
             : `⚠️ **${u.id}** (${u.role}) çağrılamadı (model adı yanlış olabilir). Ayarın DEĞİŞTİRİLMEDİ, olduğu gibi kaydedildi — bu modelle koşan fazlar görünür hatayla düşebilir.`,
         );
       }
@@ -4827,7 +4839,9 @@ async function handleSavePhase8Writer(patch: Partial<Phase8WriterConfig>): Promi
       "system",
       saved.kind === "ollama"
         ? `🖥️ Faz 8 kod yazarı: yerel Ollama modeli${saved.ollama_model ? ` ${saved.ollama_model}` : " (model seçilmedi — Faz 8 uzak yazarla sürer)"} (${saved.ollama_url}).`
-        : "🖥️ Faz 8 kod yazarı: uzak model (bugünkü yazar).",
+        : saved.kind === "magnitude"
+          ? `🖥️ Faz 8 kod yazarı: bilgisayardaki Magnitude modeli ${saved.magnitude_model} (${saved.magnitude_url}).`
+          : "🖥️ Faz 8 kod yazarı: uzak model (bugünkü yazar).",
     );
   } catch (err) {
     log.error("orchestrator", "save_phase8_writer failed", err);
@@ -4861,7 +4875,7 @@ async function handleReadFeatures(): Promise<void> {
 
 /**
  * Bağlam sadeleştirme doktoru (YZLLM 2026-07-11): enjekte edilen agent bağlamını ÖLÇER + "koddan türetilebilir/tekrar"
- * bölümler için kesim ÖNERİR (NON-DESTRUCTIVE — .mycl/context-trim-report.md + chat özeti; hiçbir dosya silinmez).
+ * bölümler için kesim ÖNERİR (NON-DESTRUCTIVE — .mygort/context-trim-report.md + chat özeti; hiçbir dosya silinmez).
  */
 async function handleRunContextTrimDoctor(): Promise<void> {
   if (!runtime.config || !runtime.state) {
@@ -4896,7 +4910,7 @@ async function handleListModels(
       } catch {
         // Config load fail — secrets'i ayrı yoldan deneriz.
         // v15.8 (2026-05-30): Platform-aware path (paths.ts) — eski
-        // `${HOME}/.mycl` hardcode'u Windows'ta yanlış olurdu.
+        // `${HOME}/.mygort` hardcode'u Windows'ta yanlış olurdu.
         const { globalConfigFile } = await import("./paths.js");
         const secretsPath = globalConfigFile("secrets.json");
         const fs = await import("node:fs/promises");
@@ -4912,7 +4926,7 @@ async function handleListModels(
       }
     }
     if (!apiKey) {
-      // API anahtarı yok (yalnız abonelik): canlı liste çekilemez → MyCL'in kendi model kataloğu gösterilir.
+      // API anahtarı yok (yalnız abonelik): canlı liste çekilemez → MyGort'in kendi model kataloğu gösterilir.
       // Liste boş kalsaydı yeni kullanıcı ana modeli seçemez, "hazır" duruma hiç geçemezdi.
       log.info("orchestrator", "list_models: api key yok — yerleşik katalog", { which });
       emit("models_list", {
@@ -4948,10 +4962,18 @@ async function handleReadSelectedModels(): Promise<void> {
     // v15.8: rol-backend'leri (API/Abonelik) — Modeller sekmesindeki seçiciler
     // mevcut değeri göstersin (migration uygulanmış halde).
     const backends = await readAgentBackends();
+    const magnitude = await readMagnitudeConfig();
     emit("selected_models", {
-      // Prompt 214: çevirmen alanı kayıtlı değer değil, çalışma anındaki model (dengeli sınıf); çevirmen panelinin model etiketi
-      // dosyada kalan eski değeri (çoğu dosyada `claude-haiku-4-5`) göstermesin. Kaydetmedeki sabit yazımının yerine geçer.
-      selected: sel ? { ...sel, translator: selectModelForTask("translation", sel.model_tiers).modelId } : null,
+      // Ümit 2026-12-19: çevirmen alanı kayıtlı seçimi gösterir (seçilebilir); kayıt yoksa varsayılan gemma 4 E4B.
+      selected: sel
+        ? {
+            ...sel,
+            translator:
+              typeof sel.translator === "string" && sel.translator.trim().length > 0
+                ? sel.translator.trim()
+                : MAGNITUDE_TEAM_MODELS.E4B,
+          }
+        : null,
       effort: flags.effort ?? "max",
       // Prompt 213: sınıf başına efor (yalnız seçili sınıflar) — Ayarlar'daki sınıf efor kutuları için.
       tier_effort: flags.effort_by_tier ?? {},
@@ -4964,6 +4986,8 @@ async function handleReadSelectedModels(): Promise<void> {
       design_workflow: flags.design_workflow ?? "off",
       agent_teams_optin: flags.agent_teams_optin ?? false,
       cache_ttl: flags.cache_ttl ?? "5m",
+      phase_models: sel?.phase_models ?? {},
+      magnitude,
     });
   } catch (err) {
     log.error("orchestrator", "read_selected_models failed", err);
@@ -5050,7 +5074,7 @@ async function runCommandDirectBody(
 // tüm fazı await ettiğinden bayrak işlem boyunca tutulur; abort_phase AYRI handler olduğu için bloklanmaz
 // (durdurma çalışmaya devam eder). Sessiz reddetme değil — görünür "işleniyor" mesajı.
 let _handlingUserMessage = false;
-// 2026-06-10 (YZLLM: "beni dinlemedi" — logda: faz çalışırken "Faz 10'dan devam et" dedi, MyCL iki kez
+// 2026-06-10 (YZLLM: "beni dinlemedi" — logda: faz çalışırken "Faz 10'dan devam et" dedi, MyGort iki kez
 // "önce mevcut faza cevap ver" deyip reddetti). DOĞRU davranış: kullanıcının AÇIK yönlendirmesi çalışan
 // fazı EZER → çalışanı durdur (abort), yeni isteği lock boşalınca işle. Reddetme YOK.
 let _pendingRedirect: string | null = null;
@@ -5312,7 +5336,7 @@ function formatQuestionModeHistory(): string {
 
 /**
  * SORU MODU (YZLLM 2026-06-16): salt-okunur danışma. Kullanıcı bir İŞ değil, geçmiş
- * çalışmadan DERS/bilgi sorar; orkestratör-ajan `devs/` (iter-spec/page-spec) + `.mycl` +
+ * çalışmadan DERS/bilgi sorar; orkestratör-ajan `devs/` (iter-spec/page-spec) + `.mygort` +
  * kodu OKUYUP Türkçe cevaplar. Faz/iş/pipeline KESİNLİKLE tetiklenmez — executeAgentDecision
  * ÇAĞRILMAZ (LLM ne karar verirse versin yalnız message_to_user basılır). Çevirmen/main yok
  * (orkestratör zaten Türkçe). API/CLI/Auto pariteli (respondAsOrchestrator seam). Fail-soft.
@@ -5355,7 +5379,7 @@ async function handleAskQuestion(text: string): Promise<void> {
 /**
  * YZLLM 2026-06-26 (req 4): Orkestra panelinin altındaki composer "iş" değil, işin NASIL yapılacağına dair KALICI
  * YÖNERGE verir (örn. "projelerde her zaman versiyonlama yapalım"). Orkestratör değerlendirir: itirazı varsa söyler
- * (kaydetmez), yoksa benimser → ~/.mycl/directives.md'ye ekler → sonraki TÜM orkestratör prompt'larına enjekte edilir
+ * (kaydetmez), yoksa benimser → ~/.mygort/directives.md'ye ekler → sonraki TÜM orkestratör prompt'larına enjekte edilir
  * (context-builder) → çapraz-proje uygulanır. Salt-okunur değerlendirme (questionMode) → pipeline/faz TETİKLENMEZ.
  */
 async function handleOrchestratorDirective(text: string): Promise<void> {
@@ -5502,7 +5526,7 @@ async function handlePlanModeMessage(text: string, revisePrevious?: PlanProposal
     ts: Date.now(),
     phase: runtime.state.current_phase,
     event: "plan-proposed",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `steps=${plan.steps.length}`,
   }).catch(() => {});
   emitAskq({
@@ -5596,7 +5620,7 @@ async function handleUserMessageInner(text: string): Promise<void> {
   // FAZ 6 ONAY KOMUTU (prompt 140; koşu 129, 128, 124, 120, 107): Faz 6 iletisi kullanıcıya onay için BİREBİR `tamam` /
   // `devam et` / `onayla` yazdırır. Model bu sözcüğü sohbetteki başka satırlara bağlayıp `cancel_pipeline` (129),
   // `run_maintenance` (128), `revise_ui`, `develop_new_or_iter`, `chat` üretti; 139A'nın bağlam satırı yetmedi. Bu, "orkestratör
-  // her zaman LLM'e sorsun" kuralına BİLİNÇLİ ve DAR istisnadır: niyet tahmini değil, MyCL'in kendi yazdırdığı komutun birebir
+  // her zaman LLM'e sorsun" kuralına BİLİNÇLİ ve DAR istisnadır: niyet tahmini değil, MyGort'in kendi yazdırdığı komutun birebir
   // karşılığı. Yalnız park varken, açık soru yokken (korumalı soru kuralına dokunulmaz) ve ileti BİREBİR komutken; onay ajanın
   // `approve_ui` kararıyla AYNI yoldan işlenir (boş ekran ve çalışma zamanı hatası onay kapıları aynen). Ek sözcüklü onay,
   // değişiklik isteği, soru, yeni iş ve `iptal`/`vazgeç` (yıkıcı → ajan yolu ve onay sorusu) eskisi gibi ajana gider.
@@ -5786,7 +5810,7 @@ function startDecisionLens(decision: AgentDecision): void {
         ts: Date.now(),
         phase,
         event: "blindspot-lens-decision",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: out.audit.slice(0, 600),
       });
     })
@@ -5808,7 +5832,7 @@ async function executeAgentDecision(
     return;
   }
   // EMNİYET AĞI (2026-11-28, koşu 20 ve 43): hiçbir işin başlamadığı projede `chat` kararı hiçbir şeyi başlatmaz —
-  // kullanıcı hedefini yazar, MyCL "aldım, geçiyorum" der ve susardı. Bu durumda karar iş başlatmaya çevrilir
+  // kullanıcı hedefini yazar, MyGort "aldım, geçiyorum" der ve susardı. Bu durumda karar iş başlatmaya çevrilir
   // (Faz 1 niyeti kendisi netleştirir; selamlaşma/soru ise Faz 1 sorar) ve çevrildiği görünür yazılır. Ölçüt
   // durum satırıyla aynı saf işlev. İş başlamış, parkta ya da bitmiş projede `chat` aynen kalır.
   _noTaskNotice = null;
@@ -5825,7 +5849,7 @@ async function executeAgentDecision(
       ts: Date.now(),
       phase: 1,
       event: "chat-converted-to-new-work",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: text.slice(0, 200),
     }).catch(() => {});
     decision = {
@@ -5917,7 +5941,7 @@ async function executeAgentDecision(
               ts: Date.now(),
               phase: runtime.state.current_phase,
               event: `mahkeme-clarify-${ruling.ask ? "ask" : "proceed"}`,
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: ruling.summary.slice(0, 400),
             }).catch(() => {});
             if (!ruling.ask && ruling.answer) {
@@ -6175,7 +6199,7 @@ async function executeAgentDecision(
         ts: Date.now(),
         phase: runtime.state.current_phase,
         event: "optional-phases-set",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `optional=[${optional.join(",")}] scope=[${newScope.join(",")}]`,
       });
       emitChatMessage("assistant", decision.reason, { modelRole: "orchestrator" });
@@ -6214,7 +6238,7 @@ async function executeAgentDecision(
             ts: Date.now(),
             phase: runtime.state.current_phase as PhaseId,
             event: "protected-askq-not-answered",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `askq=${active.id} önerilen=${ans.slice(0, 60)} mesaj=${text.slice(0, 80)}`,
           }).catch(() => {});
         }
@@ -6342,7 +6366,7 @@ async function executeDispatchedIntent(
   // user_selected (YZLLM 2026-07-03 "aynı şeyi 2 kere sordu"): kullanıcının error-analysis'te SEÇTİĞİ çözüm →
   // Faz 0 D2 tekrar SORMAZ, D1 bu yönü onurladıysa doğrudan uygular (çift-soru kesilir).
   // ANA KURAL: priorAnalysis YALNIZ İNGİLİZCE taşır (main'e gider — Faz 0 D1 promptuna gömülür).
-  priorAnalysis?: { solutions: string[]; user_selected?: string; failed_phase?: number; selected_by_mycl?: boolean },
+  priorAnalysis?: { solutions: string[]; user_selected?: string; failed_phase?: number; selected_by_mygort?: boolean },
 ): Promise<void> {
   if (!runtime.state || !runtime.config) {
     emitError("Aktif proje yok", null);
@@ -6411,7 +6435,7 @@ async function executeDispatchedIntent(
         ts: Date.now(),
         phase: 6,
         event: "phase-6-runtime-error-confirm",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `count=${rtGate.count}`,
       }).catch(() => {});
       emitChatMessage(
@@ -6429,7 +6453,7 @@ async function executeDispatchedIntent(
         ts: Date.now(),
         phase: 6,
         event: "phase-6-blank-confirm",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: text.slice(0, 120),
       }).catch(() => {});
       emitChatMessage(
@@ -6581,7 +6605,7 @@ async function executeDispatchedIntent(
 // ===== Gate Overlay — iterasyon başı kısıt derlemesi ==================
 //
 // Her iterasyon KENDİ kısıtlarıyla başlar: kapalı sözlükten (assets/gate-pool.json) seçilen,
-// şema + bağlam doğrulamasından geçmiş gate'ler `.mycl/overlays/current.json` dosyasına yazılır.
+// şema + bağlam doğrulamasından geçmiş gate'ler `.mygort/overlays/current.json` dosyasına yazılır.
 // Derleme iterasyonun İLK adımıdır — kod yazıldıktan sonra öğrenilen bir kısıt engelleyemez,
 // yalnız şikâyet edebilirdi (önden çöz).
 //
@@ -6786,7 +6810,7 @@ async function compileIterationOverlay(taskTexts: string[], reason: string): Pro
     ts: Date.now(),
     phase: 1,
     event: "overlay_compiled",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `hash=${hash.slice(0, 12)} selections=${compiled.accepted.length} missing=${compiled.missing.length} key=${iterationKey}`,
   }).catch(auditFail);
   for (const rej of compiled.rejected) {
@@ -6794,7 +6818,7 @@ async function compileIterationOverlay(taskTexts: string[], reason: string): Pro
       ts: Date.now(),
       phase: 1,
       event: "overlay_selection_rejected",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${rej.sel.gate_id} ${rej.code}: ${rej.reason.slice(0, 160)}`,
     }).catch(auditFail);
   }
@@ -6805,7 +6829,7 @@ async function compileIterationOverlay(taskTexts: string[], reason: string): Pro
       ts: Date.now(),
       phase: 1,
       event: "missing_gate",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${gap.risk_description.slice(0, 160)}${gap.suggested_name ? ` (öneri: ${gap.suggested_name})` : ""}`,
     }).catch(auditFail);
   }
@@ -6859,7 +6883,7 @@ async function reportRetiredOverlaySelections(retired: readonly { gate_id: strin
       ts: Date.now(),
       phase: runtime.state.current_phase as PhaseId,
       event: "overlay-gate-retired",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${sel.gate_id} ${target}`.slice(0, 200),
     }).catch((e) => log.warn("orchestrator", "overlay-gate-retired iz kaydı yazılamadı", e));
   }
@@ -6868,8 +6892,8 @@ async function reportRetiredOverlaySelections(retired: readonly { gate_id: strin
 async function restoreOverlayForResume(taskText: string): Promise<boolean> {
   if (!runtime.state) return false;
   const root = runtime.state.project_root;
-  // MAHKEME (2026-08-11): diskteki dosyaya KÖRÜ KÖRÜNE güvenilmez — içerik hash'i ~/.mycl bütünlük
-  // kaydıyla, anahtarı BU iterasyonla doğrulanır. Proje .mycl'ine yazabilen bir ajanın kurcaladığı
+  // MAHKEME (2026-08-11): diskteki dosyaya KÖRÜ KÖRÜNE güvenilmez — içerik hash'i ~/.mygort bütünlük
+  // kaydıyla, anahtarı BU iterasyonla doğrulanır. Proje .mygort'ine yazabilen bir ajanın kurcaladığı
   // (ya da sıfırdan yarattığı) dosya fail-closed reddedilir; eski iterasyonun kilidi yeni işe uygulanmaz.
   const disk = await loadVerifiedOverlayFromDisk(root, expectedOverlayKey());
   switch (disk.status) {
@@ -7002,7 +7026,7 @@ async function runDevelopIteration(
       ts: Date.now(),
       phase: opts.startPhase,
       event: "iteration-resumed",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `kesinti sonrası kaldığı fazdan devam (Faz ${opts.startPhase})`,
     }).catch(() => {});
     // AYNI iterasyon sürüyor → gate overlay'i yeniden derleme, diskteki kaydı belleğe geri yükle.
@@ -7337,7 +7361,7 @@ async function logPhaseRowsClose(root: string, taskId: string): Promise<void> {
 }
 
 /**
- * Prompt 194 (Ümit'in isteği: "mycl faz 3 te her bir iş parçası başına süre tahmini versin"): Faz 3'te verilen tahmin koşan
+ * Prompt 194 (Ümit'in isteği: "mygort faz 3 te her bir iş parçası başına süre tahmini versin"): Faz 3'te verilen tahmin koşan
  * kuyruk işinin kaydına yazılır (toplam ve faz başına) ve iz kaydına geçer; kuyruk ve CSV'ler tazelenir. Yazılamazsa görünür.
  */
 async function recordTaskEstimate(root: string, task: TaskQueueItem, items: readonly PhaseEstimate[]): Promise<void> {
@@ -7354,7 +7378,7 @@ async function recordTaskEstimate(root: string, task: TaskQueueItem, items: read
     ts: Date.now(),
     phase: 3,
     event: "work-piece-estimate",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail:
       `task=${task.id}${task.parent_id !== undefined ? ` parent=${task.parent_id} sira=${task.piece_index ?? "?"}/${task.piece_count ?? "?"}` : ""}` +
       ` toplam_ms=${total} proje=${count("project")} benzer=${count("shared")} baslangic=${count("baseline")} atlanacak=${count("skipped")}`,
@@ -7383,7 +7407,7 @@ async function settleSplitParents(projectRoot: string, items: TaskQueueItem[]): 
         ts: now,
         phase: (runtime.state?.current_phase ?? 1) as PhaseId,
         event: "work-split-end",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `parent=${parent.id} sonuc=${outcome} biten=${doneCount}/${total}`,
       }).catch((e) => log.warn("orchestrator", "work-split-end denetim kaydı yazılamadı", e));
       emitChatMessage(
@@ -7443,7 +7467,7 @@ async function notePieceEnd(
     ts: now,
     phase: (runtime.state?.current_phase ?? 1) as PhaseId,
     event: "work-piece-end",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail:
       `piece=${task.id} parent=${task.parent_id ?? task.id} sira=${task.piece_index ?? 1}/${task.piece_count ?? 1} sonuc=${outcome}` +
       ` sure_ms=${elapsedMs ?? "?"} kosu_ms=${runMs ?? "?"} tahmin_ms=${task.estimate_ms ?? "?"}` +
@@ -7544,7 +7568,7 @@ async function driveWorkQueue(rawText: string): Promise<void> {
  * Çalıştırdıysa true, bekleyen iş yoksa/canlı iş varsa false döner.
  *
  * YZLLM 2026-06-15 ("iş listesindekileri sıra sıra pipeline'dan geçirsin sistem;
- * böyle kullanılsın MyCL"): manuel/auto AYRIMI YOK — kaynağı ne olursa olsun
+ * böyle kullanılsın MyGort"): manuel/auto AYRIMI YOK — kaynağı ne olursa olsun
  * (İş Ekle ya da çok-problem intake) bekleyen HER iş sırayla işlenir.
  */
 // ⚡ Paralel küme tek-atış emniyeti (2026-07-16): başarısız kümedeki işler bir daha KÜMEYE girmez
@@ -7564,7 +7588,7 @@ async function batchSkipNotice(reason: string): Promise<void> {
     ts: Date.now(),
     phase: (runtime.state?.current_phase ?? 1) as PhaseId,
     event: "task-batch-skip",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: reason.replace(/\s+/g, " ").slice(0, 200),
   }).catch((e) => log.warn("orchestrator", "task-batch-skip denetim kaydı yazılamadı", e));
 }
@@ -7637,7 +7661,7 @@ async function tryStartTaskBatch(): Promise<boolean> {
     ts: now,
     phase: runtime.state.current_phase,
     event: "task-batch-start",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `n=${candidates.length} ids=${candidates.map((c) => c.task.id.slice(0, 8)).join(",")}`,
   }).catch(() => {});
   _escalateAcceptChain = 0; // per-iş escalate bütçesi (startNextPendingTask sözleşmesiyle aynı)
@@ -7663,7 +7687,7 @@ async function tryStartTaskBatch(): Promise<boolean> {
       ts: Date.now(),
       phase: runtime.state.current_phase,
       event: "task-batch-fallback",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: outcome.reason.slice(0, 180),
     }).catch(() => {});
     return false;
@@ -7739,7 +7763,7 @@ async function leavePieceBatch(root: string, task: TaskQueueItem, reason: string
     ts: Date.now(),
     phase: 8,
     event: "piece-batch-leave",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `piece=${task.id} neden=${reason.replace(/\s+/g, " ").slice(0, 160)}`,
   }).catch((e) => log.warn("orchestrator", "piece-batch-leave denetim kaydı yazılamadı", e));
   await emitQueueChangedFor(root);
@@ -7759,7 +7783,7 @@ async function pieceBatchSkip(root: string, task: TaskQueueItem | undefined, rea
     ts: Date.now(),
     phase: 7,
     event: "piece-batch-skip",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `piece=${task?.id ?? "?"} neden=${reason.replace(/\s+/g, " ").slice(0, 200)}`,
   }).catch((e) => log.warn("orchestrator", "piece-batch-skip denetim kaydı yazılamadı", e));
 }
@@ -7769,7 +7793,7 @@ async function pieceBatchSkip(root: string, task: TaskQueueItem | undefined, rea
  * iş, en çok MAX_BATCH) kapsamlarını var olan hakem önerir, kesin kapı (`shouldParallelize`) ve ardışıklık kuralı (`piecePrefix`)
  * karar verir. Küme kurulursa üyelerin kapsamı kayda yazılır ve güncel kuyruk döner; kurulmazsa null (bugünkü yol, görünür not).
  */
-async function formPieceBatch(cfg: MyclConfig, root: string, task: TaskQueueItem, items: TaskQueueItem[]): Promise<TaskQueueItem[] | null> {
+async function formPieceBatch(cfg: MyGortConfig, root: string, task: TaskQueueItem, items: TaskQueueItem[]): Promise<TaskQueueItem[] | null> {
   const later = items
     .filter(
       (t) =>
@@ -7816,7 +7840,7 @@ async function formPieceBatch(cfg: MyclConfig, root: string, task: TaskQueueItem
     ts: Date.now(),
     phase: 7,
     event: "piece-batch-formed",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: members.map((m) => `${m.task.id.slice(0, 8)}=[${m.scope_paths.join(",")}]`).join(" ").slice(0, 300),
   }).catch((e) => log.warn("orchestrator", "piece-batch-formed denetim kaydı yazılamadı", e));
   emitChatMessage(
@@ -7834,7 +7858,7 @@ async function formPieceBatch(cfg: MyclConfig, root: string, task: TaskQueueItem
  * Ayar kapalı, parça değil, düzeltme kipi ya da küme koşuyorsa bugünkü yol. Üye değilse üyelik denenir. Kümede kodu henüz
  * yazılmayı bekleyecek (Faz 3–7'si bitmemiş) üye varsa bu parça bekler ("stage"); yoksa kümenin kodu şimdi yazılır ("ready").
  */
-async function planPieceBatch(state: State, cfg: MyclConfig): Promise<PieceBatchStep> {
+async function planPieceBatch(state: State, cfg: MyGortConfig): Promise<PieceBatchStep> {
   if (cfg.features.parallel_task_batching !== true || runtime.currentBatch) return { kind: "normal" };
   // Faz 0'ın düzeltme yönlendirmesi (Faz 8 düzeltme kipi) yeni parça kodu değildir.
   if (state.pending_backend_fix || state.fix_checkpoint_ref) return { kind: "normal" };
@@ -7929,7 +7953,7 @@ async function stagePieceCode(state: State, task: TaskQueueItem): Promise<boolea
     ts: Date.now(),
     phase: 8,
     event: "work-piece-staged",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `piece=${task.id} parent=${task.parent_id ?? task.id} sira=${task.piece_index ?? 1}/${task.piece_count ?? 1} spec_chars=${input.spec.length}`,
   }).catch((e) => log.warn("orchestrator", "work-piece-staged denetim kaydı yazılamadı", e));
   emitChatMessage(
@@ -7961,7 +7985,7 @@ async function abandonPieceBatch(root: string, step: { current: TaskQueueItem; s
     ts: Date.now(),
     phase: 8,
     event: "piece-batch-fallback",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: reason.replace(/\s+/g, " ").slice(0, 200),
   }).catch((e) => log.warn("orchestrator", "piece-batch-fallback denetim kaydı yazılamadı", e));
   await emitQueueChangedFor(root);
@@ -7969,13 +7993,13 @@ async function abandonPieceBatch(root: string, step: { current: TaskQueueItem; s
 
 /**
  * Prompt 195: kümenin son üyesi Faz 8'de — bütün üyelerin kodu var olan motorla paralel yazılır. Worktree'ler çalışma ağacının
- * anlık görüntüsünden kurulur (MyCL var olan projede commit atmaz; önceki parçaların arayüz dosyaları da orada). Birleşince birleşik
+ * anlık görüntüsünden kurulur (MyGort var olan projede commit atmaz; önceki parçaların arayüz dosyaları da orada). Birleşince birleşik
  * spec yazılır (ölçüt numaraları kaydırılmış; Faz 9–17 bunu okur), bekleyen üyeler kümenin işleri olarak "running" olur.
  * Motor kodu yazamadıysa "fallback" (çağıran `abandonPieceBatch` + bugünkü Faz 8).
  */
 async function runPieceBatchCode(
   state: State,
-  cfg: MyclConfig,
+  cfg: MyGortConfig,
   step: { current: TaskQueueItem; staged: TaskQueueItem[] },
 ): Promise<{ kind: "fallback"; reason: string } | { kind: "merged"; state: State; files: string[]; check: MergedPiecesCheck }> {
   const root = state.project_root;
@@ -8024,7 +8048,7 @@ async function runPieceBatchCode(
     ts: Date.now(),
     phase: 8,
     event: "piece-batch-code-start",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `n=${members.length} base=${base.ref.slice(0, 12)} ids=${members.map((t) => t.id.slice(0, 8)).join(",")}`,
   }).catch((e) => log.warn("orchestrator", "piece-batch-code-start denetim kaydı yazılamadı", e));
   _escalateAcceptChain = 0;
@@ -8067,7 +8091,7 @@ async function runPieceBatchCode(
       ts: Date.now(),
       phase: 8,
       event: "parallel-module-integrated",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: f,
     }).catch((e) => log.warn("orchestrator", "parallel-module-integrated denetim kaydı yazılamadı", e));
   }
@@ -8115,7 +8139,7 @@ interface MergedPiecesCheck {
  */
 async function checkMergedPieces(
   state: State,
-  cfg: MyclConfig,
+  cfg: MyGortConfig,
   check: MergedPiecesCheck,
 ): Promise<{ ok: true; detail: string } | { ok: false; reason: string; suiteGreen: boolean }> {
   const root = state.project_root;
@@ -8139,7 +8163,7 @@ async function checkMergedPieces(
       ts: Date.now(),
       phase: 8,
       event: AC_EVIDENCE_UNMEASURED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `paralel küme: ${added.reason}`.slice(0, 300),
     }).catch((e) => log.warn("orchestrator", "ac-evidence-unmeasured denetim kaydı yazılamadı", e));
   }
@@ -8193,7 +8217,7 @@ async function debugBatchPieceOnFail(n: PhaseId, reason: string): Promise<boolea
       ts: Date.now(),
       phase: n,
       event: "piece-batch-fail-unattributed",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: hit.kind === "none" ? "kanıt yok" : `parçalar=${hit.taskIds.map((id) => id.slice(0, 8)).join(",")}`,
     }).catch((e) => log.warn("orchestrator", "piece-batch-fail-unattributed denetim kaydı yazılamadı", e));
     return false;
@@ -8205,7 +8229,7 @@ async function debugBatchPieceOnFail(n: PhaseId, reason: string): Promise<boolea
     ts: Date.now(),
     phase: n,
     event: "piece-batch-fail-attributed",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `piece=${hit.taskId} kanıt=${hit.evidence.slice(0, 6).join(",")}`.slice(0, 300),
   }).catch((e) => log.warn("orchestrator", "piece-batch-fail-attributed denetim kaydı yazılamadı", e));
   emitChatMessage(
@@ -8243,7 +8267,7 @@ const REALAPP_FAIL_NOTE_MAX = 1500;
 
 /**
  * YZLLM 2026-07-18 ("kuyrukta 'düştü' işaretleme seçeneğini kaldır. sorunları çözmeye çalışsın.
- * çözemiyorsa bakış açısını değiştirsin. kuralları çiğnemeden çözsün."): MyCL kendi başarısızlığında
+ * çözemiyorsa bakış açısını değiştirsin. kuralları çiğnemeden çözsün."): MyGort kendi başarısızlığında
  * işi ASLA düşürmez — pending'e döndürür (attempts+1 + neden), yeniden denemede ajana FARKLI yaklaşım
  * talimatı verilir. Tavan (MAX_TASK_AUTO_RETRIES) dolunca otomatik seçim durur ama iş kuyrukta GÖRÜNÜR
  * bekler (kaybolmaz; sonsuz döngü/token yakımı da yok). 'dropped' YALNIZ kullanıcı iptalinde kalır.
@@ -8332,7 +8356,7 @@ async function startNextPendingTask(): Promise<boolean> {
       ts: Date.now(),
       phase: (runtime.state.current_phase ?? 1) as PhaseId,
       event: "piece-batch-orphaned",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: orphans.map((o) => o.id.slice(0, 8)).join(","),
     }).catch((e) => log.warn("orchestrator", "piece-batch-orphaned denetim kaydı yazılamadı", e));
     queueItems = await readTasks(root);
@@ -8392,7 +8416,7 @@ async function startNextPendingTask(): Promise<boolean> {
     ts: Date.now(),
     phase: (next.from_phase ?? 1) as PhaseId,
     event: "work-piece-start",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail:
       `piece=${next.id} parent=${next.parent_id ?? next.id} sira=${next.piece_index ?? 1}/${next.piece_count ?? 1} deneme=${attempts + 1}` +
       (next.estimate_ms !== undefined ? ` tahmin_ms=${next.estimate_ms}` : ""),
@@ -8495,11 +8519,11 @@ async function onBatchMaybeComplete(projectRoot: string): Promise<void> {
 }
 
 /**
- * Prompt 220 (deneme 228) + 221: bu isteğin tabanından beri eklenen ve değişen proje dosyaları, MyCL'in kendi yazdıkları elenmiş —
- * tamamlanma kararının dosya durumu kanıtı. Ölçüm VAR OLAN yol (`requestChangedFiles`: istek tabanı; `.mycl`, `error_folder`, ortam
- * ve derleme çıktısı zaten dışarıda). Süzgeç `fileStateEvidenceFiles`: belge tazeleme, kılavuz ve `devs/` (prompt 220) ile MyCL'in
+ * Prompt 220 (deneme 228) + 221: bu isteğin tabanından beri eklenen ve değişen proje dosyaları, MyGort'in kendi yazdıkları elenmiş —
+ * tamamlanma kararının dosya durumu kanıtı. Ölçüm VAR OLAN yol (`requestChangedFiles`: istek tabanı; `.mygort`, `error_folder`, ortam
+ * ve derleme çıktısı zaten dışarıda). Süzgeç `fileStateEvidenceFiles`: belge tazeleme, kılavuz ve `devs/` (prompt 220) ile MyGort'in
  * projeye tek seferlik yazdıkları (prompt 221: Playwright ayarı, E2E bağımlılığı ve kilit dosyası, kapı ayarları, vite eki,
- * `.gitignore`, CSP etiketi — kaynak kapsamı dışı ya da kök ayarı) elenir; MyCL'in imzalı iskelesi (duman testi başka bir test
+ * `.gitignore`, CSP etiketi — kaynak kapsamı dışı ya da kök ayarı) elenir; MyGort'in imzalı iskelesi (duman testi başka bir test
  * klasörüne yazılabilir) içerikten elenir. Taban yoksa ya da ölçüm düşerse undefined (bugünkü yol) ve görünür not (istek başına bir kez).
  */
 async function iterationAgentAuthoredFiles(state: State): Promise<string[] | undefined> {
@@ -8508,7 +8532,7 @@ async function iterationAgentAuthoredFiles(state: State): Promise<string[] | und
   const out: string[] = [];
   for (const f of fileStateEvidenceFiles(files)) {
     const text = await fsReadFile(pathJoin(state.project_root, f), "utf-8").catch(() => null);
-    if (text !== null && isMyclScaffoldContent(text)) continue;
+    if (text !== null && isMyGortScaffoldContent(text)) continue;
     out.push(f);
   }
   return out;
@@ -8566,7 +8590,7 @@ async function onTaskMaybeComplete(projectRoot: string): Promise<void> {
       ts: Date.now(),
       phase: (runtime.state?.current_phase ?? 17) as PhaseId,
       event: "task-completion-refused",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `verdict-not-pass phases=${verdictStop.phases.join(",")} | ${why}`.slice(0, 300),
     }).catch(() => {});
     await returnTaskToPending(projectRoot, doneId, `hüküm PASS değil: ${why}`, { noAutoRetry: why, lastFailMax: 400 });
@@ -8594,7 +8618,7 @@ async function onTaskMaybeComplete(projectRoot: string): Promise<void> {
       ts: Date.now(),
       phase: (runtime.state?.current_phase ?? 17) as PhaseId,
       event: "task-completion-refused",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: completion.reason,
     }).catch(() => {});
     await emitQueueChangedFor(projectRoot);
@@ -8608,7 +8632,7 @@ async function onTaskMaybeComplete(projectRoot: string): Promise<void> {
       ts: Date.now(),
       phase: (runtime.state?.current_phase ?? 17) as PhaseId,
       event: "task-completion-file-evidence",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `files=${files.length} yazma_kaydi=0 | ${files.slice(0, 8).join(", ")}${files.length > 8 ? ` (+${files.length - 8})` : ""}`.slice(0, 400),
     }).catch((e) => log.warn("orchestrator", "task-completion-file-evidence yazılamadı", e));
   }
@@ -8645,7 +8669,7 @@ async function runRealAppGateFailClosed(
       ts: Date.now(),
       phase: 16 as PhaseId,
       event: "realapp-verify-skipped",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: "gate-error",
     }).catch(() => {});
     if (gateErrTaskId) {
@@ -8666,7 +8690,7 @@ async function runRealAppGateFailClosed(
  * değişmedi: iterasyon gate overlay kapısı (fail-closed) → doğrulama özeti → iş "done" damgası → paralel küme → overlay arşivi.
  */
 async function runTaskCompletionSteps(state: State, opts: { devsRecords?: boolean } = {}): Promise<void> {
-  // Prompt 291: açılıştaki "akışı bitmiş iş" yolu MyCL kayıtlarını (devs taşıma, kök şartname) burada yazar; akış sonu prototipten önce yazar.
+  // Prompt 291: açılıştaki "akışı bitmiş iş" yolu MyGort kayıtlarını (devs taşıma, kök şartname) burada yazar; akış sonu prototipten önce yazar.
   if (opts.devsRecords && runtime.config) await refreshDevsRecords(state, runtime.config);
   // İTERASYON GATE OVERLAY KAPISI (Faz C) — gerçek-app kapısının KARDEŞİ; aynı yerde, aynı
   // fail-closed sarmalayıcıyla. Kapı gövdesindeki çıplak await'ler (audit/task-queue) pipeline'ı
@@ -8686,7 +8710,7 @@ async function runTaskCompletionSteps(state: State, opts: { devsRecords?: boolea
       ts: Date.now(),
       phase: 16 as PhaseId,
       event: "overlay-checks-fail",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: "gate-error",
     }).catch(() => {});
     if (ovErrTaskId) {
@@ -8812,7 +8836,7 @@ async function runOverlayGateAtPipelineEnd(state: State): Promise<void> {
       ts: nowTs,
       phase: 16 as PhaseId,
       event: r.event,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: r.detail.slice(0, 200),
     }).catch((e) => log.warn("gate-overlay", "gate denetim kaydi yazilamadi (non-fatal)", e));
   }
@@ -8998,7 +9022,7 @@ async function runRealAppGateAtPipelineEnd(
       ts: nowTs,
       phase: 16 as PhaseId,
       event: "realapp-verify-pass",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${marker.fix_label ?? marker.bug_intent_tr.slice(0, 80)}${result.independentRewrite ? ` (${INDEPENDENT_REWRITE_MARK})` : ""}${verifyTiming}`,
     });
     emitChatMessage(
@@ -9027,7 +9051,7 @@ async function runRealAppGateAtPipelineEnd(
       ts: nowTs,
       phase: 16 as PhaseId,
       event: "realapp-verify-skipped",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `not_applicable_${result.reason}`, // emitVerificationSummary bunu ➖ nötr sınıflar
     });
     emitChatMessage(
@@ -9078,7 +9102,7 @@ async function runRealAppGateAtPipelineEnd(
       ts: nowTs,
       phase: 16 as PhaseId,
       event: "realapp-verify-fail",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail:
         `${result.failSnippet.slice(0, 200)}${runtimeNote ? ` | ${runtimeNote.slice(0, 300)}` : ""}` +
         (backendTail.length > 0 ? ` || backend: ${backendTail.join(" ⏎ ").slice(-700)}` : "") +
@@ -9119,7 +9143,7 @@ async function runRealAppGateAtPipelineEnd(
         ts: Date.now(),
         phase: 16 as PhaseId,
         event: REALAPP_PHASE16_RETURN_EVENT,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `iter=${state.iteration_count ?? 1}${result.evidencePath ? ` kanıt=${result.evidencePath}` : ""}`,
       });
       state = {
@@ -9166,7 +9190,7 @@ async function runRealAppGateAtPipelineEnd(
     ts: nowTs,
     phase: 16 as PhaseId,
     event: "realapp-verify-skipped",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: skipDetail,
   });
   emitChatMessage(
@@ -9197,7 +9221,7 @@ async function releaseTaskOfOtherProject(activeRoot: string): Promise<boolean> {
   _pendingStopReason = null;
   _pendingNoAutoRetry = false;
   // Eski proje klasörü silinmişse yeniden yaratma (kuyruk yazımı klasörü kurar).
-  if (existsSync(pathJoin(oldRoot, ".mycl"))) {
+  if (existsSync(pathJoin(oldRoot, ".mygort"))) {
     await patchTask(oldRoot, id, {
       status: "pending",
       last_fail: "proje değişti — iş yarıda bırakıldı (deneme sayılmadı)",
@@ -9294,7 +9318,7 @@ async function reconcileAndDrainTasks(): Promise<void> {
           ts: Date.now(),
           phase: 1,
           event: "iteration-state-reset",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `terminal_fail task=${id}`,
         }).catch(() => {});
         clearClarifyLog(root); // yarım işin clarify Q&A'sı sonraki denemeye SIZMASIN
@@ -9386,7 +9410,7 @@ async function reconcileAndDrainTasks(): Promise<void> {
 
 /**
  * İş-listesi sürücüsünü "ateşle" (YZLLM 2026-06-15: "iş listesindekileri sıra sıra
- * pipeline'dan geçirsin sistem; böyle kullanılsın MyCL"). Bekleyen iş varsa drain
+ * pipeline'dan geçirsin sistem; böyle kullanılsın MyGort"). Bekleyen iş varsa drain
  * oturumunu aç + uzlaştırmayı tetikle (sistem boşalınca işler; meşgulse reconcile
  * no-op → sonra). İŞ EKLE ile yeni iş geldiğinde + proje açılışında bekleyen iş
  * varsa çağrılır → kullanıcı mesaj göndermeden iş-listesi kendiliğinden işlenir.
@@ -9428,7 +9452,7 @@ async function shouldRunMechanical(
   try {
     // Faz 3 (devs/): codegen-okur per-iter spec (runtime.state modül-seviye). state yoksa kök fallback.
     spec = await fsReadFile(
-      runtime.state ? currentSpecPath(runtime.state) : pathJoin(projectRoot, ".mycl", "spec.md"),
+      runtime.state ? currentSpecPath(runtime.state) : pathJoin(projectRoot, ".mygort", "spec.md"),
       "utf-8",
     );
   } catch (e) {
@@ -9484,7 +9508,7 @@ function phaseOrderGate(req: PhaseEntryRequest, via: string): { from: PhaseId } 
       ts: Date.now(),
       phase: d.start as PhaseId,
       event: PHASE_ORDER_REDIRECT_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `requested=${req.phase} kind=${req.kind} closed_through=${ct} start=${d.start} via=${via}`.slice(0, 300),
     }).catch((e: unknown) => log.warn("orchestrator", "phase-order-redirect yazılamadı", e));
   }
@@ -9585,7 +9609,7 @@ function refuseAdvanceFromPhase0(from: number, via: string): void {
     ts: Date.now(),
     phase: 0,
     event: PHASE_ADVANCE_REFUSED_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `from=${from} via=${via}`.slice(0, 300),
   }).catch((e: unknown) => log.warn("orchestrator", "phase-advance-refused yazılamadı", e));
 }
@@ -9596,6 +9620,9 @@ function refuseAdvanceFromPhase0(from: number, via: string): void {
  * `gated`: çağıran kapıdan zaten geçti (`startPhase`).
  */
 export async function advanceToNextPhase(fromIn: PhaseId, via = "phase-closed", gated = false): Promise<void> {
+  if (runtime.config?.magnitude?.unload_on_phase_change !== false && magnitudeManager.getActiveModelId() !== null) {
+    await magnitudeManager.unload("phase-transition:" + fromIn);
+  }
   let from = fromIn;
   // YZLLM 2026-06-12: pipeline-derinliğini say (özyinelemeli failPhase→advance çağrıları + fazlar arası
   // controller=null boşlukları için). En dış çıkışta (derinlik 0) sistem GERÇEKTEN boşa çıkar → bekleyen
@@ -9632,7 +9659,7 @@ export async function advanceToNextPhase(fromIn: PhaseId, via = "phase-closed", 
   }
   const isTopLevel = _pipelineDepth === 0;
   _pipelineDepth++;
-  if (isTopLevel) _activeFlow = Symbol("mycl-flow");
+  if (isTopLevel) _activeFlow = Symbol("mygort-flow");
   const flowToken = _activeFlow as symbol;
   // MAHKEME fix (reset-kapsam boşluğu): faz `from` ilerliyor (tamamlandı/kabul/mahkeme-suppress/autofix — TÜM advance
   // yolları buradan geçer) → faz-seviyesi döngü sayacını sıfırla. Kanonik tek-nokta: dağınık explicit reset'lerin
@@ -9705,7 +9732,7 @@ export async function advanceToNextPhase(fromIn: PhaseId, via = "phase-closed", 
  */
 async function dispatchRiskFixes(
   stateIn: State,
-  cfg: MyclConfig,
+  cfg: MyGortConfig,
   decisions: { risk: string; decision: string; detail?: string; fix_phase?: string; axis?: string }[],
 ): Promise<{ state: State; stop?: string }> {
   let state = stateIn;
@@ -9718,7 +9745,7 @@ async function dispatchRiskFixes(
   // YABANCI-YAZMA ONAY KAPISI (YZLLM 2026-07-08): entegre (foreign) projede risk-fix'ler VAR OLAN kodu OTONOM
   // değiştiriyor (oto-cevaptan bağımsız + behavior-consent foreign'de erken-return → bugün onaysız). Bu kapı,
   // her fix'in EDD'den dokunacağı mevcut davranışı gösterip kullanıcı onayı ister → yalnız onaylananlar uygulanır.
-  // MyCL projede no-op (kapı origin!=="foreign"da items'ı aynen döndürür) → byte-aynı.
+  // MyGort projede no-op (kapı origin!=="foreign"da items'ı aynen döndürür) → byte-aynı.
   let fixes = fixesAll;
   if (state.origin === "foreign" && fixesAll.length > 0) {
     const items = fixesAll.map((f, i) => {
@@ -9736,7 +9763,7 @@ async function dispatchRiskFixes(
       ts: Date.now(),
       phase: 9,
       event: "foreign-write-consent",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `risk-fix onayı: ${fixes.length}/${fixesAll.length} uygulanacak`,
     }).catch(() => {});
     // hiçbiri onaylanmadı → yabancı kod korunuyor (kapı mesajı yazdı); kaçan bozukluk için test güçlendirmesi yine aşağıda.
@@ -9750,7 +9777,7 @@ async function dispatchRiskFixes(
   }
 
   // 2026-11-28 (prompt 32): paralel risk düzeltme yolu (risk-fix-parallel.ts) SİLİNDİ — kopya hedefi projenin kendi
-  // içindeydi (`.mycl/parallel-fixes`), Node bir klasörü kendi alt klasörüne kopyalamadığı için HER çağrıda hata verip
+  // içindeydi (`.mygort/parallel-fixes`), Node bir klasörü kendi alt klasörüne kopyalamadığı için HER çağrıda hata verip
   // bu seri yola düşüyordu (koşu 31/32/37/38: dokuz denemenin dokuzu).
   // 2026-11-29 (prompt 53): düzeltme şartnamenin kapsam dışı bıraktığı hiçbir şeyi eklemesin (koşu 48: "Giriş olmasın"
   // isteğine karşın risk düzeltmesi oturum çerezi ekledi). Sınır her düzeltme metnine eklenir; bölüm yoksa boş.
@@ -9848,7 +9875,7 @@ async function dispatchRiskFixes(
         ts: Date.now(),
         phase: 9,
         event: "risk-fix-dispatch",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${phaseName} <= test güçlendirme`,
       }).catch(() => {});
       try {
@@ -9893,13 +9920,13 @@ async function dispatchRiskFixes(
       ts: Date.now(),
       phase: 9,
       event: "risk-fix-dispatch",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: many
         ? `${phaseName} <= ${items.length} bulgu: ${items.map((it) => it.detail.slice(0, 60)).join(" | ")}`.slice(0, 300)
         : `${phaseName} <= ${items[0].detail.slice(0, 120)}`,
     }).catch(() => {});
 
-    // Prompt 251 (deneme 273): geçiş kapanışa sarılır. Geçişten sonra MyCL tam takımı koşar; düzeltmeden önceki temele göre yeni
+    // Prompt 251 (deneme 273): geçiş kapanışa sarılır. Geçişten sonra MyGort tam takımı koşar; düzeltmeden önceki temele göre yeni
     // kırılma varsa aynı geçişe kesilmiş hata çıktısıyla döner (en çok 3), sonra sorar. Kırmızı takımla sessizce Faz 10'a geçilmez.
     const fixPass = pass;
     const runOnce = async (returnNote: string): Promise<"changed" | "unchanged"> => {
@@ -9945,7 +9972,7 @@ async function dispatchRiskFixes(
               ts: Date.now(),
               phase: 9,
               event: "risk-fix-closed-by-evidence",
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: `risk ${counter}: ${items.map((it) => it.detail.slice(0, 60)).join(" | ")}`.slice(0, 300),
             }).catch(() => {});
           } else {
@@ -10038,7 +10065,7 @@ async function recordRiskReviewBaseFor(state: State, rounds?: number): Promise<S
     ts: Date.now(),
     phase: 9,
     event: RISK_REVIEW_BASE_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: r.ok ? `ref=${r.ref.slice(0, 12)} files=${r.files} rounds=${keep}` : `error=${r.reason.slice(0, 160)}`,
   }).catch((e) => log.warn("orchestrator", "risk-review-base yazılamadı", e));
   if (!r.ok) {
@@ -10078,7 +10105,7 @@ async function skipPhase9ForTrial(state: State): Promise<void> {
  * üçüncüsü gerekince ya da inceleme koşamazsa görünür not ve `unreviewed` kaydı (hüküm KISMİ). Kullanıcı durdurursa bugünkü
  * durdurma yolu ("stopped"). Bu istekte risk incelemesi koşmadıysa hiçbir şey yapılmaz (bugünkü davranış).
  */
-async function runPostReviewCheck(stateIn: State, cfg: MyclConfig): Promise<"continue" | "fixed" | "stopped"> {
+async function runPostReviewCheck(stateIn: State, cfg: MyGortConfig): Promise<"continue" | "fixed" | "stopped"> {
   // Prompt 281 (deneme 300): hükümden önce onaysız değişmiş eski test geri yüklenir ve takım koşar; kırmızıysa bu gerçek bir
   // gerilemedir: Faz 17 düşer, hata analizi var olan sıralı onarım yoluyla uygulamayı düzeltir (test geri yüklenmiş kalır).
   const restored = await restoreOldTestsAndRerun(stateIn);
@@ -10095,7 +10122,7 @@ async function runPostReviewCheck(stateIn: State, cfg: MyclConfig): Promise<"con
       ts: Date.now(),
       phase: 9,
       event: POST_REVIEW_CHECK_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail,
     }).catch((e) => log.warn("orchestrator", "post-review-check yazılamadı", e));
   // Koşamayan inceleme: görünür satır + kayıt (hüküm KISMİ; neden `postReviewStatus` ile özete taşınır).
@@ -10209,7 +10236,7 @@ async function auditWorkSplit(projectRoot: string, detail: string): Promise<void
     ts: Date.now(),
     phase: 2,
     event: "work-split",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: detail.slice(0, 300),
   }).catch((e) => log.warn("orchestrator", "work-split denetim kaydı yazılamadı", e));
 }
@@ -10234,7 +10261,7 @@ function handOffToPieces(): void {
  * kendi akışında (Faz 3'ten) sorulur. Prompt 194 ek kararı: bölme yalnız paralel çalışma ayarı (`parallel_task_batching`)
  * açıkken yapılır.
  */
-async function runWorkSplitCheckpoint(cfg: MyclConfig): Promise<boolean> {
+async function runWorkSplitCheckpoint(cfg: MyGortConfig): Promise<boolean> {
   // Ümit: "worktree ayarı açıksa işi parçalarına bölsün". Kapalıyken akış bugünkü gibi: kuyruk okuma, model çağrısı, kayıt ve ileti yok.
   if (cfg.features.parallel_task_batching !== true) return true;
   const st = runtime.state;
@@ -10354,7 +10381,7 @@ async function recordWorkPacketCoverage(
       ts: Date.now(),
       phase: 17,
       event: STRUCTURE_PLAN_COVERAGE_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: planDetail,
     }).catch((e) => log.warn("orchestrator", "yapı planı uyum kaydı yazılamadı", e));
     return;
@@ -10365,7 +10392,7 @@ async function recordWorkPacketCoverage(
     ts: Date.now(),
     phase: 17,
     event: "work-packet-coverage",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail,
   }).catch((e) => log.warn("orchestrator", "iş paketi kapsama kaydı yazılamadı", e));
 }
@@ -10380,7 +10407,7 @@ let _structurePlanStep: { stop: boolean } | null = null;
  * Prompt 180: Faz 4 onayından sonra, Faz 5'e geçmeden yapı planı (salt okunur tek çağrı + en çok iki onarım). Soru sorulmaz;
  * plan çıkmazsa `structure-plan-none` + tek sohbet satırı ve akış bugünkü gibi sürer. Adımın koştuğu ve varsa mühür kaydedilir.
  */
-async function runStructureCheckpoint(cfg: MyclConfig): Promise<void> {
+async function runStructureCheckpoint(cfg: MyGortConfig): Promise<void> {
   const st = runtime.state;
   if (!st) return;
   const step = { stop: false };
@@ -10399,7 +10426,7 @@ async function runStructureCheckpoint(cfg: MyclConfig): Promise<void> {
   await saveState(runtime.state);
 }
 
-async function runImpactCheckpoint(cfg: MyclConfig): Promise<boolean> {
+async function runImpactCheckpoint(cfg: MyGortConfig): Promise<boolean> {
   const st = runtime.state;
   const imp = st?.phase3_impact;
   if (!st || !imp || imp.iteration_started_at !== st.iteration_started_at || imp.decision) return true;
@@ -10443,7 +10470,7 @@ async function runImpactCheckpoint(cfg: MyclConfig): Promise<boolean> {
     ts: Date.now(),
     phase: 3,
     event: "phase-3-impact",
-    caller: askedUser ? "user" : "mycl-orchestrator",
+    caller: askedUser ? "user" : "mygort-orchestrator",
     detail:
       `affected=${imp.affected.length} breaks=${esc.breaks} unrequested=${esc.unrequested} ` +
       `escalated=${esc.escalate ? "evet" : "hayır"} decision=${how}${imp.map === "none" ? " harita=yok" : ""}`,
@@ -10453,7 +10480,7 @@ async function runImpactCheckpoint(cfg: MyclConfig): Promise<boolean> {
       ts: Date.now(),
       phase: 3,
       event: packet.kind === "ok" ? "work-packet" : "work-packet-none",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: packet.kind === "ok" ? workPacketDetail(packet.packet) : packet.reason,
     }).catch((e) => log.warn("orchestrator", "iş paketi denetim kaydı yazılamadı", e));
   }
@@ -10573,7 +10600,7 @@ async function refuseFlowEnd(state: State, cur: PhaseId): Promise<void> {
     ts: Date.now(),
     phase: cur,
     event: FLOW_END_REFUSED_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `cur=${cur}`,
   }).catch((e: unknown) => log.warn("orchestrator", "flow-end-refused yazılamadı", e));
 }
@@ -10585,7 +10612,7 @@ async function refuseFlowEnd(state: State, cur: PhaseId): Promise<void> {
  * geçişinde (her geçişte; bayatlık denetimi kaynak değişmediyse çağrı yapmaz) koşar: Faz 10–17 yazılanları da sınar, ek koşu
  * yok. Faz 10 sonrası kodu değiştiren düzeltme dönüşleri yine bu geçişten geçer. Fail-soft (bugünkü gibi görünür uyarı).
  */
-async function refreshDocsBeforeGates(state: State, cfg: MyclConfig): Promise<void> {
+async function refreshDocsBeforeGates(state: State, cfg: MyGortConfig): Promise<void> {
   const approvedChanges = () => approvedSpecChanges(state); // prompt 291: eski değeri söyleyen belge metni de düzelsin
   const docs = await refreshDocsIfStale(state, cfg, { origin: "pipeline-end", approvedChanges }).catch((e: unknown) => {
     log.warn("orchestrator", "living-docs update failed (non-fatal)", e);
@@ -10598,12 +10625,12 @@ async function refreshDocsBeforeGates(state: State, cfg: MyclConfig): Promise<vo
 }
 
 /**
- * I/O (prompt 291, deneme 314): istek sonunda MyCL'in kendi kayıtları — `devs/_pending/<ts>/` iş birimi klasörlerine taşınır,
- * kök şartname (`.mycl/spec.md`) ve birim şartnameleri tazelenir. Projenin uygulama dosyası değildir; kapıların okuduğu bir şey
+ * I/O (prompt 291, deneme 314): istek sonunda MyGort'in kendi kayıtları — `devs/_pending/<ts>/` iş birimi klasörlerine taşınır,
+ * kök şartname (`.mygort/spec.md`) ve birim şartnameleri tazelenir. Projenin uygulama dosyası değildir; kapıların okuduğu bir şey
  * yazmaz. Tamamlanma kuyruğunun (`runTaskCompletionSteps`) başında koşar; akış sonu ve açılış yolu ikisi de oradan geçer: deneme 314'te 7 günlük iş tamamlanma adımında
  * kesilmiş, açılış yolu bu adımları koşmadığı için şartname `_pending`de, kök şartname "10 gün"de kalmıştı. Fail-soft.
  */
-async function refreshDevsRecords(state: State, cfg: MyclConfig): Promise<void> {
+async function refreshDevsRecords(state: State, cfg: MyGortConfig): Promise<void> {
   const devsOutcome = await finalizeDevsArtifacts(state).catch((e: unknown) => {
     log.warn("orchestrator", "devs finalize failed (non-fatal)", e);
     return null;
@@ -10614,10 +10641,10 @@ async function refreshDevsRecords(state: State, cfg: MyclConfig): Promise<void> 
 }
 
 /**
- * I/O (prompt 291): hükümden sonra, prototip görüntüsünden önce MyCL kayıtları (`refreshDevsRecords`), sonra prototip görüntüsü:
+ * I/O (prompt 291): hükümden sonra, prototip görüntüsünden önce MyGort kayıtları (`refreshDevsRecords`), sonra prototip görüntüsü:
  * prototip parmak izi kök şartnameyi okur, bu yüzden eski sırada önce yazılır. Belge kapılardan sonra yeniden yazılmaz.
  */
-async function recordsThenPrototype(state: State, cfg: MyclConfig, endVerdict: HarnessVerdict | null): Promise<void> {
+async function recordsThenPrototype(state: State, cfg: MyGortConfig, endVerdict: HarnessVerdict | null): Promise<void> {
   await refreshDevsRecords(state, cfg);
   await snapshotPrototype(state, endVerdict ? { verdict: endVerdict.verdict } : undefined);
 }
@@ -10643,7 +10670,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
   // Müfettiş B1: cfg `let` — Faz 13 güvenlik döngüsünde config yeniden yüklenirse (runtime.config
   // YENİDEN yükler) bu referans TAZELENMELİ; aksi halde runGateAutofix(state, cfg) STALE Claude config'le çalışıp
   // tekrar account-error verir.
-  let cfg: MyclConfig = runtime.config;
+  let cfg: MyGortConfig = runtime.config;
   let cur: PhaseId = from;
   // v15.9: değişen-kapsam bir kez hesaplanır (ilk mekanik fazda); scoped-touch
   // modunda scope'lanamayan sistem-gate'leri atlanır.
@@ -10719,7 +10746,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
       // Prototip-cache (item 4): koşu YEŞİL (gate-fail yok) + stack biliniyorsa baseline
       // dosyalarını golden prototip olarak kaydet (bu stack'te sonraki proje hızlı başlasın).
       // Non-blocking — snapshotPrototype kendi içinde yeşil/stack kontrolü yapar + throw etmez.
-      await recordsThenPrototype(state, cfg, endVerdict); // prompt 291: belge bayatlık notu, MyCL kayıtları, sonra prototip (eski sıra)
+      await recordsThenPrototype(state, cfg, endVerdict); // prompt 291: belge bayatlık notu, MyGort kayıtları, sonra prototip (eski sıra)
       // Faz-Katkı Mahkemesi (YZLLM 2026-06-22): her fazın bu koşuya katkı yüzdesini mahkeme değerlendirip
       // Türkçe rapor chat'e basar → kullanıcı gereksiz fazı görüp KENDİ budar. Flag-gated + fail-soft.
       await runPhaseContributionReport(state, cfg).catch((e: unknown) =>
@@ -10775,7 +10802,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
           ts: Date.now(),
           phase: 5,
           event: "request-base-stop",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: baseGate.reason.slice(0, 200),
         }).catch((e) => log.warn("orchestrator", "request-base-stop yazılamadı", e));
         await failPhase(5 as PhaseId, {
@@ -10852,14 +10879,14 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
         ts: Date.now(),
         phase: 6,
         event: "phase-6-skipped-integrate",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: "origin=foreign → entegre modunda UI incelemesi atlanır",
       });
       await appendAuditModule(state.project_root, {
         ts: Date.now(),
         phase: 6,
         event: "phase-6-complete",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       emitChatMessage(
         "system",
@@ -10893,7 +10920,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
           ts: Date.now(),
           phase: next,
           event: "fix-return-skip",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `failed_phase=${state.fix_return?.failed_phase ?? "?"} skip=${state.fix_return?.skip_phases.join(",") ?? ""}`,
         }).catch(() => {});
         emitPhaseChanged(next, next, "complete");
@@ -10926,7 +10953,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
         ts: Date.now(),
         phase: next,
         event: "phase-7-scope-forced",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `has_database=true schema=absent needed_phases=${state.needed_phases?.join(",") ?? ""}`,
       }).catch(() => {});
     }
@@ -10935,14 +10962,14 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
         ts: Date.now(),
         phase: next,
         event: `phase-${next}-skipped-by-scope`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `needed_phases=${state.needed_phases?.join(",") ?? ""}`,
       });
       await appendAuditModule(state.project_root, {
         ts: Date.now(),
         phase: next,
         event: `phase-${next}-complete`,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
       });
       emitChatMessage("system", `Faz ${next} atlandı — bu iterasyonda gerekli değil.`);
       log.info("orchestrator", "phase skipped by scope", { phase: next });
@@ -11187,7 +11214,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
           ts: Date.now(),
           phase: 5,
           event: "ui-tweak-no-change",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: `istekten değişiklik çıkmadı, kaynak dosyalar aynı — "${askedFor.slice(0, 120)}"`,
         }).catch(() => {});
         emitChatMessage(
@@ -11315,7 +11342,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
       // Davranış-onay kapısı: var olan davranışı değiştirmeden önce kullanıcıya tek tek sor
       // (Faz 8 codegen BAŞLAMADAN). "Dur" derse pipeline durur (kullanıcı spec'i gözden geçirecek).
       if (!(await runBehaviorConsentGate(state, cfg))) return;
-      // EDD (foreign): mevcut-davranış haritasını Faz 8 codegen notuna kur (consent kapısından hemen sonra; MyCL
+      // EDD (foreign): mevcut-davranış haritasını Faz 8 codegen notuna kur (consent kapısından hemen sonra; MyGort
       // kökeninde no-op). Codegen var olan kodu bilerek değiştirir (kanıtlı boşluk kapatma). Best-effort — bloke etmez.
       await attachEddCodegenNote(state);
       // Prompt 195: paralel kümedeki parça. Davranış onayı ve EDD notu yukarıda her parçada bugünkü gibi alındı; notlar parçanın
@@ -11363,7 +11390,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
             ts: Date.now(),
             phase: 8,
             event: "phase-8-complete",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `parallel_pieces=${pieceStep.staged.length + 1} files=${merged.files.length} ${gate.detail}`,
           });
           await recordPhaseComplete(8);
@@ -11477,14 +11504,14 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
           ts: Date.now(),
           phase: next,
           event: skipEvent,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: skipText.detail,
         });
         await appendAuditModule(state.project_root, {
           ts: Date.now(),
           phase: next,
           event: `phase-${next}-complete`,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
         });
         emitChatMessage("system", skipText.message);
         cur = next;
@@ -11541,14 +11568,14 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
           ts: Date.now(),
           phase: next,
           event: `phase-${next}-skipped`,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           detail: "scoped_run: tüm-sistem gate, tam taramada koşar",
         });
         await appendAuditModule(state.project_root, {
           ts: Date.now(),
           phase: next,
           event: `phase-${next}-complete`,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
         });
         emitChatMessage(
           "system",
@@ -11611,7 +11638,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
           ts: Date.now(),
           phase: 17,
           event: "phase-17-complete",
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
           ...(partial ? { detail: "soft_complete_after_fail" } : {}),
         });
         // Son faz → "sonraki faz" yeşil-sinyali gelmez (sidebar mavi kalıyordu). Temiz→yeşil, değilse→error.
@@ -11687,7 +11714,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
           ts: Date.now(),
           phase: next,
           event: `phase-${next}-complete`,
-          caller: "mycl-orchestrator",
+          caller: "mygort-orchestrator",
         });
         // pass/skip mesajını runner zaten yazdı (Türkçe). v15.8 (2026-05-30):
         // Faz 16 (E2E) geçtiyse "geçti" yeterli değil — gerçekten ne
@@ -11796,7 +11823,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
               ts: Date.now(),
               phase: 13,
               event: "phase-13-complete",
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: "gate_autofix_resolved",
             });
             gateFailStreak.delete(13); // gate kendi içinde çözüldü (ilerleme) → döngü sayacı sıfır.
@@ -11836,7 +11863,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
                     },
                     guard: () => runRegressionGuard(state, cfg, 13, rgBase13),
                     record: (event, detail) =>
-                      appendAuditModule(state.project_root, { ts: Date.now(), phase: 13, event, caller: "mycl-orchestrator", detail }).catch(() => {}),
+                      appendAuditModule(state.project_root, { ts: Date.now(), phase: 13, event, caller: "mygort-orchestrator", detail }).catch(() => {}),
                   })
                 : null;
             if (ret13 && ret13.kind !== "resolved") {
@@ -11949,7 +11976,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
             ts: Date.now(),
             phase: next,
             event: `phase-${next}-complete`,
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: "mahkeme_false_positive_suppressed",
           });
           emitChatMessage(
@@ -11988,7 +12015,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
               ts: Date.now(),
               phase: next,
               event: "mahkeme-escalate-fix-attempt",
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: (gateLoopEscalateRuling?.summary ?? "").slice(0, 300),
             }).catch(() => {});
           } else {
@@ -12047,7 +12074,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
             ts: Date.now(),
             phase: next,
             event: "mahkeme-escalate-fix-result",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `${passed ? "pass" : "fail"} reason=${reason}${passed ? "" : ` reverted=${reverted}`}`,
           }).catch(() => {});
           emitChatMessage(
@@ -12103,7 +12130,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
               ts: Date.now(),
               phase: next,
               event: `phase-${next}-complete`,
-              caller: "mycl-orchestrator",
+              caller: "mygort-orchestrator",
               detail: "gate_autofix_resolved",
             });
             gateFailStreak.delete(next); // gate kendi içinde çözüldü (ilerleme) → döngü sayacı sıfır.
@@ -12146,7 +12173,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
                       },
                       guard: () => runRegressionGuard(state, cfg, next, rgBase),
                       record: (event, detail) =>
-                        appendAuditModule(state.project_root, { ts: Date.now(), phase: next, event, caller: "mycl-orchestrator", detail }).catch(() => {}),
+                        appendAuditModule(state.project_root, { ts: Date.now(), phase: next, event, caller: "mygort-orchestrator", detail }).catch(() => {}),
                       ask: askConsentChoice,
                     })
                   : null;
@@ -12200,7 +12227,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
       }
       // Gerçek mekanik fail → güvenlik (Faz 13) gibi investigate+solve akışına gider: failPhase → gerçek stderr ile
       // analiz → en iyi çözümü otomatik uygula. Döngü-kıran (aynı hata 2× → kullanıcıya sor; non-blocking'de
-      // "kuyruğa al, devam et" seçeneği var → takılma yok). MyCL'in KENDİ bozuk aracı zaten yukarıda skip edildi.
+      // "kuyruğa al, devam et" seçeneği var → takılma yok). MyGort'in KENDİ bozuk aracı zaten yukarıda skip edildi.
       const mechHolder: FailReasonHolder = {
         lastFailReason:
           `Faz ${next} (${phaseLabelTR(next, spec)}) başarısız.` +
@@ -12257,7 +12284,7 @@ async function flushActivePhaseCost(projectRoot: string): Promise<void> {
       phase: prevCost.phase as PhaseId,
       iteration: prevCost.iteration,
       // Faz süresi (ms): kova başlangıcından şimdiye, ANCAK faz-içi askq-bekleme
-      // (kullanıcının soruya cevap verme süresi — MyCL çalışması değil) düşülür
+      // (kullanıcının soruya cevap verme süresi — MyGort çalışması değil) düşülür
       // (YZLLM 2026-06-17 token çizelgesi). Math.max(0, …): negatif olmasın (defansif).
       ...(prevCost.started_at
         ? { duration_ms: Math.max(0, Date.now() - prevCost.started_at - prevCost.askqWaitMs) }
@@ -12455,7 +12482,7 @@ async function enqueueSystemFixTask(
 
 
 /**
- * Prompt 69 (koşu 59): Faz 9 sonrasındaki faz içi düzeltme dosya değiştirip kapı geçtiyse, sonraki faza geçmeden MyCL'in
+ * Prompt 69 (koşu 59): Faz 9 sonrasındaki faz içi düzeltme dosya değiştirip kapı geçtiyse, sonraki faza geçmeden MyGort'in
  * başlattığı uygulamayı güncel hâliyle yeniden başlat (karar saf `restartAfterFixStep`'te). Yeni bir kapı DEĞİL: başlatma
  * düşerse görünür yazılır, akış sürer (sonraki gerçek uygulama doğrulaması hükmü verir). Sonuç denetim kaydına bir satır
  * (`app-restart-after-fix`; `-fail` soneki bilerek yok — faz kapısının sonucu değil).
@@ -12488,7 +12515,7 @@ async function lateFixRecheck(
       ts: Date.now(),
       phase,
       event: "late-fix-recheck",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `phase=${phase} files=${step.productFiles.join(",").slice(0, 300)}`,
     }).catch(() => {});
     emitChatMessage("system", `🔁 Faz ${phase}'in düzeltmesi ürün dosyasına dokundu (${files}) — önceki kesin kapılar Faz 10'dan yeniden koşuyor.`);
@@ -12498,7 +12525,7 @@ async function lateFixRecheck(
     ts: Date.now(),
     phase,
     event: "late-fix-recheck-refused",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `phase=${phase} files=${step.productFiles.join(",").slice(0, 300)}`,
   }).catch(() => {});
   emitChatMessage(
@@ -12538,7 +12565,7 @@ async function restartAppAfterInPhaseFix(
     ts: Date.now(),
     phase,
     event: "app-restart-after-fix",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail:
       (r.ok ? `restarted port=${r.port ?? "?"} files=${editedFiles.length}` : `not restarted: ${reason}`) +
       ` old_remaining=${r.remainingOld ?? "unknown"}`,
@@ -12576,10 +12603,10 @@ async function ensureAppForRealAppStep(
     return null;
   }
   const dev = await ensureDevServerForReview(state, runtime.config, { openBrowser: false, phaseLabel: `Faz ${phase}` });
-  // Sayfa ölçümü (perf-web) sabit bir port listesi dener; açılan portu MyCL'in kendi kaydına yaz ki önce o denensin
+  // Sayfa ölçümü (perf-web) sabit bir port listesi dener; açılan portu MyGort'in kendi kaydına yaz ki önce o denensin
   // (Django 8000, Flask 5000… listede yok — inceleme bulgusu). Stack'e bağlı değil.
   if (dev.ok && typeof dev.port === "number") {
-    await import("node:fs/promises").then((m) => m.writeFile(pathJoin(state.project_root, ".mycl", "app-port"), `${dev.port}\n`, "utf-8")).catch((e: unknown) =>
+    await import("node:fs/promises").then((m) => m.writeFile(pathJoin(state.project_root, ".mygort", "app-port"), `${dev.port}\n`, "utf-8")).catch((e: unknown) =>
       log.warn("orchestrator", "app-port yazılamadı", e),
     );
   }
@@ -12595,7 +12622,7 @@ async function ensureAppForRealAppStep(
     ts: Date.now(),
     phase,
     event: dev.ok ? "app-open-ready" : "app-open-unavailable",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: dev.ok ? (dev.alreadyAlive ? "already_alive" : `started port=${dev.port ?? "?"}`) : reason,
   }).catch(() => {});
   if (!dev.ok) {
@@ -12619,7 +12646,7 @@ async function ensureAppForRealAppStep(
  */
 async function runPhase17Pentest(
   state: State,
-  _config: MyclConfig,
+  _config: MyGortConfig,
 ): Promise<{ status: PhaseStatus; partial: boolean }> {
   // YZLLM kararı 2026-08-03 (urun amaci: "hicbir katmanda guvenlik acigi olmasin"): sizma testi OTOMATIK
   // kosar — ama HIZLI profille. 2026-06-22'de makine yuku nedeniyle kaldirilmisti; geriye kosulsuz
@@ -12649,7 +12676,7 @@ async function runPhase17Pentest(
             ts: Date.now(),
             phase: 17,
             event: "security-tool-install",
-            caller: "mycl-orchestrator",
+            caller: "mygort-orchestrator",
             detail: `${b} ${ok ? "installed" : "failed"} (for phase-17)`,
           }),
       });
@@ -12677,7 +12704,7 @@ async function runPhase17Pentest(
       ts: Date.now(),
       phase: 17,
       event: "phase-17-skipped",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: decision.auditDetail,
     }).catch(() => {});
     emitChatMessage("system", decision.userMsg);
@@ -12702,7 +12729,7 @@ async function runPhase17Pentest(
       ts: Date.now(),
       phase: 17,
       event: "phase-17-skipped",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       // İlerleme (prompt 36): "yüzde kaçı tamamlandı (a/b istek)" kayda da düşer; okunamazsa bugünkü hâli.
       // Prompt 109: işletim sisteminin durdurduğu nuclei `killed_at_start` ayrıntısıyla (hüküm `blockedTools` ile sayar).
       detail: pentestFailureDetail(res),
@@ -12773,7 +12800,7 @@ async function handleRunFullTestRequest(): Promise<void> {
     return;
   }
   // MAHKEME CRITICAL (2026-07-16): Faz 6 incelemesi PARKTAYKEN Full Test görsel çekimleri
-  // `.mycl/visual-pending`'i EZİYORDU → onayda kullanıcının gördüğü değil Full Test'in çektiği
+  // `.mygort/visual-pending`'i EZİYORDU → onayda kullanıcının gördüğü değil Full Test'in çektiği
   // görüntüler taban oluyordu. Parktayken görünür engelle (önce incelemeyi bitir).
   if (runtime.state.pending_ui_review) {
     emitChatMessage(
@@ -12871,7 +12898,7 @@ async function handleRunMaintenanceRequest(): Promise<void> {
 /**
  * Faz 0 düzeltme planını yeni istek olarak açar: kapsamlı plan (full-stack, new-iteration) ve prompt 257'den beri hiçbir faz
  * kapanmamış, canlı istek yokken yönlendiricinin reddettiği plan. `headline` sohbete, `reason` karar kaydına gider.
- * GUARDRAIL 2 (YZLLM 2026-06-10): bu MyCL'in KENDİ otomatik düzeltmesi — KULLANICI feature isteği DEĞİL. Eskiden fixPayload
+ * GUARDRAIL 2 (YZLLM 2026-06-10): bu MyGort'in KENDİ otomatik düzeltmesi — KULLANICI feature isteği DEĞİL. Eskiden fixPayload
  * "Fix request: ..." Faz 1'e gidip "Kullanıcı X istiyor" diye FABRİKLENİYORDU. Artık intent açıkça işaretli: ajan bunu
  * "uygulanan düzeltme" diye betimler, asla "kullanıcı istiyor" demez.
  */
@@ -12886,7 +12913,7 @@ async function openFixAsNewRequest(headline: string, reason: string, fixPayload:
   };
   await saveState(runtime.state);
   const autoFixIntent =
-    `[MyCL AUTOMATED FIX — NOT a user feature request. Describe this as a fix being applied to resolve a ` +
+    `[MyGort AUTOMATED FIX — NOT a user feature request. Describe this as a fix being applied to resolve a ` +
     `failed pipeline phase; NEVER phrase it as "the user wants ...".]\n\n${fixPayload}`;
   await executeAgentDecision({ action: "develop_new_or_iter", reason, topic_slug: "debug-full-stack-fix" }, autoFixIntent);
 }
@@ -12911,7 +12938,7 @@ export async function handleAskqAnswer(
     return;
   }
 
-  // ── YABANCI-YAZMA ONAYI (YZLLM 2026-07-08): entegre projede MyCL var olan kodu değiştirmeden önce onay. Kendi id
+  // ── YABANCI-YAZMA ONAYI (YZLLM 2026-07-08): entegre projede MyGort var olan kodu değiştirmeden önce onay. Kendi id
   // öneki (foreign_write_consent_*) → kapının bellekteki çözücüsünü tetikler; diğer dallara DÜŞMEZ.
   if (isForeignWriteConsentAskqId(id)) {
     resolveForeignWriteConsent(id, selectedText);
@@ -13030,7 +13057,7 @@ export async function handleAskqAnswer(
         runSemgrepScans(st),
         runDast(st, { updateTemplates: true }), // ANA: autologin AÇIK → korumalı route'lar taranır
       ]).finally(() => setPentestActive(false));
-      // LOGIN modülünü autologin BYPASS'lamadan test et (YZLLM): ikinci pass anonim (mycl_no_autologin)
+      // LOGIN modülünü autologin BYPASS'lamadan test et (YZLLM): ikinci pass anonim (mygort_no_autologin)
       // → gerçek login/auth akışı bir saldırgan gözüyle taranır. Ana taramadan SONRA (dev server'ı
       // aynı anda iki crawl ile boğma).
       setPentestActive(true);
@@ -13056,7 +13083,7 @@ export async function handleAskqAnswer(
         ts: Date.now(),
         phase: st.current_phase,
         event: res.ok ? "dast-run-complete" : "dast-run-failed",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail:
           res.findings_count !== undefined
             ? `findings=${res.findings_count}`
@@ -13142,7 +13169,7 @@ export async function handleAskqAnswer(
         ts: Date.now(),
         phase: st.current_phase,
         event: report.ok ? "full-test-run-complete" : "full-test-run-failed",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: report.sections.map((s) => `${s.id}=${s.status}`).join(" "),
       }).catch(() => {});
       // Düşen çekirdek bölümler → iş kuyruğuna görünür fix işi (DAST bulgu deseni).
@@ -13276,7 +13303,7 @@ export async function handleAskqAnswer(
         ts: Date.now(),
         phase: st.current_phase,
         event: ok ? "maintenance-run-complete" : "maintenance-run-failed",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: report.sections.map((s) => `${s.id}=${s.status}`).join(" ") + ` fulltest=${report.fullTest.ok}`,
       }).catch(() => {});
       // Bulgular → kuyruk (source:"maintenance"): audit kırmızı + SAST etiketleri + Full Test düşenleri.
@@ -13480,7 +13507,7 @@ export async function handleAskqAnswer(
       return;
     }
     // FIX D (YZLLM 2026-07-01: "kabul edilen bulgu bir daha sorulmasın"): KALICI kabul. Bu gate-fail'e neden olan
-    // tech-debt bulgularını (dosya+kategori+snippet) `.mycl/accepted-findings.jsonl`'e yaz → sonraki iterasyonda
+    // tech-debt bulgularını (dosya+kategori+snippet) `.mygort/accepted-findings.jsonl`'e yaz → sonraki iterasyonda
     // kapı ARTIK işaretlemez → aynı-soru döngüsü KALICI kırılır. GÖRÜNÜR + geri-alınabilir (satır sil = yeniden aktif).
     if (sel === OPT_ACCEPT_PERMANENT) {
       const p = cached.phase as PhaseId;
@@ -13517,7 +13544,7 @@ export async function handleAskqAnswer(
         wrote > 0
           ? `✅ ${wrote} bulgu KALICI kabul edildi — kapı (Faz 8 + Faz 9) bir daha işaretlemeyecek:\n` +
               acceptedList.map((a) => `  • ${a.file} — ${a.category}`).join("\n") +
-              `\nGeri almak için: .mycl/accepted-findings.jsonl ilgili satırı sil.`
+              `\nGeri almak için: .mygort/accepted-findings.jsonl ilgili satırı sil.`
           : `✅ Bulgu kabul edildi — akış devam ediyor. (Kalıcı işaretlenebilir tech-debt bulgusu bulunamadı; ` +
               `sonraki iterasyonda aynı gate tekrar çıkarsa gerçek bir sorun olabilir.)`,
       );
@@ -13557,11 +13584,11 @@ export async function handleAskqAnswer(
       (selIdx >= 0 ? cached.solutions_en?.[selIdx] : undefined) ?? (await toEnglishForMain(sel));
     const solutionsEn = cached.solutions_en ?? (await Promise.all(cached.solutions_tr.map((s2) => toEnglishForMain(s2))));
     if (cached.sig) recordSolutionChoice(cached.phase, cached.sig, selEn);
-    // Prompt 283: "test yanlış" ve test MyCL'in bu istekte yazdığı doğrulama testi → uygulamaya dokunulmaz, test kaldırılır, faz yeniden koşar.
+    // Prompt 283: "test yanlış" ve test MyGort'in bu istekte yazdığı doğrulama testi → uygulamaya dokunulmaz, test kaldırılır, faz yeniden koşar.
     if (await retireWrongVerifySpec(runtime.state, findingOfSelection(cached.findings, sel, selEn), cached.phase)) return startPhase(cached.phase, WRONG_VERIFY_SPEC_RETIRED_EVENT);
     // Diğer her seçim ("Çöz" jeneriği veya somut bir çözüm metni) → mevcut debug
     // akışı (Faz 0 / debug_triage). Kullanıcıya TR gösterilir; main'e EN gider.
-    // Prompt 271: MyCL'in kendi seçtiği onarım sohbete yazılmaz (seçim `error-analysis` denetim kaydında).
+    // Prompt 271: MyGort'in kendi seçtiği onarım sohbete yazılmaz (seçim `error-analysis` denetim kaydında).
     if (!_autoAnsweredAskqIds.has(id)) emitChatMessage("system", `🔧 Çözüm uygulanıyor: **${sel}** — debug akışı (Faz 0) başlatılıyor.`);
     const bugReport =
       `Phase ${cached.phase} failed.\nChosen fix direction: ${selEn}` +
@@ -13577,8 +13604,8 @@ export async function handleAskqAnswer(
       solutions: solutionsEn,
       user_selected: selEn,
       failed_phase: cached.phase,
-      // Prompt 265: seçimi MyCL kendisi yaptıysa (otomatik cevap) bu kullanıcının seçimi sayılmaz — emin olmayan teşhis sorulur.
-      ...(_autoAnsweredAskqIds.has(id) ? { selected_by_mycl: true } : {}),
+      // Prompt 265: seçimi MyGort kendisi yaptıysa (otomatik cevap) bu kullanıcının seçimi sayılmaz — emin olmayan teşhis sorulur.
+      ...(_autoAnsweredAskqIds.has(id) ? { selected_by_mygort: true } : {}),
     });
     return;
   }
@@ -13751,7 +13778,7 @@ export async function handleAskqAnswer(
   // Sidebar faz tıklama askq cevabı: runtime.pendingPhaseRun ile eşleşirse
   // tek deterministik mod (advance) — pipeline her zaman ilerlesin.
   // v15.7 (2026-05-28): "Sadece Çalıştır" askq'dan kaldırıldı. Kullanıcı
-  // kuralı: "faz geçişlerini deterministik yapalım. mycl studio geçsin
+  // kuralı: "faz geçişlerini deterministik yapalım. mygort studio geçsin
   // sıradaki faza." (Prompt 256: eski "yalnız çalıştır" kod yolu silindi.)
   if (runtime.pendingPhaseRun && runtime.pendingPhaseRun.askqId === id) {
     const sel = (Array.isArray(selected) ? selected[0] : selected) ?? "";
@@ -13859,7 +13886,7 @@ export async function handleAskqAnswer(
         ts: Date.now(),
         phase: routeGate.rerun as PhaseId,
         event: FIX_ROUTE_REFUSED_EVENT,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `kind=${kind} target=${routeGate.target} closed_through=${clampClosedThrough(runtime.state.closed_through)} rerun=${routeGate.rerun} failed=${pending.from_failed_phase ?? "?"} label="${selected.label.slice(0, 80)}"`,
       }).catch((e: unknown) => log.warn("orchestrator", "fix-route-refused yazılamadı", e));
       // Prompt 257: hiçbir faz kapanmamış ve canlı istek yokken düşen faz Faz 1'dir; Faz 1'i yeniden çalıştırmak yer tutucu bir
@@ -13872,7 +13899,7 @@ export async function handleAskqAnswer(
       if (routeGate.rerun === 1 && noLiveRequest) {
         await openFixAsNewRequest(
           `🔧 Faz 1 henüz kapanmadı ve açık bir istek yok; düzeltme (**${selected.label}**) yeni bir istek olarak açılıyor.`,
-          `MyCL kendi düzeltmesini (${kind}) yeni istek olarak açıyor: Faz 1 kapanmadı ve açık istek yok (kullanıcı isteği değil).`,
+          `MyGort kendi düzeltmesini (${kind}) yeni istek olarak açıyor: Faz 1 kapanmadı ve açık istek yok (kullanıcı isteği değil).`,
           fixPayload,
         );
         return;
@@ -13934,12 +13961,12 @@ export async function handleAskqAnswer(
     }
     // Otomatik seçim (auto_selected_label) audit'te dürüstçe orchestrator olarak görünür.
     const autoSelected = pending.auto_selected_label === selectedText;
-    const quietFix = autoSelected && !!pending.from_error_analysis; // prompt 271: MyCL'in kendi onarımı → teknik satırlar sohbete yazılmaz
+    const quietFix = autoSelected && !!pending.from_error_analysis; // prompt 271: MyGort'in kendi onarımı → teknik satırlar sohbete yazılmaz
     await appendAuditModule(runtime.state.project_root, {
       ts: Date.now(),
       phase: 0,
       event: "debug-fix-selected",
-      caller: autoSelected ? "mycl-orchestrator" : "user",
+      caller: autoSelected ? "mygort-orchestrator" : "user",
       detail: `label="${selected.label}" kind=${kind}${planKindMissing ? " (defaulted)" : ""}${autoSelected ? " (auto)" : ""} plan_len=${selected.planSummary.length}`,
     });
     // v15.10: fix-güvenlik katmanı TÜM kod fix'lerine (backend + UI). Kod
@@ -13961,7 +13988,7 @@ export async function handleAskqAnswer(
           "📌 Fix öncesi checkpoint alındı — regresyonda otomatik geri alınabilir; mekanik kalite gate'leri değişen dosyalara odaklanacak (scoped).",
         );
       } else {
-        // Git yok/kirli → scoped-gate yok AMA yine de geri-alınabilir yedek al (.mycl/backups).
+        // Git yok/kirli → scoped-gate yok AMA yine de geri-alınabilir yedek al (.mygort/backups).
         await snapshotBeforeAutofix(runtime.state.project_root, Date.now());
       }
     }
@@ -14031,8 +14058,8 @@ export async function handleAskqAnswer(
     } else {
       // full-stack veya new-iteration — kapsamlı değişiklik, yeni iterasyon (GUARDRAIL 2: `openFixAsNewRequest`).
       await openFixAsNewRequest(
-        `🔧 Kapsamlı düzeltme (MyCL — pipeline hatasını gidermek için): **${selected.label}**\n\nYeni iterasyon olarak uygulanıyor.`,
-        `MyCL kendi düzeltmesini kapsamlı (${kind}) olduğu için yeni iterasyon olarak uyguluyor (kullanıcı isteği değil).`,
+        `🔧 Kapsamlı düzeltme (MyGort — pipeline hatasını gidermek için): **${selected.label}**\n\nYeni iterasyon olarak uygulanıyor.`,
+        `MyGort kendi düzeltmesini kapsamlı (${kind}) olduğu için yeni iterasyon olarak uyguluyor (kullanıcı isteği değil).`,
         fixPayload,
       );
     }
@@ -14077,7 +14104,7 @@ function phaseLabelTR(phaseId: number, spec: PhaseSpec): string {
 }
 
 /**
- * Foreign proje + Faz 5 (orkestratörün "çalıştır" niyeti eşlemesi) + `.mycl/spec.md` YOK = "var olan uygulamayı
+ * Foreign proje + Faz 5 (orkestratörün "çalıştır" niyeti eşlemesi) + `.mygort/spec.md` YOK = "var olan uygulamayı
  * ÇALIŞTIR" (UI codegen DEĞİL). Foreign proje EDD ile entegre olur, Faz 4 spec.md YAZMAZ → Faz 5 codegen'in ön
  * koşulu (spec) hiç yoktur → eskiden "önce Faz 4'ü tamamla" DEAD-END'i (hiçbir şey çalışmazdı — log teşhisi). Bunun
  * yerine dev-server başlatma yoluna (handleCommandDirect run — deps kurulum/kurtarma/servis dahil) SESSİZCE (silent:
@@ -14376,7 +14403,7 @@ type Phase16Precheck =
       proceed: true;
       /**
        * Prompt 183: kurulum bildirimi değiştirdi mi (kurulum sonucu `installed` → bildirim ve kilit dosyası). Yalnız iskelet
-       * yazılması (`scaffolded`, MyCL'in kendi yeni dosyaları) sayılmaz. `installMessage` kurulumun kendi iletisidir (olay ayrıntısı).
+       * yazılması (`scaffolded`, MyGort'in kendi yeni dosyaları) sayılmaz. `installMessage` kurulumun kendi iletisidir (olay ayrıntısı).
        */
       manifestChanged: boolean;
       installMessage?: string;
@@ -14409,7 +14436,7 @@ async function ensurePlaywrightForPhase16(
     event: ensureRes.ok
       ? `playwright-${ensureRes.action}`
       : `playwright-install-failed`,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail:
       ensureRes.message +
       (ensureRes.error ? ` :: ${ensureRes.error.slice(0, 200)}` : ""),
@@ -14455,7 +14482,7 @@ async function ensurePlaywrightForPhase16(
     event: scaffoldRes.ok
       ? `playwright-scaffold-${scaffoldRes.action}`
       : `playwright-scaffold-failed`,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail:
       scaffoldRes.message +
       (scaffoldRes.error ? ` :: ${scaffoldRes.error.slice(0, 200)}` : ""),
@@ -14473,11 +14500,11 @@ async function ensurePlaywrightForPhase16(
 
   // SUNUCU ÖNKOŞULU (2026-09-19, canlı kanıt: cüzdan projesi). E2E çalışan bir uygulamaya bağlanır;
   // bu hazırlık bugüne kadar sunucuyu hiç kendisi başlatmıyordu — tek güvencesi ayar dosyasına
-  // `webServer` koymaktı. Ama dosya MyCL imzası taşımıyorsa (kod yazan ajan kendi dosyasını yazdıysa)
+  // `webServer` koymaktı. Ama dosya MyGort imzası taşımıyorsa (kod yazan ajan kendi dosyasını yazdıysa)
   // ona dokunulmuyor. Sonuç: sunucu yok, E2E her seferinde ERR_CONNECTION_REFUSED ile düşüyor ve
   // kanıt taşıyan faz olduğu için akış orada takılıyordu — uygulamada hiçbir sorun yokken.
   // Kaldığı yerden devam eden bir iterasyonda Faz 6 koşmadığı için sunucu hiç ayağa kalkmıyordu.
-  // Dosya sunucuyu kendisi yönetiyorsa MyCL KARIŞMAZ (aynı porta iki süreç çakışır). Dosyaya dokunulmaz.
+  // Dosya sunucuyu kendisi yönetiyorsa MyGort KARIŞMAZ (aynı porta iki süreç çakışır). Dosyaya dokunulmaz.
   const pwConfig = await readPlaywrightConfig(state.project_root);
   if (pwConfig !== null && !configManagesServer(pwConfig) && runtime.config) {
     const dev = await ensureDevServerForReview(state, runtime.config, { openBrowser: false, phaseLabel: "Faz 16" });
@@ -14485,14 +14512,14 @@ async function ensurePlaywrightForPhase16(
       ts: Date.now(),
       phase: 16,
       event: dev.ok ? "e2e-dev-server-ready" : "e2e-dev-server-failed",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: dev.alreadyAlive ? "already_alive" : `started port=${dev.port ?? "?"}`,
     }).catch(() => {});
     // Başlatılamazsa E2E YİNE koşar ve gerçek sonucu verir — tanı zaten görünür basıldı. Burada
     // sessizce atlamak, kanıt taşıyan bir fazın ölçülmeden geçmesi olurdu.
   }
 
-  // v15.8 (2026-05-28): Auth template — .mycl/auth.json placeholder yaz.
+  // v15.8 (2026-05-28): Auth template — .mygort/auth.json placeholder yaz.
   // Smoke test login flow için credentials okuma yeri. Yoksa template + chat
   // hint kullanıcıyı yönlendirir; varsa dokunulmaz.
   const authRes = await ensureAuthTemplate(state.project_root);
@@ -14500,7 +14527,7 @@ async function ensurePlaywrightForPhase16(
     ts: Date.now(),
     phase: 16,
     event: authRes.ok ? `auth-template-${authRes.action}` : "auth-template-failed",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: authRes.message + (authRes.error ? ` :: ${authRes.error.slice(0, 200)}` : ""),
   });
   if (authRes.action === "written") {
@@ -14532,7 +14559,7 @@ async function e2eSetupRecheck(
     ts: Date.now(),
     phase: 16,
     event: "e2e-setup-recheck",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `decision=${step} changed=dependency-manifest,lockfile install="${what.replace(/\s+/g, " ").slice(0, 160)}"`,
   }).catch(() => {});
   if (step === "recheck") {
@@ -14553,7 +14580,7 @@ async function e2eSetupRecheck(
 
 /**
  * v15.8 (2026-05-30): Faz 16 (E2E) geçtikten sonra DÜRÜST not. "geçti" tek
- * başına yanıltıcı — MyCL yalnızca çıkış kodu sıfır mı bakıyor. Gerçekte ne
+ * başına yanıltıcı — MyGort yalnızca çıkış kodu sıfır mı bakıyor. Gerçekte ne
  * doğrulandığını söyle: yer tutucu duman testi mi, giriş yapıldı mı.
  * Fail-safe: hata olursa sessiz (not eklemez, akışı bozmaz).
  */
@@ -14563,12 +14590,12 @@ async function emitPhase16HonestyNote(state: State): Promise<void> {
     const notes: string[] = [];
     if (v.smokeKind === "placeholder") {
       notes.push(
-        "Çalışan test MyCL'in oluşturduğu **genel bir sayfa açılış kontrolü** — senin özel isteğini (örneğin belirli bir özelliğin gerçekten çalışması) test etmez.",
+        "Çalışan test MyGort'in oluşturduğu **genel bir sayfa açılış kontrolü** — senin özel isteğini (örneğin belirli bir özelliğin gerçekten çalışması) test etmez.",
       );
     }
     if (v.authStatus === "placeholder") {
       notes.push(
-        "Giriş yapılmadı (giriş bilgisi hâlâ yer tutucu); yalnızca giriş öncesi sayfa görüldü. Gerçek giriş için `.mycl/auth.json`'daki kullanıcı adı ve şifreyi doldur.",
+        "Giriş yapılmadı (giriş bilgisi hâlâ yer tutucu); yalnızca giriş öncesi sayfa görüldü. Gerçek giriş için `.mygort/auth.json`'daki kullanıcı adı ve şifreyi doldur.",
       );
     }
     if (notes.length > 0) {
@@ -14651,11 +14678,11 @@ async function emitPipelineEndSummary(state: State): Promise<HarnessVerdict | nu
       const acceptedLedger = await verifyLedger(acceptedFindingsPath(state.project_root));
       const ledgerProblem =
         ledgerBefore.status === "tampered"
-          ? { file: ".mycl/audit.log", reason: ledgerBefore.reason }
+          ? { file: ".mygort/audit.log", reason: ledgerBefore.reason }
           : ledger.status === "tampered"
-            ? { file: ".mycl/audit.log", reason: ledger.reason }
+            ? { file: ".mygort/audit.log", reason: ledger.reason }
             : acceptedLedger.status === "tampered"
-              ? { file: ".mycl/accepted-findings.jsonl", reason: acceptedLedger.reason }
+              ? { file: ".mygort/accepted-findings.jsonl", reason: acceptedLedger.reason }
               : null;
       // Doğrulama YAPILAMADIYSA sessiz geçme (KATI #4): hüküm değişmez (kurcalama kanıtı yok) ama
       // "bu koşuda süreç içi tanık konuşmadı" kayda düşer.
@@ -14883,7 +14910,7 @@ ipcRouter.register("save_settings", async (data: unknown) => {
 ipcRouter.register("read_selected_models", async () => {
   await handleReadSelectedModels();
 });
-// Denetim Ajanı (YZLLM 2026-06-11): sorularla orkestratörü denetle → rapor → MyCL-içi çözülebilirler
+// Denetim Ajanı (YZLLM 2026-06-11): sorularla orkestratörü denetle → rapor → MyGort-içi çözülebilirler
 // vs kaynak-kodu-değişikliği gerekenler ayrımı → chat. NOT (2026-07-03): 🕵️ Kalite Kontrol butonu
 // UI'dan kaldırıldı; bu handler bilinçli korunuyor (event tetiklenirse akış aynen koşar).
 ipcRouter.register("start_quality_audit", async (data: unknown) => {
@@ -14914,11 +14941,11 @@ async function runQualityAuditFlow(data: unknown): Promise<void> {
   emitChatMessage("system", `🕵️ **Denetim Raporu**\n\n${res.reportTr}`);
   const rep = res.report;
   if (rep) {
-    // Orkestratör triage: MyCL-içi ele alınabilirler (runtime) vs kaynak-kodu (geliştiriciye iletilecek).
-    if (rep.fixable_in_mycl.length) {
+    // Orkestratör triage: MyGort-içi ele alınabilirler (runtime) vs kaynak-kodu (geliştiriciye iletilecek).
+    if (rep.fixable_in_mygort.length) {
       emitChatMessage(
         "system",
-        `✅ **MyCL içinde ele alabileceklerim:**\n` + rep.fixable_in_mycl.map((x) => `• ${x}`).join("\n"),
+        `✅ **MyGort içinde ele alabileceklerim:**\n` + rep.fixable_in_mygort.map((x) => `• ${x}`).join("\n"),
       );
     }
     if (rep.needs_source_change.length) {
@@ -14928,7 +14955,7 @@ async function runQualityAuditFlow(data: unknown): Promise<void> {
           rep.needs_source_change.map((x, i) => `${i + 1}. ${x}`).join("\n"),
       );
     }
-    if (!rep.fixable_in_mycl.length && !rep.needs_source_change.length) {
+    if (!rep.fixable_in_mygort.length && !rep.needs_source_change.length) {
       emitChatMessage("system", "✅ Denetim temiz — bu koşuda kayda değer bir kalite sorunu bulunmadı.");
     }
   }
@@ -14952,6 +14979,13 @@ ipcRouter.register("list_ollama_models", async (data: unknown) => {
   const res = /^https?:\/\/\S+$/.test(url) ? await listOllamaModels(url) : { ok: false as const, error: "adres http:// ya da https:// ile başlamalı" };
   emit("ollama_models", res.ok ? { url, ok: true, models: res.models } : { url, ok: false, models: [], error: res.error });
 });
+ipcRouter.register("list_magnitude_models", async (data: unknown) => {
+  const rawUrl = String((data as { url?: unknown } | undefined)?.url ?? "").trim().replace(/\/+$/, "");
+  const cfg = await readMagnitudeConfig();
+  const url = /^https?:\/\/\S+$/.test(rawUrl) ? rawUrl : cfg.url;
+  const res = await listMagnitudeModels(url);
+  emit("magnitude_models", res);
+});
 ipcRouter.register("run_context_trim_doctor", async () => {
   await handleRunContextTrimDoctor();
 });
@@ -14959,6 +14993,9 @@ ipcRouter.register("list_phases", () => {
   handleListPhases();
 });
 ipcRouter.register("abort_phase", () => {
+  if (magnitudeManager.getActiveModelId() !== null) {
+    void magnitudeManager.unload("abort-phase");
+  }
   if (!runtime.controller && _structurePlanStep) {
     // Prompt 180: yapı planı adımı (fazlar arası) — süren çağrı bitince yeni çağrı başlamaz; plan çıkmaz, akış iş paketiyle sürer.
     _structurePlanStep.stop = true;
@@ -15007,7 +15044,7 @@ ipcRouter.register("load_costs", async () => {
     emit("cost_history", { costs: [] });
   }
 });
-// Prompt 196 (ikinci kısım): 📜 Kayıtlar görünümü — `.mycl/` kayıtlarını zaman sırasıyla verir; arama dosyaların tamamında
+// Prompt 196 (ikinci kısım): 📜 Kayıtlar görünümü — `.mygort/` kayıtlarını zaman sırasıyla verir; arama dosyaların tamamında
 // yapılır, yanıt en yeni satırlarla sınırlıdır ve sınır yanıtta yazılır. Okuma hatası görünür (yanıtın hata listesi).
 ipcRouter.register("load_logs", async (data: unknown) => {
   const query = String((data as { query?: unknown } | undefined)?.query ?? "");
@@ -15046,7 +15083,7 @@ async function dispatch(msg: IncomingCommand): Promise<void> {
 }
 
 /**
- * `<project>/.mycl/history.log`'tan geçmiş event chunk'ı yükler ve UI'a
+ * `<project>/.mygort/history.log`'tan geçmiş event chunk'ı yükler ve UI'a
  * `history_chunk` event'i olarak yollar. Boot'ta App.tsx 48h initial load,
  * sonra ChatPanel üst-scroll 24h chunk lazy-load çağırır.
  */
@@ -15080,8 +15117,8 @@ async function handleLoadMessages(input: {
 // (runtime.state/runtime.config/runtime.controller) hâlâ index.ts'de — v15.1.1'de
 // App instance field'larına alınacak. Şu an composition root + DI hazırlığı.
 async function main(): Promise<void> {
-  // İş 6 (YZLLM 2026-06-20): GLOBAL logları (~/.mycl) 6 aydan eski satırlardan buda — PROJE
-  // logları (<proje>/.mycl) ASLA silinmez. Fail-soft, non-blocking (boot'u geciktirmez).
+  // İş 6 (YZLLM 2026-06-20): GLOBAL logları (~/.mygort) 6 aydan eski satırlardan buda — PROJE
+  // logları (<proje>/.mygort) ASLA silinmez. Fail-soft, non-blocking (boot'u geciktirmez).
   void pruneOldLogs(globalConfigDir()).catch(() => {});
   // HIZLI OTURUMLAR (2026-07-18): budama yalnız boot'ta koşuyordu — günlerce açık kalan oturumda
   // loglar sınırsız büyüyordu. 6 saatte bir tekrarla (unref: kapanışı engellemez; fail-soft).
@@ -15120,7 +15157,7 @@ async function main(): Promise<void> {
       ts: Date.now(),
       phase: runtime.state.current_phase as PhaseId,
       event: "liveness-watchdog-kick",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: "boşta + bekleyen iş + devam mekanizması yok → kuyruk sürüldü",
     }).catch(() => {});
     await kickWorkQueue();
@@ -15128,3 +15165,12 @@ async function main(): Promise<void> {
 }
 
 void main();
+
+// magnitude-shutdown-cleanup: süreç kapanırken yüklü yerel modeli bellekten boşalt.
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.once(sig, () => {
+    if (magnitudeManager.getActiveModelId() !== null) {
+      void magnitudeManager.unload("process-" + sig);
+    }
+  });
+}

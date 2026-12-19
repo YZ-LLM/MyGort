@@ -1,15 +1,15 @@
 // agent-memory/types — hafıza şemaları (v15.6 base + v15.7 scope/tech_stack).
 //
 // İki dosya:
-//   - `<project>/.mycl/agent-memory.jsonl`   — projeye özel hafıza
-//   - `~/.mycl/agent-memory-general.jsonl`   — genel hafıza (cross-project)
+//   - `<project>/.mygort/agent-memory.jsonl`   — projeye özel hafıza
+//   - `~/.mygort/agent-memory-general.jsonl`   — genel hafıza (cross-project)
 //
 // v15.7 (2026-05-26) — Cross-project leak koruması: `scope` ("universal" |
 // "stack-specific") + `tech_stack` alanları eklendi. General memory read
 // sırasında current_stack ile uyumsuz entry'ler skip edilir (store.ts
 // readGeneralMemory). Eski kayıtlar (scope yok) defansif olarak skip.
 //
-// Ek olarak `<project>/.mycl/agent-decisions.jsonl` — agent'ın her onaylı
+// Ek olarak `<project>/.mygort/agent-decisions.jsonl` — agent'ın her onaylı
 // kararının raw log'u. 2. confirmation detection için kullanılır (LLM semantic
 // karşılaştırma input'u).
 

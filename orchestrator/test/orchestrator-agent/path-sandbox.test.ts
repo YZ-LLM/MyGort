@@ -86,7 +86,7 @@ describe("path-sandbox · validatePathForAgent", () => {
   });
 
   it("tilde → reject (home erişim yasak)", () => {
-    const v = validatePathForAgent(root, "~/.mycl/secrets.json");
+    const v = validatePathForAgent(root, "~/.mygort/secrets.json");
     expect(v.ok).toBe(false);
     if (!v.ok) expect(v.reason).toContain("tilde");
   });
@@ -124,9 +124,9 @@ describe("path-sandbox · extractPathTokensFromBash", () => {
     expect(extractPathTokensFromBash("cat src/foo.ts")).toEqual([]);
   });
 
-  it("cat ~/.mycl/secrets.json → tilde yakalanır", () => {
-    expect(extractPathTokensFromBash("cat ~/.mycl/secrets.json")).toEqual([
-      "~/.mycl/secrets.json",
+  it("cat ~/.mygort/secrets.json → tilde yakalanır", () => {
+    expect(extractPathTokensFromBash("cat ~/.mygort/secrets.json")).toEqual([
+      "~/.mygort/secrets.json",
     ]);
   });
 
@@ -161,8 +161,8 @@ describe("path-sandbox · realpathWithinRoot (symlink escape)", () => {
   let otherProj: string;
 
   beforeAll(async () => {
-    tmpRoot = await mkdtemp(join(tmpdir(), "mycl-sandbox-root-"));
-    otherProj = await mkdtemp(join(tmpdir(), "mycl-sandbox-other-"));
+    tmpRoot = await mkdtemp(join(tmpdir(), "mygort-sandbox-root-"));
+    otherProj = await mkdtemp(join(tmpdir(), "mygort-sandbox-other-"));
     await writeFile(join(otherProj, "secret.txt"), "secret data");
     // Root altında symlink → other/secret.txt
     await symlink(join(otherProj, "secret.txt"), join(tmpRoot, "escape-sym"));

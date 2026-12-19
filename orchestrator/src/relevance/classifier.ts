@@ -17,7 +17,7 @@
 import { runTurn, type ToolDef } from "../claude-api.js";
 import { runClaudeCli } from "../cli-run.js";
 import { extractKindBlock, extractLastJsonObject } from "../cli-json.js";
-import type { MyclConfig } from "../config.js";
+import type { MyGortConfig } from "../config.js";
 import { emitClaudeStream, withClaudeStreamBanner } from "../ipc.js";
 import { log } from "../logger.js";
 import { globalConfigDir } from "../paths.js";
@@ -75,7 +75,7 @@ const SYSTEM_PROMPT = `${SYSTEM_PROMPT_BASE}\n\nOutput via the score_chunks tool
  * API fail → RelevanceError throw (caller karar verir).
  */
 async function scoreBatch(
-  config: MyclConfig,
+  config: MyGortConfig,
   apiKey: string,
   modelId: string,
   intent: string,
@@ -232,7 +232,7 @@ export function mergeScoresWithChunks(
  * (relevance-engine) bunu yakalayıp emitError + boş array fallback yapar.
  */
 export async function scoreChunks(
-  config: MyclConfig,
+  config: MyGortConfig,
   apiKey: string,
   modelId: string,
   intent: string,
@@ -269,7 +269,7 @@ export async function scoreChunks(
 // forced-tool (score_chunks) desteklemediği için project-type'taki (classifyViaCli)
 // kanıtlı text-JSON desenini uygula: ajan tek JSON bloğu yazar, extractKindBlock +
 // mergeScoresWithChunks (aynı saf merge) ile parse edilir. Böylece abonelik kullanıcısı
-// da gerçek recall sıralaması alır (MyCL "hiçbir şeyi unutmuyor" + "sessiz fallback yok").
+// da gerçek recall sıralaması alır (MyGort "hiçbir şeyi unutmuyor" + "sessiz fallback yok").
 
 const CLI_JSON_INSTRUCTION = `\n\nDo NOT call any tool. Output your result as ONE JSON block at the very end and nothing after it:
 {"kind":"relevance_scores","scores":[{"id":"<chunk id>","score":<0-10>,"reason":"<short>"}]}
@@ -327,7 +327,7 @@ export function parseCliScores(text: string, chunks: Chunk[]): ScoredChunk[] {
 
 // YALNIZ METİN İŞLEYEN ÇAĞRI (2026-11-27, ekransız deneme koşusu 6): girdisi tümüyle prompt'ta.
 // Eskiden araç kısıtı verilmiyordu ve `cwd: process.cwd()` idi → `bypassPermissions` altında
-// Write/Edit/Bash açıktı, kum havuzu MyCL'in BAŞLATILDIĞI klasöre kuruluyordu. İlgililik
+// Write/Edit/Bash açıktı, kum havuzu MyGort'in BAŞLATILDIĞI klasöre kuruluyordu. İlgililik
 // sınıflandırıcısı parça metinlerini görev sanıp o klasöre 10 dosya yazdı; iki deneme 4 dakika sürdü.
 // Artık: SIFIR araç (prompt cümlesi değil, deny-list), tarafsız klasör (lesson-distill ile aynı
 // kalıp; açılışta `log.setSinkHome` oluşturur) ve sert toplam süre tavanı (`timeoutMs` yalnız

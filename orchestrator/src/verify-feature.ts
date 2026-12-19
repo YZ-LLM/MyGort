@@ -1,6 +1,6 @@
 // verify-feature — Niyete bağlı gerçek E2E testi üret + çalıştır + dürüst rapor.
 //
-// v15.8 (2026-05-30): Kullanıcı "X özelliğini test et" dediğinde MyCL artık
+// v15.8 (2026-05-30): Kullanıcı "X özelliğini test et" dediğinde MyGort artık
 // genel bir duman testi çalıştırıp "geçti" demek yerine, O ÖZELLİK için
 // hedefli bir Playwright testi yazar (ana ajan), çalıştırır ve dürüstçe
 // raporlar.
@@ -21,7 +21,7 @@ import { appendAudit, readAuditLog } from "./audit.js";
 import { createCodegenBackend } from "./codegen/backend.js";
 import type { CodegenOutcome } from "./base/codegen-controller.js";
 import type { ToolDef } from "./claude-api.js";
-import type { MyclConfig } from "./config.js";
+import type { MyGortConfig } from "./config.js";
 import { selectModelForTask } from "./model-catalog.js";
 import { tryDevServerChain } from "./dev-server-launcher.js";
 import { isProcessAliveSync, managedAppUrl, noteManagedApp } from "./process-utils.js";
@@ -45,8 +45,8 @@ import {
   E2E_UNIQUE_DATA_RULES,
   E2E_VIEWPORT,
   e2eViewportRule,
-  MYCL_E2E_LAYOUT,
-  MYCL_GENERATED_E2E_MARK,
+  MYGORT_E2E_LAYOUT,
+  MYGORT_GENERATED_E2E_MARK,
   PLAIN_TEXT_MATCH_RULE,
   resolveE2eLayout,
   type E2eLayout,
@@ -195,7 +195,7 @@ export function hasSubstantiveTest(content: string): boolean {
 /**
  * SAF (prompt 177): testin beklenti profili — `expect(` çağrı sayısı (`expect.soft(` / `expect.poll(` dahil) ve eşleştirici
  * adlarının (`toHaveText`, `toBeVisible` …) çoklu kümesi. Yorum ve dize içindeki metin sayılmaz (`testTokenLines`). Ölçü,
- * MyCL'in kendi ürettiği Playwright testleri içindir.
+ * MyGort'in kendi ürettiği Playwright testleri içindir.
  */
 export function expectationProfile(content: string, rel = "test.ts"): { expects: number; matchers: Map<string, number> } {
   const toks = testTokenLines(content, rel).flat();
@@ -423,7 +423,7 @@ async function recordRepairRounds(root: string, rounds: number, result: RepairRo
     ts: Date.now(),
     phase: VERIFY_PHASE_ID,
     event: VERIFY_REPAIR_ROUNDS_EVENT,
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: repairRoundsDetail(rounds, result, specRel, stop),
   }).catch((e) => log.warn("verify-feature", "onarım turu kaydı yazılamadı", e));
 }
@@ -488,17 +488,17 @@ export function buildSystemPrompt(
   slug: string,
   snapshot: string,
   authConfigured: boolean,
-  layout: E2eLayout = MYCL_E2E_LAYOUT,
+  layout: E2eLayout = MYGORT_E2E_LAYOUT,
 ): string {
   const specRel = e2eSpecPath(layout, slug);
   const smokeRel = e2eSpecPath(layout, "smoke");
-  return `You are MyCL Studio's feature-verification agent. Write ONE Playwright E2E test that GENUINELY exercises a specific feature in the running app, then stop.
+  return `You are MyGort Studio's feature-verification agent. Write ONE Playwright E2E test that GENUINELY exercises a specific feature in the running app, then stop.
 
 FEATURE TO TEST (English): ${featureEn}
 
 HARD RULES:
 - Write the test to EXACTLY this path: ${specRel}
-- The file's FIRST line must be exactly: ${MYCL_GENERATED_E2E_MARK}
+- The file's FIRST line must be exactly: ${MYGORT_GENERATED_E2E_MARK}
 - Use Read / Grep / Glob to LOCATE the real page, route, and component for this feature in this project. Do NOT guess selectors blindly — ground every selector in what you actually find in the code.
 ${SELECTOR_RULES}
 ${E2E_UNIQUE_DATA_RULES}
@@ -509,8 +509,8 @@ ${E2E_UNIQUE_DATA_RULES}
 - ${e2eViewportRule()}
 ${
   authConfigured
-    ? `- This app requires login. Read .mycl/auth.json and replicate the login flow from ${smokeRel} (go to loginPath, fill username/password from auth.json, submit, wait for redirect) BEFORE testing the feature.`
-    : `- No login credentials are configured (.mycl/auth.json has placeholders or is missing). If the feature is behind login, note that the test may stop at the login wall — still write the most meaningful test you can for the public part.`
+    ? `- This app requires login. Read .mygort/auth.json and replicate the login flow from ${smokeRel} (go to loginPath, fill username/password from auth.json, submit, wait for redirect) BEFORE testing the feature.`
+    : `- No login credentials are configured (.mygort/auth.json has placeholders or is missing). If the feature is behind login, note that the test may stop at the login wall — still write the most meaningful test you can for the public part.`
 }
 
 IF YOU CANNOT FIND OR CANNOT REALLY TEST THE FEATURE:
@@ -535,7 +535,7 @@ VERIFICATION — "seems right" is never enough:
 APP STRUCTURE (auto-generated snapshot):
 ${snapshot}
 
-Work: explore with Read/Grep, then Write ${specRel} (or explain why you can't). Use Bash only to inspect (e.g. ls); do NOT run the test yourself — MyCL runs it after you finish.`;
+Work: explore with Read/Grep, then Write ${specRel} (or explain why you can't). Use Bash only to inspect (e.g. ls); do NOT run the test yourself — MyGort runs it after you finish.`;
 }
 
 interface TestRunResult {
@@ -605,7 +605,7 @@ async function ensureDevServerAlive(
  */
 export async function verifyFeatureHandler(
   targetFeatureTr: string,
-  deps: { state: State; config: MyclConfig },
+  deps: { state: State; config: MyGortConfig },
 ): Promise<VerifyFeatureResult> {
   const { state, config } = deps;
   emitChatMessage(
@@ -634,7 +634,7 @@ export async function verifyFeatureHandler(
       ts: Date.now(),
       phase: VERIFY_PHASE_ID,
       event: "verify-feature-no-server",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: targetFeatureTr.slice(0, 120),
     });
     return {};
@@ -676,14 +676,14 @@ export async function verifyFeatureHandler(
   if (pre.authStatus === "placeholder") {
     emitChatMessage(
       "system",
-      "ℹ️ Not: Giriş bilgisi yer tutucu (`.mycl/auth.json`). Özellik girişin arkasındaysa test giriş duvarında durabilir; gerçek giriş için bilgileri doldur.",
+      "ℹ️ Not: Giriş bilgisi yer tutucu (`.mygort/auth.json`). Özellik girişin arkasındaysa test giriş duvarında durabilir; gerçek giriş için bilgileri doldur.",
     );
   }
 
   // 4. Kodbase bağlamı
   const snapshot = await buildCodebaseSnapshot(state.project_root);
   const slug = slugifyFeature(featureEn);
-  // E2E dosyası ayar dosyasının koştuğu yere yazılır (MyCL: mycl-e2e/*.e2e.ts; imzasız ayar dosyası: onun
+  // E2E dosyası ayar dosyasının koştuğu yere yazılır (MyGort: mygort-e2e/*.e2e.ts; imzasız ayar dosyası: onun
   // testDir'i) — Playwright testDir dışındaki dosyayı bulamaz ("No tests found").
   const layout = await resolveE2eLayout(state.project_root);
   const specRel = e2eSpecPath(layout, slug);
@@ -718,7 +718,7 @@ export async function verifyFeatureHandler(
       ts: Date.now(),
       phase: VERIFY_PHASE_ID,
       event: "verify-feature-codegen-failed",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${codegenOutcome.kind}: ${featureEn.slice(0, 100)}`,
     });
     return { statePatch: dev.statePatch };
@@ -735,7 +735,7 @@ export async function verifyFeatureHandler(
       ts: Date.now(),
       phase: VERIFY_PHASE_ID,
       event: "verify-feature-not-found",
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: featureEn.slice(0, 120),
     });
     return { statePatch: dev.statePatch };
@@ -766,7 +766,7 @@ export async function verifyFeatureHandler(
         ts: Date.now(),
         phase: VERIFY_PHASE_ID,
         event: "verify-feature-mock-rejected",
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: featureEn.slice(0, 120),
       });
       return { statePatch: dev.statePatch };
@@ -822,7 +822,7 @@ export async function verifyFeatureHandler(
       ts: Date.now(),
       phase: VERIFY_PHASE_ID,
       event: VERIFY_REPAIR_WEAKENED_EVENT,
-      caller: "mycl-orchestrator",
+      caller: "mygort-orchestrator",
       detail: `${specRel}: ${repairLoss.join(", ")}`.slice(0, 300),
     });
     return { statePatch: dev.statePatch };
@@ -833,7 +833,7 @@ export async function verifyFeatureHandler(
     ts: Date.now(),
     phase: VERIFY_PHASE_ID,
     event: run.ok ? "verify-feature-pass" : "verify-feature-fail",
-    caller: "mycl-orchestrator",
+    caller: "mygort-orchestrator",
     detail: `feature="${featureEn.slice(0, 80)}" spec=${specRel}${run.ok ? "" : " → debug_triage"}`,
   });
   if (run.ok) {
@@ -891,7 +891,7 @@ export type RealAppGateOutcome =
       failSnippet: string;
       /** Prompt 172: zaman aşımında beklenen adım (kod çerçevesi `>` satırı ya da "waiting for"); yoksa `WAITING_STEP_UNKNOWN`. */
       waitingStep?: string;
-      /** Prompt 172: koşuların ham çıktısı (prompt 179: her onarım turundan sonraki koşu da) + Playwright hata bağlamı (`.mycl/traces/…`, proje köküne göreli). */
+      /** Prompt 172: koşuların ham çıktısı (prompt 179: her onarım turundan sonraki koşu da) + Playwright hata bağlamı (`.mygort/traces/…`, proje köküne göreli). */
       evidencePath?: string;
       /** Prompt 172: kanıt dosyası yazılamadıysa nedeni (görünür not). */
       evidenceError?: string;
@@ -953,31 +953,31 @@ export async function approvedAcceptanceCriteria(state: State): Promise<AcRecord
   return spec ? parseAcRecords(spec) : [];
 }
 
-/** Prompt 283: hata analizinin "test yanlış" dediği, MyCL'in bu istekte yazdığı doğrulama testi kaldırıldı (denetim olayı). */
+/** Prompt 283: hata analizinin "test yanlış" dediği, MyGort'in bu istekte yazdığı doğrulama testi kaldırıldı (denetim olayı). */
 export const WRONG_VERIFY_SPEC_RETIRED_EVENT = "wrong-verify-spec-retired";
 
 /**
- * SAF (prompt 283): dosya MyCL'in BU istekte yazdığı gerçek uygulama doğrulama testi mi? İlk satır MyCL imzası ve ad isteğin
+ * SAF (prompt 283): dosya MyGort'in BU istekte yazdığı gerçek uygulama doğrulama testi mi? İlk satır MyGort imzası ve ad isteğin
  * damgasıyla başlar (`verifySpecSlug("bug", …, requestTs)`: istek başına ad). Full Test'in `verify-` testleri ve önceki
  * isteklerin testleri değildir (onlar eski testtir: var olan eski test onayı yolu).
  */
 export function isRequestVerifySpec(rel: string, content: string, requestTs: number): boolean {
   const name = rel.split(/[\\/]/).pop() ?? "";
-  return (name.startsWith(`bug-${requestTs}-`) || name.startsWith(`bug-${requestTs}.`)) && content.replace(/^﻿/, "").trimStart().startsWith(MYCL_GENERATED_E2E_MARK);
+  return (name.startsWith(`bug-${requestTs}-`) || name.startsWith(`bug-${requestTs}.`)) && content.replace(/^﻿/, "").trimStart().startsWith(MYGORT_GENERATED_E2E_MARK);
 }
 
 /**
  * SAF (prompt 288): hata analizinin yanlış bulduğu testin bu istekteki durumu, kullanıcıya giden cümle. Deneme 311'de istekte
- * güncellenip akış sonu emniyetiyle geri yüklenen dosya için "MyCL'in bu istekte yazdığı bir test değil" deniyordu.
+ * güncellenip akış sonu emniyetiyle geri yüklenen dosya için "MyGort'in bu istekte yazdığı bir test değil" deniyordu.
  */
 export function wrongTestStatusText(s: { written: boolean; restored: boolean; unreadable: boolean }): string {
-  if (s.written) return "bu test MyCL'in bu istekte yazdığı ya da değiştirdiği bir test ama gerçek uygulama doğrulama testi değil (kaldırma yolu yalnız onun için)";
-  if (s.restored) return "bu, bu istekten önce var olan bir test; MyCL bu istekte onu güncelledi ama eski test emniyeti onu istek öncesi hâline geri yükledi";
-  return `bu, bu istekten önce var olan bir test; MyCL bu istekte onu yazmadı ya da değiştirmedi${s.unreadable ? " (dosya okunamadı)" : ""}`;
+  if (s.written) return "bu test MyGort'in bu istekte yazdığı ya da değiştirdiği bir test ama gerçek uygulama doğrulama testi değil (kaldırma yolu yalnız onun için)";
+  if (s.restored) return "bu, bu istekten önce var olan bir test; MyGort bu istekte onu güncelledi ama eski test emniyeti onu istek öncesi hâline geri yükledi";
+  return `bu, bu istekten önce var olan bir test; MyGort bu istekte onu yazmadı ya da değiştirmedi${s.unreadable ? " (dosya okunamadı)" : ""}`;
 }
 
 /**
- * Prompt 283 (denemeler 297, 301, 302): hata analizi yapıda "test yanlış" (`fault: "test"`) dedi ve yanlış test MyCL'in bu
+ * Prompt 283 (denemeler 297, 301, 302): hata analizi yapıda "test yanlış" (`fault: "test"`) dedi ve yanlış test MyGort'in bu
  * istekte yazdığı doğrulama testiyse uygulamaya dokunulmaz; test kaldırılır. Gerçek uygulama doğrulaması akış sonunda onu
  * yalnız onaylı ölçütlerden, eski testin beklentileri girdi olmadan yeniden yazar (var olan bağımsız yazım yolu: bağ denetimi,
  * düşüş türü, üç hak). Dönüş: kaldırılan dosyanın yolu; koşul tutmazsa null (bugünkü onarım yolu sürer).
@@ -996,7 +996,7 @@ export async function retireWrongVerifySpec(
   const requestTs = requestIdentityOf(state).ts;
   if (content === null || requestTs === undefined || !isRequestVerifySpec(rel, content, requestTs)) {
     // Sessiz düşüş yok: hüküm kayıtta "test" diyor; neden kaldırılmadığı ve bugünkü yolun sürdüğü görünür. Prompt 287 (deneme 310:
-    // ileti MyCL'in bu istekte yazdığı düşman testi için "bu istekte yazdığı test değil" dedi): ileti dosyanın bu istekte yazılıp
+    // ileti MyGort'in bu istekte yazdığı düşman testi için "bu istekte yazdığı test değil" dedi): ileti dosyanın bu istekte yazılıp
     // yazılmadığını istek tabanına göre söyler; kaldırma yolu yalnız gerçek uygulama doğrulama testi içindir.
     const written = safe && content !== null ? ((await requestChangedFiles(state).catch(() => null)) ?? []).includes(rel) : false;
     // Prompt 288 (deneme 311): bu istekte güncellenip eski test emniyetiyle istek öncesi hâline geri yüklenen dosya "yazılmadı" sayılmaz.
@@ -1008,7 +1008,7 @@ export async function retireWrongVerifySpec(
     return null;
   }
   await rm(join(root, rel), { force: true });
-  await appendAudit(root, { ts: Date.now(), phase, event: WRONG_VERIFY_SPEC_RETIRED_EVENT, caller: "mycl-orchestrator", detail: `${rel} fault=test`.slice(0, 300) });
+  await appendAudit(root, { ts: Date.now(), phase, event: WRONG_VERIFY_SPEC_RETIRED_EVENT, caller: "mygort-orchestrator", detail: `${rel} fault=test`.slice(0, 300) });
   emitChatMessage(
     "system",
     `ℹ️ ${rel}: hata analizi bu doğrulama testini yanlış buldu (uygulama doğru). Uygulamaya dokunulmadı; test kaldırıldı, ` +
@@ -1039,7 +1039,7 @@ export const VERIFY_INDEPENDENT_MAX_ATTEMPTS = 3;
 export function independentFactsNote(facts: readonly string[]): string {
   if (facts.length === 0) return "";
   return (
-    "\n\nFACTS MyCL OBSERVED IN THE RUNNING APP (an earlier test for this request failed for these reasons, which were mistakes " +
+    "\n\nFACTS MyGort OBSERVED IN THE RUNNING APP (an earlier test for this request failed for these reasons, which were mistakes " +
     "of that test, not of the app; do not repeat them):\n" +
     facts.map((f) => `- ${f}`).join("\n")
   );
@@ -1126,7 +1126,7 @@ function specScopes(lines: readonly string[], acIds: ReadonlySet<string>): SpecS
 
 /** SAF (prompt 282): bağsız beklentilerin sonraki yazıma giden olgusu (İngilizce). */
 export function unboundFact(errors: readonly string[]): string {
-  return `An earlier test had assertions outside any test named after an approved criterion (${errors.slice(0, 3).join("; ")}); MyCL rejected it before running.`;
+  return `An earlier test had assertions outside any test named after an approved criterion (${errors.slice(0, 3).join("; ")}); MyGort rejected it before running.`;
 }
 
 /**
@@ -1143,7 +1143,7 @@ export async function ensureAcBound(
   const errors = acBindingErrors(await safeRead(specAbs), ids);
   if (errors.length === 0) return [];
   // Prompt 284 (deneme 303): ret ve yeniden yazım kayıtsızdı; adım dakikalarca olaysız kalıyordu.
-  const audit = (detail: string) => appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_AC_BINDING_EVENT, caller: "mycl-orchestrator", detail: detail.slice(0, 400) });
+  const audit = (detail: string) => appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_AC_BINDING_EVENT, caller: "mygort-orchestrator", detail: detail.slice(0, 400) });
   await audit(`reject n=${errors.length} rewrite | ${errors[0]}`);
   await clearHistory(root, VERIFY_PHASE_ID);
   await regenerate(
@@ -1179,7 +1179,7 @@ export function scanRulesNote(rules: readonly ScanRule[], registryPacks: readonl
   if (rules.length === 0 && fired.size === 0) return "";
   const item = (id: string, message: string) => `- ${id}: ${message.slice(0, 400)}`;
   return (
-    "\n\nMyCL SCANS THIS FILE THE MOMENT YOU WRITE IT (the same security and code-quality rules as Phase 10 and 13); any finding " +
+    "\n\nMyGort SCANS THIS FILE THE MOMENT YOU WRITE IT (the same security and code-quality rules as Phase 10 and 13); any finding " +
     "throws the file away and costs a full rewrite. Write it so none of these rules fires:\n" +
     rules.map((r) => item(r.id, r.message)).join("\n") +
     (fired.size > 0
@@ -1203,7 +1203,7 @@ export async function writerScanNote(root: string, specRel: string): Promise<str
 
 /** SAF (prompt 285): güvenlik bulgusunun sonraki yazıma giden olgusu (İngilizce). */
 export function securityFact(findings: readonly string[]): string {
-  return `An earlier test failed MyCL's security scan (${findings.slice(0, 5).join("; ")}); MyCL rejected it. Every rule listed here must not fire again. ${PLAIN_TEXT_MATCH_RULE}`;
+  return `An earlier test failed MyGort's security scan (${findings.slice(0, 5).join("; ")}); MyGort rejected it. Every rule listed here must not fire again. ${PLAIN_TEXT_MATCH_RULE}`;
 }
 
 /**
@@ -1226,11 +1226,11 @@ async function securityFindingsOf(
   if (scan.kind !== "findings") clean?.set(rel, await safeRead(join(root, rel)));
   const skipped = scan.skipped.length > 0 ? ` skipped=${scan.skipped.join("; ")}` : "";
   const result = lines.length > 0 ? `findings n=${lines.length} | ${lines[0]}` : scan.kind;
-  await appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_SECURITY_SCAN_EVENT, caller: "mycl-orchestrator", detail: `${stage} ${rel} ${result}${skipped}`.slice(0, 600) });
+  await appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_SECURITY_SCAN_EVENT, caller: "mygort-orchestrator", detail: `${stage} ${rel} ${result}${skipped}`.slice(0, 600) });
   if (track && scan.kind === "findings") {
     for (const f of scan.findings.filter((x, i, all) => all.findIndex((y) => y.rule === x.rule) === i)) {
       if (track.hits.has(f.rule)) {
-        await appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_SECURITY_RULE_REPEAT_EVENT, caller: "mycl-orchestrator", detail: `${stage} ${rel} rule=${f.rule} line=${f.line}`.slice(0, 300) });
+        await appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_SECURITY_RULE_REPEAT_EVENT, caller: "mygort-orchestrator", detail: `${stage} ${rel} rule=${f.rule} line=${f.line}`.slice(0, 300) });
       }
     }
     for (const f of scan.findings) track.hits.add(f.rule);
@@ -1254,8 +1254,8 @@ export async function ensureSecureSpec(
   if (first.length === 0) return { findings: [], rewritten: false, seen: track.seen };
   await clearHistory(root, VERIFY_PHASE_ID);
   await regenerate(
-    `\n\nYOUR PREVIOUS ATTEMPT FAILED MyCL's SECURITY AND CODE-QUALITY SCAN (the same rules as Phase 10 and 13):\n${first.slice(0, 10).map((f) => `- ${f}`).join("\n")}\n` +
-      "Each finding names the rule, the line and what the rule asks for: change that line the way the rule asks, and do not trip any other rule MyCL listed for this file. " +
+    `\n\nYOUR PREVIOUS ATTEMPT FAILED MyGort's SECURITY AND CODE-QUALITY SCAN (the same rules as Phase 10 and 13):\n${first.slice(0, 10).map((f) => `- ${f}`).join("\n")}\n` +
+      "Each finding names the rule, the line and what the rule asks for: change that line the way the rule asks, and do not trip any other rule MyGort listed for this file. " +
       `Rewrite ${specRel} without the flagged code and keep every assertion. ${PLAIN_TEXT_MATCH_RULE}`,
   );
   return { findings: await securityFindingsOf(root, specRel, "rewrite", clean, track), rewritten: true, seen: track.seen };
@@ -1265,7 +1265,7 @@ export async function ensureSecureSpec(
  * I/O (prompt 285): adım sonu süpürmesi — adımın doğrulama dosyalarından bu adımda DEĞİŞENLER (içerik adım başındakinden farklı;
  * adımın dokunmadığı eski dosya silinmez) ve bulgusuz taranmış içerikten farklı olanlar (onarım turu ya da bağımsız yazım sonrası
  * kalanlar) yeniden taranır; bulgu taşıyan dosya silinir (kanıt sayılan dosya zaten temiz taranmıştır). Sonraki isteğin Faz 13'ü
- * MyCL'in bıraktığı bulguya çarpmaz.
+ * MyGort'in bıraktığı bulguya çarpmaz.
  */
 async function sweepInsecureVerifySpecs(root: string, prior: ReadonlyMap<string, string>, clean: ReadonlyMap<string, string>): Promise<void> {
   for (const [rel, before] of prior) {
@@ -1274,7 +1274,7 @@ async function sweepInsecureVerifySpecs(root: string, prior: ReadonlyMap<string,
     if (now === null || now === before || clean.get(rel) === now) continue;
     if ((await securityFindingsOf(root, rel, "sweep")).length === 0) continue;
     await rm(abs, { force: true });
-    await appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_SECURITY_SCAN_EVENT, caller: "mycl-orchestrator", detail: `sweep removed ${rel}` });
+    await appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_SECURITY_SCAN_EVENT, caller: "mygort-orchestrator", detail: `sweep removed ${rel}` });
   }
 }
 
@@ -1351,7 +1351,7 @@ export async function independentRealAppRewrite(p: {
   const specRel = e2eSpecPath(p.layout, `${p.slug}-independent`);
   const specAbs = join(root, specRel);
   const audit = (result: string) =>
-    appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_INDEPENDENT_EVENT, caller: "mycl-orchestrator", detail: `${result} spec=${specRel}`.slice(0, 600) });
+    appendAudit(root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_INDEPENDENT_EVENT, caller: "mygort-orchestrator", detail: `${result} spec=${specRel}`.slice(0, 600) });
   if (acs.length === 0) {
     await audit("no_acceptance_criteria");
     return null;
@@ -1417,7 +1417,7 @@ export function buildBugGateSystemPrompt(
   snapshot: string,
   authConfigured: boolean,
   context: VerifyContext,
-  layout: E2eLayout = MYCL_E2E_LAYOUT,
+  layout: E2eLayout = MYGORT_E2E_LAYOUT,
 ): string {
   const specRel = e2eSpecPath(layout, slug);
   const smokeRel = e2eSpecPath(layout, "smoke");
@@ -1428,13 +1428,13 @@ export function buildBugGateSystemPrompt(
   ]
     .filter(Boolean)
     .join("\n");
-  return `You are MyCL Studio's REAL-APP bug-verification agent. A bug was reported and a fix was just applied. Write ONE Playwright E2E test that reproduces the reported scenario against the RUNNING app and proves the bug is GONE (correct behavior now holds), then stop.
+  return `You are MyGort Studio's REAL-APP bug-verification agent. A bug was reported and a fix was just applied. Write ONE Playwright E2E test that reproduces the reported scenario against the RUNNING app and proves the bug is GONE (correct behavior now holds), then stop.
 
 REPORTED BUG (English): ${bugEn}
 ${ctx ? `\n${ctx}\n` : ""}
 HARD RULES:
 - Write the test to EXACTLY this path: ${specRel}
-- The file's FIRST line must be exactly: ${MYCL_GENERATED_E2E_MARK}
+- The file's FIRST line must be exactly: ${MYGORT_GENERATED_E2E_MARK}
 - Use Read / Grep / Glob to LOCATE the real page, route, and component involved in this bug. Ground every selector/URL in code you actually read — do NOT guess.
 ${SELECTOR_RULES}
 ${E2E_UNIQUE_DATA_RULES}
@@ -1445,8 +1445,8 @@ ${E2E_UNIQUE_DATA_RULES}
 - ${e2eViewportRule()}
 ${
   authConfigured
-    ? `- This app requires login. Read .mycl/auth.json and replicate the login flow from ${smokeRel} BEFORE reproducing the bug.`
-    : `- No login credentials configured (.mycl/auth.json placeholder/missing). If the bug is behind login, the test may stop at the login wall — still write the most meaningful reproduction you can.`
+    ? `- This app requires login. Read .mygort/auth.json and replicate the login flow from ${smokeRel} BEFORE reproducing the bug.`
+    : `- No login credentials configured (.mygort/auth.json placeholder/missing). If the bug is behind login, the test may stop at the login wall — still write the most meaningful reproduction you can.`
 }
 
 IF YOU CANNOT REPRODUCE OR CANNOT REALLY TEST:
@@ -1461,7 +1461,7 @@ RATIONALIZATIONS → REBUTTALS:
 APP STRUCTURE (auto-generated snapshot):
 ${snapshot}
 
-Work: explore with Read/Grep, then Write ${specRel} (or explain why you can't). Use Bash only to inspect; do NOT run the test yourself — MyCL runs it after you finish.`;
+Work: explore with Read/Grep, then Write ${specRel} (or explain why you can't). Use Bash only to inspect; do NOT run the test yourself — MyGort runs it after you finish.`;
 }
 
 /**
@@ -1472,7 +1472,7 @@ Work: explore with Read/Grep, then Write ${specRel} (or explain why you can't). 
  */
 export async function runRealAppBugGate(
   marker: RealAppVerifyMarker,
-  deps: { state: State; config: MyclConfig; /** Tam geliştirmede niyetten sentezlendi mi (ileti metni; prompt 48). */ synthesized?: boolean },
+  deps: { state: State; config: MyGortConfig; /** Tam geliştirmede niyetten sentezlendi mi (ileti metni; prompt 48). */ synthesized?: boolean },
 ): Promise<{ result: RealAppGateOutcome; statePatch?: Partial<State>; toolCounts?: Record<string, number> }> {
   const { state, config } = deps;
   emitChatMessage(
@@ -1483,7 +1483,7 @@ export async function runRealAppBugGate(
   );
   // Prompt 284 (deneme 303): sabit süre sözü ("~1-3 dk") ölçülen süreyle (tek yazım ~4,5 dk + koşu) uyuşmuyordu, kalktı; adımın
   // başlangıcı kayıtta. Ad `realapp-verify-` ile başlamaz: o önek açılışta kapının SONUCU olarak okunur (`bootRealAppGateStep`).
-  await appendAudit(state.project_root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: REALAPP_GATE_START_EVENT, caller: "mycl-orchestrator", detail: `synthesized=${deps.synthesized === true} max_calls=${VERIFY_STEP_MAX_CALLS}` });
+  await appendAudit(state.project_root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: REALAPP_GATE_START_EVENT, caller: "mygort-orchestrator", detail: `synthesized=${deps.synthesized === true} max_calls=${VERIFY_STEP_MAX_CALLS}` });
 
   // TR bug → EN (main ajan İngilizce çalışır). bug_intent_en verilmişse (tam-develop sentezi, intent_summary zaten
   // İngilizce) çeviriyi ATLA — İngilizceyi TR→EN çevirmeni bozar/no-op yapar.
@@ -1592,7 +1592,7 @@ interface VerifyCallBudget {
 
 type VerifyIntentDeps = {
   state: State;
-  config: MyclConfig;
+  config: MyGortConfig;
   snapshot?: string;
   authConfigured?: boolean;
   context?: VerifyContext;
@@ -1750,7 +1750,7 @@ async function verifyIntentCore(intentEn: string, deps: VerifyIntentDeps, budget
         ts: Date.now(),
         phase: VERIFY_PHASE_ID,
         event: VERIFY_REPAIR_WEAKENED_EVENT,
-        caller: "mycl-orchestrator",
+        caller: "mygort-orchestrator",
         detail: `${specRel}: ${lost.join(", ")}`.slice(0, 300),
       });
       await rounds("weakened");
@@ -1852,7 +1852,7 @@ export function buildFailEvidence(p: {
 }
 
 /**
- * Prompt 172: düşen doğrulamanın kanıt dosyası `.mycl/traces/realapp-fail-<istek>-<zaman>-<senaryo>.md`. Son koşunun "Error
+ * Prompt 172: düşen doğrulamanın kanıt dosyası `.mygort/traces/realapp-fail-<istek>-<zaman>-<senaryo>.md`. Son koşunun "Error
  * Context" dosyası proje içindeyse başı eklenir; okunamazsa ya da proje dışındaysa bu dosyaya yazılır. Dönen yol proje köküne
  * göreli; yazılamazsa nedeni (çağıran görünür not yazar).
  */
@@ -1881,9 +1881,9 @@ export async function writeRealAppFailEvidence(p: {
     ...(p.appBugDiagnosis ? { appBugDiagnosis: p.appBugDiagnosis } : {}),
   });
   const name = `realapp-fail-${p.requestTs ?? 0}-${p.now ?? Date.now()}-${p.slug.slice(0, 60)}.md`;
-  const rel = join(".mycl", "traces", name);
+  const rel = join(".mygort", "traces", name);
   try {
-    await mkdir(join(p.projectRoot, ".mycl", "traces"), { recursive: true });
+    await mkdir(join(p.projectRoot, ".mygort", "traces"), { recursive: true });
     await writeFile(join(p.projectRoot, rel), text, "utf-8");
     return { path: rel };
   } catch (e) {
@@ -1918,11 +1918,11 @@ export function realAppFailNote(r: {
 
 interface CodegenDeps {
   state: State;
-  config: MyclConfig;
+  config: MyGortConfig;
   modelId: string;
   apiKey: string;
   toolCtx: ToolContext;
-  /** Prompt 249: verilirse ajanın araç çağrıları ada göre buraya sayılır (yazma, MyCL'in kanıt süzgecinden geçenler). */
+  /** Prompt 249: verilirse ajanın araç çağrıları ada göre buraya sayılır (yazma, MyGort'in kanıt süzgecinden geçenler). */
   toolCounts?: Record<string, number>;
   /** Prompt 284: gerçek uygulama doğrulaması adımının kalan model çağrısı hakkı; dolunca çağrı yapılmaz (`VerifyCallCapError`). */
   budget?: VerifyCallBudget;
@@ -1948,7 +1948,7 @@ async function runCodegen(
 ): Promise<CodegenOutcome> {
   if (deps.budget) {
     if (deps.budget.left <= 0) {
-      await appendAudit(deps.state.project_root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_CALL_CAP_EVENT, caller: "mycl-orchestrator", detail: `calls=${VERIFY_STEP_MAX_CALLS} refused` });
+      await appendAudit(deps.state.project_root, { ts: Date.now(), phase: VERIFY_PHASE_ID, event: VERIFY_CALL_CAP_EVENT, caller: "mygort-orchestrator", detail: `calls=${VERIFY_STEP_MAX_CALLS} refused` });
       return { kind: "failed", reason: "verify step model call cap" };
     }
     deps.budget.left--;

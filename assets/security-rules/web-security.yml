@@ -3,7 +3,7 @@
 # bozuk/fatal kural → runner tool_error_codes:[2] ile skip (yanlış-blocking yapmaz).
 
 rules:
-  - id: mycl-cors-wildcard
+  - id: mygort-cors-wildcard
     languages: [javascript, typescript]
     severity: ERROR
     message: >
@@ -16,7 +16,7 @@ rules:
           - pattern: '$RES.setHeader("Access-Control-Allow-Origin", "*")'
           - pattern: '$RES.header("Access-Control-Allow-Origin", "*")'
 
-  - id: mycl-cookie-no-security-options
+  - id: mygort-cookie-no-security-options
     languages: [javascript, typescript]
     severity: WARNING
     message: >
@@ -24,7 +24,7 @@ rules:
       sameSite (CSRF) eksik. res.cookie(ad, değer, { httpOnly: true, secure: true, sameSite: 'lax' }).
     pattern: $RES.cookie($N, $V)
 
-  - id: mycl-cookie-insecure-flag
+  - id: mygort-cookie-insecure-flag
     languages: [javascript, typescript]
     severity: WARNING
     message: >
@@ -34,7 +34,7 @@ rules:
           - pattern: "$RES.cookie($N, $V, {..., httpOnly: false, ...})"
           - pattern: "$RES.cookie($N, $V, {..., secure: false, ...})"
 
-  - id: mycl-csrf-samesite-none
+  - id: mygort-csrf-samesite-none
     languages: [javascript, typescript]
     severity: WARNING
     message: >

@@ -1,5 +1,5 @@
 // Prompt 117 (deneme 91): işletim sistemi ruff'ı başlar başlamaz öldürdü; Faz 10'un tek olayı
-// `phase-10-skipped killed_at_start` oldu ve MyCL'in stack'ten bağımsız ek kontrolleri (kod kalitesi, mimari, giriş zinciri)
+// `phase-10-skipped killed_at_start` oldu ve MyGort'in stack'ten bağımsız ek kontrolleri (kod kalitesi, mimari, giriş zinciri)
 // hiç koşmadı. Faz 10 artık Faz 11-13 gibi ana komut atlansa da ek kontrolleri koşar. Komut çalıştırıcı sahtelenir.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -24,14 +24,14 @@ const killed = (cmd: string): Res => execErrorResult({ code: null, killed: false
 
 let projectRoot: string;
 beforeEach(async () => {
-  projectRoot = await mkdtemp(join(tmpdir(), "mycl-p10-"));
+  projectRoot = await mkdtemp(join(tmpdir(), "mygort-p10-"));
 });
 afterEach(async () => {
   await rm(projectRoot, { recursive: true, force: true });
 });
 
 async function audit(): Promise<AuditEvent[]> {
-  const raw = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+  const raw = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
   return raw.trim().split("\n").map((l) => JSON.parse(l) as AuditEvent);
 }
 

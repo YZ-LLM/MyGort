@@ -1,4 +1,4 @@
-// Prompt 233: proje kuralları dosyası (`.mycl/project-rules.md`). Dosya yoksa uzak model bir kez yazar (salt okunur çağrı,
+// Prompt 233: proje kuralları dosyası (`.mygort/project-rules.md`). Dosya yoksa uzak model bir kez yazar (salt okunur çağrı,
 // kullanıcı onayı, `wx`); dosya varsa hiçbir çağrı yapılmaz. Planın getirdiği, kurallarda olmayan kütüphane için tek soru.
 // Faz 8 yerel yazarı seçili değilse yapı planı adımı bugünkü gibidir (kurallar çağrısı yok, iş tanımı bölümü yok).
 
@@ -32,7 +32,7 @@ vi.mock("../src/behavior-consent-gate.js", async (orig) => ({
 }));
 
 import { readAuditLog } from "../src/audit.js";
-import { DEFAULT_PHASE8_WRITER, type MyclConfig } from "../src/config.js";
+import { DEFAULT_PHASE8_WRITER, type MyGortConfig } from "../src/config.js";
 import { emitChatMessage } from "../src/ipc.js";
 import {
   ensureProjectRules,
@@ -51,8 +51,8 @@ import { runStructurePlanStep, STRUCTURE_PLAN_EVENT, STRUCTURE_PLAN_REL } from "
 import type { State } from "../src/types.js";
 
 const ITER = 1_700_000_000_000;
-const LOCAL = { phase8_writer: { ...DEFAULT_PHASE8_WRITER, kind: "ollama", ollama_model: "yerel:7b" } } as MyclConfig;
-const REMOTE = {} as MyclConfig;
+const LOCAL = { phase8_writer: { ...DEFAULT_PHASE8_WRITER, kind: "ollama", ollama_model: "yerel:7b" } } as MyGortConfig;
+const REMOTE = {} as MyGortConfig;
 const BLOCK: ProjectRulesBlock = {
   naming: ["Fonksiyon adları camelCase."],
   layout: ["Kaynak src/, testler test/ altında."],
@@ -66,7 +66,7 @@ const RULES_REPLY = fenced({ kind: "project_rules", ...BLOCK });
 
 let root: string;
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "mycl-project-rules-"));
+  root = mkdtempSync(join(tmpdir(), "mygort-project-rules-"));
   h.ask.mockReset();
   vi.mocked(emitChatMessage).mockClear();
 });
@@ -133,7 +133,7 @@ describe("kurallar dosyası: yazım", () => {
   };
 
   it("dosya varsa çağrı yok, soru yok, kayıt yok; metin aynen döner ve dosyaya dokunulmaz", async () => {
-    mkdirSync(join(root, ".mycl"), { recursive: true });
+    mkdirSync(join(root, ".mygort"), { recursive: true });
     writeFileSync(rulesPath(), "benim kurallarım\n");
     const c = call(RULES_REPLY);
     expect(await ensureProjectRules(st(), REMOTE, { spec: "S", stack: "node-npm", call: c.fn })).toBe("benim kurallarım\n");
@@ -162,7 +162,7 @@ describe("kurallar dosyası: yazım", () => {
     expect(c.fn).toHaveBeenCalledTimes(1);
     expect(c.msgs).toEqual(["Read the project and emit the project_rules JSON block now."]);
     expect(c.sys[0]).toContain("SPEC-METNİ");
-    expect(c.sys[0]).toContain("node-npm\nCommands from MyCL's stack profile:\n- install:");
+    expect(c.sys[0]).toContain("node-npm\nCommands from MyGort's stack profile:\n- install:");
     expect(c.sys[0]).toContain("\n- test: `npm test`");
     expect(c.sys[0]).toContain('{"kind":"project_rules","naming":["..."]');
     expect(h.ask).toHaveBeenCalledTimes(1);
@@ -198,7 +198,7 @@ describe("kurallar dosyası: yazım", () => {
 
 describe("yeni kütüphane sorusu", () => {
   const seed = () => {
-    mkdirSync(join(root, ".mycl"), { recursive: true });
+    mkdirSync(join(root, ".mygort"), { recursive: true });
     writeFileSync(rulesPath(), renderProjectRules(BLOCK));
   };
   const deps = [
@@ -231,8 +231,8 @@ describe("yeni kütüphane sorusu", () => {
 describe("yapı planı adımı ile birlikte", () => {
   const SPEC = "# Spec\n\n## Acceptance criteria\n- **AC1**: one\n";
   const approved = () => {
-    mkdirSync(join(root, ".mycl"), { recursive: true });
-    writeFileSync(join(root, ".mycl", "approved-spec.md"), SPEC);
+    mkdirSync(join(root, ".mygort"), { recursive: true });
+    writeFileSync(join(root, ".mygort", "approved-spec.md"), SPEC);
     mkdirSync(join(root, "src"), { recursive: true });
     writeFileSync(join(root, "src", "app.js"), "export function makeApp(port: number) {}\n");
     return st({ spec_approved: true, spec_hash: createHash("sha256").update(SPEC, "utf-8").digest("hex") });
@@ -349,8 +349,8 @@ describe("yapı planı adımı ile birlikte", () => {
 describe("prompt 236: boş proje (stack bilinmiyor)", () => {
   const SPEC = "# Spec\n\n## Acceptance criteria\n- **AC1**: one\n";
   const fresh = (o: Partial<State> = {}) => {
-    mkdirSync(join(root, ".mycl"), { recursive: true });
-    writeFileSync(join(root, ".mycl", "approved-spec.md"), SPEC);
+    mkdirSync(join(root, ".mygort"), { recursive: true });
+    writeFileSync(join(root, ".mygort", "approved-spec.md"), SPEC);
     return st({ spec_approved: true, spec_hash: createHash("sha256").update(SPEC, "utf-8").digest("hex"), ...o });
   };
   // Boş projede dosyalar diskte yok: "kullandığı dosya" imzası planın kendi içinden doğrulanır; bağımlılık bildirimi iş tanımı taşımaz.

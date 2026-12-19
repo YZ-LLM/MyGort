@@ -25,7 +25,7 @@ const RAW = "  Python ile bir REST API istiyorum: kişisel not defteri. Notlar S
 describe("intakeAndEnqueue — source_text (kullanıcının kendi metni)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-intake-src-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-intake-src-"));
     runCliMock.mockReset();
   });
   afterEach(async () => {
@@ -128,7 +128,7 @@ describe("taskIntentText — yinelemenin Faz 1 girdisi", () => {
     expect(taskIntentText({ text: "kısa", source_text: "   " })).toBe("kısa");
   });
   it("sistem işi (source_text yazılmaz) görünen metinle çalışır", async () => {
-    const root = await mkdtemp(join(tmpdir(), "mycl-intake-sys-"));
+    const root = await mkdtemp(join(tmpdir(), "mygort-intake-sys-"));
     try {
       await appendTask(root, { id: "s", ts: 1, text: "güvenlik bulgusu", status: "pending", source: "security" });
       const [t] = await readTasks(root);

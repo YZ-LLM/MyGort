@@ -63,11 +63,11 @@ describe("1–2. değişenlerin kaynağı (geçici git deposu)", () => {
   let state: State;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-overlay-req-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-overlay-req-"));
     git(dir, "init", "-q");
     await mkdir(join(dir, "src"), { recursive: true });
     await mkdir(join(dir, "tests"), { recursive: true });
-    await writeFile(join(dir, ".gitignore"), ".mycl/\n");
+    await writeFile(join(dir, ".gitignore"), ".mygort/\n");
     await writeFile(join(dir, "src", "app.py"), "def f():\n    return 1\n");
     await writeFile(join(dir, "src", "db.py"), "X = 1\n");
     git(dir, "add", "-A");

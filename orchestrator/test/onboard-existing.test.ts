@@ -1,5 +1,5 @@
 // onboard-existing — gap-raporu saf mantık testleri (heuristik + yapı).
-// Tam runOnboarding (anlama + .mycl iskele + LLM living-docs) saha/canlı-koşuda doğrulanır
+// Tam runOnboarding (anlama + .mygort iskele + LLM living-docs) saha/canlı-koşuda doğrulanır
 // (living-docs.test.ts deseni: saf mantık unit, IO/LLM yolu canlı).
 
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
@@ -11,13 +11,13 @@ import { buildGapReport, onboardingSucceeded } from "../src/onboarding/onboard-e
 describe("onboard-existing · buildGapReport", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-onboard-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-onboard-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("MyCL standartlarını listeler (6 eksen) + her birinde faz/dokunuş bilgisi", async () => {
+  it("MyGort standartlarını listeler (6 eksen) + her birinde faz/dokunuş bilgisi", async () => {
     const gaps = await buildGapReport(root);
     expect(gaps.length).toBe(6);
     const standards = gaps.map((g) => g.standard);
@@ -58,7 +58,7 @@ describe("onboard-existing · buildGapReport", () => {
 describe("onboard-existing · onboardingSucceeded (BAŞARI işareti — cave5 fix)", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "mycl-marker-"));
+    root = await mkdtemp(join(tmpdir(), "mygort-marker-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -67,15 +67,15 @@ describe("onboard-existing · onboardingSucceeded (BAŞARI işareti — cave5 fi
   it("işaret yokken → false (apology/no-access koşusu işaret bırakmaz → re-open yeniden dener)", async () => {
     expect(await onboardingSucceeded(root)).toBe(false);
     // Eski apology artefaktları (rapor/features.md) VAR olsa bile işaret yoksa false (yanlış kapı düzeltildi).
-    await mkdir(join(root, ".mycl"), { recursive: true });
-    await writeFile(join(root, ".mycl", "onboarding-report.md"), "# rapor", "utf-8");
-    await writeFile(join(root, ".mycl", "features.md"), "# Features\n_No features could be documented_", "utf-8");
+    await mkdir(join(root, ".mygort"), { recursive: true });
+    await writeFile(join(root, ".mygort", "onboarding-report.md"), "# rapor", "utf-8");
+    await writeFile(join(root, ".mygort", "features.md"), "# Features\n_No features could be documented_", "utf-8");
     expect(await onboardingSucceeded(root)).toBe(false);
   });
 
-  it("başarı işareti (.mycl/onboarded.json) varken → true", async () => {
-    await mkdir(join(root, ".mycl"), { recursive: true });
-    await writeFile(join(root, ".mycl", "onboarded.json"), JSON.stringify({ at: 1, docs: "written" }), "utf-8");
+  it("başarı işareti (.mygort/onboarded.json) varken → true", async () => {
+    await mkdir(join(root, ".mygort"), { recursive: true });
+    await writeFile(join(root, ".mygort", "onboarded.json"), JSON.stringify({ at: 1, docs: "written" }), "utf-8");
     expect(await onboardingSucceeded(root)).toBe(true);
   });
 });

@@ -23,23 +23,23 @@ import {
   changedFilesVsSnapshot,
 } from "../src/fix-snapshot.js";
 
-describe("snapshotBeforeAutofix (git yoksa .mycl/backups kopya)", () => {
+describe("snapshotBeforeAutofix (git yoksa .mygort/backups kopya)", () => {
   let dir: string;
-  // MYCL_HOME izole (YZLLM 2026-06-27): snapshotBeforeAutofix yedeği globalConfigDir()'e (~/.mycl/backups) yazar.
-  // İzole edilmezse her test koşusu GERÇEK ~/.mycl/backups'a `mycl-snap-*` artifact'ı bırakıyordu (1835 birikmişti).
+  // MYGORT_HOME izole (YZLLM 2026-06-27): snapshotBeforeAutofix yedeği globalConfigDir()'e (~/.mygort/backups) yazar.
+  // İzole edilmezse her test koşusu GERÇEK ~/.mygort/backups'a `mygort-snap-*` artifact'ı bırakıyordu (1835 birikmişti).
   let home: string;
-  const origHome = process.env.MYCL_HOME;
+  const origHome = process.env.MYGORT_HOME;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-snap-"));
-    home = await mkdtemp(join(tmpdir(), "mycl-home-"));
-    process.env.MYCL_HOME = home;
+    dir = await mkdtemp(join(tmpdir(), "mygort-snap-"));
+    home = await mkdtemp(join(tmpdir(), "mygort-home-"));
+    process.env.MYGORT_HOME = home;
   });
   afterEach(async () => {
     disarmRollback();
     await rm(dir, { recursive: true, force: true });
     await rm(home, { recursive: true, force: true }).catch(() => {});
-    if (origHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = origHome;
+    if (origHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = origHome;
   });
 
   it("git olmayan projede kaynağı yedekler, node_modules'ı HARİÇ tutar", async () => {
@@ -76,12 +76,12 @@ describe("snapshotBeforeAutofix (git yoksa .mycl/backups kopya)", () => {
   });
 
   // YZLLM 2026-06-12 KRİTİK (#1): ayna-restore — fix'in EKLEDİĞİ dosyalar da silinmeli (baseline drift'in kökü);
-  // error_folder (hata kataloğu) ve .mycl KORUNMALI. Eski cp-over yalnız üzerine yazıp eklenenleri bırakıyordu.
-  it("ayna-restore eklenen dosyaları siler + error_folder/.mycl korur (baseline drift fix)", async () => {
+  // error_folder (hata kataloğu) ve .mygort KORUNMALI. Eski cp-over yalnız üzerine yazıp eklenenleri bırakıyordu.
+  it("ayna-restore eklenen dosyaları siler + error_folder/.mygort korur (baseline drift fix)", async () => {
     await mkdir(join(dir, "src"), { recursive: true });
     await writeFile(join(dir, "src", "app.js"), "orig\n");
     await mkdir(join(dir, "error_folder"), { recursive: true });
-    await writeFile(join(dir, "error_folder", "mycl_errors.db"), "catalog\n");
+    await writeFile(join(dir, "error_folder", "mygort_errors.db"), "catalog\n");
     const snap = await snapshotBeforeAutofix(dir, 1781000000010);
     expect(snap.method).toBe("copy");
     // Fix simülasyonu: YENİ dosya/dizin ekle + mevcut boz + error_folder'a hata ekle.
@@ -89,7 +89,7 @@ describe("snapshotBeforeAutofix (git yoksa .mycl/backups kopya)", () => {
     await mkdir(join(dir, "src", "utils"), { recursive: true });
     await writeFile(join(dir, "src", "utils", "sanitize.js"), "added module\n");
     await writeFile(join(dir, "src", "app.js"), "BROKEN\n");
-    await writeFile(join(dir, "error_folder", "mycl_errors.db"), "catalog+newerror\n");
+    await writeFile(join(dir, "error_folder", "mygort_errors.db"), "catalog+newerror\n");
     // Ayna geri-yükleme
     expect(await restoreSnapshot(snap, dir)).toBe(true);
     // Mevcut dosya geri geldi
@@ -98,8 +98,8 @@ describe("snapshotBeforeAutofix (git yoksa .mycl/backups kopya)", () => {
     expect(existsSync(join(dir, "src", "added-by-fix.js"))).toBe(false);
     expect(existsSync(join(dir, "src", "utils"))).toBe(false);
     // error_folder KORUNDU (rollback'te geri ALINMAZ — hata kataloğu sözü)
-    expect(existsSync(join(dir, "error_folder", "mycl_errors.db"))).toBe(true);
-    expect(await readFile(join(dir, "error_folder", "mycl_errors.db"), "utf8")).toBe("catalog+newerror\n");
+    expect(existsSync(join(dir, "error_folder", "mygort_errors.db"))).toBe(true);
+    expect(await readFile(join(dir, "error_folder", "mygort_errors.db"), "utf8")).toBe("catalog+newerror\n");
   });
 
   it("peekRollback armed snapshot'ı temizlemeden döner (Faz 8 çift-yedek almasın)", async () => {
@@ -115,7 +115,7 @@ describe("snapshotBeforeAutofix (git yoksa .mycl/backups kopya)", () => {
 
 describe("pruneProjectBackups — proje başına son N yedek (YZLLM 2026-06-27)", () => {
   let root: string;
-  beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "mycl-bk-")); });
+  beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "mygort-bk-")); });
   afterEach(async () => { await rm(root, { recursive: true, force: true }).catch(() => {}); });
 
   async function mk(name: string): Promise<void> {
@@ -163,8 +163,8 @@ describe("changedFilesVsSnapshot — git'siz kopya-diff (repro-first muafiyet ch
   let backup: string;
   let proj: string;
   beforeEach(async () => {
-    backup = await mkdtemp(join(tmpdir(), "mycl-bk-"));
-    proj = await mkdtemp(join(tmpdir(), "mycl-pr-"));
+    backup = await mkdtemp(join(tmpdir(), "mygort-bk-"));
+    proj = await mkdtemp(join(tmpdir(), "mygort-pr-"));
   });
   afterEach(async () => {
     await rm(backup, { recursive: true, force: true });
@@ -243,11 +243,11 @@ describe("changedFilesVsSnapshot — git'siz kopya-diff (repro-first muafiyet ch
 describe("deneme yedeği ömrü + toplu silme emniyeti (koşu 22)", () => {
   let dir: string;
   let home: string;
-  const origHome = process.env.MYCL_HOME;
+  const origHome = process.env.MYGORT_HOME;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-attempt-"));
-    home = await mkdtemp(join(tmpdir(), "mycl-home-"));
-    process.env.MYCL_HOME = home;
+    dir = await mkdtemp(join(tmpdir(), "mygort-attempt-"));
+    home = await mkdtemp(join(tmpdir(), "mygort-home-"));
+    process.env.MYGORT_HOME = home;
     disarmRollback();
     emitChatMock.mockClear();
   });
@@ -255,8 +255,8 @@ describe("deneme yedeği ömrü + toplu silme emniyeti (koşu 22)", () => {
     disarmRollback();
     await rm(dir, { recursive: true, force: true });
     await rm(home, { recursive: true, force: true }).catch(() => {});
-    if (origHome === undefined) delete process.env.MYCL_HOME;
-    else process.env.MYCL_HOME = origHome;
+    if (origHome === undefined) delete process.env.MYGORT_HOME;
+    else process.env.MYGORT_HOME = origHome;
   });
 
   /** Koşu 22: faz başında kodsuz proje → ilk deneme kodu yazar → kapıda düşer → düzeltme yönlendirmesi yedek alır. */

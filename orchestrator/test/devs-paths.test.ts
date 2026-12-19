@@ -41,54 +41,54 @@ describe("devs-paths — Faz 2/3 spec yazım/okuma yolları", () => {
     expect(pendingSpecPath("/proj", ts)).toBe(`/proj/devs/_pending/${label}/iter-spec.md`);
   });
 
-  it("currentSpecPath: ts varsa per-iter, yoksa kök .mycl/spec.md (defansif fallback)", () => {
+  it("currentSpecPath: ts varsa per-iter, yoksa kök .mygort/spec.md (defansif fallback)", () => {
     expect(currentSpecPath({ project_root: "/proj", iteration_started_at: ts })).toBe(
       `/proj/devs/_pending/${label}/iter-spec.md`,
     );
-    expect(currentSpecPath({ project_root: "/proj" })).toBe("/proj/.mycl/spec.md");
+    expect(currentSpecPath({ project_root: "/proj" })).toBe("/proj/.mygort/spec.md");
   });
 
   it("currentSpecRelPath: projectRoot-RELATIVE (agent prompt için)", () => {
     expect(currentSpecRelPath({ iteration_started_at: ts })).toBe(`devs/_pending/${label}/iter-spec.md`);
-    expect(currentSpecRelPath({})).toBe(".mycl/spec.md");
+    expect(currentSpecRelPath({})).toBe(".mygort/spec.md");
   });
 
   it("withDevsPath: spec.md→iter-spec.md, brief.md korunur, ts yoksa DEĞİŞMEZ (parite choke-point)", () => {
     const spec: ProductionConfig = {
       write_tool_name: "write_spec",
       approval_tool_name: "request_spec_approval",
-      output_artifact_path: ".mycl/spec.md",
+      output_artifact_path: ".mygort/spec.md",
     };
     expect(
       withDevsPath(spec, { project_root: "/proj", iteration_started_at: ts }).output_artifact_path,
     ).toBe(`devs/_pending/${label}/iter-spec.md`);
 
-    const brief: ProductionConfig = { ...spec, output_artifact_path: ".mycl/brief.md" };
+    const brief: ProductionConfig = { ...spec, output_artifact_path: ".mygort/brief.md" };
     expect(
       withDevsPath(brief, { project_root: "/proj", iteration_started_at: ts }).output_artifact_path,
     ).toBe(`devs/_pending/${label}/brief.md`);
 
     // iteration_started_at yok → config DEĞİŞMEDEN döner (güvenli fallback)
-    expect(withDevsPath(spec, { project_root: "/proj" }).output_artifact_path).toBe(".mycl/spec.md");
+    expect(withDevsPath(spec, { project_root: "/proj" }).output_artifact_path).toBe(".mygort/spec.md");
   });
 });
 
-// CANLI ZARAR (2026-09-17): "Faz N için spec gerekli" mesajı sabit `.mycl/spec.md` yazıyordu, ama
+// CANLI ZARAR (2026-09-17): "Faz N için spec gerekli" mesajı sabit `.mygort/spec.md` yazıyordu, ama
 // kontrol `currentSpecPath` ile `devs/_pending/<ts>/iter-spec.md` yapılıyordu. Var olan bir dosya
 // yanlış yerde arandı ve "spec kayboldu, sahte yeşil" diye YANLIŞ teşhis üretildi — spec devs
 // yolunda sapasağlamdı (sha256'sı onay kaydıyla byte-aynı). Mesaj artık aranan yolu söylüyor.
 describe("specRequiredMessage — mesaj GERÇEKTEN aranan yolu söyler", () => {
-  it("iterasyon damgası varken devs yolunu söyler (.mycl/spec.md DEMEZ)", () => {
+  it("iterasyon damgası varken devs yolunu söyler (.mygort/spec.md DEMEZ)", () => {
     const msg = specRequiredMessage(5, { iteration_started_at: 1789492860037 });
     expect(msg).toContain("devs/_pending/");
     expect(msg).toContain("iter-spec.md");
-    expect(msg).not.toContain(".mycl/spec.md");
+    expect(msg).not.toContain(".mygort/spec.md");
     expect(msg).toContain("Faz 5");
   });
 
   it("damga yokken eski yolu söyler (geriye uyum)", () => {
     const msg = specRequiredMessage(8, { iteration_started_at: undefined });
-    expect(msg).toContain(".mycl/spec.md");
+    expect(msg).toContain(".mygort/spec.md");
     expect(msg).toContain("Faz 8");
   });
 

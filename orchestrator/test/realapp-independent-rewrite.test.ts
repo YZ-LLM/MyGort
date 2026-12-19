@@ -55,9 +55,9 @@ describe("doğrulama istemi onaylı ölçütleri taşır (kök neden)", () => {
 
 describe("onarım beklentiyi değiştirince bağımsız yeniden yazım", () => {
   it("yazar notu: önceki test gösterilmez, test bir kez koşar ve onarılmaz", () => {
-    const n = independentRewriteNote("mycl-e2e/x-independent.e2e.ts");
+    const n = independentRewriteNote("mygort-e2e/x-independent.e2e.ts");
     expect(n).toContain("deliberately NOT shown to you");
-    expect(n).toContain("mycl-e2e/x-independent.e2e.ts");
+    expect(n).toContain("mygort-e2e/x-independent.e2e.ts");
     expect(n).toContain("runs ONCE exactly as you write it and is never repaired");
   });
   it("kablolama: kayıp varsa önce bağımsız yazım; null ise bugünkü 'kanıt sayılmadı' sonucu", () => {
@@ -85,7 +85,7 @@ describe("onarım beklentiyi değiştirince bağımsız yeniden yazım", () => {
 describe("süre tablosunda gerçek uygulama doğrulaması satırı", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mycl-278-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-278-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -108,7 +108,7 @@ describe("süre tablosunda gerçek uygulama doğrulaması satırı", () => {
   });
   it("süre denetim kaydına yazılır", async () => {
     await recordRealAppVerifyDuration(dir, Date.now() - 5000);
-    const log = await readFile(join(dir, ".mycl", "audit.log"), "utf-8");
+    const log = await readFile(join(dir, ".mygort", "audit.log"), "utf-8");
     expect(log).toContain(REALAPP_VERIFY_TIMING_EVENT);
     expect(log).toMatch(/ms=\d{4,}/);
   });

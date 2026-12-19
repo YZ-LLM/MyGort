@@ -38,7 +38,7 @@ const POLL_MS = 60_000;
  */
 export function isAutoUpdateOnBootEnabled(): boolean {
   try {
-    const v = localStorage.getItem("mycl.auto_update_on_boot");
+    const v = localStorage.getItem("mygort.auto_update_on_boot");
     return v !== "false"; // null veya "true" → true (default)
   } catch {
     return true;
@@ -90,7 +90,7 @@ export function UpdateButton() {
       });
       // İlk mount'ta güncelleme varsa otomatik uygula (YZLLM 2026-05-23 talebi).
       // Confirmation YOK; full mode'da bile sessizce relaunch tetikler.
-      // L8 (2026-05-24): kullanıcı Settings'te `mycl.auto_update_on_boot=false`
+      // L8 (2026-05-24): kullanıcı Settings'te `mygort.auto_update_on_boot=false`
       // ile kapatabilir — opt-out kontrolü.
       if (
         !autoAppliedRef.current &&

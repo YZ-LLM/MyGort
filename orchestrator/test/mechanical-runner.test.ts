@@ -43,7 +43,7 @@ function fakeState(): State {
 }
 
 beforeEach(async () => {
-  projectRoot = await mkdtemp(join(tmpdir(), "mycl-mech-"));
+  projectRoot = await mkdtemp(join(tmpdir(), "mygort-mech-"));
 });
 
 afterEach(async () => {
@@ -61,7 +61,7 @@ describe("MechanicalRunnerBase", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("lint-pass");
   });
 
@@ -76,7 +76,7 @@ describe("MechanicalRunnerBase", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("fail");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("lint-fail");
   });
 
@@ -97,7 +97,7 @@ describe("MechanicalRunnerBase", () => {
     if (out.kind === "skipped") {
       expect(out.reason).toBe("missing_command");
     }
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("phase-10-skipped");
     expect(audit).toContain("missing_command");
   });
@@ -138,7 +138,7 @@ describe("MechanicalRunnerBase · extra_scans", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("security-pass");
     expect(audit).toContain("semgrep-pass");
   });
@@ -159,7 +159,7 @@ describe("MechanicalRunnerBase · extra_scans", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("fail");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("security-pass");
     expect(audit).toContain("semgrep-fail");
   });
@@ -181,7 +181,7 @@ describe("MechanicalRunnerBase · extra_scans", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("security-pass");
     expect(audit).toContain("semgrep-skipped");
   });
@@ -203,7 +203,7 @@ describe("MechanicalRunnerBase · extra_scans", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("semgrep-secrets-skipped");
   });
 
@@ -224,7 +224,7 @@ describe("MechanicalRunnerBase · extra_scans", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("fail");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("semgrep-secrets-fail");
   });
 
@@ -249,7 +249,7 @@ describe("MechanicalRunnerBase · extra_scans", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("load-pass");
     expect(audit).toContain("k6-skipped");
     expect(audit).toContain("missing_file");
@@ -274,7 +274,7 @@ describe("MechanicalRunnerBase · extra_scans", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("fail");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("semgrep-pass");
     expect(audit).toContain("snyk-fail");
   });
@@ -294,7 +294,7 @@ describe("MechanicalRunnerBase · extra_scans", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("skipped");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("phase-13-skipped");
     expect(audit).not.toContain("semgrep-pass");
   });
@@ -455,7 +455,7 @@ describe("MechanicalRunnerBase profile_key integration (v15.0 Batch A)", () => {
     if (out.kind === "skipped") {
       expect(out.reason).toBe("profile_resolve_null");
     }
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("phase-10-skipped");
     // QC B fix: stack undefined → audit "stack_not_detected" yazıyor; outcome
     // reason hâlâ "profile_resolve_null" ama detail kullanıcı için netleşti.
@@ -488,7 +488,7 @@ describe("MechanicalRunnerBase profile_key integration (v15.0 Batch A)", () => {
     });
     const out = await runner.run();
     expect(out.kind).toBe("skipped");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("phase-16-skipped");
   });
 
@@ -621,7 +621,7 @@ describe("isNotApplicableSkip (skip sınıflandırma)", () => {
     expect(isNotApplicableSkip("profile_resolve_null")).toBe(false);
     expect(isNotApplicableSkip("missing_command")).toBe(false);
     expect(isNotApplicableSkip("stub_script")).toBe(false);
-    expect(isNotApplicableSkip("mycl_tool_broken")).toBe(false);
+    expect(isNotApplicableSkip("mygort_tool_broken")).toBe(false);
     expect(isNotApplicableSkip("missing_file")).toBe(false);
     expect(isNotApplicableSkip(undefined)).toBe(false);
     expect(isNotApplicableSkip("")).toBe(false);
@@ -636,8 +636,8 @@ describe("isToolInstallableSkip (araç kurulumuyla oto-çözülebilir skip)", ()
     expect(isToolInstallableSkip('missing_command cmd="npx lighthouse"')).toBe(true);
     expect(isToolInstallableSkip('stub_script cmd="echo ok"')).toBe(true);
   });
-  it("MyCL'in kendi bug'ı / iptal / profil-null / N/A / boş → false (iş AÇILMAZ)", () => {
-    expect(isToolInstallableSkip("mycl_tool_broken")).toBe(false); // MyCL paketleme bug'ı — proje işi değil
+  it("MyGort'in kendi bug'ı / iptal / profil-null / N/A / boş → false (iş AÇILMAZ)", () => {
+    expect(isToolInstallableSkip("mygort_tool_broken")).toBe(false); // MyGort paketleme bug'ı — proje işi değil
     expect(isToolInstallableSkip("aborted")).toBe(false); // kullanıcı iptali
     expect(isToolInstallableSkip("ts_tool_js_project")).toBe(false); // N/A sınıfı
     expect(isToolInstallableSkip(undefined)).toBe(false);
@@ -690,7 +690,7 @@ describe("shouldAnnounceSkip / clearAnnouncedSkip (skip mesajı tekrar kesme)", 
   });
 });
 
-// 2026-08-03: MyCL'in KENDİ şablonu codegen'e `"perf": "npm run build"` yazmayı zorunlu tutuyordu →
+// 2026-08-03: MyGort'in KENDİ şablonu codegen'e `"perf": "npm run build"` yazmayı zorunlu tutuyordu →
 // performans kapısı yalnız build'i tekrar çalıştırıyordu (ölçüm değil). isStubGateCommand bunu
 // yakalamıyordu (yalnız echo desenini biliyor).
 describe("isRedundantGateCommand (anlamsız eşitlik stub'ı)", () => {
@@ -757,7 +757,7 @@ describe("collectToolGaps (tarayıcı seviyesi eksik araç)", () => {
     const g = collectToolGaps([
       ev("ts-prune-skipped", 11, "ts_tool_js_project"),
       ev("bir-sey-skipped", 12, "aborted"),
-      ev("baska-skipped", 12, "mycl_tool_broken"),
+      ev("baska-skipped", 12, "mygort_tool_broken"),
     ]);
     expect(g.size).toBe(0);
   });
@@ -844,7 +844,7 @@ describe("MechanicalRunnerBase · eksik güvenlik aracını kur, taramayı yenid
     ).run();
     expect(calls).toBe(1);
     expect(out.kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("security-tool-install");
     expect(audit).toContain("semgrep-pass");
     expect(audit).not.toContain("semgrep-skipped");
@@ -858,7 +858,7 @@ describe("MechanicalRunnerBase · eksik güvenlik aracını kur, taramayı yenid
     ).run();
     expect(calls).toBe(1);
     expect(out.kind).toBe("pass"); // ek tarama atlaması ana kapıyı düşürmez (eski davranış)
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("semgrep-skipped");
     expect(audit).toContain("install_failed=semgrep");
   });
@@ -867,7 +867,7 @@ describe("MechanicalRunnerBase · eksik güvenlik aracını kur, taramayı yenid
     let calls = 0;
     await mk({ toolFor: () => null, ensure: async () => { calls++; return true; } }, "sh -c 'exit 127'").run();
     expect(calls).toBe(0);
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("semgrep-skipped");
     expect(audit).not.toContain("install_failed");
   });
@@ -895,7 +895,7 @@ describe("MechanicalRunnerBase — ölçümlerden önce derleme (build_before_sc
     });
     const out = await runner.run();
     expect(out.kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit.indexOf("build-pass")).toBeGreaterThanOrEqual(0);
     expect(audit.indexOf("build-pass")).toBeLessThan(audit.indexOf("perf-pass"));
   });
@@ -913,7 +913,7 @@ describe("MechanicalRunnerBase — ölçümlerden önce derleme (build_before_sc
     expect(out.kind).toBe("fail");
     expect(out.kind === "fail" && out.stderr).toContain("build failed (`npm run build`");
     expect(out.kind === "fail" && out.stderr).toContain("boom-build-error");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("build-fail");
     expect(audit).not.toContain("perf-pass");
   });
@@ -928,7 +928,7 @@ describe("MechanicalRunnerBase — ölçümlerden önce derleme (build_before_sc
     });
     const out = await runner.run();
     expect(out.kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).toContain("build-skipped");
     expect(audit).toContain("profile_build_undefined");
   });
@@ -943,7 +943,7 @@ describe("MechanicalRunnerBase — ölçümlerden önce derleme (build_before_sc
       pass_event: "lint-pass",
     });
     expect((await runner.run()).kind).toBe("pass");
-    const audit = await readFile(join(projectRoot, ".mycl/audit.log"), "utf-8");
+    const audit = await readFile(join(projectRoot, ".mygort/audit.log"), "utf-8");
     expect(audit).not.toContain("build-");
   });
 

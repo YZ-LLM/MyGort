@@ -195,7 +195,7 @@ export interface ChatMessage {
   text: string;
   /** Hata mesajları için ekstra stack trace / detay (collapsed). */
   detail?: string;
-  /** YZLLM 2026-07-05 (Feature B): MyCL kodla ilgili cevapta ilgili kod konumu — "Kodu göster" popup'ı besler. */
+  /** YZLLM 2026-07-05 (Feature B): MyGort kodla ilgili cevapta ilgili kod konumu — "Kodu göster" popup'ı besler. */
   code_ref?: { file: string; startLine: number; endLine: number; snippet: string };
   /** YZLLM 2026-07-28: cevabı ÜRETEN model id'si — balonda rozet. Yalnız LLM cevaplarında dolu. */
   model?: string;
@@ -640,9 +640,9 @@ export function ChatPanel({
         <textarea
           className="composer-input"
           data-testid="composer-input"
-          aria-label="MyCL'e mesaj yaz"
+          aria-label="MyGort'e mesaj yaz"
           placeholder={
-            composerPlaceholder ?? "MyCL'e yaz... (Enter gönderir, Shift+Enter alt satır)"
+            composerPlaceholder ?? "MyGort'e yaz... (Enter gönderir, Shift+Enter alt satır)"
           }
           value={draft}
           disabled={disabled}
@@ -772,7 +772,7 @@ export function ChatPanel({
                     borderTopColor: "transparent",
                     borderRadius: "50%",
                     verticalAlign: "middle",
-                    animation: "mycl-spin 0.8s linear infinite",
+                    animation: "mygort-spin 0.8s linear infinite",
                   }}
                 />
               )}
@@ -812,7 +812,7 @@ export function ChatPanel({
                     borderTopColor: "transparent",
                     borderRadius: "50%",
                     verticalAlign: "middle",
-                    animation: "mycl-spin 0.8s linear infinite",
+                    animation: "mygort-spin 0.8s linear infinite",
                   }}
                 />
               )}
@@ -850,7 +850,7 @@ export function ChatPanel({
                     borderTopColor: "transparent",
                     borderRadius: "50%",
                     verticalAlign: "middle",
-                    animation: "mycl-spin 0.8s linear infinite",
+                    animation: "mygort-spin 0.8s linear infinite",
                   }}
                 />
               )}

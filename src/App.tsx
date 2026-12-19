@@ -6,6 +6,7 @@ import { Splash } from "./components/Splash";
 import { Settings } from "./components/Settings";
 import { useAppMagnitudeState } from "./components/MagnitudeSettings";
 import type { OllamaModelsState } from "./components/Phase8WriterSettings";
+import { useLlmAdvice } from "./components/LlmAdvisorPanel";
 import { GuideModal } from "./components/GuideModal";
 import { CodeModal } from "./components/CodeModal";
 import { AppHeader } from "./components/AppHeader";
@@ -822,6 +823,22 @@ function reduce(state: MainState, ev: OrchestratorEvent): MainState {
   return state;
 }
 
+/** Yalnız Ayarlar'ı ilgilendiren olaylar: sohbet durumuna (reduce) girmez. */
+const SETTINGS_ONLY_EVENTS = new Set<string>([
+  "config_status",
+  "models_list",
+  "selected_models",
+  "phases_list",
+  "needed_phases",
+  "features_value",
+  "phase8_writer_value",
+  "ollama_models",
+  "llm_advice_progress",
+  "llm_advice_result",
+  "magnitude_models",
+  "tech_doc",
+]);
+
 function App() {
   const orch = useOrchestrator();
   const [projectPath, setProjectPath] = useState<string | null>(null);
@@ -961,6 +978,7 @@ function App() {
   const [phase8Writer, setPhase8Writer] = useState<Phase8WriterConfig | null>(null);
   const [heatGuard, setHeatGuard] = useState<HeatGuardStatus | null>(null);
   const [ollamaModels, setOllamaModels] = useState<OllamaModelsState | null>(null);
+  const llmAdvice = useLlmAdvice(() => void orch.send({ kind: "run_llm_advisor" }));
   // v15.8 (2026-05-30): Main model efor seçimi (CLI backend için). selected_models event'inden gelir.
   const [currentEffort, setCurrentEffort] = useState<string>("max");
   // v15.8: rol başına backend (api/cli). selected_models event'inden gelir.
@@ -1112,6 +1130,8 @@ function App() {
         setHeatGuard(ev.data.heat_guard ?? null);
       } else if (ev.kind === "ollama_models") {
         setOllamaModels(ev.data);
+      } else if (llmAdvice.handle(ev)) {
+        // LLM önerisi olayı (useLlmAdvice)
       } else if (ev.kind === "tech_doc") {
         setProjectDoc(ev.data.content);
       }
@@ -1119,20 +1139,7 @@ function App() {
     setMainState((current) => {
       let next = current;
       for (const ev of fresh) {
-        if (
-          ev.kind === "config_status" ||
-          ev.kind === "models_list" ||
-          ev.kind === "selected_models" ||
-          ev.kind === "phases_list" ||
-          ev.kind === "needed_phases" ||
-          ev.kind === "features_value" ||
-          ev.kind === "phase8_writer_value" ||
-          ev.kind === "ollama_models" ||
-          ev.kind === "magnitude_models" ||
-          ev.kind === "tech_doc"
-        ) {
-          continue;
-        }
+        if (SETTINGS_ONLY_EVENTS.has(ev.kind)) continue;
         next = reduce(next, ev);
       }
       return next;
@@ -1581,6 +1588,7 @@ function App() {
       phase8Writer={phase8Writer}
       heatGuard={heatGuard}
       ollamaModels={ollamaModels}
+      llmAdvice={llmAdvice.state} onRunLlmAdvisor={llmAdvice.run}
       onSavePhase8Writer={(w) => {
         void orch.send({ kind: "save_phase8_writer", data: w });
       }}

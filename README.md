@@ -83,6 +83,17 @@ MyGort can run phases on models on your own computer as well as on Claude. In Se
 - **Short context is an error, not a silent cut.** After loading an Ollama model, MyGort checks the context length it was loaded with. If it is below the setting, the model is unloaded and a visible error says how to fix it.
 - **Packaged.** The macOS and Linux packages include Ollama (Linux: the full package with GPU libraries). If no bundled copy is found, the `ollama` on `PATH` is used.
 
+### LLM suggestion
+
+The **LLM suggestion** button in Settings → Models picks local models for every phase and role on this computer, with no API key. It also runs once by itself on first launch, unless local models are already set in Settings.
+
+1. **Reads the machine.** Memory available to models (macOS: the GPU wired limit if set, otherwise 70% of RAM; Linux: the largest NVIDIA card, otherwise 60% of RAM). Each model should take 60–75% of it, context included.
+2. **Searches Hugging Face live** for GGUF models that fit: popular, trending and coder / distill / agentic / instruct searches; chat models only, updated within a year, at least 500 downloads, no uncensored or abliterated builds. The best quantization that fits is chosen (Q6_K first).
+3. **Picks a selector.** The largest installed Ollama model makes the choice. If none is installed, the most suitable fitting model is downloaded first.
+4. **Selects and checks.** The selector assigns a candidate to every role. MyGort enforces the rules: every role filled, at most 4 models, the phase 8 writer differs from the phase 9 and 13 reviewers. A wrong answer is sent back once with the violations; a second wrong answer is a visible error and nothing changes.
+5. **Downloads at once, then measures.** Free disk space is checked first. Each model's tool support is checked (a model without tools is kept only as translator) and its real speed and memory use are measured.
+6. **Fills the settings.** The chosen models appear in the phase, role and tier lists; change any you do not like. Progress and the result show in the panel and in the chat.
+
 ## License and contributing
 
 The repository has no license file; `package.json` and `src-tauri/Cargo.toml` carry no license field either.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { OllamaModelsState } from "./Phase8WriterSettings";
+import { LlmAdvisorPanel, type LlmAdviceState } from "./LlmAdvisorPanel";
 // MagnitudeSettings — Magnitude lokal sunucu ayarları + Faz Bazlı Model Seçimi (Modeller sekmesi).
 
 import type { CSSProperties } from "react";
@@ -213,6 +214,8 @@ interface Props {
   /** Ümit 2026-12-20: canlı Ollama listesi ve yenileme (faz seçicilerinde Ollama grubu). */
   ollamaLive?: OllamaModelsState | null;
   onRefreshOllama?: () => void;
+  llmAdvice?: LlmAdviceState;
+  onRunLlmAdvisor?: () => void;
 }
 
 export function MagnitudeSettings({
@@ -226,6 +229,8 @@ export function MagnitudeSettings({
   onApplyTeamDefaults,
   ollamaLive,
   onRefreshOllama,
+  llmAdvice,
+  onRunLlmAdvisor,
 }: Props) {
   useEffect(() => {
     onRefreshOllama?.();
@@ -235,6 +240,7 @@ export function MagnitudeSettings({
   const claudeOnly = claudeModels.filter((m) => !m.id.startsWith("hf:") && !m.id.startsWith("local:"));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {onRunLlmAdvisor && <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} />}
       <MagnitudeServerCard
         config={config}
         liveState={liveState}

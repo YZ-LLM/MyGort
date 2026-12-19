@@ -89,6 +89,19 @@ export async function ollamaModelThinks(
   model: string,
   opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {},
 ): Promise<boolean | null> {
+  const caps = await ollamaCapabilities(baseUrl, model, opts);
+  return caps === null ? null : caps.includes("thinking");
+}
+
+/**
+ * I/O: modelin bildirdiği yetenekler (`POST /api/show`, `capabilities`: ör. "completion", "tools", "thinking"). Okunamazsa
+ * null. Ümit 2026-12-20: LLM önerisi araç çağıramayan modeli ajan rollerine atamamak için `tools`a bakar.
+ */
+export async function ollamaCapabilities(
+  baseUrl: string,
+  model: string,
+  opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {},
+): Promise<string[] | null> {
   const f = opts.fetchImpl ?? fetch;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 10_000);
@@ -101,8 +114,7 @@ export async function ollamaModelThinks(
     });
     if (!res.ok) return null;
     const caps = ((await res.json()) as { capabilities?: unknown }).capabilities;
-    if (!Array.isArray(caps)) return null;
-    return caps.includes("thinking");
+    return Array.isArray(caps) ? caps.filter((c): c is string => typeof c === "string") : null;
   } catch {
     return null;
   } finally {
@@ -323,6 +335,8 @@ export interface OllamaLoadedModel {
   name: string;
   /** Modelin yüklendiği bağlam uzunluğu (Ollama bildirmezse null). */
   context_length: number | null;
+  /** Bellekte kapladığı bayt (`size_vram`, yoksa `size`); bildirilmezse null. */
+  size_bytes?: number | null;
 }
 export type OllamaLoadedList = { ok: true; models: OllamaLoadedModel[] } | { ok: false; error: string };
 
@@ -370,15 +384,131 @@ export async function ollamaLoadedModels(
   try {
     const res = await f(`${baseUrl}/api/ps`, { signal: ctl.signal });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-    const body = (await res.json()) as { models?: Array<{ name?: unknown; model?: unknown; context_length?: unknown }> };
+    const body = (await res.json()) as {
+      models?: Array<{ name?: unknown; model?: unknown; context_length?: unknown; size_vram?: unknown; size?: unknown }>;
+    };
     if (!body || !Array.isArray(body.models)) return { ok: false, error: "beklenmeyen /api/ps cevabı" };
     const models: OllamaLoadedModel[] = [];
     for (const m of body.models) {
       const name = typeof m.name === "string" ? m.name : typeof m.model === "string" ? m.model : "";
       if (!name) continue;
-      models.push({ name, context_length: typeof m.context_length === "number" ? m.context_length : null });
+      const size = typeof m.size_vram === "number" && m.size_vram > 0 ? m.size_vram : typeof m.size === "number" ? m.size : null;
+      models.push({ name, context_length: typeof m.context_length === "number" ? m.context_length : null, ...(size !== null ? { size_bytes: size } : {}) });
     }
     return { ok: true, models };
+  } catch (e) {
+    return { ok: false, error: describeFetchError(e) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface OllamaPullProgress {
+  status: string;
+  completed: number | null;
+  total: number | null;
+}
+
+/**
+ * I/O: modeli indirir (POST /api/pull, akışlı; belge "Pull a Model": satır başına `status`, varsa `completed`/`total`, sonunda
+ * `success`; hata satırı `error`). Ad Hugging Face için `hf.co/<depo>:<kuant>`. Hata metni döner, ok ise null.
+ */
+export async function ollamaPull(
+  baseUrl: string,
+  model: string,
+  onProgress: (p: OllamaPullProgress) => void,
+  opts: { fetchImpl?: FetchLike; idleTimeoutMs?: number } = {},
+): Promise<string | null> {
+  const f = opts.fetchImpl ?? fetch;
+  const ctl = new AbortController();
+  const idle = opts.idleTimeoutMs ?? 120_000;
+  let timer = setTimeout(() => ctl.abort(), idle);
+  try {
+    const res = await f(`${baseUrl}/api/pull`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model, stream: true }),
+      signal: ctl.signal,
+    });
+    if (!res.ok || !res.body) return `HTTP ${res.status}`;
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    let success = false;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      clearTimeout(timer);
+      timer = setTimeout(() => ctl.abort(), idle);
+      buf += dec.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        const j = JSON.parse(line) as { status?: unknown; completed?: unknown; total?: unknown; error?: unknown };
+        if (typeof j.error === "string") return j.error;
+        const status = typeof j.status === "string" ? j.status : "";
+        if (status === "success") success = true;
+        onProgress({
+          status,
+          completed: typeof j.completed === "number" ? j.completed : null,
+          total: typeof j.total === "number" ? j.total : null,
+        });
+      }
+    }
+    return success ? null : "indirme 'success' satırı olmadan bitti";
+  } catch (e) {
+    return describeFetchError(e);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface OllamaSpeed {
+  /** Üretim hızı (token/sn): `eval_count / eval_duration`. */
+  tokensPerSecond: number;
+  /** Bellekte kapladığı bayt (GET /api/ps `size_vram`, yoksa `size`); okunamazsa null. */
+  residentBytes: number | null;
+  contextLength: number | null;
+}
+
+/**
+ * I/O: modelin bu makinedeki gerçek üretim hızını ölçer (POST /api/generate, akışsız, kısa sabit istem; cevaptaki
+ * `eval_count` ve `eval_duration` nanosaniye). Bellekteki boyutu ve bağlamı /api/ps'ten okur. Hata metni ya da ölçüm.
+ */
+export async function ollamaMeasureSpeed(
+  baseUrl: string,
+  model: string,
+  opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {},
+): Promise<{ ok: true; speed: OllamaSpeed } | { ok: false; error: string }> {
+  const f = opts.fetchImpl ?? fetch;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 300_000);
+  try {
+    const res = await f(`${baseUrl}/api/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model,
+        prompt: "Write a short Python function that reverses a string, then explain it in two sentences.",
+        stream: false,
+        think: false,
+        options: { num_predict: 96, temperature: 0, seed: 1 },
+      }),
+      signal: ctl.signal,
+    });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const j = (await res.json()) as { eval_count?: unknown; eval_duration?: unknown };
+    const n = typeof j.eval_count === "number" ? j.eval_count : 0;
+    const ns = typeof j.eval_duration === "number" ? j.eval_duration : 0;
+    if (n <= 0 || ns <= 0) return { ok: false, error: "cevapta eval_count ya da eval_duration yok" };
+    const ps = await ollamaLoadedModels(baseUrl, { fetchImpl: f });
+    const row = ps.ok ? ps.models.find((m) => m.name === model) : undefined;
+    return {
+      ok: true,
+      speed: { tokensPerSecond: n / (ns / 1e9), residentBytes: row?.size_bytes ?? null, contextLength: row?.context_length ?? null },
+    };
   } catch (e) {
     return { ok: false, error: describeFetchError(e) };
   } finally {

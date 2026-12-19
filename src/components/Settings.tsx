@@ -14,6 +14,7 @@ import type {
 } from "../types/events";
 import { isAutoUpdateOnBootEnabled } from "./UpdateButton";
 import { Phase8WriterSettings, type OllamaModelsState } from "./Phase8WriterSettings";
+import type { LlmAdviceState } from "./LlmAdvisorPanel";
 import {
   buildMagnitudeTeamDefaults,
   MAGNITUDE_TEAM,
@@ -130,6 +131,9 @@ interface Props {
   /** Prompt 234: ısı bekçisinin durumu (yalnız yerel yazar seçiliyken gelir). */
   heatGuard?: HeatGuardStatus | null;
   ollamaModels?: OllamaModelsState | null;
+  /** Ümit 2026-12-20: LLM önerisinin durumu ve düğmesi. */
+  llmAdvice?: LlmAdviceState;
+  onRunLlmAdvisor?: () => void;
   onSavePhase8Writer?: (writer: Phase8WriterConfig) => void;
   onListOllamaModels?: (url: string) => void;
   /** v15.8 (2026-05-30): Main model efor seçimi (CLI backend için). */
@@ -254,7 +258,7 @@ export function Settings({
   onRunContextTrim,
   phase8Writer,
   heatGuard,
-  ollamaModels,
+  ollamaModels, llmAdvice, onRunLlmAdvisor,
   onSavePhase8Writer,
   onListOllamaModels,
   effort,
@@ -712,7 +716,7 @@ export function Settings({
                   1 saat: tekrar eden istem önekleri daha uzun cache'te kalır (cache-write 2x, cache-read 0.1x).
                 </p>
               </div>
-              <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} onRefreshOllama={() => onListOllamaModels?.(phase8Writer?.ollama_url ?? "http://127.0.0.1:11434")} onApplyTeamDefaults={() => { const d = buildMagnitudeTeamDefaults(magnitudeModels ?? null); if (!d.available) return; setPhaseModelsSel((prev) => ({ ...prev, ...d.phaseModels })); if (d.translator) setTranslatorSel(d.translator); if (d.main) setMainSel(d.main); if (d.orchestrator) setOrchestratorSel(d.orchestrator); if (d.planModel) setPlanModelSel(d.planModel); setModelTiersSel((prev) => ({ ...prev, ...(d.tiers.strong ? { strong: d.tiers.strong } : {}), ...(d.tiers.balanced ? { balanced: d.tiers.balanced } : {}) })); setMagnitudeSel((p) => ({ ...p, enabled: true, n_ctx: 16384, unload_on_phase_change: true })); }} />
+              <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onRefreshOllama={() => onListOllamaModels?.(phase8Writer?.ollama_url ?? "http://127.0.0.1:11434")} onApplyTeamDefaults={() => { const d = buildMagnitudeTeamDefaults(magnitudeModels ?? null); if (!d.available) return; setPhaseModelsSel((prev) => ({ ...prev, ...d.phaseModels })); if (d.translator) setTranslatorSel(d.translator); if (d.main) setMainSel(d.main); if (d.orchestrator) setOrchestratorSel(d.orchestrator); if (d.planModel) setPlanModelSel(d.planModel); setModelTiersSel((prev) => ({ ...prev, ...(d.tiers.strong ? { strong: d.tiers.strong } : {}), ...(d.tiers.balanced ? { balanced: d.tiers.balanced } : {}) })); setMagnitudeSel((p) => ({ ...p, enabled: true, n_ctx: 16384, unload_on_phase_change: true })); }} />
               <button
                 type="button"
                 className="primary"

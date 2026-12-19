@@ -1,5 +1,22 @@
 ## 2026-12-20
 
+- **LLM önerisi: MyGort makinenin kaynaklarını okur, Hugging Face'te uyan modelleri arar, kurulu en iyi yerel modelle her faza ve role model seçer, modelleri hemen indirir, ölçer ve ayarları doldurur; API anahtarı yok (Ümit'in isteği).**
+  - Yazılan:
+    - `orchestrator/src/llm-advisor/`: `resources.ts` (bellek ve hızlandırıcı; yük aralığı %60–75), `candidates.ts` (Hugging Face araması, süzgeç, sığan kuantizasyon; kurulu Ollama modelleri), `speed.ts` (Magnitude yöntemi: makine bir kez ölçülür, her modelin hızı boyutundan hesaplanır), `selector.ts` (seçiciyi kesin kuralla seçer: kurulu en büyük, yoksa indirilecek en uygun aday), `select.ts` (istem, kısa adlar `c1`/`phase_8`, cevap okuma, kesin kurallar), `run.ts` (akış), `wire.ts` (gerçek bağımlılıklar, ayara yazma, kilit, ilk açılış).
+    - `ollama.ts`: `ollamaCapabilities`, `ollamaPull` (ilerlemeli), `ollamaMeasureSpeed`.
+    - `config.ts`: `llm_advisor.completed_at` (ilk açılışta yeniden koşmasın).
+    - `index.ts`: `run_llm_advisor` isteği; ayar yüklendikten sonra ilk açılış denetimi; olaylar `llm_advice_progress`, `llm_advice_result`.
+    - Arayüz: `LlmAdvisorPanel.tsx` (düğme, ilerleme, sonuç) Ayarlar → Modeller'in başında.
+  - Canlı kanıt (Apple M5, 16 GB): Hugging Face'ten 25 aday geldi; kurulu v2 modeli seçici oldu ve 3,3 dakikada okunur bir seçim verdi. İlk istem biçiminde model uzun kimlikleri kısaltmış, rol adlarını değiştirmiş ve gerekçe kısmını bozmuştu; kısa adlar ve ayrı okuma ile ikinci denemede tek ihlal kaldı (bir rol eksik), akış bunu bir kez geri gönderir.
+  - Kural 15 (geliştirici bu konuşmada açıkça istedi): yeni modül `llm-advisor/`. Var olan hiçbir modül makine okuma, Hugging Face araması ya da model seçimi yapmıyor; yerine geçtiği modül yok. Yeni model çağrısı var olan `runClaudeCli` yerel yolundan geçer (`ollama:` kimliği), ayar yazımı var olan `persistSelectedModels` ile.
+  - Davranış regresyonu kontrolü (kural 14):
+    - Ayarlarda yerel model olan kullanıcıda ilk açılışta öneri kendiliğinden koşmaz; ayarları değişmez (test: `hasLocalSetup`).
+    - Öneri başarısız olursa hiçbir ayar yazılmaz; hata panelde ve sohbette görünür.
+    - Ayar kaydı birleştirerek yazar: atanmayan alanlar (araç desteği olmayan modelin rolleri dahil) eski değerinde kalır.
+    - `ollamaModelThinks` artık `ollamaCapabilities` üstünden; davranışı aynı (testler geçer).
+  - Testler: `test/llm-advisor.test.ts` (sahte komutlar, sahte Hugging Face cevapları, sahte Ollama; 31 test).
+  - Bırakılan açıklar: hız tahmini ancak kurulu bir model varsa ölçümle yapılır, yoksa kurulumdan sonraki gerçek ölçüm görünür. Seçimin kalitesi seçici modelin bilgisine bağlıdır; kesin kurallar yalnız yapıyı denetler.
+
 - **Ollama, Magnitude'un yanında ikinci yerel çalışma ortamı: ortak tek yuva, ajan Ollama'nın Anthropic uyumlu ucuna, MyGort açılışta Ollama'yı başlatır, Ollama paketle gelir (Ümit'in kararı; Magnitude yerinde kalır).**
   - Kanıt (yerel ölçüm, Ollama v0.40.21): `/v1/messages` araç çağrısını döndürüyor (`stop_reason: tool_use`); `keep_alive: 0` modeli boşaltıyor (`done_reason: unload`). Anthropic uyumlu uç `options.num_ctx` almıyor ve sunucu varsayılanı `context_length: 4096` (GET `/api/ps`): ayarsız sunucuda uzun istemler sessizce kesilirdi.
   - Yazılan:

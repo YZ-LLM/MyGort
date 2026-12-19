@@ -83,6 +83,17 @@ MyGort fazları Claude'un yanında kendi bilgisayarındaki modellerle de koşabi
 - **Kısa bağlam sessizce kesilmez, hata verir.** MyGort bir Ollama modelini yükledikten sonra hangi bağlamla yüklendiğine bakar. Ayardan düşükse model boşaltılır ve nasıl düzeltileceğini söyleyen görünür bir hata çıkar.
 - **Paketle gelir.** macOS ve Linux paketleri Ollama'yı içerir (Linux'ta ekran kartı kütüphaneleriyle tam paket). Paketteki kopya bulunamazsa `PATH`'teki `ollama` kullanılır.
 
+### LLM önerisi
+
+Ayarlar → Modeller'deki **LLM önerisi** düğmesi bu bilgisayar için her faza ve role yerel model seçer; API anahtarı gerekmez. Ayarlarda yerel model yoksa ilk açılışta bir kez kendiliğinden de çalışır.
+
+1. **Makineyi okur.** Modellere ayrılabilecek bellek (macOS: ekran kartı sınırı ayarlıysa o, yoksa RAM'in %70'i; Linux: en büyük NVIDIA kart, yoksa RAM'in %60'ı). Her model, bağlamıyla birlikte bunun %60–75'ini kullanmalı.
+2. **Hugging Face'te canlı arar.** Sığan GGUF modelleri bulur: popüler, yükselen ve coder / distill / agentic / instruct aramaları; yalnız sohbet modelleri, son bir yılda güncellenmiş, en az 500 indirme, sansürü kaldırılmış sürümler hariç. Sığan en iyi kuantizasyon seçilir (önce Q6_K).
+3. **Seçici modeli belirler.** Seçimi kurulu en büyük Ollama modeli yapar. Kurulu model yoksa önce sığan en uygun model indirilir.
+4. **Seçer ve denetler.** Seçici her role bir aday atar. MyGort kuralları uygular: her rol dolu, en çok 4 model, Faz 8'i yazan model Faz 9 ve 13'ü denetleyenden farklı. Yanlış cevap ihlallerle bir kez geri gönderilir; ikinci yanlış cevap görünür hata verir ve hiçbir ayar değişmez.
+5. **Hemen indirir, sonra ölçer.** Önce boş disk alanına bakar. Her modelin araç desteği denetlenir (araç çağıramayan model yalnız tercüman olabilir), gerçek hızı ve bellek kullanımı ölçülür.
+6. **Ayarları doldurur.** Seçilen modeller faz, rol ve katman listelerinde görünür; beğenmediğini değiştirirsin. İlerleme ve sonuç panelde ve sohbette görünür.
+
 ## Lisans ve katkı
 
 Depoda lisans dosyası yoktur; `package.json` ve `src-tauri/Cargo.toml` da lisans alanı taşımaz.

@@ -4,6 +4,7 @@
 // stdout'a NDJSON event'ler yazılır. Bu modül komut yönlendiricisi ve
 // session sahibi.
 
+import { maybeAutoRunAdvisor, runAdvisorAndSave } from "./llm-advisor/wire.js";
 import { App, type IncomingCommand } from "./app.js";
 import { IpcRouter } from "./ipc-router.js";
 import {
@@ -3361,6 +3362,19 @@ function emitTierUltracodeNotice(config: MyGortConfig): void {
   if (once) emitChatMessage("system", once);
 }
 
+/** Ümit 2026-12-20: LLM önerisi ilk açılışta (hiç tamamlanmadıysa) kendiliğinden, arka planda; bitince ayarlar yeniden okunur. */
+let autoLlmAdvisorStarted = false;
+function startAutoLlmAdvisor(): void {
+  if (autoLlmAdvisorStarted) return;
+  autoLlmAdvisorStarted = true;
+  void maybeAutoRunAdvisor(emit, afterLlmAdvice).catch((e) => log.error("llm-advisor", "auto run failed", e));
+}
+
+async function afterLlmAdvice(): Promise<void> {
+  await emitConfigStatus();
+  await handleReadSelectedModels();
+}
+
 /** Config'i yüklemeyi dener, durumu UI'a yollar. */
 async function emitConfigStatus(): Promise<boolean> {
   try {
@@ -3374,11 +3388,13 @@ async function emitConfigStatus(): Promise<boolean> {
     emitTierUltracodeNotice(runtime.config);
     setHasApiChannel(() => (runtime.config ? hasApiKeys(runtime.config) : true));
     emit("config_status", { ready: true });
+    startAutoLlmAdvisor();
     return true;
   } catch (err) {
     if (err instanceof ModelSelectionMissingError) {
       log.warn("config", "model selection missing");
       emit("config_status", { ready: false, reason: "model_selection_missing" });
+      startAutoLlmAdvisor();
     } else {
       log.error("config", "load failed", err);
       emit("config_status", {
@@ -14909,6 +14925,11 @@ ipcRouter.register("save_settings", async (data: unknown) => {
 });
 ipcRouter.register("read_selected_models", async () => {
   await handleReadSelectedModels();
+});
+// Ümit 2026-12-20: Ayarlar → Modeller → "LLM önerisi" düğmesi.
+ipcRouter.register("run_llm_advisor", async () => {
+  const r = await runAdvisorAndSave(emit);
+  if (r) await afterLlmAdvice();
 });
 // Denetim Ajanı (YZLLM 2026-06-11): sorularla orkestratörü denetle → rapor → MyGort-içi çözülebilirler
 // vs kaynak-kodu-değişikliği gerekenler ayrımı → chat. NOT (2026-07-03): 🕵️ Kalite Kontrol butonu

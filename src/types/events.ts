@@ -75,6 +75,8 @@ export type OrchestratorEvent =
   | FeaturesValueEvent
   | Phase8WriterValueEvent
   | OllamaModelsEvent
+  | LlmAdviceProgressEvent
+  | LlmAdviceResultEvent
   | MagnitudeModelsEvent
   | TechDocEvent
   | SpecReviewEvent
@@ -227,6 +229,36 @@ export interface OllamaModelInfo {
   parameter_size?: string;
   quantization_level?: string;
   size?: number;
+}
+
+/** Ümit 2026-12-20: LLM önerisinin ilerlemesi ve sonucu (orkestratör llm-advisor/run.ts ile aynı biçim). */
+export interface LlmAdviceProgress {
+  stage: string;
+  message: string;
+  percent?: number;
+}
+export interface LlmAdviceModel {
+  id: string;
+  roles: string[];
+  tokensPerSecond: number | null;
+  residentBytes: number | null;
+  tools: boolean | null;
+}
+export interface LlmAdviceResult {
+  machine: string;
+  selector: string;
+  assignments: Record<string, string>;
+  reasons: Record<string, string>;
+  models: LlmAdviceModel[];
+  warnings: string[];
+}
+export interface LlmAdviceProgressEvent {
+  kind: "llm_advice_progress";
+  data: LlmAdviceProgress;
+}
+export interface LlmAdviceResultEvent {
+  kind: "llm_advice_result";
+  data: { ok: true; result: LlmAdviceResult } | { ok: false; error: string };
 }
 
 export interface OllamaModelsEvent {
@@ -803,6 +835,7 @@ export type OrchestratorCommand =
   | { kind: "read_phase8_writer" }
   | { kind: "save_phase8_writer"; data: Partial<Phase8WriterConfig> }
   | { kind: "list_ollama_models"; data: { url: string } }
+  | { kind: "run_llm_advisor" }
   | { kind: "list_magnitude_models"; data?: { url?: string } }
   | { kind: "run_context_trim_doctor" }
   | { kind: "start_quality_audit"; data: { questions: string } };

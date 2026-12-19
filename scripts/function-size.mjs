@@ -56,7 +56,7 @@ const FROZEN = [
   [213, "orchestrator/src/cli-run.ts", "runClaudeCli"],
   [210, "orchestrator/src/codegen/cli-backend.ts", "CliCodegenBackend.run"],
   [202, "orchestrator/src/base/qa-askq-cli-backend.ts", "CliQaAskqBackend.run"],
-  [844, "src/App.tsx", "App"],
+  [834, "src/App.tsx", "App"],
   [796, "src/components/Settings.tsx", "Settings"],
   [521, "src/components/ChatPanel.tsx", "ChatPanel"],
   [401, "src/App.tsx", "reduce"],

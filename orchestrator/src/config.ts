@@ -491,6 +491,13 @@ export interface ConfigFile {
   phase8_writer?: Partial<Phase8WriterConfig>;
   /** Magnitude lokal sunucu ayarları. */
   magnitude?: Partial<MagnitudeConfig>;
+  /** Ümit 2026-12-20: LLM önerisi en son ne zaman tamamlandı (ilk açılışta kendiliğinden koşmasın diye). */
+  llm_advisor?: LlmAdvisorState;
+}
+
+export interface LlmAdvisorState {
+  completed_at?: string;
+  machine?: string;
 }
 
 interface SecretsFile {
@@ -1176,4 +1183,16 @@ export async function persistAgentBackends(
 /** Mevcut rol-backend'lerini okur (migration uygulanmış). Settings'te göstermek için. */
 export async function readAgentBackends(): Promise<AgentBackends> {
   return resolveAgentBackends(await loadConfigFile());
+}
+
+/** Ümit 2026-12-20: LLM önerisinin durumu (yoksa boş: ilk açılışta öneri kendiliğinden koşar). */
+export async function readLlmAdvisorState(): Promise<LlmAdvisorState> {
+  return (await loadConfigFile()).llm_advisor ?? {};
+}
+
+export async function persistLlmAdvisorState(state: LlmAdvisorState): Promise<void> {
+  await fs.mkdir(configDir(), { recursive: true, mode: 0o700 });
+  const existing = await loadConfigFile();
+  const raw = JSON.stringify({ ...existing, llm_advisor: { ...(existing.llm_advisor ?? {}), ...state } }, null, 2) + "\n";
+  await fs.writeFile(configPath(), raw, { encoding: "utf-8", mode: 0o600 });
 }

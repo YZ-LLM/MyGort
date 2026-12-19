@@ -1,7 +1,5 @@
 [English](README.md) · **Türkçe** (bu sayfa)
 
-<img width="976" height="1096" alt="610782287-2a471953-4ec7-48c7-9f87-1dc2b893c35b" src="https://github.com/user-attachments/assets/b09afda3-5f9b-47a7-ac73-4b88946e0af0" />
-
 # MyGort Studio
 
 **MyGort Studio ile yazılan kodu elle incelemeniz gerekmez; proje kalite kontrollerinden temiz geçer.**

@@ -193,3 +193,30 @@ describe("seçimin kaydı", () => {
     expect(JSON.stringify(events)).toMatch(/Önce LLM önerisini başlat/);
   });
 });
+
+describe("uzak bellek hızı (SSH)", () => {
+  it("Linux çıktısı bayt/sn olur; Linux değilse ya da bozuksa görünür hata", async () => {
+    const { parseRemoteBandwidth, measureRemoteBandwidth, REMOTE_BANDWIDTH_SCRIPT } = await import("../src/llm-advisor/remote-resources.js");
+    expect(parseRemoteBandwidth("bytes=17179869184 ns=500000000\n")).toBeCloseTo(34359738368);
+    expect(() => parseRemoteBandwidth("unsupported")).toThrow(/Linux değil/);
+    expect(() => parseRemoteBandwidth("garip")).toThrow(/okunamadı/);
+    // Yerel Ollama: uzak ölçüm yok.
+    expect(await measureRemoteBandwidth({ ollamaUrl: "http://127.0.0.1:11434" })).toBeNull();
+    // Uzak: ~/.ssh/config takma adıyla koşar.
+    let seen = "";
+    const bps = await measureRemoteBandwidth({
+      ollamaUrl: "http://192.168.1.172:11434",
+      readSshConfig: async () => "Host linux-ev\n  HostName 192.168.1.172\n",
+      ssh: async (target, script) => {
+        seen = target;
+        expect(script).toBe(REMOTE_BANDWIDTH_SCRIPT);
+        return "bytes=1000000000 ns=100000000";
+      },
+    });
+    expect(seen).toBe("linux-ev");
+    expect(bps).toBe(1e10);
+    await expect(
+      measureRemoteBandwidth({ ollamaUrl: "http://10.0.0.9:11434", readSshConfig: async () => "", ssh: async () => Promise.reject(new Error("Permission denied")) }),
+    ).rejects.toThrow(/SSH \(10\.0\.0\.9\) ile ölçülemedi: Permission denied/);
+  });
+});

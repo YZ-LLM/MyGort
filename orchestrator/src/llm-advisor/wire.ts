@@ -34,7 +34,7 @@ import { defaultMaximizeDeps, maximizeMachine } from "./maximize.js";
 import { shapeFromMetadata } from "./memory.js";
 import { fetchRanking } from "./ranking.js";
 import { measureMemoryBandwidth } from "./resources.js";
-import { readAdvisorResources, remoteOllamaHost, type AdvisorResources } from "./remote-resources.js";
+import { measureRemoteBandwidth, readAdvisorResources, remoteOllamaHost, type AdvisorResources } from "./remote-resources.js";
 import { applyAdvisorPicks, runAdvisorScan, type AdvisorDeps, type AdvisorProgress, type AdvisorResult, type AdvisorScan } from "./run.js";
 import { median, pairViolations } from "./select.js";
 
@@ -76,8 +76,8 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
         await new Promise((res) => setTimeout(res, 2000));
       }
     },
-    // Bellek hızı bu bilgisayarda ölçülür; Ollama başka bilgisayardaysa onun hızını göstermez, ölçülmez.
-    measureBandwidth: async () => (remote() ? null : measureMemoryBandwidth()),
+    // Bellek hızı Ollama'nın bulunduğu bilgisayarda ölçülür: yerelse burada, uzaktaysa SSH ile orada.
+    measureBandwidth: async () => (remote() ? measureRemoteBandwidth({ ollamaUrl: url() }) : measureMemoryBandwidth()),
     fetchRanking: () => fetchRanking(),
     speedFactor: async (machine) => {
       const f = (await readLlmAdvisorState()).speed_factor;

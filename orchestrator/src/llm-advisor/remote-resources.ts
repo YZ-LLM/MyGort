@@ -301,3 +301,36 @@ export async function readAdvisorResources(opts: AdvisorResourceOpts = {}): Prom
     };
   }
 }
+
+/** Karşı makinede bellek hızı: çekirdek başına (en çok 8) eşzamanlı 64 MB'lık bloklarla 2 GB bellek yazımı. Ön bellekten büyük
+ *  blok belleğin kendisine gider. Yalnız Linux (`date +%s%N`); öteki sistemde "unsupported" yazar. Ölçüm kabadır: ilk model
+ *  indikten sonra ölçülen gerçek hız oranı tahmini düzeltir (run.ts `speedFactor`). Ümit 2026-12-20: uzak Linux'ta "hız tahmini yok". */
+export const REMOTE_BANDWIDTH_SCRIPT = [
+  'if [ "$(uname -s)" != "Linux" ]; then echo unsupported; exit 0; fi',
+  "n=$(nproc); [ \"$n\" -gt 8 ] && n=8",
+  "s=$(date +%s%N)",
+  "i=0; while [ $i -lt $n ]; do dd if=/dev/zero of=/dev/null bs=64M count=32 2>/dev/null & i=$((i+1)); done; wait",
+  "e=$(date +%s%N)",
+  'echo "bytes=$((n*64*1048576*32)) ns=$((e-s))"',
+].join("\n");
+
+/** SAF: betik çıktısı → bayt/sn; okunamazsa hata (neden görünür uyarıya gider). */
+export function parseRemoteBandwidth(out: string): number {
+  if (/unsupported/.test(out)) throw new Error("uzak bilgisayar Linux değil; bellek hızı ölçülmedi");
+  const m = /bytes=(\d+) ns=(\d+)/.exec(out);
+  const bps = m ? Number(m[1]) / (Number(m[2]) / 1e9) : NaN;
+  if (!Number.isFinite(bps) || bps <= 0) throw new Error(`uzak bellek hızı okunamadı: ${out.trim().slice(0, 120)}`);
+  return bps;
+}
+
+/** I/O: Ollama'nın bulunduğu uzak bilgisayarın bellek hızı (SSH). Yerelse null (yerel ölçüm ayrı). */
+export async function measureRemoteBandwidth(opts: Pick<AdvisorResourceOpts, "ollamaUrl" | "ssh" | "readSshConfig"> = {}): Promise<number | null> {
+  const host = remoteOllamaHost(opts.ollamaUrl);
+  if (!host) return null;
+  const target = sshTargetFor(host, await (opts.readSshConfig ?? readSshConfigDefault)());
+  try {
+    return parseRemoteBandwidth(await (opts.ssh ?? defaultSsh)(target, REMOTE_BANDWIDTH_SCRIPT));
+  } catch (e) {
+    throw new Error(`SSH (${target}) ile ölçülemedi: ${shortError(e)}`);
+  }
+}

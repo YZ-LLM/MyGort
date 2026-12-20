@@ -296,9 +296,15 @@ const QWEN = "qwen3.5:9b";
 const gemma = () => cand(GEMMA, { repo: "x/Gemma-4-12B-GGUF", fileBytes: 7 * GB, totalParamsB: 12, loadShare: 0.7 });
 const qwen = () => cand(QWEN, { repo: QWEN, source: "installed", fileBytes: 6 * GB, totalParamsB: 9, loadShare: 0.6 });
 const EMPTY_RANKING: RankingData = { metrics: [], errors: {} };
-/** Genel zekâ endeksinde verilen adlar (puanı olmayan model listeye girmez); sıra = puan sırası. */
+/** Her rol ölçüsünde verilen adlar (puanı olmayan model listeye girmez); sıra = puan sırası. */
 const intel = (...names: string[]): RankingData => ({
-  metrics: [{ id: "aa.intelligence", label: "AA · genel zekâ", higherIsBetter: true, rows: names.map((name, i) => ({ name, score: 100 - i })) }],
+  // Her rolün yetenek ölçüsünde aynı sıra (liste yalnız fazın işini ölçen puanla dolar).
+  metrics: ["aa.frontiercode", "aa.terminalbench", "reviewbench.f1", "aa.briefcase", "aa.gdppdf", "baxbench.secpass", "aa.intelligence"].map((id) => ({
+    id,
+    label: id,
+    higherIsBetter: true,
+    rows: names.map((name, i) => ({ name, score: 100 - i })),
+  })),
   errors: {},
 });
 const RANK = intel("Gemma 4 12B", "Qwen3.5 9B");
@@ -344,7 +350,7 @@ describe("kural: üreten model kendi işini denetleyemez", () => {
 });
 
 describe("faz önerileri", () => {
-  it("rol puanı sıralamadan; role özel ölçü yoksa genel zekâ; hiç puanı olmayan listeye girmez; puanın kaynağı yazılır", () => {
+  it("rol puanı sıralamadan; fazın işini ölçmeyen puan (genel zekâ) listeye sokmaz; puanın kaynağı yazılır", () => {
     const ranking: RankingData = {
       metrics: [
         { id: "aa.frontiercode", label: "FC", higherIsBetter: true, rows: [{ name: "Qwen3.5 9B", score: 0.4 }, { name: "Other", score: 0.2 }] },
@@ -357,9 +363,7 @@ describe("faz önerileri", () => {
     expect(p8.options[0]!.id).toBe(L(QWEN));
     expect(p8.options[0]!.score).toBe(1);
     expect(p8.options[0]!.scoreSources).toEqual([{ label: "FC", value: 0.4 }]);
-    expect(p8.options[1]!.id).toBe(L(GEMMA));
-    expect(p8.options[1]!.scoreSources).toEqual([{ label: "GZ", value: 30 }]);
-    expect(p8.options).toHaveLength(2);
+    expect(p8.options).toHaveLength(1);
   });
   it("saniyede token = bellek hızı × oran ÷ token başına bayt; MoE'de çalışan pay; süre = token ÷ hız", () => {
     expect(bytesPerToken({ fileBytes: 20 * GB, totalParamsB: 35, activeParamsB: 3.5 })).toBeCloseTo(2 * GB);

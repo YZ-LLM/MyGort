@@ -16,6 +16,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { log } from "./logger.js";
+import { noteActivity } from "./ipc.js";
 
 const execFileP = promisify(execFile);
 
@@ -309,6 +310,9 @@ export async function startSplash(model: string, contextTokens: number | null): 
     for (const l of buf.toString().split("\n").map((s) => s.trim()).filter(Boolean)) {
       tail.push(l);
       if (tail.length > 12) tail.shift();
+      // İlk açılışta model ve taslağı iner (Qwen4 IQ4_XS ~33 GB, dakikalar sürer): her indirme satırı durum bandına yazılır.
+      const step = splashStatusLine(l);
+      if (step) noteActivity(step);
     }
   };
   proc.stdout?.on("data", take);
@@ -335,6 +339,17 @@ export async function startSplash(model: string, contextTokens: number | null): 
   }
   await stopSplash();
   return `Splash ${model} ${Math.round(SPLASH_READY_TIMEOUT_MS / 60000)} dakikada hazır olmadı: ${tail.slice(-3).join(" | ")}`;
+}
+
+/**
+ * SAF: Splash çıktı satırından durum bandı metni; indirme ve kurulum satırları dışındakiler için null.
+ * "Downloading unsloth/Qwen4-35B-A3B-GGUF: 23.08 of 32.94 GB (70%)" → "Splash modeli indiriyor: unsloth/Qwen4-35B-A3B-GGUF 23.08 / 32.94 GB (%70)".
+ */
+export function splashStatusLine(line: string): string | null {
+  const d = /^Downloading (\S+): ([\d.]+) of ([\d.]+) GB \((\d+)%\)/.exec(line);
+  if (d) return `Splash modeli indiriyor (ilk açılış): ${d[1]} ${d[2]} / ${d[3]} GB (%${d[4]})`;
+  if (/^(Fetching|Installing) /.test(line)) return `Splash hazırlanıyor (ilk açılış): ${line}`;
+  return null;
 }
 
 /** I/O: MyGort'un başlattığı Splash'ı durdurur (SIGTERM; 60 sn içinde çıkmazsa SIGKILL). */

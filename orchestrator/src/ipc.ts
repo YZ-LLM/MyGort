@@ -619,6 +619,19 @@ function stopHeartbeat(): void {
   }
 }
 
+/**
+ * Model dışı bir işin anlık adımı (ör. Splash modelinin ilk indirmesi) durum bandına yazılır; band çalışıyorsa hemen
+ * güncellenir, sonraki nabızlar da bu adımı gösterir. Canlı 2026-12-21: Splash 33 GB indirirken band 5 dakika
+ * "planlıyor / düşünüyor" yazdı, kullanıcı MyGort'un donduğunu sandı.
+ */
+export function noteActivity(step: string): void {
+  _lastStep = step;
+  _lastStepTs = Date.now();
+  if (_hbTimer !== null && !_askqPending) {
+    emit("phase_running", { label: _hbLabel, detail: `${Math.round((Date.now() - _hbStart) / 1000)}s sürüyor · şu an: ${step}`, ts: Date.now() });
+  }
+}
+
 export function emitPhaseRunning(label: string, detail?: string): void {
   emit("phase_running", { label, detail, ts: Date.now() });
   startHeartbeat(label);

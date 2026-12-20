@@ -1,3 +1,11 @@
+## 2026-12-21
+
+- **Düzeltme: Splash modeli ilk açılışta inerken durum bandı "planlıyor / düşünüyor" yazıyordu.**
+  - Canlı: Faz 1'de Splash Qwen4 IQ4_XS (32.94 GB) iniyordu, band 5 dakika "henüz dosyaya/komuta dokunmadı" gösterdi; kullanıcı MyGort'un cevap vermediğini sandı. İndirme yalnız `~/.mygort/splash-serve.log` dosyasındaydı.
+  - Şimdi Splash'ın indirme ve kurulum satırları (`splashStatusLine`) durum bandına yazılır, band hemen güncellenir ("Splash modeli indiriyor (ilk açılış): … 23.08 / 32.94 GB (%70)"). `ipc.ts` `noteActivity` aynı "son adım" alanını kullanır; ajan araç çağırınca o adım yine üzerine yazılır.
+  - Kural 15: yeni mekanizma yok; var olan durum bandı nabzı (son adım) Splash çıktısına bağlandı. Kural 14: ajan adımları, bekleme süresi (3 saat) ve hata mesajları değişmedi.
+  - Doğrulama: `tsc` temiz. Testler ve `npm run check` koşulmadı (kullanıcı kararı); canlı indirme bu sürümle denenmedi.
+
 ## 2026-12-20
 
 - **LLM önerisi rolleri de seçer; araç denemesini geçen model yeniden denenmez (Ümit: "bu modellerin de doğru seçilmesi lazım. LLM önerisi bunları düşünsün"; "tool call denemesini niye sürekli yapıyoruz").**

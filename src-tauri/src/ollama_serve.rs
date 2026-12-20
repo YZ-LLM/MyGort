@@ -5,6 +5,9 @@
 //   - OLLAMA_CONTEXT_LENGTH: ayarlardaki yerel bağlam (`local_models.n_ctx`, eski kayıtta `magnitude.n_ctx`; "auto" ya da yoksa 16384). Anthropic uyumlu uç istek
 //     başına bağlam almaz; düşük bağlamda istem kesilirdi (orkestratör yüklemeden sonra denetler, yetmezse görünür hata).
 //   - OLLAMA_MAX_LOADED_MODELS=1: tek yuva (16 GB'ta aynı anda tek model).
+//   - OLLAMA_FLASH_ATTENTION=1 + OLLAMA_KV_CACHE_TYPE=q8_0: bağlam belleği 8 bit (Ümit 2026-12-20); bellek yarıya iner.
+//   - ~/.mygort/ollama-serve.json: sunucuyu MyGort mu başlattı, hangi bağlam ve bağlam belleği türüyle. LLM önerisi hesabını
+//     buna göre yapar; `restart_ollama` komutu yeni bağlam ayarıyla yeniden başlatır (yalnız MyGort'un başlattığını).
 //   - OLLAMA_KEEP_ALIVE=-1: model kendiliğinden boşalmaz; boşaltmayı MyGort'un tek yuva yöneticisi yapar.
 // İkili dosya önce uygulama paketinden (scripts/fetch-ollama.sh → vendor/ollama), yoksa PATH'ten aranır. Zaten çalışan sunucuya
 // dokunulmaz. Yalnız MyGort'un başlattığı süreç kapanışta durdurulur.
@@ -18,6 +21,9 @@ use std::time::Duration;
 use tauri::Manager;
 
 static OWNED: Mutex<Option<Child>> = Mutex::new(None);
+static BUNDLED: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub const KV_CACHE_TYPE: &str = "q8_0";
 
 pub const DEFAULT_URL: &str = "http://127.0.0.1:11434";
 pub const DEFAULT_CONTEXT: u64 = 16384;
@@ -145,6 +151,8 @@ fn spawn_serve(bin: PathBuf, host: &str, port: u16, ctx: u64) -> std::io::Result
         .env("OLLAMA_CONTEXT_LENGTH", ctx.to_string())
         .env("OLLAMA_MAX_LOADED_MODELS", "1")
         .env("OLLAMA_KEEP_ALIVE", "-1")
+        .env("OLLAMA_FLASH_ATTENTION", "1")
+        .env("OLLAMA_KV_CACHE_TYPE", KV_CACHE_TYPE)
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err);
@@ -156,35 +164,86 @@ fn spawn_serve(bin: PathBuf, host: &str, port: u16, ctx: u64) -> std::io::Result
     cmd.spawn()
 }
 
-pub fn start_on_launch(app: &tauri::AppHandle) {
-    let bundled = bundled_binary(app);
-    std::thread::spawn(move || {
-        let (url, ctx) = std::env::var_os("HOME")
-            .and_then(|h| std::fs::read_to_string(PathBuf::from(h).join(".mygort").join("config.json")).ok())
-            .map(|t| settings_from_json(&t))
-            .unwrap_or_else(|| (DEFAULT_URL.to_string(), DEFAULT_CONTEXT));
-        let (host, port) = ollama_host_port(&url).unwrap_or(("127.0.0.1".to_string(), 11434));
-        let local = is_local_host(&host);
-        let up = local && reachable(&host, port);
-        let bin = bundled.or_else(|| crate::sys_path::find_executable("ollama").ok());
-        match decide(local, up, bin.is_some()) {
-            Decision::SkipRemote => log_line(&format!("Ollama adresi yerel değil ({host}:{port}); yerel sunucu başlatılmadı")),
-            Decision::AlreadyRunning => log_line(&format!(
-                "Ollama zaten çalışıyor ({host}:{port}); dokunulmadı (bağlam ayarı onun başlatılışına bağlı, MyGort yüklemede denetler)"
-            )),
-            Decision::MissingBinary => log_line("ollama bulunamadı (paket ya da PATH); sunucu başlatılmadı"),
-            Decision::Spawn => {
-                let bin = bin.expect("decide checked binary");
-                match spawn_serve(bin.clone(), &host, port, ctx) {
-                    Ok(child) => {
-                        log_line(&format!("ollama serve başlatıldı (pid {}, {}, bağlam {ctx})", child.id(), bin.display()));
-                        *OWNED.lock() = Some(child);
-                    }
-                    Err(e) => log_line(&format!("ollama serve başlatılamadı: {e}")),
+/// SAF: durum dosyasının içeriği (LLM önerisi okur).
+pub fn state_json(owned: bool, ctx: u64) -> String {
+    if owned {
+        format!(r#"{{"owned":true,"context":{ctx},"kv_cache_type":"{KV_CACHE_TYPE}"}}"#)
+    } else {
+        r#"{"owned":false}"#.to_string()
+    }
+}
+
+fn write_state(owned: bool, ctx: u64) {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let dir = PathBuf::from(home).join(".mygort");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        if let Err(e) = std::fs::write(dir.join("ollama-serve.json"), state_json(owned, ctx)) {
+            log_line(&format!("ollama-serve.json yazılamadı: {e}"));
+        }
+    }
+}
+
+fn read_settings() -> (String, u64) {
+    std::env::var_os("HOME")
+        .and_then(|h| std::fs::read_to_string(PathBuf::from(h).join(".mygort").join("config.json")).ok())
+        .map(|t| settings_from_json(&t))
+        .unwrap_or_else(|| (DEFAULT_URL.to_string(), DEFAULT_CONTEXT))
+}
+
+/// Ayarı okur, gerekiyorsa sunucuyu başlatır, durum dosyasını yazar. Başlatılmadıysa nedeni döner.
+fn start_now() -> Result<(), String> {
+    let (url, ctx) = read_settings();
+    let (host, port) = ollama_host_port(&url).unwrap_or(("127.0.0.1".to_string(), 11434));
+    let local = is_local_host(&host);
+    let up = local && reachable(&host, port);
+    let bin = BUNDLED.lock().clone().or_else(|| crate::sys_path::find_executable("ollama").ok());
+    let res = match decide(local, up, bin.is_some()) {
+        Decision::SkipRemote => Err(format!("Ollama adresi yerel değil ({host}:{port}); yerel sunucu başlatılmadı")),
+        Decision::AlreadyRunning => Err(format!(
+            "Ollama MyGort dışında çalışıyor ({host}:{port}); dokunulmadı (bağlam ve bağlam belleği ayarı onun başlatılışına bağlı)"
+        )),
+        Decision::MissingBinary => Err("ollama bulunamadı (paket ya da PATH); sunucu başlatılmadı".to_string()),
+        Decision::Spawn => {
+            let bin = bin.expect("decide checked binary");
+            match spawn_serve(bin.clone(), &host, port, ctx) {
+                Ok(child) => {
+                    log_line(&format!("ollama serve başlatıldı (pid {}, {}, bağlam {ctx}, bağlam belleği {KV_CACHE_TYPE})", child.id(), bin.display()));
+                    *OWNED.lock() = Some(child);
+                    write_state(true, ctx);
+                    return Ok(());
                 }
+                Err(e) => Err(format!("ollama serve başlatılamadı: {e}")),
             }
         }
+    };
+    if let Err(m) = &res {
+        log_line(m);
+    }
+    write_state(false, ctx);
+    res
+}
+
+pub fn start_on_launch(app: &tauri::AppHandle) {
+    *BUNDLED.lock() = bundled_binary(app);
+    std::thread::spawn(|| {
+        let _ = start_now();
     });
+}
+
+/// Tauri komutu: MyGort'un başlattığı Ollama'yı ayardaki yeni bağlamla yeniden başlatır (LLM önerisi ister). Dışarıda
+/// açılmış sunucuya dokunmaz; görünür hata döner.
+#[tauri::command]
+pub async fn restart_ollama() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        if OWNED.lock().is_none() {
+            return start_now();
+        }
+        stop_if_owned();
+        std::thread::sleep(Duration::from_millis(500));
+        start_now()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 pub fn stop_if_owned() {
@@ -207,6 +266,12 @@ mod tests {
         assert_eq!(decide(true, false, false), Decision::MissingBinary);
         assert_eq!(decide(false, false, true), Decision::SkipRemote);
         assert!(is_local_host("localhost") && !is_local_host("ollama.example.com"));
+    }
+
+    #[test]
+    fn state_file_says_who_started_ollama() {
+        assert_eq!(state_json(true, 32768), r#"{"owned":true,"context":32768,"kv_cache_type":"q8_0"}"#);
+        assert_eq!(state_json(false, 32768), r#"{"owned":false}"#);
     }
 
     #[test]

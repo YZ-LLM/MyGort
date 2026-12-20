@@ -42,18 +42,30 @@ export interface ModelShape {
 }
 
 /** SAF: bağlam belleği (bayt). */
-export function kvCacheBytes(s: ModelShape, contextTokens: number): number {
+/** Bağlam: token sayısı ve bağlam belleğinde eleman başına bayt (16 bit = 2, Ollama `q8_0` = 1). */
+export interface ContextSpec {
+  tokens: number;
+  kvBytes: number;
+}
+
+/** SAF: yalnız token verildiyse bağlam belleği 16 bit sayılır (Ollama varsayılanı). */
+export function toContextSpec(c: number | ContextSpec): ContextSpec {
+  return typeof c === "number" ? { tokens: c, kvBytes: KV_BYTES_PER_ELEMENT } : c;
+}
+
+export function kvCacheBytes(s: ModelShape, context: number | ContextSpec): number {
+  const { tokens: ctx, kvBytes } = toContextSpec(context);
   let total = 0;
   for (const l of s.layers) {
-    const tokens = l.window === null ? contextTokens : Math.min(l.window, contextTokens);
-    total += l.kvHeads * (l.keyLength + l.valueLength) * tokens * KV_BYTES_PER_ELEMENT;
+    const tokens = l.window === null ? ctx : Math.min(l.window, ctx);
+    total += l.kvHeads * (l.keyLength + l.valueLength) * tokens * kvBytes;
   }
   return total;
 }
 
 /** SAF: dosyanın dışında gereken bellek (bağlam belleği + çalışma payı). */
-export function extraLoadBytes(s: ModelShape, contextTokens: number): number {
-  return kvCacheBytes(s, contextTokens) + RUNTIME_OVERHEAD_BYTES;
+export function extraLoadBytes(s: ModelShape, context: number | ContextSpec): number {
+  return kvCacheBytes(s, context) + RUNTIME_OVERHEAD_BYTES;
 }
 
 const num = (v: unknown): number | null => {

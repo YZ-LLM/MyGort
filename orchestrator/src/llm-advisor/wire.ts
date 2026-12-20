@@ -22,15 +22,18 @@ import {
 } from "../ollama.js";
 import { ZERO_TOOLS_DISALLOWED } from "../tool-policy.js";
 import { hfCandidates } from "./candidates.js";
+import { defaultMaximizeDeps, maximizeMachine } from "./maximize.js";
 import { shapeFromMetadata } from "./memory.js";
 import { readSystemResources } from "./resources.js";
 import { runLlmAdvisor, type AdvisorDeps, type AdvisorProgress, type AdvisorResult } from "./run.js";
 
 /** I/O: gerçek bağımlılıklar. Ölçümden önce tek yuva hazırlanır (öteki model boşaltılır, bağlam denetlenir). */
-export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void): AdvisorDeps {
+export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, requestOllamaRestart: () => void = () => {}): AdvisorDeps {
   const url = () => getActiveOllamaUrl();
   return {
     readResources: () => readSystemResources(),
+    maximize: (r) =>
+      maximizeMachine(r, defaultMaximizeDeps(() => readSystemResources(), requestOllamaRestart, (message) => progress({ stage: "resources", message }))),
     listInstalled: async () => {
       // Ollama MyGort'la birlikte açılır; ilk açılışta hazır olması birkaç saniye sürebilir.
       for (let i = 0; ; i++) {
@@ -123,11 +126,15 @@ export function versionChanges(previous: Readonly<Record<string, string>>, model
  */
 export async function runAdvisorAndSave(
   emit: (kind: string, data: unknown) => void,
-  deps: AdvisorDeps = defaultAdvisorDeps((p) => {
-    emit("llm_advice_progress", p);
-    // Ayarlar kapalıyken de görünsün (ilk açılış): yüzdesiz adım satırları sohbete de yazılır.
-    if (p.percent === undefined) emitChatMessage("system", `🧭 LLM önerisi: ${p.message}`);
-  }),
+  deps: AdvisorDeps = defaultAdvisorDeps(
+    (p) => {
+      emit("llm_advice_progress", p);
+      // Ayarlar kapalıyken de görünsün (ilk açılış): yüzdesiz adım satırları sohbete de yazılır.
+      if (p.percent === undefined) emitChatMessage("system", `🧭 LLM önerisi: ${p.message}`);
+    },
+    // Ollama'yı Rust kabuğu başlattığı için yeniden başlatmayı arayüz ister (Tauri `restart_ollama`).
+    () => emit("ollama_restart", {}),
+  ),
 ): Promise<AdvisorResult | null> {
   await fs.mkdir(globalConfigDir(), { recursive: true });
   if (!(await acquireAdvisorLock())) {

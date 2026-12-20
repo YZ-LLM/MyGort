@@ -8,7 +8,7 @@
 // ve adı görünür listeye yazılır (kural 4). Bilgisayarda zaten kurulu Ollama modelleri de aday.
 
 import type { FetchLike, OllamaModelInfo } from "../ollama.js";
-import { extraLoadBytes, readGgufShape, RUNTIME_OVERHEAD_BYTES, type ModelShape } from "./memory.js";
+import { extraLoadBytes, readGgufShape, RUNTIME_OVERHEAD_BYTES, toContextSpec, type ContextSpec, type ModelShape } from "./memory.js";
 
 /** SAF: model ayardaki bağlamı destekliyor mu; desteklemiyorsa görünür neden. Bilinmiyorsa (null) geçer: yüklemedeki bağlam
  * denetimi (`ollamaContextShortfall`) yine yakalar. */
@@ -164,7 +164,7 @@ export async function hfCandidates(
   f: FetchLike,
   band: { min: number; max: number },
   modelMemoryBytes: number,
-  contextTokens: number,
+  contextTokens: number | ContextSpec,
   now = new Date(),
 ): Promise<CandidateList> {
   const rows = (await searchHfGguf(f))
@@ -193,7 +193,7 @@ export async function hfCandidates(
       dropped.push(`${row.id} (${e instanceof Error ? e.message : String(e)})`);
       continue;
     }
-    const short = contextTooShort(shape, contextTokens);
+    const short = contextTooShort(shape, toContextSpec(contextTokens).tokens);
     if (short) {
       dropped.push(`${row.id} (${short})`);
       continue;
@@ -226,7 +226,7 @@ export function installedCandidates(
   infos: ReadonlyMap<string, InstalledInfo>,
   band: { max: number },
   modelMemoryBytes: number,
-  contextTokens: number,
+  contextTokens: number | ContextSpec,
 ): CandidateList {
   const candidates: Candidate[] = [];
   const dropped: string[] = [];
@@ -242,7 +242,7 @@ export function installedCandidates(
       dropped.push(`${m.name} (Ollama model yapısını vermedi)`);
       continue;
     }
-    const short = contextTooShort(shape, contextTokens);
+    const short = contextTooShort(shape, toContextSpec(contextTokens).tokens);
     if (short) {
       dropped.push(`${m.name} (${short})`);
       continue;

@@ -76,6 +76,7 @@ export type OrchestratorEvent =
   | OllamaUrlValueEvent
   | OllamaModelsEvent
   | LlmAdviceProgressEvent
+  | OllamaRestartEvent
   | LlmAdviceResultEvent
   | TechDocEvent
   | SpecReviewEvent
@@ -239,6 +240,12 @@ export interface LlmAdviceResult {
   models: LlmAdviceModel[];
   warnings: string[];
 }
+/** LLM önerisi bağlamı değiştirdi; arayüz Tauri `restart_ollama` komutunu çağırır. */
+export interface OllamaRestartEvent {
+  kind: "ollama_restart";
+  data: Record<string, never>;
+}
+
 export interface LlmAdviceProgressEvent {
   kind: "llm_advice_progress";
   data: LlmAdviceProgress;

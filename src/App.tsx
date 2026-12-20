@@ -834,8 +834,19 @@ const SETTINGS_ONLY_EVENTS = new Set<string>([
   "ollama_models",
   "llm_advice_progress",
   "llm_advice_result",
+  "ollama_restart",
   "tech_doc",
 ]);
+
+/**
+ * LLM önerisi bağlamı değiştirdi: Ollama'yı Rust kabuğu başlattığı için yeniden başlatmayı o yapar. Başaramazsa orkestratör
+ * 60 sn içinde görünür hata verir; Rust'ın nedeni günlükte (~/.mygort/ollama-serve.log).
+ */
+function restartOllama(): void {
+  void import("@tauri-apps/api/core")
+    .then(({ invoke }) => invoke("restart_ollama"))
+    .catch((e: unknown) => console.error("restart_ollama", e));
+}
 
 function App() {
   const orch = useOrchestrator();
@@ -1106,7 +1117,7 @@ function App() {
         if (ev.data.design_workflow) setCurrentDesignWorkflow(ev.data.design_workflow);
         if (ev.data.cache_ttl) setCurrentCacheTtl(ev.data.cache_ttl);
         if (ev.data.phase_models) mag.setCurrentPhaseModels(ev.data.phase_models); if (ev.data.local_models) mag.setCurrentLocalModels(ev.data.local_models);
-      } else if (ev.kind === "phases_list") {
+      } else if (ev.kind === "ollama_restart") { restartOllama(); } else if (ev.kind === "phases_list") {
         setPhasesList(ev.data.phases);
       } else if (ev.kind === "needed_phases") {
         setNeededPhases(ev.data.phases);

@@ -1,7 +1,7 @@
 // llm-advisor/run — LLM önerisinin akışı (Ümit 2026-12-20). Her adım görünür ilerleme yazar; başarısız adım görünür hata
 // ile durur (kural 4), yarım ayar kaydedilmez.
 //
-// 1. Kaynaklar → yük aralığı.  2. Kurulu modeller; varsa biri ölçülür → etkin bant genişliği.  3. Hugging Face adayları +
+// 0. Ayarlar en yükseğe (GPU sınırı, 8 bit bağlam belleği, en uzun bağlam; `maximize.ts`).  1. Kaynaklar → yük aralığı.  2. Kurulu modeller; varsa biri ölçülür → etkin bant genişliği.  3. Hugging Face adayları +
 // kurulu adaylar, tahmini hız.  4. Seçici model (kurulu en iyi; yoksa indirilir).  5. Seçici rolleri atar; kesin kurallarla
 // doğrulanır, ihlal varsa ihlaller bir kez geri verilir.  6. Disk alanı denetlenir, seçilen modeller hemen indirilir.
 // 7. Araç desteği: araç çağıramayan model yalnız tercüman olabilir.  8. Her model gerçek hızla ölçülür.  9. Ayarlar doldurulur.
@@ -9,6 +9,7 @@
 import type { OllamaModelList, OllamaPullProgress, OllamaSpeed } from "../ollama.js";
 import { OLLAMA_MODEL_PREFIX } from "../ollama.js";
 import { installedCandidates, type Candidate, type CandidateList, type InstalledInfo } from "./candidates.js";
+import type { ContextSpec } from "./memory.js";
 import { loadBandBytes, type SystemResources } from "./resources.js";
 import { allRoles, buildSelectionPrompt, parseSelection, promptCandidates, resolveAliases, validateSelection, type Selection } from "./select.js";
 import { pickSelector } from "./selector.js";
@@ -26,11 +27,13 @@ export interface AdvisorProgress {
 export interface AdvisorDeps {
   readResources: () => Promise<SystemResources>;
   listInstalled: () => Promise<OllamaModelList>;
-  hfCandidates: (band: { min: number; max: number }, modelMemoryBytes: number, contextTokens: number) => Promise<CandidateList>;
+  hfCandidates: (band: { min: number; max: number }, modelMemoryBytes: number, context: number | ContextSpec) => Promise<CandidateList>;
   /** Kurulu modelin yapısı (katman, dikkat başı) ve sohbet şablonu. */
   installedInfo: (model: string) => Promise<InstalledInfo>;
   /** Ayardaki yerel bağlam uzunluğu (Ollama bu uzunlukla açılır). */
   contextTokens: () => number;
+  /** Aramadan önce ayarları en yükseğe çeker; yeni kaynaklar ve bağlam döner. Yoksa ayar olduğu gibi, bağlam 16 bit. */
+  maximize?: (r: SystemResources) => Promise<{ resources: SystemResources; context: ContextSpec }>;
   measureSpeed: (model: string) => Promise<{ ok: true; speed: OllamaSpeed } | { ok: false; error: string }>;
   pull: (model: string, onProgress: (p: OllamaPullProgress) => void) => Promise<string | null>;
   capabilities: (model: string) => Promise<string[] | null>;
@@ -66,14 +69,15 @@ const gb = (b: number) => `${(b / GB).toFixed(1)} GB`;
 async function gatherCandidates(
   d: AdvisorDeps,
   r: SystemResources,
+  context: ContextSpec,
 ): Promise<{ candidates: (Candidate & { estTps: number | null })[]; bandwidth: number | null; dropped: string[] }> {
   const band = loadBandBytes(r);
-  const ctx = d.contextTokens();
+  const ctx = context.tokens;
   const listed = await d.listInstalled();
   if (!listed.ok) throw new Error(`Ollama'ya ulaşılamadı: ${listed.error}`);
   const infos = new Map<string, InstalledInfo>();
   for (const m of listed.models) infos.set(m.name, await d.installedInfo(m.name));
-  const inst = installedCandidates(listed.models, infos, band, r.modelMemoryBytes, ctx);
+  const inst = installedCandidates(listed.models, infos, band, r.modelMemoryBytes, context);
   const installed = inst.candidates;
   let bandwidth: number | null = null;
   const probe = [...installed].sort((a, b) => a.fileBytes - b.fileBytes)[0];
@@ -84,7 +88,7 @@ async function gatherCandidates(
     else d.progress({ stage: "measure", message: `Ölçüm yapılamadı (${m.error}); hız tahmini kurulumdan sonraya kaldı` });
   }
   d.progress({ stage: "search", message: `Hugging Face'te ${ctx} token bağlamla birlikte en çok ${gb(band.max)} tutan modeller aranıyor` });
-  const hfList = await d.hfCandidates(band, r.modelMemoryBytes, ctx);
+  const hfList = await d.hfCandidates(band, r.modelMemoryBytes, context);
   const dropped = [...inst.dropped, ...hfList.dropped];
   if (dropped.length > 0) d.progress({ stage: "search", message: `Elenen ${dropped.length} model: ${dropped.join("; ")}` });
   const seen = new Set(installed.map((c) => c.id));
@@ -151,9 +155,12 @@ async function verifyModels(d: AdvisorDeps, sel: Selection): Promise<{ assignmen
 /** I/O: LLM önerisinin tamamı. Hata fırlatırsa hiçbir ayar kaydedilmemiştir. */
 export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
   d.progress({ stage: "resources", message: "Sistem kaynakları okunuyor" });
-  const r = await d.readResources();
+  const r0 = await d.readResources();
+  const { resources: r, context } = d.maximize
+    ? await d.maximize(r0)
+    : { resources: r0, context: { tokens: d.contextTokens(), kvBytes: 2 } };
   d.progress({ stage: "resources", message: `${r.machine}; model belleği ${gb(r.modelMemoryBytes)}${r.estimated ? " (tahmin)" : ""}` });
-  const { candidates, dropped } = await gatherCandidates(d, r);
+  const { candidates, dropped } = await gatherCandidates(d, r, context);
   const pick = pickSelector(candidates);
   if (!pick) throw new Error("Seçimi yapacak model bulunamadı");
   if (pick.needsDownload) {

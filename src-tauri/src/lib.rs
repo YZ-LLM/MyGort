@@ -134,6 +134,7 @@ pub fn run() {
             // v15.7 (2026-05-24) — açık projeler registry (Splash filter için)
             register_window_project,
             get_open_projects,
+            ollama_serve::restart_ollama,
         ])
         .setup(|app| {
             // Ümit 2026-12-20: Ollama (çalışmıyorsa) MyGort'un bağlam ve tek yuva ayarıyla başlatılır (Magnitude kaldırıldı).

@@ -15,7 +15,7 @@ import type {
   OrchestratorEvent,
   PhaseModels,
 } from "../types/events";
-import { bestForAll, card, conflicts, familyMap, GB, gb, PhaseCard, shortName } from "./LlmAdvicePhaseCard";
+import { bestForAll, card, conflicts, effectivePicks, familyMap, GB, gb, PhaseCard, shortName } from "./LlmAdvicePhaseCard";
 
 type Running = { status: "running"; progress: LlmAdviceProgress | null; startedAt: number; stepAt: number; steps: string[]; scan?: LlmAdviceScan; picks?: PhaseModels };
 
@@ -40,13 +40,17 @@ function PickingView({
   closedModels,
   onPick,
   onApply,
+  saved,
 }: {
   state: Extract<LlmAdviceState, { status: "picking" }>;
+  saved: PhaseModels;
   closedModels: ModelInfo[];
   onPick: (phase: keyof PhaseModels, id: string | undefined) => void;
   onApply: () => void;
 }) {
-  const { scan, picks } = state;
+  const { scan } = state;
+  // Kural denetimi kaydın son hâline bakar: seçilmeyen fazda kayıtlı eski ayar kalır.
+  const picks = effectivePicks(saved, state.picks);
   const fam = useMemo(() => familyMap(scan), [scan]);
   // Ümit 2026-12-20: "her fazı sıra sıra göstermeli. birini seçince diğerine geçmeli." Son adım seçimin özetidir.
   const [step, setStep] = useState(0);
@@ -59,11 +63,11 @@ function PickingView({
   );
   const toDownload = new Map<string, number>();
   for (const p of scan.phases) {
-    const o = p.options.find((x) => x.id === picks[p.phase]);
+    const o = p.options.find((x) => x.id === state.picks[p.phase]);
     if (o && !o.installed) toDownload.set(o.id, o.fileBytes);
   }
   const total = [...toDownload.values()].reduce((a, b) => a + b, 0);
-  const picked = Object.values(picks).filter(Boolean).length;
+  const picked = Object.values(state.picks).filter(Boolean).length;
   const factorPct = Math.round(scan.speedFactor * 100);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13 }}>
@@ -100,7 +104,7 @@ function PickingView({
               ← Önceki faz
             </button>
             <button type="button" onClick={() => setStep(step + 1)}>
-              {picks[scan.phases[step]!.phase] ? "Sonraki faz →" : "Atla (eski ayar kalsın) →"}
+              {state.picks[scan.phases[step]!.phase] ? "Sonraki faz →" : "Atla (eski ayar kalsın) →"}
             </button>
           </div>
           <PhaseCard key={scan.phases[step]!.phase} phase={scan.phases[step]!} picks={picks} fam={fam} closedModels={closedModels} onPick={pickAndNext} />
@@ -110,7 +114,7 @@ function PickingView({
           <span style={{ fontSize: 14, fontWeight: 600, color: "var(--fg-bright)" }}>Seçimin</span>
           {scan.phases.map((p, i) => (
             <span key={p.phase} style={{ cursor: "pointer" }} onClick={() => setStep(i)} title="Değiştirmek için tıkla">
-              Faz {p.phase} · {p.name}: <span style={{ fontFamily: "var(--font-mono)" }}>{picks[p.phase] ? shortName(picks[p.phase]!) : "seçilmedi (eski ayar kalır)"}</span>
+              Faz {p.phase} · {p.name}: <span style={{ fontFamily: "var(--font-mono)" }}>{state.picks[p.phase] ? shortName(state.picks[p.phase]!) : picks[p.phase] ? `${shortName(picks[p.phase]!)} (eski ayar kalır)` : "seçilmedi"}</span>
             </span>
           ))}
           <button type="button" style={{ alignSelf: "flex-start" }} onClick={() => setStep(scan.phases.length - 1)}>
@@ -192,8 +196,10 @@ export function LlmAdvisorPanel({
   onPick,
   onApply,
   closedModels,
+  saved,
 }: {
   state: LlmAdviceState;
+  saved: PhaseModels;
   onRun: () => void;
   onPick: (phase: keyof PhaseModels, id: string | undefined) => void;
   onApply: () => void;
@@ -214,7 +220,7 @@ export function LlmAdvisorPanel({
       </span>
       {state.status === "running" && <RunningView state={state} />}
       {state.status === "failed" && <span style={{ fontSize: 13, color: "var(--error, #e5484d)" }}>❌ {state.error}</span>}
-      {state.status === "picking" && <PickingView state={state} closedModels={closedModels} onPick={onPick} onApply={onApply} />}
+      {state.status === "picking" && <PickingView state={state} saved={saved} closedModels={closedModels} onPick={onPick} onApply={onApply} />}
       {state.status === "done" && <ResultView result={state.result} />}
     </div>
   );

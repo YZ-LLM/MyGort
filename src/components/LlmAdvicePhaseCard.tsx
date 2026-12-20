@@ -27,9 +27,26 @@ export function familyMap(scan: LlmAdviceScan): Map<string, string> {
   return m;
 }
 
+/** SAF: yerel kimlikten aile (arka uçtaki `familyOfId` ile aynı kural); taramada olmayan eski ayar da böyle bulunur. */
+export function familyOfLocal(id: string): string {
+  const name = id.slice(id.indexOf(":") + 1);
+  const last = (name.split("/").pop() ?? "").split(":")[0] ?? "";
+  return (/^[a-z]+/i.exec(last)?.[0] ?? last).toLowerCase();
+}
+
 export function conflicts(a: string, b: string, fam: Map<string, string>): boolean {
   if (a === b) return true;
-  return isLocal(a) && isLocal(b) && (fam.get(a) ?? a) === (fam.get(b) ?? b);
+  return isLocal(a) && isLocal(b) && (fam.get(a) ?? familyOfLocal(a)) === (fam.get(b) ?? familyOfLocal(b));
+}
+
+/**
+ * SAF: kaydedilecek son hâl: seçilen fazlar seçimle, seçilmeyenler kayıtlı eski ayarla (kayıt da böyle birleştirir). Kural
+ * denetimi buna bakar; yoksa eski ayarla çakışan seçim ancak kayıtta reddediliyordu (canlı 2026-12-20: Faz 1 ve 2 Nanbeige).
+ */
+export function effectivePicks(saved: PhaseModels, picks: PhaseModels): PhaseModels {
+  const out: PhaseModels = { ...saved };
+  for (const [k, v] of Object.entries(picks) as Array<[keyof PhaseModels, string | undefined]>) if (v) out[k] = v;
+  return out;
 }
 
 /** Bu fazda `id` seçilirse çakıştığı fazlar (denetlediği ya da onu denetleyen fazların seçimiyle). */

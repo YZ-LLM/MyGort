@@ -110,7 +110,7 @@ export function LocalModelsSettings({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {section === "advisor" && onRunLlmAdvisor && onPickLlmAdvice && onApplyLlmAdvice && (
-        <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} closedModels={claudeOnly} />
+        <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} closedModels={claudeOnly} saved={phaseModels} />
       )}
       {section === "local" && ollamaUrl && onSaveOllamaUrl && (
         <OllamaServerCard

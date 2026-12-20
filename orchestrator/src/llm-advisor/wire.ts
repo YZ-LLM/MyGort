@@ -47,9 +47,12 @@ export const PROBE_TOOL = {
 export const PROBE_PROMPT = "What is the weather in Paris right now? Use the get_weather tool.";
 
 /** SAF: deneme cevabında `get_weather` doğru girdiyle (şehir: Paris) çağrıldı mı; değilse neden. */
-export function checkToolProbe(content: ReadonlyArray<{ type: string; name?: string; input?: unknown }>): string | null {
+export function checkToolProbe(content: ReadonlyArray<{ type: string; name?: string; input?: unknown }> | null | undefined, stopReason?: string | null): string | null {
+  // Ollama boş yanıtta `content: null` döndürebiliyor (canlı 2026-12-20, Inkling-2-Mini: "Cannot read properties of null").
+  // Nedeni yazılır: max_tokens ise model düşünürken bütçeyi bitirmiştir, araç desteği yok demek değildir.
+  if (!content || content.length === 0) return `boş yanıt (durma nedeni: ${stopReason ?? "bilinmiyor"})`;
   const call = content.find((b) => b.type === "tool_use");
-  if (!call) return "araç çağırmadı";
+  if (!call) return `araç çağırmadı (durma nedeni: ${stopReason ?? "bilinmiyor"})`;
   if (call.name !== PROBE_TOOL.name) return `yanlış araç: ${call.name ?? "adsız"}`;
   const city = (call.input as { city?: unknown } | null)?.city;
   return typeof city === "string" && /paris/i.test(city) ? null : `girdi bozuk: ${JSON.stringify(call.input)}`;
@@ -110,7 +113,7 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
           tools: [PROBE_TOOL],
           messages: [{ role: "user", content: PROBE_PROMPT }],
         });
-        const why = checkToolProbe(resp.content);
+        const why = checkToolProbe(resp.content, resp.stop_reason);
         return why === null ? { ok: true } : { ok: false, error: why };
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) };

@@ -576,7 +576,11 @@ describe("sürüm kaydı", () => {
 describe("araç denemesi", () => {
   it("doğru araç ve girdi geçer; çağrı yoksa, yanlış araçsa ya da girdi bozuksa neden yazılır", () => {
     expect(checkToolProbe([{ type: "text" }, { type: "tool_use", name: "get_weather", input: { city: "Paris" } }])).toBeNull();
-    expect(checkToolProbe([{ type: "text" }])).toBe("araç çağırmadı");
+    expect(checkToolProbe([{ type: "text" }])).toBe("araç çağırmadı (durma nedeni: bilinmiyor)");
+    expect(checkToolProbe([{ type: "text" }], "end_turn")).toBe("araç çağırmadı (durma nedeni: end_turn)");
+    // Ollama boş yanıtta content null döndürebiliyor: çökme değil, görünür neden.
+    expect(checkToolProbe(null, "max_tokens")).toBe("boş yanıt (durma nedeni: max_tokens)");
+    expect(checkToolProbe([])).toBe("boş yanıt (durma nedeni: bilinmiyor)");
     expect(checkToolProbe([{ type: "tool_use", name: "search", input: {} }])).toBe("yanlış araç: search");
     expect(checkToolProbe([{ type: "tool_use", name: "get_weather", input: { location: "Paris" } }])).toMatch(/^girdi bozuk/);
   });

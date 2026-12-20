@@ -103,6 +103,10 @@ describe("rol puanı", () => {
     // Denetçi: uydurma oranında C en iyi (1), FrontierCode'da en kötü (0).
     expect(roleScore(["C"], "review", data)).toEqual({ score: 0.5, sources: [{ label: "H", value: 0.1 }, { label: "FC", value: 1 }] });
     expect(roleScore(["Z"], "code", data)).toEqual({ score: null, sources: [] });
+    // Uydurma oranı tek başına puan vermez (yetenek ölçmez).
+    const onlyHallu: RankingData = { metrics: [{ id: "aa.hallucination", label: "H", higherIsBetter: false, rows: [{ name: "Tiny", score: 0.1 }, { name: "Big", score: 0.5 }] }], errors: {} };
+    expect(roleScore(["Tiny"], "security", onlyHallu)).toEqual({ score: null, sources: [] });
+    expect(roleScore(["Tiny"], "any", onlyHallu).score).toBeNull();
     // Son yedek: bütün ölçüler.
     expect(roleScore(["C"], "any", data).sources).toHaveLength(2);
   });

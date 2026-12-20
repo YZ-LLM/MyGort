@@ -33,7 +33,8 @@ import { hfCandidates } from "./candidates.js";
 import { defaultMaximizeDeps, maximizeMachine } from "./maximize.js";
 import { shapeFromMetadata } from "./memory.js";
 import { fetchRanking } from "./ranking.js";
-import { measureMemoryBandwidth, readSystemResources } from "./resources.js";
+import { measureMemoryBandwidth } from "./resources.js";
+import { readAdvisorResources, remoteOllamaHost, type AdvisorResources } from "./remote-resources.js";
 import { applyAdvisorPicks, runAdvisorScan, type AdvisorDeps, type AdvisorProgress, type AdvisorResult, type AdvisorScan } from "./run.js";
 import { median, pairViolations } from "./select.js";
 
@@ -57,10 +58,16 @@ export function checkToolProbe(content: ReadonlyArray<{ type: string; name?: str
 /** I/O: gerçek bağımlılıklar. Ölçümden önce tek yuva hazırlanır (öteki model boşaltılır, bağlam denetlenir). */
 export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, requestOllamaRestart: () => void = () => {}): AdvisorDeps {
   const url = () => getActiveOllamaUrl();
+  // Ollama başka bilgisayardaysa donanım SSH ile oradan okunur (SSH yoksa bu bilgisayar); yerel ayarlar en yükseğe çekilmez.
+  const remote = () => remoteOllamaHost(url()) !== null;
+  const resources = () => readAdvisorResources({ ollamaUrl: url() });
   return {
-    readResources: () => readSystemResources(),
+    readResources: resources,
     maximize: (r) =>
-      maximizeMachine(r, defaultMaximizeDeps(() => readSystemResources(), requestOllamaRestart, (message) => progress({ stage: "resources", message }))),
+      maximizeMachine(r, {
+        ...defaultMaximizeDeps(() => resources(), requestOllamaRestart, (message) => progress({ stage: "resources", message })),
+        remoteOllama: remote() || (r as Partial<AdvisorResources>).remoteOllama === true,
+      }),
     listInstalled: async () => {
       // Ollama MyGort'la birlikte açılır; ilk açılışta hazır olması birkaç saniye sürebilir.
       for (let i = 0; ; i++) {
@@ -69,7 +76,8 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
         await new Promise((res) => setTimeout(res, 2000));
       }
     },
-    measureBandwidth: () => measureMemoryBandwidth(),
+    // Bellek hızı bu bilgisayarda ölçülür; Ollama başka bilgisayardaysa onun hızını göstermez, ölçülmez.
+    measureBandwidth: async () => (remote() ? null : measureMemoryBandwidth()),
     fetchRanking: () => fetchRanking(),
     speedFactor: async (machine) => {
       const f = (await readLlmAdvisorState()).speed_factor;

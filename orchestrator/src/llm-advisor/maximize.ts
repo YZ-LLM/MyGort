@@ -127,6 +127,11 @@ export interface MaximizeDeps {
   requestRestart: () => void;
   sleep: (ms: number) => Promise<void>;
   progress: (message: string) => void;
+  /**
+   * Ollama başka bilgisayarda (ollama_url yerel değil): bu Mac'in GPU bellek sınırı yükseltilmez ve yerel
+   * ~/.mygort/ollama-serve.json'a bakılmaz; bağlam ayardaki uzunluk, 16 bit sayılır (Ümit 2026-12-20).
+   */
+  remoteOllama?: boolean;
 }
 
 export interface MaximizeResult {
@@ -139,6 +144,11 @@ export interface MaximizeResult {
 
 /** I/O: en yüksek ayarlar (GPU sınırı, bağlam belleği türü); bağlam uzunluğu seçimden sonra `applyContext` ile. */
 export async function maximizeMachine(r0: SystemResources, d: MaximizeDeps): Promise<MaximizeResult> {
+  if (d.remoteOllama) {
+    const ctx = d.currentContext();
+    d.progress(`Ollama başka bilgisayarda; bu Mac'in GPU bellek sınırı ve yerel Ollama durum dosyası kullanılmadı, ${ctx} token bağlamla 16 bit hesaplanıyor`);
+    return { resources: r0, context: { tokens: ctx, kvBytes: 2 } };
+  }
   d.progress(await d.raiseGpuLimit(r0));
   const r = r0.os === "darwin" ? await d.readResources() : r0;
   const state = await d.readState();

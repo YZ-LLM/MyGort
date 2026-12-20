@@ -186,10 +186,13 @@ export interface RoleScore {
 }
 
 /** SAF: modelin bir roldeki puanı. Ad eşleşmesi `sameModel`; her ölçüde yüzdelik sıra (açık modeller arasında). */
+const HALLUCINATION = "aa.hallucination";
+
 export function roleScore(modelNames: readonly string[], role: string, data: RankingData): RoleScore {
   // "any": bütün ölçüler (rol ve genel zekâ ölçüsü olmayan modelin son yedeği).
   const ids = role === "any" ? data.metrics.map((m) => m.id) : (ROLE_METRICS[role] ?? []);
   const parts: number[] = [];
+  let capable = false;
   const sources: RoleScore["sources"] = [];
   for (const id of ids) {
     const metric = data.metrics.find((m) => m.id === id);
@@ -199,7 +202,11 @@ export function roleScore(modelNames: readonly string[], role: string, data: Ran
     const better = metric.rows.filter((r) => (metric.higherIsBetter ? r.score > row.score : r.score < row.score)).length;
     parts.push(metric.rows.length === 1 ? 1 : 1 - better / (metric.rows.length - 1));
     sources.push({ label: metric.label, value: row.score });
+    if (id !== HALLUCINATION) capable = true;
   }
+  // Uydurma oranı tek başına yetenek ölçmez: az bilen ve çok çekimser küçük model düşük oran alır (canlı: 1.7B model güvenlikte
+  // 100/100 çıktı; Ümit: "bu mümkün mü?"). Yetenek ölçüsü eşleşmeyen modelin puanı yoktur.
+  if (!capable) return { score: null, sources: [] };
   return { score: parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null, sources };
 }
 

@@ -31,7 +31,8 @@ export interface AdvisorProgress {
 export interface AdvisorDeps {
   readResources: () => Promise<SystemResources>;
   /** Bellek hızı, bayt/saniye. Yoksa hız tahmini yazılmaz. */
-  measureBandwidth?: () => Promise<number>;
+  /** null: ölçülmedi (ör. Ollama başka bilgisayarda), uyarı yazılmaz. */
+  measureBandwidth?: () => Promise<number | null>;
   fetchRanking: () => Promise<RankingData>;
   /** Önceki ölçümden kalan hız düzeltme oranı (bu makine için) ya da null. */
   speedFactor: (machine: string) => Promise<number | null>;
@@ -148,6 +149,12 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
     ? await d.maximize(r0)
     : { resources: r0, context: { tokens: d.contextTokens(), kvBytes: 2 } };
   const warnings: string[] = [];
+  // Uzak Ollama: SSH ile okunan makine ya da SSH olmayınca bu bilgisayara dönüş notu (görünür).
+  const note = (r0 as { note?: string }).note;
+  if (note) {
+    warnings.push(note);
+    d.progress({ stage: "resources", message: note });
+  }
   let bandwidth: number | null = null;
   if (d.measureBandwidth) {
     try {

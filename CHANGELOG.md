@@ -1,5 +1,9 @@
 ## 2026-12-20
 
+- **LLM önerisi: bağlam seçilen modellere göre hesaplanır (Ümit: "16384 çok az değil mi", "Evet, hesapla").** Eskiden bağlam aramadan önce sabit bir başvuru modele (8B, yoğun) göre seçiliyordu; kayan pencereli modellerde (Gemma 4) çok daha uzun bağlam sığabildiği halde 32768'de kalıyordu. Artık arama 16384 tokenle yapılır, seçimden sonra seçilen modellerin hepsine sığan en uzun seçenek (`maximize.ts` `contextForModels`) yazılır ve Ollama indirmelerden önce yeniden başlatılır.
+  - Kural 15: yeni mekanizma yok; `maxContextTokens` ve başvuru modeli silindi, yerine aday yapısıyla aynı sığma hesabı (`extraLoadBytes`). Adaylar yapılarını taşır (`Candidate.shape`).
+  - Davranış regresyonu kontrolü (kural 14): yapısı bilinmeyen model bağlamı 16384'te tutar (aramada ona sığdığı biliniyor). Ollama dışarıda açılmışsa eskisi gibi bağlam değişmez, görünür uyarı.
+
 - **LLM önerisi: gerçek araç çağrısı denemesi; yerel çağrıda token sınırı 16384 ve kesilme görünür; bölünmüş ve yardımcı GGUF dosyaları aday olmaz (Ümit: video dersi "İkisini düzelt"; canlı hata "hata var").**
   - Araç denemesi: etiketi araç destekleyen her seçilmiş model `get_weather` aracını Paris girdisiyle çağırmalı (`wire.ts` `checkToolProbe`). Başaramazsa araç çağıramayan model gibi yalnız tercüman kalır, neden uyarıda yazılır.
   - Token sınırı: `runLocalSingleShot` 4096 yerine en çok 16384 (bağlamı aşmadan) yazdırır. Cevap sınırda kesilirse yarım metin dönmez, görünür hata (`stop_reason: max_tokens`).

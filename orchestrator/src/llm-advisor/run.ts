@@ -10,6 +10,7 @@ import type { OllamaModelList, OllamaPullProgress, OllamaSpeed } from "../ollama
 import { OLLAMA_MODEL_PREFIX } from "../ollama.js";
 import { installedCandidates, type Candidate, type CandidateList, type InstalledInfo } from "./candidates.js";
 import type { ContextSpec } from "./memory.js";
+import { contextForModels, type MaximizeResult } from "./maximize.js";
 import { loadBandBytes, type SystemResources } from "./resources.js";
 import { allRoles, buildSelectionPrompt, parseSelection, promptCandidates, resolveAliases, validateSelection, type Selection } from "./select.js";
 import { pickSelector } from "./selector.js";
@@ -33,7 +34,7 @@ export interface AdvisorDeps {
   /** Ayardaki yerel bağlam uzunluğu (Ollama bu uzunlukla açılır). */
   contextTokens: () => number;
   /** Aramadan önce ayarları en yükseğe çeker; yeni kaynaklar ve bağlam döner. Yoksa ayar olduğu gibi, bağlam 16 bit. */
-  maximize?: (r: SystemResources) => Promise<{ resources: SystemResources; context: ContextSpec }>;
+  maximize?: (r: SystemResources) => Promise<MaximizeResult>;
   measureSpeed: (model: string) => Promise<{ ok: true; speed: OllamaSpeed } | { ok: false; error: string }>;
   pull: (model: string, onProgress: (p: OllamaPullProgress) => void) => Promise<string | null>;
   capabilities: (model: string) => Promise<string[] | null>;
@@ -169,7 +170,7 @@ async function verifyModels(d: AdvisorDeps, sel: Selection): Promise<{ assignmen
 export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
   d.progress({ stage: "resources", message: "Sistem kaynakları okunuyor" });
   const r0 = await d.readResources();
-  const { resources: r, context } = d.maximize
+  const { resources: r, context, applyContext }: MaximizeResult = d.maximize
     ? await d.maximize(r0)
     : { resources: r0, context: { tokens: d.contextTokens(), kvBytes: 2 } };
   d.progress({ stage: "resources", message: `${r.machine}; model belleği ${gb(r.modelMemoryBytes)}${r.estimated ? " (tahmin)" : ""}` });
@@ -183,6 +184,8 @@ export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
   } else d.progress({ stage: "selector", message: `Seçici model: ${pick.candidate.id}` });
   const sel = await chooseWithSelector(d, pick.candidate.id, candidates, r.machine);
   const chosenIds = new Set(Object.values(sel.assignments));
+  // Bağlam: seçilen modellerin hepsine sığan en uzun (ölçüm ve doğrulama bu bağlamla yapılsın diye indirmeden önce).
+  if (applyContext) await applyContext(contextForModels(candidates.filter((c) => chosenIds.has(c.id)), loadBandBytes(r).max, context.kvBytes, context.tokens));
   const toDownload = candidates.filter((c) => chosenIds.has(c.id) && c.source === "huggingface" && c.id !== (pick.needsDownload ? pick.candidate.id : ""));
   await ensureDisk(d, toDownload);
   for (const c of toDownload) await pullWithProgress(d, c.id);

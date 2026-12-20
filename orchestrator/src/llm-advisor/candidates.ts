@@ -57,6 +57,8 @@ export interface Candidate {
   extraBytes: number;
   /** Model belleğine oranı (dosya + extraBytes). */
   loadShare: number;
+  /** Bağlam belleğini hesaplamak için yapı (seçimden sonra bağlam bununla hesaplanır). */
+  shape?: ModelShape;
 }
 
 /** Kurulu modelin Ollama'dan okunan yapısı ve şablonu (bilinmiyorsa null). */
@@ -227,6 +229,7 @@ export async function hfCandidates(
       lastModified: row.lastModified ?? null,
       baseModel: baseOf(row),
       extraBytes: extra,
+      shape,
       loadShare: (pick.bytes + extra) / modelMemoryBytes,
     });
   }
@@ -275,6 +278,7 @@ export function installedCandidates(
       lastModified: null,
       baseModel: null,
       extraBytes: extra,
+      shape,
       loadShare: (m.size + extra) / modelMemoryBytes,
     });
   }

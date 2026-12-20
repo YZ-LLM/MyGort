@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import {
   kvBytesOf,
   launchDaemonPlist,
-  maxContextTokens,
+  contextForModels,
+  fitContextTokens,
   maximizeMachine,
   raiseGpuLimit,
   readOllamaServeState,
@@ -17,8 +18,23 @@ import {
 } from "../src/llm-advisor/maximize.js";
 import { kvCacheBytes } from "../src/llm-advisor/memory.js";
 import type { SystemResources } from "../src/llm-advisor/resources.js";
+import type { Candidate } from "../src/llm-advisor/candidates.js";
 
 const GB = 1073741824;
+const base: Candidate = {
+  id: "x",
+  source: "huggingface",
+  repo: "x",
+  quant: "Q4_K_M",
+  fileBytes: 0,
+  totalParamsB: null,
+  activeParamsB: null,
+  downloads: null,
+  lastModified: null,
+  baseModel: null,
+  extraBytes: 0,
+  loadShare: 0,
+};
 const MAC16: SystemResources = {
   os: "darwin",
   machine: "Apple M5, 16 GB",
@@ -34,11 +50,20 @@ describe("hesaplar", () => {
     expect(targetWiredLimitMb(64 * GB)).toBe(65536 - 6554);
   });
 
-  it("bağlam: 8 bitte aynı payla iki kat uzun bağlam sığar", () => {
-    const band = 13312 * 1048576 * 0.75;
-    expect(maxContextTokens(band, 1)).toBe(32768);
-    expect(maxContextTokens(band, 2)).toBe(16384);
-    expect(maxContextTokens(1 * GB, 2)).toBe(8192);
+  it("bağlam modele göre: sığan en uzun seçenek; desteklediği bağlamı aşmaz; en dar model belirler", () => {
+    const layers = Array.from({ length: 32 }, () => ({ kvHeads: 8, keyLength: 128, valueLength: 128, window: null }));
+    const dense = { ...base, id: "dense", fileBytes: 6 * GB, shape: { architecture: "llama", contextLength: null, layers } };
+    // 8 bitte token başına 64 KB: 32K = 2 GB, 64K = 4 GB (+0,5 GB pay).
+    expect(fitContextTokens(dense, 9 * GB, 1, 16384)).toBe(32768);
+    expect(fitContextTokens(dense, 11 * GB, 1, 16384)).toBe(65536);
+    expect(fitContextTokens(dense, 11 * GB, 2, 16384)).toBe(32768);
+    const shortCtx = { ...dense, id: "short", shape: { ...dense.shape, contextLength: 32768 } };
+    expect(fitContextTokens(shortCtx, 11 * GB, 1, 16384)).toBe(32768);
+    const sliding = { ...dense, id: "sliding", shape: { ...dense.shape, layers: layers.map((l, i) => (i % 6 === 5 ? l : { ...l, window: 1024 })) } };
+    expect(fitContextTokens(sliding, 9 * GB, 1, 16384)).toBe(65536);
+    expect(contextForModels([dense, sliding], 9 * GB, 1, 16384)).toBe(32768);
+    expect(fitContextTokens({ ...dense, shape: undefined }, 9 * GB, 1, 16384)).toBe(16384);
+    expect(contextForModels([], 9 * GB, 1, 16384)).toBe(16384);
   });
 
   it("8 bit bağlam belleği yarı yer tutar", () => {
@@ -102,31 +127,35 @@ function deps(states: Array<OllamaServeState | null>, log: string[]): MaximizeDe
 }
 
 describe("maximizeMachine", () => {
-  it("en uzun bağlamı yazar, Ollama'yı yeniden başlatır ve yeni bağlamı durum dosyasından doğrular", async () => {
+  it("arama 16384 ve 8 bitle; seçimden sonra bağlam yazılır, Ollama yeniden başlatılır ve durum dosyasından doğrulanır", async () => {
     const log: string[] = [];
-    const r = await maximizeMachine(MAC16, deps([{ owned: true, context: 16384, kv_cache_type: "q8_0" }, { owned: true, context: 32768, kv_cache_type: "q8_0" }], log));
-    expect(r.context).toEqual({ tokens: 32768, kvBytes: 1 });
+    const r = await maximizeMachine(MAC16, deps([{ owned: true, context: 16384, kv_cache_type: "q8_0" }, { owned: true, context: 16384, kv_cache_type: "q8_0" }, { owned: true, context: 65536, kv_cache_type: "q8_0" }], log));
+    expect(r.context).toEqual({ tokens: 16384, kvBytes: 1 });
     expect(r.resources.modelMemoryBytes).toBe(13312 * 1048576);
-    expect(log).toContain("save:32768");
+    expect(log).not.toContain("restart");
+    await r.applyContext!(65536);
+    expect(log).toContain("save:65536");
     expect(log).toContain("restart");
   });
 
   it("bağlam zaten doğruysa yeniden başlatmaz", async () => {
     const log: string[] = [];
-    await maximizeMachine(MAC16, deps([{ owned: true, context: 32768, kv_cache_type: "q8_0" }], log));
+    const r = await maximizeMachine(MAC16, deps([{ owned: true, context: 32768, kv_cache_type: "q8_0" }], log));
+    await r.applyContext!(32768);
     expect(log).not.toContain("restart");
   });
 
-  it("dışarıda açılmış Ollama: ayar değişmez, 16 bit hesaplanır, görünür uyarı", async () => {
+  it("dışarıda açılmış Ollama: bağlam uygulanmaz, 16 bit hesaplanır, görünür uyarı", async () => {
     const log: string[] = [];
     const r = await maximizeMachine(MAC16, deps([{ owned: false }], log));
     expect(r.context).toEqual({ tokens: 16384, kvBytes: 2 });
+    expect(r.applyContext).toBeUndefined();
     expect(log.some((m) => m.startsWith("⚠️ Ollama MyGort dışında"))).toBe(true);
-    expect(log.some((m) => m.startsWith("save:"))).toBe(false);
   });
 
   it("Ollama yeni bağlamla başlamazsa görünür hata", async () => {
-    await expect(maximizeMachine(MAC16, deps([{ owned: true, context: 16384, kv_cache_type: "q8_0" }], []))).rejects.toThrow(/yeniden başlamadı/);
+    const r = await maximizeMachine(MAC16, deps([{ owned: true, context: 16384, kv_cache_type: "q8_0" }], []));
+    await expect(r.applyContext!(32768)).rejects.toThrow(/yeniden başlamadı/);
   });
 });
 

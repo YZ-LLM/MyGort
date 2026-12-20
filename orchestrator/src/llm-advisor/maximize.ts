@@ -7,8 +7,10 @@
 //    kapatırsa görünür uyarı, var olan sınırla sürer. Linux'ta karşılığı yok (ekran kartı belleği sabit).
 // 2. Bağlam belleği: Ollama'yı MyGort başlattıysa 8 bit (`q8_0`; Rust `ollama_serve.rs`), hesap eleman başına 1 bayt. Dışarıda
 //    açılmış Ollama'nın türü bilinmez: 16 bit sayılır ve görünür yazılır.
-// 3. Bağlam uzunluğu: başvuru modelin (8B, 32 katman, 8 KV başı, 128 boy) bağlam belleği model payının dörtte birini geçmeyen en
-//    yüksek seçenek. Ayara yazılır; Ollama yeni bağlamla yeniden başlatılır ve başladığı durum dosyasından doğrulanır.
+// 3. Bağlam uzunluğu (Ümit 2026-12-20: "Evet, hesapla"): arama 16384 tokenle yapılır (her aday en az buna sığar). Seçimden
+//    sonra seçilen modellerin hepsine sığan en uzun seçenek hesaplanır (dosya + bu bağlamın belleği + çalışma payı ≤ model payı,
+//    ve modelin desteklediği bağlam). Ollama'da bağlam tek ayar olduğu için en dar model belirler. Ayara yazılır; Ollama yeni
+//    bağlamla yeniden başlatılır ve başladığı durum dosyasından doğrulanır.
 
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
@@ -16,17 +18,14 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { persistLocalModelsConfig } from "../config.js";
-import { contextTokensOf, getActiveLocalModelsConfig, LOCAL_VALID_N_CTX } from "../local-models.js";
-import type { ContextSpec } from "./memory.js";
-import { loadBandBytes, type SystemResources } from "./resources.js";
+import { contextTokensOf, getActiveLocalModelsConfig, LOCAL_DEFAULT_N_CTX, LOCAL_VALID_N_CTX } from "../local-models.js";
+import type { Candidate } from "./candidates.js";
+import { extraLoadBytes, type ContextSpec } from "./memory.js";
+import type { SystemResources } from "./resources.js";
 
 const execFileAsync = promisify(execFile);
 const MB = 1048576;
 
-/** Başvuru model: 16 bitte token başına bağlam belleği (32 katman × 8 KV başı × (128 + 128) × 2 bayt). */
-export const REFERENCE_KV_BYTES_PER_TOKEN_16BIT = 32 * 8 * 256 * 2;
-/** Bağlam belleği model payının en çok bu kadarı olur; kalanı model ağırlıklarına kalır. */
-export const CONTEXT_SHARE_OF_BAND = 0.25;
 export const LAUNCH_DAEMON_LABEL = "com.mygort.gpu-wired-limit";
 
 /** SAF: macOS'a bırakılacak bellek: en az 3 GB ya da belleğin %10'u; kalanı GPU sınırı (MB). */
@@ -35,11 +34,25 @@ export function targetWiredLimitMb(totalBytes: number): number {
   return totalMb - Math.max(3072, Math.ceil(totalMb * 0.1));
 }
 
-/** SAF: başvuru modelin bağlam belleğinin model payının dörtte birine sığdığı en yüksek bağlam seçeneği. */
-export function maxContextTokens(bandMaxBytes: number, kvBytes: number): number {
-  const options = LOCAL_VALID_N_CTX.filter((o): o is Exclude<typeof o, "auto"> => o !== "auto").sort((a, b) => b - a);
-  const perToken = (REFERENCE_KV_BYTES_PER_TOKEN_16BIT / 2) * kvBytes;
-  return options.find((o) => o * perToken <= bandMaxBytes * CONTEXT_SHARE_OF_BAND) ?? options[options.length - 1]!;
+type ContextOption = Exclude<(typeof LOCAL_VALID_N_CTX)[number], "auto">;
+const CONTEXT_OPTIONS_DESC: readonly ContextOption[] = LOCAL_VALID_N_CTX.filter((o): o is ContextOption => o !== "auto").sort((a, b) => b - a);
+
+/** SAF: modelin sığdığı en uzun bağlam seçeneği; yapısı bilinmiyorsa `floor` (aramadaki bağlam, aday ona sığdı). */
+export function fitContextTokens(c: Candidate, bandMaxBytes: number, kvBytes: number, floor: number): number {
+  if (!c.shape) return floor;
+  const shape = c.shape;
+  const fit = CONTEXT_OPTIONS_DESC.find(
+    (o) =>
+      (shape.contextLength === null || shape.contextLength >= o) &&
+      c.fileBytes + extraLoadBytes(shape, { tokens: o, kvBytes }) <= bandMaxBytes,
+  );
+  return Math.max(fit ?? floor, floor);
+}
+
+/** SAF: seçilen modellerin hepsine sığan en uzun bağlam (Ollama'da tek ayar: en dar model belirler). */
+export function contextForModels(models: readonly Candidate[], bandMaxBytes: number, kvBytes: number, floor: number): number {
+  if (models.length === 0) return floor;
+  return models.reduce<number>((min, c) => Math.min(min, fitContextTokens(c, bandMaxBytes, kvBytes, floor)), CONTEXT_OPTIONS_DESC[0]!);
 }
 
 /** SAF: sınırı açılışta yeniden yazan LaunchDaemon. */
@@ -116,8 +129,16 @@ export interface MaximizeDeps {
   progress: (message: string) => void;
 }
 
-/** I/O: en yüksek ayarlar. Yeni kaynaklar ve bağlam döner; Ollama yeni bağlamla başlamazsa görünür hata. */
-export async function maximizeMachine(r0: SystemResources, d: MaximizeDeps): Promise<{ resources: SystemResources; context: ContextSpec }> {
+export interface MaximizeResult {
+  resources: SystemResources;
+  /** Aramadaki bağlam. */
+  context: ContextSpec;
+  /** Seçimden sonra bağlamı yazar ve Ollama'yı onunla yeniden başlatır; Ollama MyGort dışında açıldıysa yok. */
+  applyContext?: (tokens: number) => Promise<void>;
+}
+
+/** I/O: en yüksek ayarlar (GPU sınırı, bağlam belleği türü); bağlam uzunluğu seçimden sonra `applyContext` ile. */
+export async function maximizeMachine(r0: SystemResources, d: MaximizeDeps): Promise<MaximizeResult> {
   d.progress(await d.raiseGpuLimit(r0));
   const r = r0.os === "darwin" ? await d.readResources() : r0;
   const state = await d.readState();
@@ -127,10 +148,14 @@ export async function maximizeMachine(r0: SystemResources, d: MaximizeDeps): Pro
     return { resources: r, context: { tokens: ctx, kvBytes: 2 } };
   }
   const kvBytes = kvBytesOf(state);
-  const tokens = maxContextTokens(loadBandBytes(r).max, kvBytes);
-  await d.saveContext(tokens);
-  if (state.context !== tokens) {
-    d.progress(`Bağlam ${tokens} token yapıldı; Ollama yeni bağlamla yeniden başlatılıyor`);
+  const applyContext = async (tokens: number): Promise<void> => {
+    await d.saveContext(tokens);
+    const now = await d.readState();
+    if (now?.context === tokens) {
+      d.progress(`Bağlam ${tokens} token, bağlam belleği ${kvBytes === 1 ? "8" : "16"} bit`);
+      return;
+    }
+    d.progress(`Bağlam ${tokens} token yapıldı (seçilen modellerin hepsine sığan en uzun); Ollama yeni bağlamla yeniden başlatılıyor`);
     d.requestRestart();
     for (let i = 0; ; i++) {
       await d.sleep(1000);
@@ -138,9 +163,9 @@ export async function maximizeMachine(r0: SystemResources, d: MaximizeDeps): Pro
       if (s?.owned === true && s.context === tokens) break;
       if (i >= 60) throw new Error(`Ollama ${tokens} token bağlamla yeniden başlamadı (60 sn); ~/.mygort/ollama-serve.log'a bak`);
     }
-  }
-  d.progress(`Bağlam ${tokens} token, bağlam belleği ${kvBytes === 1 ? "8" : "16"} bit`);
-  return { resources: r, context: { tokens, kvBytes } };
+    d.progress(`Bağlam ${tokens} token, bağlam belleği ${kvBytes === 1 ? "8" : "16"} bit`);
+  };
+  return { resources: r, context: { tokens: LOCAL_DEFAULT_N_CTX, kvBytes }, applyContext };
 }
 
 /** I/O: gerçek bağımlılıklar. */
@@ -155,7 +180,7 @@ export function defaultMaximizeDeps(
     readState: () => readOllamaServeState(),
     currentContext: () => contextTokensOf(getActiveLocalModelsConfig()),
     saveContext: async (tokens) => {
-      await persistLocalModelsConfig({ n_ctx: tokens as Exclude<(typeof LOCAL_VALID_N_CTX)[number], "auto"> });
+      await persistLocalModelsConfig({ n_ctx: tokens as ContextOption });
     },
     requestRestart,
     sleep: (ms) => new Promise((res) => setTimeout(res, ms)),

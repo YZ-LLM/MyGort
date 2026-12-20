@@ -13,6 +13,7 @@
 
 import { MODEL_USING_PHASE_KEYS, type ModelUsingPhaseKey, type PhaseModels } from "../local-models.js";
 import { isOllamaModel, ollamaModelName, OLLAMA_MODEL_PREFIX } from "../ollama.js";
+import { isSplashModel, splashModelName } from "../splash.js";
 import type { Candidate } from "./candidates.js";
 import { roleScore, sameModel, type RankingData } from "./ranking.js";
 
@@ -78,18 +79,24 @@ export const PHASE_OUTPUT_TOKENS_START: Readonly<Partial<Record<ModelUsingPhaseK
 /** Başlangıç hız düzeltme oranı (Ümit 2026-12-20: "%70 göster"); ölçüm olunca makinenin kendi oranı geçer. */
 export const START_SPEED_FACTOR = 0.7;
 
+/** Yerel kimlik: Ollama ya da (Mac'te) Splash. */
+function isLocalId(id: string): boolean {
+  return isOllamaModel(id) || isSplashModel(id);
+}
+
 /** SAF: model kimliğinden aile. Yerel: ad parçasının ilk kelimesi ("ollama:hf.co/unsloth/Qwen4-35B-A3B-GGUF:Q4_K_M" → "qwen").
  *  Kapalı: kimliğin kendisi (kapalı modellerde farklı model yeter). */
 export function familyOfId(id: string): string {
-  if (!isOllamaModel(id)) return id;
-  const last = (ollamaModelName(id).split("/").pop() ?? "").split(":")[0] ?? "";
+  if (!isLocalId(id)) return id;
+  const name = isSplashModel(id) ? splashModelName(id) : ollamaModelName(id);
+  const last = (name.split("/").pop() ?? "").split(":")[0] ?? "";
   return (/^[a-z]+/i.exec(last)?.[0] ?? last).toLowerCase();
 }
 
 /** SAF: iki kimlik birbirini denetleyemez mi (aynı model ya da iki yerel modelin aynı ailesi). */
 export function conflicts(a: string, b: string): boolean {
   if (a === b) return true;
-  return isOllamaModel(a) && isOllamaModel(b) && familyOfId(a) === familyOfId(b);
+  return isLocalId(a) && isLocalId(b) && familyOfId(a) === familyOfId(b);
 }
 
 /** SAF: kuralı çiğneyen çiftler, okunur cümle olarak (boşsa kural sağlanıyor). */
@@ -126,6 +133,16 @@ export interface PhaseOption {
   /** Bu bilgisayarda modelle birlikte belleğe sığan en uzun bağlam (token; Ümit 2026-12-20). Tek yanıtın yazabileceği en çok
    *  token da budur: Ollama'da girdi ile yanıt aynı bağlamı paylaşır, yanıt girdi kadar kısalır. */
   maxContextTokens: number;
+  /** Çalıştırıcı: Splash seçeneklerinde hız ve bağlam ilk açılışta ölçülür (Splash belleği kendisi planlar). */
+  runner?: "ollama" | "splash";
+}
+
+/** LLM önerisine giren Splash modeli (kurulu Splash'ın bu Mac'e uyan listesi). */
+export interface SplashAdvisorModel {
+  id: string;
+  model: string;
+  label: string;
+  downloadGb: number | null;
 }
 
 export interface PhaseSuggestion {
@@ -192,7 +209,17 @@ export function suggestPhases(input: {
   outputTokens: Readonly<Partial<Record<ModelUsingPhaseKey, number>>>;
   /** Adayın bu bilgisayarda sığdığı en uzun bağlam (maximize.ts `fitContextTokens`). */
   contextOf: (c: Candidate) => number;
+  /** Kurulu Splash'ın modelleri (yoksa boş): puanı olanlar Ollama seçenekleriyle aynı listeye girer. */
+  splash?: readonly SplashAdvisorModel[];
+  /** Ayardaki yerel bağlam: Splash bununla açılır. */
+  contextTokens?: number;
 }): PhaseSuggestion[] {
+  const scoreFor = (names: string[], role: PhaseRole) => {
+    const own = roleScore(names, role, input.ranking);
+    if (own.score !== null || role === "code" || role === "tests") return own;
+    const code = roleScore(names, "code", input.ranking);
+    return { score: code.score, sources: code.sources.map((x) => ({ ...x, label: `kod puanından: ${x.label}` })) };
+  };
   const byRole = new Map<PhaseRole, Array<{ c: Candidate; s: ReturnType<typeof roleScore> }>>();
   const ranked = (role: PhaseRole) => {
     let list = byRole.get(role);
@@ -210,10 +237,7 @@ export function suggestPhases(input: {
           // bilgisayarıma uyan modeller artı o fazın işine uyan modeller"). Fazın kendi ölçüsünde olmayan model için tek yedek
           // kod puanıdır: güçlü modeller belge ve güvenlik ölçülerinde çoğu kez yok, yoksa tasarım fazına yalnız küçük model
           // kalıyordu (Ümit 2026-12-20: "yap"). Yedek kaynağı kartta "kod puanından" diye yazar. Genel zekâ yedek değildir.
-          const own = roleScore(names, role, input.ranking);
-          if (own.score !== null || role === "code" || role === "tests") return { c, s: own };
-          const code = roleScore(names, "code", input.ranking);
-          return { c, s: { score: code.score, sources: code.sources.map((x) => ({ ...x, label: `kod puanından: ${x.label}` })) } };
+          return { c, s: scoreFor(names, role) };
         })
         .filter((x) => x.s.score !== null)
         .sort((a, b) => (b.s.score ?? -1) - (a.s.score ?? -1) || sizeOf(b.c) - sizeOf(a.c));
@@ -224,7 +248,7 @@ export function suggestPhases(input: {
   return MODEL_USING_PHASE_KEYS.map((phase) => {
     const info = PHASES[phase];
     const tokens = input.outputTokens[phase] ?? null;
-    const options = diverse(ranked(info.role))
+    const options: PhaseOption[] = diverse(ranked(info.role))
       .map(({ c, s }) => {
         const id = OLLAMA_MODEL_PREFIX + c.id;
         const tps = estimateTokensPerSecond(c, input.bandwidth, input.factor);
@@ -238,8 +262,27 @@ export function suggestPhases(input: {
           tokensPerSecond: tps,
           minutes: tps && tokens ? tokens / tps / 60 : null,
           maxContextTokens: input.contextOf(c),
+          runner: "ollama" as const,
         };
       });
+    // Splash seçenekleri: aynı puan kuralı; hız tahmini yok (uzmanları SSD'den akıtır, bellek hızı formülü tutmaz).
+    for (const m of input.splash ?? []) {
+      const s = scoreFor([m.label, m.model], info.role);
+      if (s.score === null) continue;
+      options.push({
+        id: m.id,
+        family: familyOfId(m.id),
+        installed: false,
+        fileBytes: m.downloadGb ? m.downloadGb * 1024 ** 3 : 0,
+        score: s.score,
+        scoreSources: s.sources,
+        tokensPerSecond: null,
+        minutes: null,
+        maxContextTokens: input.contextTokens ?? 0,
+        runner: "splash",
+      });
+    }
+    options.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
     return {
       phase,
       name: info.name,

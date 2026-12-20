@@ -1591,9 +1591,8 @@ function App() {
       onSaveOllamaUrl={(url) => {
         void orch.send({ kind: "save_ollama_url", data: { url } });
       }}
-      onListOllamaModels={(url) => {
-        void orch.send({ kind: "list_ollama_models", data: { url } });
-      }}
+      onListOllamaModels={(url) => void orch.send({ kind: "list_ollama_models", data: { url } })}
+      onInstallSplash={() => void orch.send({ kind: "install_splash" })}
     />
   );
 

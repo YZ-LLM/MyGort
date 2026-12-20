@@ -12,12 +12,13 @@
 import { MODEL_USING_PHASE_KEYS, type ModelUsingPhaseKey, type PhaseModels } from "../local-models.js";
 import type { OllamaModelList, OllamaPullProgress, OllamaSpeed } from "../ollama.js";
 import { isOllamaModel, ollamaModelName, OLLAMA_MODEL_PREFIX } from "../ollama.js";
+import { isSplashModel } from "../splash.js";
 import { installedCandidates, type Candidate, type CandidateList, type InstalledInfo } from "./candidates.js";
 import type { ContextSpec } from "./memory.js";
 import { contextForModels, fitContextTokens, type MaximizeResult } from "./maximize.js";
 import type { RankingData } from "./ranking.js";
 import { loadBandBytes, type SystemResources } from "./resources.js";
-import { bytesPerToken, median, pairViolations, PHASE_OUTPUT_TOKENS_START, START_SPEED_FACTOR, suggestPhases, type PhaseSuggestion } from "./select.js";
+import { bytesPerToken, median, pairViolations, PHASE_OUTPUT_TOKENS_START, START_SPEED_FACTOR, suggestPhases, type PhaseSuggestion, type SplashAdvisorModel } from "./select.js";
 
 export type AdvisorStage = "resources" | "ranking" | "search" | "select" | "download" | "verify" | "save";
 
@@ -56,6 +57,8 @@ export interface AdvisorDeps {
   probeTools?: (model: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   freeDiskBytes: () => Promise<number>;
   progress: (p: AdvisorProgress) => void;
+  /** Bu Mac'te kurulu Splash'ın modelleri (Splash yoksa boş). Seçilirse indirme Splash'ın ilk açılışında olur. */
+  splashModels?: () => Promise<SplashAdvisorModel[]>;
 }
 
 /** Taramanın sonucu: ekranda faz faz gösterilir; uygulama adımı aynı adayları kullanır. */
@@ -181,7 +184,8 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
   const outputTokens: Partial<Record<ModelUsingPhaseKey, number>> = { ...PHASE_OUTPUT_TOKENS_START, ...recorded };
   const bandMax = loadBandBytes(r).max;
   const contextOf = (c: Candidate) => fitContextTokens(c, bandMax, context.kvBytes, context.tokens);
-  const phases = suggestPhases({ candidates, ranking, bandwidth, factor, outputTokens, contextOf });
+  const splash = d.splashModels ? await d.splashModels() : [];
+  const phases = suggestPhases({ candidates, ranking, bandwidth, factor, outputTokens, contextOf, splash, contextTokens: context.tokens });
   d.progress({ stage: "select", message: `${candidates.length} aday, ${MODEL_USING_PHASE_KEYS.length} faz için öneriler hazır; seçimi sen yapacaksın` });
   return {
     machine: r.machine,
@@ -276,15 +280,19 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
       digest: null,
     });
   }
-  // Kapalı modeller (Ümit: "bu faz için kapalı kaynak kullan") olduğu gibi yazılır.
+  // Kapalı modeller (Ümit: "bu faz için kapalı kaynak kullan") ve Splash modelleri olduğu gibi yazılır. Splash modeli
+  // burada inmez: Splash ilk açılışta modeli ve taslağını kendisi indirir; bu görünür yazılır.
   for (const k of MODEL_USING_PHASE_KEYS) {
     const id = picks[k];
     if (id && !isOllamaModel(id)) assignments[`phase:${k}`] = id;
   }
+  for (const id of new Set(Object.values(picks).filter((id): id is string => isSplashModel(id)))) {
+    warnings.push(`${id}: Splash modeli ilk kullanıldığı fazda iner (Qwen4 IQ4_XS ~30 GB); o faz indirme bitene kadar bekler`);
+  }
   // Fazların dışındaki roller: ana model, orkestratör, plan ve katmanlar Faz 8'in yerel modeli (önceki davranış: yazan model);
   // tercüman seçilen ve çalışan yerel modellerin en küçüğü (ayrıca model indirilmez). Faz 8 kapalıysa bunlara dokunulmaz.
   const writer = assignments["phase:8"];
-  if (writer && isOllamaModel(writer)) for (const role of ["main", "orchestrator", "plan_model", "tier:strong", "tier:balanced"]) assignments[role] = writer;
+  if (writer && (isOllamaModel(writer) || isSplashModel(writer))) for (const role of ["main", "orchestrator", "plan_model", "tier:strong", "tier:balanced"]) assignments[role] = writer;
   const smallest = chosen.filter((c) => workingLocal.has(c.id)).sort((a, b) => a.fileBytes - b.fileBytes)[0];
   if (smallest) assignments.translator = OLLAMA_MODEL_PREFIX + smallest.id;
   const factor = median(ratios);

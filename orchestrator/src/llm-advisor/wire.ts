@@ -2,6 +2,7 @@
 // ve ilk açılışta kendiliğinden başlatma (Ümit 2026-12-20: "mygort ilk açılışta bilgisayarda yüklü modellere baksın … hiç api
 // key kullanmayız").
 
+import { splashAdvisorModels } from "../splash.js";
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -104,6 +105,7 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
     },
     pull: (model, onProgress) => ollamaPull(url(), model, onProgress),
     capabilities: (model) => ollamaCapabilities(url(), model),
+    splashModels: splashAdvisorModels,
     probeTools: async (model) => {
       try {
         const client = makeLocalAnthropicClient(OLLAMA_MODEL_PREFIX + model, undefined, { timeoutMs: 300_000, maxRetries: 0 });

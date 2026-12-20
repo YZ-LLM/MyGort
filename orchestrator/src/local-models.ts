@@ -20,6 +20,7 @@ import {
   ollamaUnload,
   type OllamaLoadedList,
 } from "./ollama.js";
+import { defaultSplashOps, isSplashModel, splashModelName, type SplashOps } from "./splash.js";
 
 export const LOCAL_DEFAULT_N_CTX = 16384;
 export const LOCAL_VALID_N_CTX = [8192, 16384, 32768, 65536, "auto"] as const;
@@ -66,9 +67,19 @@ export function isRemovedMagnitudeId(modelId: string | undefined | null): boolea
   return typeof modelId === "string" && (modelId.startsWith("hf:") || modelId.startsWith("local:"));
 }
 
-/** Yerel model mi: yerel SDK yolu ve tek yuva yöneticisi bunu kullanır. Yerel ortam yalnız Ollama. */
+/** Yerel model mi: yerel SDK yolu ve tek yuva yöneticisi bunu kullanır. Yerel ortam Ollama ve (Mac'te) Splash. */
 export function isLocalModel(modelId: string | undefined | null): boolean {
-  return isOllamaModel(modelId);
+  return isOllamaModel(modelId) || isSplashModel(modelId);
+}
+
+/** Yerel modelin çalıştırıcıya giden adı (önek atılır). */
+export function localModelName(modelId: string): string {
+  return isSplashModel(modelId) ? splashModelName(modelId) : ollamaModelName(modelId);
+}
+
+/** Yerel modelin Anthropic uyumlu ucunun adresi. */
+export function localBaseUrl(modelId: string): string {
+  return isSplashModel(modelId) ? defaultSplashOps.url() : getActiveOllamaUrl();
 }
 
 /** Tek yuva yöneticisinin Ollama'ya eriştiği yol (testler sahte verir). */
@@ -89,9 +100,11 @@ export class LocalSlotManager {
   private queue: Promise<void> = Promise.resolve();
   private inSlotDepth = 0;
   private readonly ollama: OllamaSlotOps;
+  private readonly splash: SplashOps;
 
-  constructor(opts?: { ollama?: OllamaSlotOps }) {
+  constructor(opts?: { ollama?: OllamaSlotOps; splash?: SplashOps }) {
     this.ollama = opts?.ollama ?? defaultOllamaOps;
+    this.splash = opts?.splash ?? defaultSplashOps;
   }
 
   getActiveModelId(): string | null {
@@ -115,6 +128,12 @@ export class LocalSlotManager {
   private async stopActiveLocked(reason: string): Promise<void> {
     if (this.activeModelId === null) return;
     const prev = this.activeModelId;
+    if (isSplashModel(prev)) {
+      await this.splash.stop();
+      log.info("local-models", "stopped active splash model", { prev, reason });
+      this.activeModelId = null;
+      return;
+    }
     const err = await this.ollama.unload(ollamaModelName(prev));
     if (err) log.warn("local-models", "ollama unload failed", { prev, reason, error: err });
     else log.info("local-models", "unloaded active ollama model", { prev, reason });
@@ -137,9 +156,18 @@ export class LocalSlotManager {
   }
 
   private async ensureLoadedLocked(modelId: string, cfg: LocalModelsConfig): Promise<void> {
-    if (!isOllamaModel(modelId)) throw new Error(`Yerel model değil: ${modelId} (yerel modeller \`ollama:<ad>\` biçimindedir)`);
+    if (!isLocalModel(modelId)) throw new Error(`Yerel model değil: ${modelId} (yerel modeller \`ollama:<ad>\` ya da \`splash:<ad>\` biçimindedir)`);
     if (this.activeModelId === modelId) return;
     if (this.activeModelId !== null) await this.stopActiveLocked("switch-to:" + modelId);
+    if (isSplashModel(modelId)) {
+      // Splash kendi belleğini planlar; Ollama'da kalan model o belleği yerdi (tek yuva).
+      await this.unloadResidentsLocked("switch-to:" + modelId);
+      const err = await this.splash.start(splashModelName(modelId), cfg.n_ctx === "auto" ? null : cfg.n_ctx);
+      if (err) throw new Error(err);
+      this.activeModelId = modelId;
+      log.info("local-models", "splash model loaded (single slot)", { modelId });
+      return;
+    }
     const name = ollamaModelName(modelId);
     await this.unloadResidentsLocked("switch-to:" + modelId, name);
     // Yükle ve bağlamı doğrula: Anthropic uyumlu uç bağlam ayarı almaz, sunucu düşük bağlamla yüklediyse istem sessizce
@@ -239,7 +267,7 @@ export function makeLocalFetch(
     await manager.ensureLoaded(modelId, cfg);
     const nextInit: RequestInit = init ? { ...init } : {};
     if (typeof nextInit.body === "string") {
-      nextInit.body = withRequestModel(sanitizeAnthropicBodyForLocal(nextInit.body), ollamaModelName(modelId));
+      nextInit.body = withRequestModel(sanitizeAnthropicBodyForLocal(nextInit.body), localModelName(modelId));
     }
     if (nextInit.headers) {
       const h = new Headers(nextInit.headers);
@@ -257,9 +285,9 @@ export function makeLocalAnthropicClient(
 ): Anthropic {
   const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
   return new Anthropic({
-    // Ollama'nın Anthropic uyumlu ucu: <adres>/v1/messages (SDK yolu ekler); anahtar istenmez ama boş olamaz.
-    apiKey: "ollama-local",
-    baseURL: getActiveOllamaUrl(),
+    // Ollama'nın ya da Splash'ın Anthropic uyumlu ucu: <adres>/v1/messages (SDK yolu ekler); anahtar istenmez ama boş olamaz.
+    apiKey: "mygort-local",
+    baseURL: localBaseUrl(modelId),
     timeout: opts?.timeoutMs ?? 600_000,
     maxRetries: opts?.maxRetries ?? 1,
     fetch: makeLocalFetch(modelId, cfg, opts?.manager ?? localModels),

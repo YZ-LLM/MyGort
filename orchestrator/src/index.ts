@@ -39,6 +39,7 @@ import {
   cleanPhaseModels,
 } from "./config.js";
 import { listOllamaModels } from "./ollama.js";
+import { installSplash, splashState } from "./splash.js";
 import { isRemovedMagnitudeId, localModels, type LocalModelsConfig, type PhaseModels } from "./local-models.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
@@ -15007,7 +15008,28 @@ ipcRouter.register("save_ollama_url", async (data: unknown) => {
 ipcRouter.register("list_ollama_models", async (data: unknown) => {
   const url = String((data as { url?: unknown } | undefined)?.url ?? "").trim().replace(/\/+$/, "");
   const res = /^https?:\/\/\S+$/.test(url) ? await listOllamaModels(url) : { ok: false as const, error: "adres http:// ya da https:// ile başlamalı" };
-  emit("ollama_models", res.ok ? { url, ok: true, models: res.models } : { url, ok: false, models: [], error: res.error });
+  // Splash (Mac'te ikinci yerel çalıştırıcı) aynı olayla gider: seçiciler yerel modelleri tek listeden okur.
+  const splash = await splashState();
+  emit("ollama_models", res.ok ? { url, ok: true, models: res.models, splash } : { url, ok: false, models: [], error: res.error, splash });
+  lastOllamaListUrl = url;
+});
+let lastOllamaListUrl = "";
+ipcRouter.register("install_splash", async () => {
+  const emitState = async () => {
+    const url = lastOllamaListUrl;
+    const res = url ? await listOllamaModels(url) : { ok: false as const, error: "Ollama adresi okunmadı" };
+    const splash = await splashState();
+    emit("ollama_models", res.ok ? { url, ok: true, models: res.models, splash } : { url, ok: false, models: [], error: res.error, splash });
+  };
+  let last = 0;
+  const err = await installSplash(() => {
+    if (Date.now() - last > 2000) {
+      last = Date.now();
+      void emitState();
+    }
+  });
+  if (err) log.warn("splash", "install failed", { error: err });
+  await emitState();
 });
 ipcRouter.register("run_context_trim_doctor", async () => {
   await handleRunContextTrimDoctor();

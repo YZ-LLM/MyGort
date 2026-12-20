@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SplashCard } from "./SplashCard";
 import { LlmAdvisorPanel, type LlmAdviceState } from "./LlmAdvisorPanel";
 // LocalModelsSettings — yerel model (Ollama) ayarları + Faz Bazlı Model Seçimi + LLM önerisi.
 // Ümit 2026-12-20: Magnitude kaldırıldı; bu dosya MagnitudeSettings.tsx'in yerine geçer.
@@ -71,6 +72,7 @@ interface Props {
   /** Ümit 2026-12-20: canlı Ollama listesi ve yenileme (faz seçicilerinde Ollama grubu). */
   ollamaLive?: OllamaModelsState | null;
   onRefreshOllama?: (url: string) => void;
+  onInstallSplash?: () => void;
   /** Ollama adresi (tek kaynak: ayarlardaki `ollama_url`) ve kaydı. */
   ollamaUrl?: string | null;
   onSaveOllamaUrl?: (url: string) => void;
@@ -91,6 +93,7 @@ export function LocalModelsSettings({
   onChangePhaseModel,
   ollamaLive,
   onRefreshOllama,
+  onInstallSplash,
   ollamaUrl,
   onSaveOllamaUrl,
   llmAdvice,
@@ -119,12 +122,13 @@ export function LocalModelsSettings({
           onChangeConfig={onChangeConfig}
         />
       )}
+      {section === "local" && <SplashCard splash={ollamaLive?.splash} onInstall={onInstallSplash} />}
       {section === "phases" && <div style={boxStyle}>
         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)" }}>
           Faz Bazlı Model Seçimi (Faz 0–17)
         </span>
         <span style={{ fontSize: 11, color: "var(--fg-dim)" }}>
-          Her faz için Ollama yerel modeli veya Claude modeli seçilebilir. Faz 6 (UI İnceleme) doğrudan model çağırmaz.
+          Her faz için Ollama ya da (Mac'te) Splash yerel modeli veya Claude modeli seçilebilir. Faz 6 (UI İnceleme) doğrudan model çağırmaz.
         </span>
         <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
           {PHASE_ROWS.map((row) => (
@@ -241,7 +245,7 @@ function PhaseModelRow({
       </span>
       <select value={val} onChange={(e) => onChange(e.target.value)} style={selectStyle}>
         <option value="">— Varsayılan (katman) —</option>
-        <OllamaOptGroup live={ollamaLive} selected={val} />
+        <LocalOptGroups ollama={ollamaLive} selected={val} />
         <optgroup label="Claude (Uzak)">
           {claudeOnly.map((m) => (
             <option key={m.id} value={m.id}>
@@ -288,9 +292,35 @@ export function OllamaOptGroup({ live, selected }: { live: OllamaModelsState | n
   );
 }
 
-/** Ümit 2026-12-20: yerel grup (Ollama); rol, katman ve plan seçicileri kullanır. */
+/** Splash model kimliği öneki (orkestratördeki `SPLASH_MODEL_PREFIX` ile aynı). */
+export const SPLASH_ID_PREFIX = "splash:";
+
+/** Seçicilerdeki Splash grubu: kurulu Splash'ın bu Mac'e uyan modelleri; kayıtlı değer listede yoksa korunur. */
+export function SplashOptGroup({ live, selected }: { live: OllamaModelsState | null | undefined; selected?: string }) {
+  const models = live?.splash?.installed ? live.splash.models : [];
+  const sel = selected ?? "";
+  const showSaved = sel.startsWith(SPLASH_ID_PREFIX) && !models.some((m) => m.id === sel);
+  if (models.length === 0 && !showSaved) return null;
+  return (
+    <optgroup label="Splash (Lokal · Mac)">
+      {models.map((m) => (
+        <option key={m.id} value={m.id} title={m.note}>
+          {m.label}
+        </option>
+      ))}
+      {showSaved && <option value={sel}>{sel.slice(SPLASH_ID_PREFIX.length)} (listede görülmedi)</option>}
+    </optgroup>
+  );
+}
+
+/** Ümit 2026-12-20: yerel gruplar (Ollama ve Mac'te Splash); rol, katman ve plan seçicileri kullanır. */
 export function LocalOptGroups({ ollama, selected }: { ollama: OllamaModelsState | null | undefined; selected?: string }) {
-  return <OllamaOptGroup live={ollama} selected={selected} />;
+  return (
+    <>
+      <OllamaOptGroup live={ollama} selected={selected} />
+      <SplashOptGroup live={ollama} selected={selected} />
+    </>
+  );
 }
 
 export const DEFAULT_LOCAL_MODELS_UI_CONFIG: LocalModelsConfig = {

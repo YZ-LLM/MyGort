@@ -209,6 +209,18 @@ export interface OllamaModelsState {
   ok: boolean;
   models: OllamaModelInfo[];
   error?: string;
+  /** Mac'te ikinci yerel çalıştırıcı (orkestratördeki `SplashState`). */
+  splash?: SplashState;
+}
+
+/** Splash durumu: destek, kurulum ve bu Mac'in belleğine uyan modeller (`splash:<ad>`). */
+export interface SplashState {
+  supported: boolean;
+  reason?: string;
+  installed: boolean;
+  version?: string;
+  models: Array<{ id: string; label: string; note: string }>;
+  install?: { running: boolean; line?: string; error?: string };
 }
 
 /** Prompt 233: Ollama'nın kendi model listesi (GET /api/tags); model adı hiçbir yere sabit yazılmaz. */
@@ -253,6 +265,8 @@ export interface LlmAdvicePhaseOption {
   minutes: number | null;
   /** Bu bilgisayarda sığan en uzun bağlam; tek yanıtın en çok yazabileceği token da budur (girdi kadar azalır). */
   maxContextTokens: number;
+  /** Çalıştırıcı: Splash'ta hız ilk açılışta ölçülür, model ilk kullanımda iner. */
+  runner?: "ollama" | "splash";
 }
 export interface LlmAdvicePhase {
   phase: keyof PhaseModels;
@@ -836,6 +850,7 @@ export type OrchestratorCommand =
   | { kind: "read_ollama_url" }
   | { kind: "save_ollama_url"; data: { url: string } }
   | { kind: "list_ollama_models"; data: { url: string } }
+  | { kind: "install_splash" }
   | { kind: "run_llm_advisor" }
   | { kind: "apply_llm_advice"; data: { picks: PhaseModels } }
   | { kind: "run_context_trim_doctor" }

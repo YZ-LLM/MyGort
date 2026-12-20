@@ -16,8 +16,9 @@ export const card: CSSProperties = {
 
 export const GB = 1073741824;
 export const gb = (b: number) => `${(b / GB).toFixed(1)} GB`;
-export const isLocal = (id: string) => id.startsWith("ollama:");
-export const shortName = (id: string) => (isLocal(id) ? id.slice("ollama:".length).replace(/^hf\.co\//, "") : id);
+export const isLocal = (id: string) => id.startsWith("ollama:") || id.startsWith("splash:");
+export const shortName = (id: string) =>
+  id.startsWith("splash:") ? `Splash · ${id.slice("splash:".length)}` : isLocal(id) ? id.slice("ollama:".length).replace(/^hf\.co\//, "") : id;
 
 /** Kimlik → aile (taramadaki seçeneklerden; kapalı model için kimliğin kendisi). Kural arka uçtakiyle aynıdır. */
 export function familyMap(scan: LlmAdviceScan): Map<string, string> {
@@ -123,6 +124,13 @@ export function PhaseCard({
             <input type="radio" name={`phase-${phase.phase}`} checked={current === o.id} disabled={disabled} onChange={() => onPick(phase.phase, o.id)} />
             <span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
               <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg-bright)" }}>{shortName(o.id)}</span>
+              {o.runner === "splash" ? (
+                <span>
+                  Splash ile çalışır (videodaki ayarlar) · hız ilk açılışta ölçülür ·{" "}
+                  {o.fileBytes > 0 ? `ilk kullanımda iner, ${gb(o.fileBytes)}` : "ilk kullanımda iner"} · bağlam: yerel bağlam ayarı
+                </span>
+              ) : (
+              <>
               <span>
                 {o.tokensPerSecond !== null ? `${Math.round(o.tokensPerSecond)} token/sn (tahmini)` : "hız tahmini yok"} · {minutes(o.minutes)} ·{" "}
                 {o.installed ? "kurulu" : `indirilecek, ${gb(o.fileBytes)}`}
@@ -131,6 +139,8 @@ export function PhaseCard({
                 {`en büyük bağlam ${o.maxContextTokens.toLocaleString("tr-TR")} token · bir yanıtta en çok ${o.maxContextTokens.toLocaleString("tr-TR")} token yazar (girdi kadar azalır)`}
                 {o.tokensPerSecond ? `; bunu yazması ~${Math.round(o.maxContextTokens / o.tokensPerSecond / 60)} dk` : ""}
               </span>
+              </>
+              )}
               <span style={{ color: "var(--fg-dim)" }}>
                 {`puan ${Math.round((o.score ?? 0) * 100)}/100 · ${o.scoreSources.map((s) => s.label).join(", ")}`}
               </span>

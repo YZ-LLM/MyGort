@@ -10,7 +10,7 @@
 // Model SINIFLANDIRMASI üç değerlidir (cheap/balanced/strong): katalog girdileri, keşif ve Faz 9 denetçisinin alt sınırı bunu
 // kullanır. İŞ sınıfı (`WorkTier`) iki değerlidir: prompt 214 (Ümit'in kararı, 2026-12-09: "düşük model kullanmasın mygort. dengeli ve
 // güçlü yeter") — MyGort kendiliğinden hiçbir işi düşük sınıf modelle koşturmaz; `config.model_tiers` yalnız bu ikisini taşır.
-import { isOllamaModel } from "./ollama.js";
+import { isLocalModel } from "./local-models.js";
 export type ModelTier = "cheap" | "balanced" | "strong";
 /** İş sınıfı: iş tablosu, alt ajan rolleri ve `model_tiers` yalnız bunları kullanır (derleyici düşük sınıf isteyen çağrıyı reddeder). */
 export type WorkTier = "strong" | "balanced";
@@ -182,7 +182,7 @@ export function auditConfiguredModels(sel: {
   ];
   const out: UnknownConfiguredModel[] = [];
   for (const s of slots) {
-    if (!s.id || findModel(s.id) || isOllamaModel(s.id)) continue;
+    if (!s.id || findModel(s.id) || isLocalModel(s.id)) continue;
     if (out.some((o) => o.id === s.id)) continue; // aynı model birden çok slotta → tek satır
     out.push({ role: s.role, id: s.id });
   }
@@ -214,7 +214,7 @@ export function resolveKnownModel(
   roleLabel: string,
 ): ResolvedModel {
   // Ümit 2026-12-20: Ollama modelleri katalogda değil, canlı listeden seçilir; ana modele düşürülmez.
-  const known = (id: string): boolean => !!findModel(id) || isOllamaModel(id);
+  const known = (id: string): boolean => !!findModel(id) || isLocalModel(id);
   if (known(model)) return { model };
   if (mainModel !== model && known(mainModel)) {
     return {

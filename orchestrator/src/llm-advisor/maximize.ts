@@ -21,6 +21,7 @@ import { persistLocalModelsConfig } from "../config.js";
 import { contextTokensOf, getActiveLocalModelsConfig, LOCAL_DEFAULT_N_CTX, LOCAL_VALID_N_CTX } from "../local-models.js";
 import type { Candidate } from "./candidates.js";
 import { extraLoadBytes, type ContextSpec } from "./memory.js";
+import type { RemoteOllamaKv } from "./remote-resources.js";
 import type { SystemResources } from "./resources.js";
 
 const execFileAsync = promisify(execFile);
@@ -132,6 +133,10 @@ export interface MaximizeDeps {
    * ~/.mygort/ollama-serve.json'a bakılmaz; bağlam ayardaki uzunluk, 16 bit sayılır (Ümit 2026-12-20).
    */
   remoteOllama?: boolean;
+  /**
+   * Uzak Ollama'nın SSH ile okunan bağlam belleği ayarı (remote-resources remoteOllamaKvOf). Yoksa uzak Ollama 16 bit sayılır.
+   */
+  remoteKv?: RemoteOllamaKv;
 }
 
 export interface MaximizeResult {
@@ -146,8 +151,11 @@ export interface MaximizeResult {
 export async function maximizeMachine(r0: SystemResources, d: MaximizeDeps): Promise<MaximizeResult> {
   if (d.remoteOllama) {
     const ctx = d.currentContext();
-    d.progress(`Ollama başka bilgisayarda; bu Mac'in GPU bellek sınırı ve yerel Ollama durum dosyası kullanılmadı, ${ctx} token bağlamla 16 bit hesaplanıyor`);
-    return { resources: r0, context: { tokens: ctx, kvBytes: 2 } };
+    const kv = d.remoteKv;
+    const bits = kv?.kvBits ?? 16;
+    const how = kv && bits !== 16 ? `${bits} bit (${kv.kvCacheType}, Flash Attention)` : "16 bit";
+    d.progress(`Ollama başka bilgisayarda; bu Mac'in GPU bellek sınırı ve yerel Ollama durum dosyası kullanılmadı, ${ctx} token bağlamla ${how} hesaplanıyor`);
+    return { resources: r0, context: { tokens: ctx, kvBytes: bits / 8 } };
   }
   d.progress(await d.raiseGpuLimit(r0));
   const r = r0.os === "darwin" ? await d.readResources() : r0;

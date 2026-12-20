@@ -260,6 +260,29 @@ function drmResources(p: RemoteProbe, g: DrmGpu, where: string, cpu: string, cor
   };
 }
 
+export interface RemoteOllamaKv {
+  /** Bağlam belleği eleman başına bit: 16 (f16), 8 (q8_0) ya da 4 (q4_0). */
+  kvBits: 4 | 8 | 16;
+  /** Ollama servis ortamındaki değerler (yoksa ""). */
+  kvCacheType: string;
+  flashAttention: boolean;
+}
+
+/**
+ * SAF: uzak Ollama servis ortamı → bağlam belleği bit sayısı. Nicelenmiş KV (q8_0, q4_0) yalnız Flash Attention açıkken
+ * kullanılır (llama.cpp kuralı); öteki durumda 16 bit sayılır (güvenli taraf). Yerel kvBytesOf ile aynı düşünce.
+ */
+export function remoteOllamaKvOf(env: string): RemoteOllamaKv {
+  const value = (key: string): string => {
+    const all = [...env.matchAll(new RegExp("(?:^|\\s)" + key + "=([^\\s\"]*)", "g"))];
+    return (all.at(-1)?.[1] ?? "").toLowerCase();
+  };
+  const kvCacheType = value("OLLAMA_KV_CACHE_TYPE");
+  const flashAttention = /^(1|true|t|yes|on)$/.test(value("OLLAMA_FLASH_ATTENTION"));
+  const kvBits = !flashAttention ? 16 : kvCacheType === "q8_0" ? 8 : kvCacheType === "q4_0" ? 4 : 16;
+  return { kvBits, kvCacheType, flashAttention };
+}
+
 export interface AdvisorResources extends SystemResources {
   /** Ollama başka bilgisayarda mı (donanım SSH ile okunmuş olsun ya da olmasın). */
   remoteOllama: boolean;
@@ -267,6 +290,8 @@ export interface AdvisorResources extends SystemResources {
   remoteRead: boolean;
   /** Görünür not: SSH hedefi ya da yerel donanıma dönüş nedeni. */
   note?: string;
+  /** Uzak Ollama'nın SSH ile okunan bağlam belleği ayarı (SSH okunamadıysa yok: 16 bit sayılır). */
+  remoteKv?: RemoteOllamaKv;
 }
 
 export interface AdvisorResourceOpts {
@@ -293,8 +318,15 @@ export async function readAdvisorResources(opts: AdvisorResourceOpts = {}): Prom
   const target = sshTargetFor(host, await (opts.readSshConfig ?? readSshConfigDefault)());
   try {
     const out = await (opts.ssh ?? defaultSsh)(target, REMOTE_PROBE_SCRIPT);
-    const r = remoteResourcesOf(parseRemoteProbe(out), target);
-    return { ...r, remoteOllama: true, remoteRead: true, note: "Ollama " + host + " bilgisayarında; donanım SSH (" + target + ") ile okundu" };
+    const probe = parseRemoteProbe(out);
+    const r = remoteResourcesOf(probe, target);
+    return {
+      ...r,
+      remoteOllama: true,
+      remoteRead: true,
+      remoteKv: remoteOllamaKvOf(probe.ollamaEnv),
+      note: "Ollama " + host + " bilgisayarında; donanım SSH (" + target + ") ile okundu",
+    };
   } catch (e) {
     const local = await readLocal();
     return {

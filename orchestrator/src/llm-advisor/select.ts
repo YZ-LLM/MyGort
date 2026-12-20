@@ -14,7 +14,7 @@
 import { MODEL_USING_PHASE_KEYS, type ModelUsingPhaseKey, type PhaseModels } from "../local-models.js";
 import { isOllamaModel, ollamaModelName, OLLAMA_MODEL_PREFIX } from "../ollama.js";
 import type { Candidate } from "./candidates.js";
-import { roleScore, type RankingData } from "./ranking.js";
+import { roleScore, sameModel, type RankingData } from "./ranking.js";
 
 export type PhaseRole = "code" | "tests" | "review" | "design" | "design_check" | "security";
 
@@ -198,8 +198,14 @@ export function suggestPhases(input: {
     let list = byRole.get(role);
     if (!list) {
       list = input.candidates
-        .map((c) => {
+        .map((c0) => {
+          let c = c0;
           const names = [c.repo, c.baseModel ?? "", c.id];
+          // Adı çalışan payı söylemeyen MoE: sıralamanın parametre sayısı hız tahminini düzeltir.
+          if (c.activeParamsB === null) {
+            const p = input.ranking.params?.find((x) => x.activeB !== null && names.some((n) => n && sameModel(x.name, n)));
+            if (p) c = { ...c, totalParamsB: c.totalParamsB ?? p.totalB, activeParamsB: p.activeB };
+          }
           // Liste = bu bilgisayara sığan VE bu fazın işini ölçen bir sıralamada puanı olan modeller (Ümit: "o listede
           // bilgisayarıma uyan modeller artı o fazın işine uyan modeller"). Fazın işini ölçmeyen bir puana düşülmez.
           return { c, s: roleScore(names, role, input.ranking) };

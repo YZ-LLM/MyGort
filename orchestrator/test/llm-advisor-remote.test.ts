@@ -172,3 +172,64 @@ describe("uzak Ollama: NVIDIA dışı ekran kartları", () => {
     expect(none.machine).toContain("yalnız işlemci");
   });
 });
+
+describe("uzak Ollama: bağlam belleği ayarı (Flash Attention, KV türü)", () => {
+  const base = ["os=Linux", "host=ali-ThinkBook-14-G6-IRL", "ncpu=20", "mem=33144487936", "cpu=13th Gen Intel(R) Core(TM) i7-13700H",
+    "drm=0x8086|i915||00:02.0 VGA compatible controller: Intel Corporation Raptor Lake-P [Iris Xe Graphics] (rev 04)"];
+  const ENV = "Environment=PATH=/usr/bin:/bin OLLAMA_HOST=0.0.0.0:11434 OLLAMA_IGPU_ENABLE=1";
+  const probe = async (env: string) =>
+    readAdvisorResources({ ollamaUrl: "http://192.168.1.172:11434", ssh: async () => [...base, "ollama_env=" + env].join("\n") + "\n", readSshConfig: async () => CONFIG, readLocal: async () => MAC });
+  it("OLLAMA_FLASH_ATTENTION=1 + OLLAMA_KV_CACHE_TYPE=q8_0 → 8 bit", async () => {
+    const r = await probe(ENV + " OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0");
+    expect(r.remoteKv).toEqual({ kvBits: 8, kvCacheType: "q8_0", flashAttention: true });
+    expect(r.machine).toContain("Ollama tümleşik GPU açık");
+  });
+  it("OLLAMA_FLASH_ATTENTION=true + OLLAMA_KV_CACHE_TYPE=q4_0 → 4 bit", async () => {
+    expect((await probe(ENV + " OLLAMA_FLASH_ATTENTION=true OLLAMA_KV_CACHE_TYPE=q4_0")).remoteKv?.kvBits).toBe(4);
+  });
+  it("q8_0 ama Flash Attention kapalı ya da yok → 16 bit", async () => {
+    expect((await probe(ENV + " OLLAMA_FLASH_ATTENTION=0 OLLAMA_KV_CACHE_TYPE=q8_0")).remoteKv?.kvBits).toBe(16);
+    expect((await probe(ENV + " OLLAMA_KV_CACHE_TYPE=q8_0")).remoteKv).toEqual({ kvBits: 16, kvCacheType: "q8_0", flashAttention: false });
+  });
+  it("Flash Attention açık ama KV türü yok ya da f16 → 16 bit; ortam hiç yoksa 16 bit", async () => {
+    expect((await probe(ENV + " OLLAMA_FLASH_ATTENTION=1")).remoteKv?.kvBits).toBe(16);
+    expect((await probe(ENV + " OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=f16")).remoteKv?.kvBits).toBe(16);
+    expect((await probe("")).remoteKv?.kvBits).toBe(16);
+  });
+  it("SSH okunamadıysa uzak ayar yok (16 bit sayılır)", async () => {
+    const r = await readAdvisorResources({ ollamaUrl: "http://192.168.1.172:11434", ssh: async () => { throw new Error("x"); }, readSshConfig: async () => CONFIG, readLocal: async () => MAC });
+    expect(r.remoteKv).toBeUndefined();
+  });
+
+  const deps = (calls: string[], extra: Partial<MaximizeDeps>): MaximizeDeps => ({
+    readResources: async () => { calls.push("read"); return MAC; },
+    raiseGpuLimit: async () => { calls.push("gpu"); return ""; },
+    readState: async () => { calls.push("state"); return { owned: true, kv_cache_type: "q8_0" }; },
+    currentContext: () => 32768,
+    saveContext: async () => {},
+    requestRestart: () => {},
+    sleep: async () => {},
+    progress: (m) => calls.push(m),
+    remoteOllama: true,
+    ...extra,
+  });
+  const linux: SystemResources = { os: "linux", machine: "L", totalMemoryBytes: 30 * GB, modelMemoryBytes: 24 * GB, accelerator: "cpu", estimated: true };
+  it("uzak maximize uzak 8 bit ayarını kullanır; Mac GPU sınırı ve yerel durum dosyası kullanılmaz", async () => {
+    const calls: string[] = [];
+    const r = await maximizeMachine(linux, deps(calls, { remoteKv: { kvBits: 8, kvCacheType: "q8_0", flashAttention: true } }));
+    expect(r.context).toEqual({ tokens: 32768, kvBytes: 1 });
+    expect(r.applyContext).toBeUndefined();
+    expect(calls.filter((c) => ["read", "gpu", "state"].includes(c))).toEqual([]);
+    expect(calls.join("\n")).toContain("32768 token bağlamla 8 bit (q8_0, Flash Attention) hesaplanıyor");
+  });
+  it("uzak maximize uzak 4 bit ayarını kullanır", async () => {
+    const r = await maximizeMachine(linux, deps([], { remoteKv: { kvBits: 4, kvCacheType: "q4_0", flashAttention: true } }));
+    expect(r.context).toEqual({ tokens: 32768, kvBytes: 0.5 });
+  });
+  it("uzak maximize uzak ayar yoksa ya da 16 bitse eskisi gibi 16 bit", async () => {
+    const calls: string[] = [];
+    expect((await maximizeMachine(linux, deps(calls, {}))).context).toEqual({ tokens: 32768, kvBytes: 2 });
+    expect((await maximizeMachine(linux, deps(calls, { remoteKv: { kvBits: 16, kvCacheType: "q8_0", flashAttention: false } }))).context).toEqual({ tokens: 32768, kvBytes: 2 });
+    expect(calls.every((c) => c.includes("16 bit hesaplanıyor"))).toBe(true);
+  });
+});

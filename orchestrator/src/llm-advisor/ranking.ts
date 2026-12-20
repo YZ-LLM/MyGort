@@ -22,6 +22,9 @@ export interface RankingData {
   metrics: Metric[];
   /** Sıralamadaki açık modellerin Hugging Face depoları (Artificial Analysis'in verdiği; GGUF araması bunlarla da yapılır). */
   repos?: string[];
+  /** Artificial Analysis'in verdiği parametre sayıları (milyar; uzman karışımında çalışan pay). Adında "A5B" gibi çalışan pay
+   *  yazmayan MoE modelin (ör. Inkling-2-Mini 26B, çalışan 5.4B) hız tahmini bununla doğru çıkar. */
+  params?: Array<{ name: string; totalB: number; activeB: number | null }>;
   /** Kaynak → hata (görünür yazılır). */
   errors: Record<string, string>;
 }
@@ -108,6 +111,20 @@ export function aaRepos(models: Array<Record<string, unknown>>): string[] {
     if (u) out.add(u[1]!);
   }
   return [...out];
+}
+
+/** SAF: AA kayıtlarındaki parametre sayıları (ad = depo adı ve model adı). */
+export function aaParams(models: Array<Record<string, unknown>>): NonNullable<RankingData["params"]> {
+  const out: NonNullable<RankingData["params"]> = [];
+  for (const m of models) {
+    const totalB = Number(m.parameters);
+    if (!(totalB > 0)) continue;
+    const a = Number(m.inferenceParametersActiveBillions);
+    const activeB = a > 0 && a < totalB ? a : null;
+    const repo = /^https:\/\/huggingface\.co\/[\w.-]+\/([\w.-]+)/.exec(String(m.modelWeightsSourceUrl ?? ""))?.[1];
+    for (const name of [repo, (m.release as { name?: string } | undefined)?.name, m.name as string | undefined]) if (name) out.push({ name, totalB, activeB });
+  }
+  return out;
 }
 
 /** SAF: AA açık model sayfasından ölçüler; bir modelin efor sürümlerinden en iyisi kalır. */
@@ -234,6 +251,7 @@ const AA_PAGES = ["", "/medium", "/small", "/tiny"].map((p) => `https://artifici
 export async function fetchRanking(get: (url: string) => Promise<string> = getText): Promise<RankingData> {
   const errors: Record<string, string> = {};
   const repos: string[] = [];
+  const params: NonNullable<RankingData["params"]> = [];
   const jobs: Array<[string, () => Promise<Metric[]>]> = [
     [
       "Artificial Analysis",
@@ -242,6 +260,7 @@ export async function fetchRanking(get: (url: string) => Promise<string> = getTe
         const pages = await Promise.all(AA_PAGES.map(async (u) => parseAaModels(await get(u))));
         const all = pages.flat();
         repos.push(...aaRepos(all));
+        params.push(...aaParams(all));
         return aaMetrics(all);
       },
     ],
@@ -269,5 +288,5 @@ export async function fetchRanking(get: (url: string) => Promise<string> = getTe
       }
     }),
   );
-  return { metrics: settled.flat(), errors, repos };
+  return { metrics: settled.flat(), errors, repos, params };
 }

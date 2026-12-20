@@ -67,6 +67,7 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
       maximizeMachine(r, {
         ...defaultMaximizeDeps(() => resources(), requestOllamaRestart, (message) => progress({ stage: "resources", message })),
         remoteOllama: remote() || (r as Partial<AdvisorResources>).remoteOllama === true,
+        remoteKv: (r as Partial<AdvisorResources>).remoteKv,
       }),
     listInstalled: async () => {
       // Ollama MyGort'la birlikte açılır; ilk açılışta hazır olması birkaç saniye sürebilir.

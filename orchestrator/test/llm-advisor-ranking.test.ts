@@ -219,3 +219,17 @@ describe("uzak bellek hızı (SSH)", () => {
     ).rejects.toThrow(/SSH \(10\.0\.0\.9\) ile ölçülemedi: Permission denied/);
   });
 });
+
+describe("MoE çalışan payı sıralamadan", () => {
+  it("adı çalışan payı söylemeyen MoE'nin hızı sıralamanın parametre sayısıyla hesaplanır", async () => {
+    const { aaParams } = await import("../src/llm-advisor/ranking.js");
+    const { suggestPhases } = await import("../src/llm-advisor/select.js");
+    const params = aaParams([{ name: "Inkling 2 Mini", parameters: 26, inferenceParametersActiveBillions: 5.4, modelWeightsSourceUrl: "https://huggingface.co/thinkingmachines/Inkling-2-Mini" }]);
+    expect(params).toContainEqual({ name: "Inkling-2-Mini", totalB: 26, activeB: 5.4 });
+    const cand = { id: "hf.co/lmstudio-community/Inkling-2-Mini-GGUF:Q4_K_M", repo: "lmstudio-community/Inkling-2-Mini-GGUF", baseModel: null, source: "huggingface", fileBytes: 16.3e9, totalParamsB: null, activeParamsB: null } as never;
+    const ranking = { metrics: [{ id: "aa.frontiercode", label: "FC", higherIsBetter: true, rows: [{ name: "Inkling 2 Mini", score: 0.15 }] }], errors: {}, params };
+    const p8 = suggestPhases({ candidates: [cand], ranking, bandwidth: 40e9, factor: 0.7, outputTokens: {}, contextOf: () => 16384 }).find((p) => p.phase === "8")!;
+    // 16.3 GB × 5.4/26 ≈ 3.39 GB okunur → 40e9 × 0.7 / 3.39e9 ≈ 8.3 token/sn (dosyanın tamamıyla 1.7 çıkıyordu).
+    expect(p8.options[0]!.tokensPerSecond).toBeCloseTo((40e9 * 0.7) / (16.3e9 * (5.4 / 26)), 1);
+  });
+});

@@ -104,8 +104,23 @@ if [[ -d "$CUR" ]]; then
   mv "$CUR" "$PREV"
 fi
 
+# Yerel Ağ izni (Ümit 2026-12-20): Tauri macOS paketini imzalamıyor; çalıştırılabilir dosya yalnız bağlayıcının
+# adhoc imzasını taşıyor (linker-signed, Info.plist bağlı değil, Identifier=mygort_v14). Bu durumda macOS Yerel Ağ
+# denetimi uygulamayı paket kimliğiyle (com.yzllm.mygortv14) eşleştiremiyor ve ayarda izin açık olsa da
+# 192.168.x bağlantıları "No route to host" ile kesiliyor. Paketi bütün olarak adhoc imzalamak Identifier'ı
+# com.yzllm.mygortv14 yapar ve izin geçerli olur.
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  echo "🔏 Paket adhoc imzalanıyor (Yerel Ağ izni için)…"
+  codesign --force --sign - "$BUNDLE"
+  codesign --verify --deep --strict "$BUNDLE"
+fi
+
 echo "🚀 Deploy: $BUNDLE → $CUR"
 cp -R "$BUNDLE" "$APPS_DIR/"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  codesign --verify --deep --strict "$CUR"
+  codesign -dv "$CUR" 2>&1 | grep -E '^Identifier|^Signature' || true
+fi
 
 echo "$HASH $NUMBER" > "$STATE"
 echo "✅ Deploy OK (build $NUMBER)."

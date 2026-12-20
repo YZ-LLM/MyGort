@@ -1,10 +1,10 @@
 // llm-advisor/run — LLM önerisinin akışı (Ümit 2026-12-20). Her adım görünür ilerleme yazar; başarısız adım görünür hata
 // ile durur (kural 4), yarım ayar kaydedilmez.
 //
-// 0. Ayarlar en yükseğe (GPU sınırı, 8 bit bağlam belleği, en uzun bağlam; `maximize.ts`).  1. Kaynaklar → yük aralığı.  2. Kurulu modeller; varsa biri ölçülür → etkin bant genişliği.  3. Hugging Face adayları +
-// kurulu adaylar, tahmini hız.  4. Seçici model (kurulu en iyi; yoksa indirilir).  5. Seçici rolleri atar; kesin kurallarla
-// doğrulanır, ihlal varsa ihlaller bir kez geri verilir.  6. Disk alanı denetlenir, seçilen modeller hemen indirilir.
-// 7. Araç desteği: araç çağıramayan model yalnız tercüman olabilir.  8. Her model gerçek hızla ölçülür.  9. Ayarlar doldurulur.
+// 0. Ayarlar en yükseğe (GPU sınırı, 8 bit bağlam belleği; `maximize.ts`).  1. Kaynaklar → yük aralığı.  2. Kurulu adaylar +
+// Hugging Face adayları.  3. Roller sabit kurallarla atanır (`select.ts`).  4. Bağlam seçilen modellere göre.  5. Disk alanı
+// denetlenir, seçilen modeller hemen indirilir.  6. Araç desteği gerçek çağrıyla: araç çağıramayan model yalnız tercüman olabilir.
+// 7. Her model gerçek hızla ölçülür.  8. Ayarlar doldurulur.
 
 import type { OllamaModelList, OllamaPullProgress, OllamaSpeed } from "../ollama.js";
 import { OLLAMA_MODEL_PREFIX } from "../ollama.js";
@@ -12,11 +12,9 @@ import { installedCandidates, type Candidate, type CandidateList, type Installed
 import type { ContextSpec } from "./memory.js";
 import { contextForModels, type MaximizeResult } from "./maximize.js";
 import { loadBandBytes, type SystemResources } from "./resources.js";
-import { allRoles, buildSelectionPrompt, parseSelection, promptCandidates, resolveAliases, validateSelection, type Selection } from "./select.js";
-import { pickSelector } from "./selector.js";
-import { bandwidthFrom, estimateTps } from "./speed.js";
+import { allRoles, selectByRules, type Selection } from "./select.js";
 
-export type AdvisorStage = "resources" | "measure" | "search" | "selector" | "select" | "download" | "verify" | "save";
+export type AdvisorStage = "resources" | "search" | "select" | "download" | "verify" | "save";
 
 export interface AdvisorProgress {
   stage: AdvisorStage;
@@ -43,8 +41,6 @@ export interface AdvisorDeps {
    * gelir). Yoksa yalnız Ollama'nın etiketine bakılır.
    */
   probeTools?: (model: string) => Promise<{ ok: true } | { ok: false; error: string }>;
-  /** Yerel seçici modele tek çağrı (`ollama:<ad>` kimliğiyle); metin ya da hata. */
-  ask: (modelId: string, system: string, user: string) => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
   freeDiskBytes: () => Promise<number>;
   progress: (p: AdvisorProgress) => void;
 }
@@ -61,7 +57,6 @@ export interface AdvisorModelReport {
 
 export interface AdvisorResult {
   machine: string;
-  selector: string;
   /** Rol → `ollama:<ad>` (araç desteği yüzünden düşen roller burada yok). */
   assignments: Record<string, string>;
   reasons: Record<string, string>;
@@ -76,7 +71,7 @@ async function gatherCandidates(
   d: AdvisorDeps,
   r: SystemResources,
   context: ContextSpec,
-): Promise<{ candidates: (Candidate & { estTps: number | null })[]; bandwidth: number | null; dropped: string[] }> {
+): Promise<{ candidates: Candidate[]; dropped: string[] }> {
   const band = loadBandBytes(r);
   const ctx = context.tokens;
   const listed = await d.listInstalled();
@@ -85,14 +80,6 @@ async function gatherCandidates(
   for (const m of listed.models) infos.set(m.name, await d.installedInfo(m.name));
   const inst = installedCandidates(listed.models, infos, band, r.modelMemoryBytes, context);
   const installed = inst.candidates;
-  let bandwidth: number | null = null;
-  const probe = [...installed].sort((a, b) => a.fileBytes - b.fileBytes)[0];
-  if (probe) {
-    d.progress({ stage: "measure", message: `Makine ölçülüyor: ${probe.id} ile kısa üretim` });
-    const m = await d.measureSpeed(probe.id);
-    if (m.ok) bandwidth = bandwidthFrom(m.speed.tokensPerSecond, probe);
-    else d.progress({ stage: "measure", message: `Ölçüm yapılamadı (${m.error}); hız tahmini kurulumdan sonraya kaldı` });
-  }
   d.progress({ stage: "search", message: `Hugging Face'te ${ctx} token bağlamla birlikte en çok ${gb(band.max)} tutan modeller aranıyor` });
   const hfList = await d.hfCandidates(band, r.modelMemoryBytes, context);
   const dropped = [...inst.dropped, ...hfList.dropped];
@@ -100,7 +87,7 @@ async function gatherCandidates(
   const seen = new Set(installed.map((c) => c.id));
   const all = [...installed, ...hfList.candidates.filter((c) => !seen.has(c.id))];
   if (all.length === 0) throw new Error(`Bu makineye (${r.machine}) uyan aday model bulunamadı`);
-  return { candidates: all.map((c) => ({ ...c, estTps: estimateTps(c, bandwidth) })), bandwidth, dropped };
+  return { candidates: all, dropped };
 }
 
 async function pullWithProgress(d: AdvisorDeps, model: string): Promise<void> {
@@ -112,24 +99,6 @@ async function pullWithProgress(d: AdvisorDeps, model: string): Promise<void> {
     d.progress({ stage: "download", message: `${model}: ${p.status}`, ...(pct !== undefined ? { percent: pct } : {}) });
   });
   if (err) throw new Error(`${model} indirilemedi: ${err}`);
-}
-
-async function chooseWithSelector(d: AdvisorDeps, selectorId: string, all: (Candidate & { estTps: number | null })[], machine: string): Promise<Selection> {
-  const cands = promptCandidates(all);
-  const p = buildSelectionPrompt(cands, machine);
-  let user = p.user;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    d.progress({ stage: "select", message: `${selectorId} rolleri seçiyor (deneme ${attempt}/2)` });
-    const res = await d.ask(OLLAMA_MODEL_PREFIX + selectorId, p.system, user);
-    if (!res.ok) throw new Error(`Seçici model cevap vermedi: ${res.error}`);
-    const parsed = parseSelection(res.text);
-    const sel = parsed ? resolveAliases(parsed, cands) : null;
-    const errors = sel ? validateSelection(sel, cands) : ["no readable \"assignments\" JSON object"];
-    if (errors.length === 0) return sel!;
-    if (attempt === 2) throw new Error(`Seçim kurallara uymadı: ${errors.join("; ")}`);
-    user = `${p.user}\nYour previous answer broke these rules, fix them: ${errors.join("; ")}`;
-  }
-  throw new Error("ulaşılmaz");
 }
 
 async function ensureDisk(d: AdvisorDeps, toDownload: Candidate[]): Promise<void> {
@@ -175,18 +144,13 @@ export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
     : { resources: r0, context: { tokens: d.contextTokens(), kvBytes: 2 } };
   d.progress({ stage: "resources", message: `${r.machine}; model belleği ${gb(r.modelMemoryBytes)}${r.estimated ? " (tahmin)" : ""}` });
   const { candidates, dropped } = await gatherCandidates(d, r, context);
-  const pick = pickSelector(candidates);
-  if (!pick) throw new Error("Seçimi yapacak model bulunamadı");
-  if (pick.needsDownload) {
-    d.progress({ stage: "selector", message: `Kurulu model yok; seçici model indiriliyor: ${pick.candidate.id} (${gb(pick.candidate.fileBytes)})` });
-    await ensureDisk(d, [pick.candidate]);
-    await pullWithProgress(d, pick.candidate.id);
-  } else d.progress({ stage: "selector", message: `Seçici model: ${pick.candidate.id}` });
-  const sel = await chooseWithSelector(d, pick.candidate.id, candidates, r.machine);
+  const sel = selectByRules(candidates);
+  if (!sel) throw new Error(`Bu makineye (${r.machine}) uyan aday model bulunamadı`);
+  d.progress({ stage: "select", message: `Roller kurallarla atandı: ${[...new Set(Object.values(sel.assignments))].join(", ")}` });
   const chosenIds = new Set(Object.values(sel.assignments));
   // Bağlam: seçilen modellerin hepsine sığan en uzun (ölçüm ve doğrulama bu bağlamla yapılsın diye indirmeden önce).
   if (applyContext) await applyContext(contextForModels(candidates.filter((c) => chosenIds.has(c.id)), loadBandBytes(r).max, context.kvBytes, context.tokens));
-  const toDownload = candidates.filter((c) => chosenIds.has(c.id) && c.source === "huggingface" && c.id !== (pick.needsDownload ? pick.candidate.id : ""));
+  const toDownload = candidates.filter((c) => chosenIds.has(c.id) && c.source === "huggingface");
   await ensureDisk(d, toDownload);
   for (const c of toDownload) await pullWithProgress(d, c.id);
   const v = await verifyModels(d, sel);
@@ -195,6 +159,6 @@ export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
   const digests = new Map(after.ok ? after.models.map((m) => [m.name, m.digest ?? null] as const) : []);
   for (const m of v.models) m.digest = digests.get(m.id) ?? null;
   const warnings = dropped.length > 0 ? [`Aday olmayan modeller: ${dropped.join("; ")}`, ...v.warnings] : v.warnings;
-  return { machine: r.machine, selector: pick.candidate.id, assignments: v.assignments, reasons: sel.reasons, models: v.models, warnings };
+  return { machine: r.machine, assignments: v.assignments, reasons: sel.reasons, models: v.models, warnings };
 }
 

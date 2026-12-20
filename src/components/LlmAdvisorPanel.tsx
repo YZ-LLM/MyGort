@@ -30,7 +30,7 @@ function ResultView({ result }: { result: LlmAdviceResult }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 11 }}>
       <span style={{ color: "var(--fg-dim)" }}>
-        {result.machine} · seçimi yapan yerel model: {result.selector}
+        {result.machine} · roller sabit kurallarla seçildi
       </span>
       {result.models.map((m) => (
         <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>

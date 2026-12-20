@@ -5,7 +5,6 @@
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { runClaudeCli } from "../cli-run.js";
 import { persistLlmAdvisorState, persistSelectedModels, readLlmAdvisorState, readSelectedModels, type SelectedModels } from "../config.js";
 import { emitChatMessage } from "../ipc.js";
 import { log } from "../logger.js";
@@ -20,7 +19,6 @@ import {
   ollamaPull,
   OLLAMA_MODEL_PREFIX,
 } from "../ollama.js";
-import { ZERO_TOOLS_DISALLOWED } from "../tool-policy.js";
 import { hfCandidates } from "./candidates.js";
 import { defaultMaximizeDeps, maximizeMachine } from "./maximize.js";
 import { shapeFromMetadata } from "./memory.js";
@@ -89,10 +87,6 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
-    },
-    ask: async (modelId, system, user) => {
-      const r = await runClaudeCli({ modelId, systemPrompt: system, userMessage: user, cwd: homedir(), disallowedTools: ZERO_TOOLS_DISALLOWED, timeoutMs: 600_000 });
-      return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.error ?? "bilinmeyen hata" };
     },
     freeDiskBytes: async () => {
       const st = await fs.statfs(homedir());

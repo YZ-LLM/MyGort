@@ -234,7 +234,6 @@ export interface LlmAdviceModel {
 }
 export interface LlmAdviceResult {
   machine: string;
-  selector: string;
   assignments: Record<string, string>;
   reasons: Record<string, string>;
   models: LlmAdviceModel[];

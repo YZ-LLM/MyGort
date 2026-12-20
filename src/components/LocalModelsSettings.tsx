@@ -6,6 +6,8 @@ import { LlmAdvisorPanel, type LlmAdviceState } from "./LlmAdvisorPanel";
 
 import { Chip, Field, Hint, Section, ToggleCard } from "./SettingsUi";
 import type {
+  AdvicePicks,
+  AdviceStepKey,
   LocalModelsConfig,
   ModelInfo,
   OllamaModelsState,
@@ -47,7 +49,9 @@ interface Props {
   onSaveOllamaUrl?: (url: string) => void;
   llmAdvice?: LlmAdviceState;
   onRunLlmAdvisor?: () => void;
-  onPickLlmAdvice?: (phase: keyof PhaseModels, id: string | undefined) => void;
+  onPickLlmAdvice?: (phase: AdviceStepKey, id: string | undefined) => void;
+  /** Rollerin kayıtlı ayarı (LLM önerisinde seçilmeyen rol "eski ayar kalır"). */
+  savedRoles?: AdvicePicks;
   onApplyLlmAdvice?: () => void;
   onRepickLlmAdvice?: () => void;
   /** Hangi sekmenin parçası çizilir: yerel sunucular, faz seçimi ya da LLM önerisi. */
@@ -71,6 +75,7 @@ export function LocalModelsSettings({
   onPickLlmAdvice,
   onApplyLlmAdvice,
   onRepickLlmAdvice,
+  savedRoles,
 }: Props) {
   useEffect(() => {
     // Adres gelince (açılışta ve her kayıttan sonra) Ollama listesi bir kez istenir.
@@ -81,7 +86,7 @@ export function LocalModelsSettings({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       {section === "advisor" && onRunLlmAdvisor && onPickLlmAdvice && onApplyLlmAdvice && (
-        <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} onRepick={onRepickLlmAdvice} closedModels={claudeOnly} saved={phaseModels} />
+        <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} onRepick={onRepickLlmAdvice} closedModels={claudeOnly} saved={{ ...phaseModels, ...savedRoles }} />
       )}
       {section === "local" && ollamaUrl && onSaveOllamaUrl && (
         <OllamaServerCard

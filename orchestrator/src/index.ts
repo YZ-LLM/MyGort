@@ -5,7 +5,7 @@
 // session sahibi.
 
 import { applyAdvisorAndSave, maybeAutoRunAdvisor, runAdvisorScanFromButton } from "./llm-advisor/wire.js";
-import { pairViolations } from "./llm-advisor/select.js";
+import { pairViolations, type AdvisorPicks } from "./llm-advisor/select.js";
 import { App, type IncomingCommand } from "./app.js";
 import { IpcRouter } from "./ipc-router.js";
 import {
@@ -14938,7 +14938,7 @@ ipcRouter.register("apply_llm_advice", async (data: unknown) => {
     emit("llm_advice_result", { ok: false, error: "Seçim gelmedi" });
     return;
   }
-  const r = await applyAdvisorAndSave(emit, picks as PhaseModels);
+  const r = await applyAdvisorAndSave(emit, picks as AdvisorPicks);
   if (r) await afterLlmAdvice();
 });
 // Denetim Ajanı (YZLLM 2026-06-11): sorularla orkestratörü denetle → rapor → MyGort-içi çözülebilirler

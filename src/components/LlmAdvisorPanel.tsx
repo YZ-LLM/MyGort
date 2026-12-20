@@ -13,17 +13,18 @@ import type {
   LlmAdviceScan,
   ModelInfo,
   OrchestratorEvent,
-  PhaseModels,
+  AdvicePicks,
+  AdviceStepKey,
 } from "../types/events";
-import { bestForAll, conflicts, effectivePicks, familyMap, GB, gb, PhaseCard, shortName } from "./LlmAdvicePhaseCard";
+import { bestForAll, conflicts, effectivePicks, familyMap, GB, gb, isRoleStep, PhaseCard, shortName, stepShort, stepTitle } from "./LlmAdvicePhaseCard";
 import { Chip, Hint, Notice, ScoreBar, Section, Stat } from "./SettingsUi";
 
-type Running = { status: "running"; progress: LlmAdviceProgress | null; startedAt: number; stepAt: number; steps: string[]; scan?: LlmAdviceScan; picks?: PhaseModels };
+type Running = { status: "running"; progress: LlmAdviceProgress | null; startedAt: number; stepAt: number; steps: string[]; scan?: LlmAdviceScan; picks?: AdvicePicks };
 
 export type LlmAdviceState =
   | { status: "idle" }
   | Running
-  | { status: "picking"; scan: LlmAdviceScan; picks: PhaseModels; error?: string; startStep?: number }
+  | { status: "picking"; scan: LlmAdviceScan; picks: AdvicePicks; error?: string; startStep?: number }
   | { status: "done"; result: LlmAdviceResult; scan?: LlmAdviceScan }
   | { status: "failed"; error: string };
 
@@ -75,21 +76,19 @@ function Notes({ notes }: { notes?: string[] }) {
 }
 
 /** Faz adımları: her faz bir rozet; seçilmiş olan yeşil, şu anki mavi. Tıklayınca o faza gider. */
-function PhaseSteps({ scan, picks, step, onStep }: { scan: LlmAdviceScan; picks: PhaseModels; step: number; onStep: (i: number) => void }) {
+function PhaseSteps({ scan, picks, step, onStep }: { scan: LlmAdviceScan; picks: AdvicePicks; step: number; onStep: (i: number) => void }) {
   return (
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
       {scan.phases.map((p, i) => (
-        <button
-          key={p.phase}
-          type="button"
-          onClick={() => onStep(i)}
-          title={`Faz ${p.phase} · ${p.name}`}
-          style={{ padding: 0, border: "none", background: "transparent" }}
-        >
-          <Chip tone={i === step ? "accent" : picks[p.phase] ? "success" : "neutral"}>
-            {picks[p.phase] ? "✓ " : ""}Faz {p.phase}
-          </Chip>
-        </button>
+        <span key={p.phase} style={{ display: "contents" }}>
+          {isRoleStep(p.phase) && !isRoleStep(scan.phases[i - 1]?.phase ?? "0") && <span className="mg-hint" style={{ alignSelf: "center", marginLeft: 8 }}>Roller:</span>}
+          <button type="button" onClick={() => onStep(i)} title={stepTitle(p)} style={{ padding: 0, border: "none", background: "transparent" }}>
+            <Chip tone={i === step ? "accent" : picks[p.phase] ? "success" : "neutral"}>
+              {picks[p.phase] ? "✓ " : ""}
+              {stepShort(p)}
+            </Chip>
+          </button>
+        </span>
       ))}
       <button type="button" onClick={() => onStep(scan.phases.length)} style={{ padding: 0, border: "none", background: "transparent" }}>
         <Chip tone={step >= scan.phases.length ? "accent" : "neutral"}>Özet</Chip>
@@ -106,9 +105,9 @@ function PickingView({
   saved,
 }: {
   state: Extract<LlmAdviceState, { status: "picking" }>;
-  saved: PhaseModels;
+  saved: AdvicePicks;
   closedModels: ModelInfo[];
-  onPick: (phase: keyof PhaseModels, id: string | undefined) => void;
+  onPick: (phase: AdviceStepKey, id: string | undefined) => void;
   onApply: () => void;
 }) {
   const { scan } = state;
@@ -117,7 +116,7 @@ function PickingView({
   const fam = useMemo(() => familyMap(scan), [scan]);
   // Ümit 2026-12-20: "her fazı sıra sıra göstermeli. birini seçince diğerine geçmeli." Son adım seçimin özetidir.
   const [step, setStep] = useState(state.startStep ?? 0);
-  const pickAndNext = (phase: keyof PhaseModels, id: string | undefined) => {
+  const pickAndNext = (phase: AdviceStepKey, id: string | undefined) => {
     onPick(phase, id);
     if (id) setStep((s) => s + 1);
   };
@@ -145,9 +144,9 @@ function PickingView({
             setStep(scan.phases.length);
           }}
         >
-          ✨ Her faz için en iyisini seç
+          ✨ Her adım için en iyisini seç
         </button>
-        <Hint>ya da fazları tek tek seç: seçince sonraki faza geçer.</Hint>
+        <Hint>ya da fazları ve rolleri tek tek seç: seçince sonraki adıma geçer.</Hint>
       </div>
       <PhaseSteps scan={scan} picks={state.picks} step={step} onStep={setStep} />
       {!summary ? (
@@ -155,13 +154,13 @@ function PickingView({
           <PhaseCard key={scan.phases[step]!.phase} phase={scan.phases[step]!} picks={picks} fam={fam} closedModels={closedModels} onPick={pickAndNext} />
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)}>
-              ← Önceki faz
+              ← Önceki adım
             </button>
             <span className="mg-hint" style={{ flex: 1, textAlign: "center" }}>
               {step + 1} / {scan.phases.length}
             </span>
             <button type="button" onClick={() => setStep(step + 1)}>
-              {state.picks[scan.phases[step]!.phase] ? "Sonraki faz →" : "Atla (eski ayar kalsın) →"}
+              {state.picks[scan.phases[step]!.phase] ? "Sonraki adım →" : "Atla (eski ayar kalsın) →"}
             </button>
           </div>
         </>
@@ -174,9 +173,7 @@ function PickingView({
               const old = !now ? picks[p.phase] : undefined;
               return (
                 <button key={p.phase} type="button" className="mg-option" onClick={() => setStep(i)} title="Değiştirmek için tıkla" style={{ flexDirection: "column", gap: 4, textAlign: "left" }}>
-                  <span style={{ color: "var(--fg-bright)", fontSize: 14 }}>
-                    Faz {p.phase} · {p.name}
-                  </span>
+                  <span style={{ color: "var(--fg-bright)", fontSize: 14 }}>{stepTitle(p)}</span>
                   <span className="mg-mono" style={{ fontSize: 13, color: now ? "var(--fg)" : "var(--fg-dim)" }}>
                     {now ? shortName(now) : old ? shortName(old) : "seçilmedi"}
                   </span>
@@ -265,7 +262,7 @@ function ResultView({ result, scan, onRepick }: { result: LlmAdviceResult; scan?
       ))}
       {unassigned.length > 0 && onRepick && (
         <button type="button" className="primary" style={{ alignSelf: "flex-start" }} onClick={onRepick}>
-          {`Bu fazlar için başka model seç (${[...new Set(unassigned.flatMap((u) => u.phases))].map((k) => `Faz ${k}`).join(", ")})`}
+          {`Bu adımlar için başka model seç (${[...new Set(unassigned.flatMap((u) => u.phases))].map((k) => stepShort(scan?.phases.find((p) => p.phase === k) ?? { phase: k, name: k })).join(", ")})`}
         </button>
       )}
       <Notes notes={[...(result.notes ?? []), ...(scan?.notes ?? [])]} />
@@ -313,9 +310,9 @@ export function LlmAdvisorPanel({
   saved,
 }: {
   state: LlmAdviceState;
-  saved: PhaseModels;
+  saved: AdvicePicks;
   onRun: () => void;
-  onPick: (phase: keyof PhaseModels, id: string | undefined) => void;
+  onPick: (phase: AdviceStepKey, id: string | undefined) => void;
   onApply: () => void;
   onRepick?: () => void;
   closedModels: ModelInfo[];
@@ -343,13 +340,13 @@ export function LlmAdvisorPanel({
 /** Panelin durumu: olayları işler (işlediyse true), tarama ve uygulama çağrılarını sarar. */
 export function useLlmAdvice(
   sendRun: () => Promise<void>,
-  sendApply: (picks: PhaseModels) => Promise<void>,
+  sendApply: (picks: AdvicePicks) => Promise<void>,
   ready: boolean,
 ): {
   state: LlmAdviceState;
   handle: (ev: OrchestratorEvent) => boolean;
   run: () => void;
-  pick: (phase: keyof PhaseModels, id: string | undefined) => void;
+  pick: (phase: AdviceStepKey, id: string | undefined) => void;
   apply: () => void;
   repick: () => void;
 } {
@@ -396,7 +393,7 @@ export function useLlmAdvice(
     setState({ status: "running", progress: null, startedAt: now, stepAt: now, steps: [] });
     sendRun().catch((e: unknown) => setState({ status: "failed", error: `İstek gönderilemedi: ${String(e)}` }));
   }, [sendRun, ready]);
-  const pick = useCallback((phase: keyof PhaseModels, id: string | undefined) => {
+  const pick = useCallback((phase: AdviceStepKey, id: string | undefined) => {
     setState((cur) => {
       if (cur.status !== "picking") return cur;
       const picks = { ...cur.picks };

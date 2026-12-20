@@ -55,6 +55,46 @@ export const PHASES: Readonly<Record<ModelUsingPhaseKey, PhaseInfo>> = {
   "17": { name: "Sızma Testi", description: "Saldırı senaryolarını dener, açıkları kapatır.", role: "security" },
 };
 
+/**
+ * Fazların dışındaki roller de seçilir (Ümit 2026-12-20: "bu modellerin de doğru seçilmesi lazım. LLM önerisi bunları
+ * düşünsün"). Anahtarlar kayıttaki atama anahtarlarıyla aynıdır. Her rol işine uyan sıralama ölçüsüyle puanlanır; fazlarla
+ * aynı kural: ölçüsü yoksa kod puanı yedektir. Önceki davranış (rollerin hepsi Faz 8'in modeli, tercüman en küçük model)
+ * bunun yerine geçer.
+ */
+export const ROLE_STEP_KEYS = ["tier:strong", "tier:balanced", "main", "orchestrator", "plan_model", "translator"] as const;
+export type RoleStepKey = (typeof ROLE_STEP_KEYS)[number];
+export type AdvisorStepKey = ModelUsingPhaseKey | RoleStepKey;
+/** Adım → seçilen kimlik (faz ya da rol). */
+export type AdvisorPicks = Partial<Record<AdvisorStepKey, string>>;
+export const ADVISOR_STEP_KEYS: readonly AdvisorStepKey[] = [...MODEL_USING_PHASE_KEYS, ...ROLE_STEP_KEYS];
+
+export const ROLE_STEPS: Readonly<Record<RoleStepKey, PhaseInfo>> = {
+  "tier:strong": {
+    name: "Güçlü katman",
+    description: "En zor işler ve orkestratörün kararları bu modelle koşar (faz ayarı olmayan zor işler).",
+    role: "code",
+  },
+  "tier:balanced": { name: "Dengeli katman", description: "Orta zorluktaki işler bu modelle koşar (faz ayarı olmayan işler).", role: "code" },
+  main: { name: "Main", description: "Faz ya da katman ayarı olmayan işlerin varsayılan modeli.", role: "code" },
+  orchestrator: {
+    name: "Orkestratör ajanı",
+    description: "Yardımcı orkestratör işleri: modül stoğu, yaşayan dökümantasyon, kalite denetimi, spec tazeleme.",
+    role: "design",
+  },
+  plan_model: { name: "Plan modeli", description: "Plan modunda planı yazar.", role: "design" },
+  translator: {
+    name: "Tercüman",
+    description: "Seninle konuşurken senin dilin ile İngilizce arasında çevirir. Ayarlar → Özellikler → Türkçe açıkken kullanılmaz.",
+    role: "design",
+  },
+};
+
+export const isRoleStep = (k: string): k is RoleStepKey => (ROLE_STEP_KEYS as readonly string[]).includes(k);
+/** Atama anahtarı: faz `phase:<k>`, rol kendi adı. */
+export const assignmentKey = (k: AdvisorStepKey): string => (isRoleStep(k) ? k : `phase:${k}`);
+/** Ekranda ve uyarılarda adımın adı. */
+export const stepLabel = (k: AdvisorStepKey): string => (isRoleStep(k) ? ROLE_STEPS[k].name : `Faz ${k}`);
+
 /** Denetleyen faz → denetlediği üretici fazlar. */
 export const CHECKS: Readonly<Partial<Record<ModelUsingPhaseKey, readonly ModelUsingPhaseKey[]>>> = {
   "2": ["1"],
@@ -146,7 +186,7 @@ export interface SplashAdvisorModel {
 }
 
 export interface PhaseSuggestion {
-  phase: ModelUsingPhaseKey;
+  phase: AdvisorStepKey;
   name: string;
   description: string;
   role: PhaseRole;
@@ -245,9 +285,9 @@ export function suggestPhases(input: {
     }
     return list;
   };
-  return MODEL_USING_PHASE_KEYS.map((phase) => {
-    const info = PHASES[phase];
-    const tokens = input.outputTokens[phase] ?? null;
+  return ADVISOR_STEP_KEYS.map((phase) => {
+    const info = isRoleStep(phase) ? ROLE_STEPS[phase] : PHASES[phase];
+    const tokens = isRoleStep(phase) ? null : (input.outputTokens[phase] ?? null);
     const options: PhaseOption[] = diverse(ranked(info.role))
       .map(({ c, s }) => {
         const id = OLLAMA_MODEL_PREFIX + c.id;
@@ -288,9 +328,9 @@ export function suggestPhases(input: {
       name: info.name,
       description: info.description,
       role: info.role,
-      roleLabel: ROLE_LABELS[info.role],
-      checks: [...(CHECKS[phase] ?? [])],
-      checkedBy: checkedByOf(phase),
+      roleLabel: isRoleStep(phase) ? `rol · ${ROLE_LABELS[info.role]} ölçüsüyle` : ROLE_LABELS[info.role],
+      checks: isRoleStep(phase) ? [] : [...(CHECKS[phase] ?? [])],
+      checkedBy: isRoleStep(phase) ? [] : checkedByOf(phase),
       outputTokens: tokens,
       options,
     };

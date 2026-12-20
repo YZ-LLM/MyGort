@@ -3,7 +3,13 @@
 
 import { useState } from "react";
 import { Chip, Hint, Notice, ScoreBar } from "./SettingsUi";
-import type { LlmAdvicePhase, LlmAdviceScan, ModelInfo, PhaseModels } from "../types/events";
+import type { AdviceStepKey, AdvicePicks, LlmAdvicePhase, LlmAdviceScan, ModelInfo } from "../types/events";
+
+/** Adım faz mı rol mü: faz anahtarı sayıdır ("0".."17"), rol anahtarı addır ("main", "tier:strong"). */
+export const isRoleStep = (k: string): boolean => Number.isNaN(Number(k));
+/** Adımın kısa adı (rozet) ve başlığı (kart). */
+export const stepShort = (p: Pick<LlmAdvicePhase, "phase" | "name">): string => (isRoleStep(p.phase) ? p.name : `Faz ${p.phase}`);
+export const stepTitle = (p: Pick<LlmAdvicePhase, "phase" | "name">): string => (isRoleStep(p.phase) ? p.name : `Faz ${p.phase} · ${p.name}`);
 
 export const GB = 1073741824;
 export const gb = (b: number) => `${(b / GB).toFixed(1)} GB`;
@@ -34,14 +40,14 @@ export function conflicts(a: string, b: string, fam: Map<string, string>): boole
  * SAF: kaydedilecek son hâl: seçilen fazlar seçimle, seçilmeyenler kayıtlı eski ayarla (kayıt da böyle birleştirir). Kural
  * denetimi buna bakar; yoksa eski ayarla çakışan seçim ancak kayıtta reddediliyordu (canlı 2026-12-20: Faz 1 ve 2 Nanbeige).
  */
-export function effectivePicks(saved: PhaseModels, picks: PhaseModels): PhaseModels {
-  const out: PhaseModels = { ...saved };
-  for (const [k, v] of Object.entries(picks) as Array<[keyof PhaseModels, string | undefined]>) if (v) out[k] = v;
+export function effectivePicks(saved: AdvicePicks, picks: AdvicePicks): AdvicePicks {
+  const out: AdvicePicks = { ...saved };
+  for (const [k, v] of Object.entries(picks) as Array<[AdviceStepKey, string | undefined]>) if (v) out[k] = v;
   return out;
 }
 
 /** Bu fazda `id` seçilirse çakıştığı fazlar (denetlediği ya da onu denetleyen fazların seçimiyle). */
-export function clashes(phase: LlmAdvicePhase, id: string, picks: PhaseModels, fam: Map<string, string>): Array<keyof PhaseModels> {
+export function clashes(phase: LlmAdvicePhase, id: string, picks: AdvicePicks, fam: Map<string, string>): Array<AdviceStepKey> {
   return [...phase.checks, ...phase.checkedBy].filter((k) => {
     const other = picks[k];
     return !!other && conflicts(id, other, fam);
@@ -51,12 +57,12 @@ export function clashes(phase: LlmAdvicePhase, id: string, picks: PhaseModels, f
 export const minutes = (m: number | null): string => (m === null ? "süre: henüz veri yok" : m < 1 ? "~1 dk'dan az" : `~${Math.round(m)} dk`);
 
 /** SAF: fazın kurala uyan en yüksek puanlı seçeneği (seçenekler puana göre sıralı gelir); yoksa undefined. */
-export function bestFor(phase: LlmAdvicePhase, picks: PhaseModels, fam: Map<string, string>): string | undefined {
+export function bestFor(phase: LlmAdvicePhase, picks: AdvicePicks, fam: Map<string, string>): string | undefined {
   return phase.options.find((o) => clashes(phase, o.id, picks, fam).length === 0)?.id;
 }
 
 /** SAF: kurala uyan en yeni kapalı model (liste yayın tarihine göre; ad sabit yazılmaz). */
-export function bestClosedFor(phase: LlmAdvicePhase, picks: PhaseModels, fam: Map<string, string>, closed: readonly ModelInfo[]): string | undefined {
+export function bestClosedFor(phase: LlmAdvicePhase, picks: AdvicePicks, fam: Map<string, string>, closed: readonly ModelInfo[]): string | undefined {
   const byNewest = [...closed].sort((a, b) => b.created_at.localeCompare(a.created_at));
   return byNewest.find((m) => clashes(phase, m.id, picks, fam).length === 0)?.id;
 }
@@ -65,8 +71,8 @@ export function bestClosedFor(phase: LlmAdvicePhase, picks: PhaseModels, fam: Ma
  * SAF: bütün fazlarda en iyisi, sırayla (her seçim sonrakilerin kural denetimine girer). Hiçbir faz boş kalmaz: kurala uyan
  * yerel seçenek yoksa en yeni kapalı model (Ümit 2026-12-20: "kullanıcının buradaki seçimleri düşünmemesi lazım").
  */
-export function bestForAll(phases: readonly LlmAdvicePhase[], start: PhaseModels, fam: Map<string, string>, closed: readonly ModelInfo[]): PhaseModels {
-  const picks: PhaseModels = { ...start };
+export function bestForAll(phases: readonly LlmAdvicePhase[], start: AdvicePicks, fam: Map<string, string>, closed: readonly ModelInfo[]): AdvicePicks {
+  const picks: AdvicePicks = { ...start };
   for (const p of phases) {
     delete picks[p.phase];
     const id = bestFor(p, picks, fam) ?? bestClosedFor(p, picks, fam, closed);
@@ -83,10 +89,10 @@ export function PhaseCard({
   onPick,
 }: {
   phase: LlmAdvicePhase;
-  picks: PhaseModels;
+  picks: AdvicePicks;
   fam: Map<string, string>;
   closedModels: ModelInfo[];
-  onPick: (phase: keyof PhaseModels, id: string | undefined) => void;
+  onPick: (phase: AdviceStepKey, id: string | undefined) => void;
 }) {
   const current = picks[phase.phase];
   const [closedOpen, setClosedOpen] = useState(current !== undefined && !isLocal(current));
@@ -100,7 +106,7 @@ export function PhaseCard({
       <div className="mg-section-head">
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 0 }}>
           <h3 className="mg-section-title" style={{ fontSize: 18 }}>
-            Faz {phase.phase} · {phase.name}
+            {stepTitle(phase)}
             <Chip tone="info">{phase.roleLabel}</Chip>
           </h3>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{phase.description}</p>

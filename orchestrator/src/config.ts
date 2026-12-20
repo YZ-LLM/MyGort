@@ -440,6 +440,9 @@ export interface LlmAdvisorState {
    * dosyası değişince kayıt geçersizdir, model yeniden denenir (kalıcı kara liste bayatlamasın).
    */
   no_tools?: { machine: string; ollama: string | null; models: Record<string, string | null> };
+  /** Araç denemesini geçen modeller, aynı biçimde: aynı Ollama sürümü ve aynı model dosyasında deneme tekrarlanmaz
+   *  (Ümit 2026-12-20: "tool call denemesini niye sürekli yapıyoruz"). Sürüm ya da dosya değişince yeniden denenir. */
+  tools_ok?: { machine: string; ollama: string | null; models: Record<string, string | null> };
 }
 
 interface SecretsFile {

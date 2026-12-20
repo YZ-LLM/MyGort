@@ -37,6 +37,7 @@ import { shapeFromMetadata } from "./memory.js";
 import { fetchRanking } from "./ranking.js";
 import { measureMemoryBandwidth } from "./resources.js";
 import { measureRemoteBandwidth, readAdvisorResources, remoteFreeDiskBytes, remoteOllamaHost, type AdvisorResources } from "./remote-resources.js";
+import type { AdvisorPicks } from "./select.js";
 import { applyAdvisorPicks, runAdvisorScan, type AdvisorDeps, type AdvisorProgress, type AdvisorResult, type AdvisorScan } from "./run.js";
 import { median, pairViolations } from "./select.js";
 
@@ -97,6 +98,14 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
       if (!rec || rec.machine !== machine) return [];
       const installed = await listOllamaModels(url());
       return validNoTools(rec, await ollamaVersion(url()), installed.ok ? installed.models : []);
+    },
+    toolsOkModels: async (machine) => {
+      const rec = (await readLlmAdvisorState()).tools_ok;
+      if (!rec || rec.machine !== machine) return [];
+      const installed = await listOllamaModels(url());
+      const models = installed.ok ? installed.models : [];
+      // Yalnız kurulu ve dosyası kayıttakiyle aynı model: kurulu olmayan yeniden iner, inen dosya denenmemiş olabilir.
+      return validNoTools(rec, await ollamaVersion(url()), models).filter((id) => models.some((m) => m.name === id));
     },
     hfCandidates: (band, mem, ctx, ranked) => hfCandidates(fetch, band, mem, ctx, new Date(), ranked),
     installedInfo: async (model) => {
@@ -246,18 +255,16 @@ async function withLock<T>(emit: (kind: string, data: unknown) => void, resultKi
   }
 }
 
-/** I/O: kullanıcının bastığı tarama: Splash bu Mac'te çalışabiliyor ama kurulu değilse önce kurulur (model indirilmez). */
-/** I/O: araç çağıramayan modellerin yeni kaydı; aynı makine ve aynı Ollama sürümünde eskileri korunur. */
-async function noToolsRecord(
-  prev: { machine: string; ollama: string | null; models: Record<string, string | null> } | undefined,
-  result: AdvisorResult,
-  digests: Map<string, string | null>,
-): Promise<{ machine: string; ollama: string | null; models: Record<string, string | null> }> {
+type ToolRecord = { machine: string; ollama: string | null; models: Record<string, string | null> };
+
+/** I/O: araç denemesi kaydı (geçemeyenler ya da geçenler); aynı makine ve aynı Ollama sürümünde eskileri korunur. */
+async function toolRecord(prev: ToolRecord | undefined, machine: string, ids: readonly string[], digests: Map<string, string | null>): Promise<ToolRecord> {
   const ollama = await ollamaVersion(getActiveOllamaUrl());
-  const keep = prev && prev.machine === result.machine && prev.ollama === ollama ? prev.models : {};
-  return { machine: result.machine, ollama, models: { ...keep, ...Object.fromEntries(result.noTools.map((id) => [id, digests.get(id) ?? null])) } };
+  const keep = prev && prev.machine === machine && prev.ollama === ollama ? prev.models : {};
+  return { machine, ollama, models: { ...keep, ...Object.fromEntries(ids.map((id) => [id, digests.get(id) ?? null])) } };
 }
 
+/** I/O: kullanıcının bastığı tarama: Splash bu Mac'te çalışabiliyor ama kurulu değilse önce kurulur (model indirilmez). */
 export function runAdvisorScanFromButton(emit: (kind: string, data: unknown) => void): Promise<AdvisorScan | null> {
   return runAdvisorScanAndEmit(emit, depsFor(emit, { installSplash: true }));
 }
@@ -291,7 +298,7 @@ export async function runAdvisorScanAndEmit(
  */
 export async function applyAdvisorAndSave(
   emit: (kind: string, data: unknown) => void,
-  picks: PhaseModels,
+  picks: AdvisorPicks,
   deps: AdvisorDeps = depsFor(emit),
   scan: AdvisorScan | null = lastScan,
 ): Promise<AdvisorResult | null> {
@@ -311,6 +318,8 @@ export async function applyAdvisorAndSave(
       // Kayıt faz modellerini bütünüyle değiştirir: atanmayan fazın (yüklenemeyen model) eski ayarı burada korunur.
       const current = (await readSelectedModels())?.phase_models ?? {};
       patch.phase_models = { ...current, ...patch.phase_models };
+      // Katmanlar da birleşir: yalnız biri seçildiyse öteki eski ayarında kalır (kayıt model_tiers'ı bütünüyle değiştirir).
+      if (patch.model_tiers) patch.model_tiers = { ...((await readSelectedModels())?.model_tiers ?? {}), ...patch.model_tiers } as SelectedModels["model_tiers"];
       const violations = pairViolations(patch.phase_models);
       if (violations.length > 0) throw new Error(`Kaydın son hâli kuralı çiğniyor, ayarlar kaydedilmedi: ${violations.join("; ")}`);
       await persistSelectedModels(patch as SelectedModels);
@@ -320,7 +329,8 @@ export async function applyAdvisorAndSave(
         machine: result.machine,
         models: { ...(previous.models ?? {}), ...versions },
         ...(result.speedFactor !== null ? { speed_factor: { machine: result.machine, factor: result.speedFactor } } : {}),
-        ...(result.noTools.length > 0 ? { no_tools: await noToolsRecord(previous.no_tools, result, digests) } : {}),
+        ...(result.noTools.length > 0 ? { no_tools: await toolRecord(previous.no_tools, result.machine, result.noTools, digests) } : {}),
+        ...(result.toolsOk.length > 0 ? { tools_ok: await toolRecord(previous.tools_ok, result.machine, result.toolsOk, digests) } : {}),
       });
       emit("llm_advice_result", { ok: true, result });
       emitChatMessage("system", `🧭 LLM önerisi kaydedildi: ${result.models.map((m) => m.id).join(", ") || "yalnız kapalı modeller"}. Ayarlar → Modeller'den değiştirebilirsin.`);

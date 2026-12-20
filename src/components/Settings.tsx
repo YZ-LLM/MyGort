@@ -17,7 +17,7 @@ import type { LlmAdviceState } from "./LlmAdvisorPanel";
 import { LocalOptGroups, LocalModelsSettings, useLocalModelsDraft } from "./LocalModelsSettings";
 import { Field, Hint, Notice, Section } from "./SettingsUi";
 import { AboutTab, ApiKeysTab, FeaturesTab, useApiKeysDraft } from "./SettingsTabs";
-import type { LocalModelsConfig, PhaseModels } from "../types/events";
+import type { AdviceStepKey, LocalModelsConfig, PhaseModels } from "../types/events";
 
 type Tab = "models" | "claude" | "local" | "phases" | "advisor" | "api_keys" | "features" | "about";
 /** Model ayarı taşıyan sekmeler: hepsi aynı seçimleri paylaşır ve aynı "Modelleri Kaydet" düğmesini gösterir. */
@@ -126,7 +126,7 @@ interface Props {
   /** Ümit 2026-12-20: LLM önerisinin durumu ve düğmesi. */
   llmAdvice?: LlmAdviceState;
   onRunLlmAdvisor?: () => void;
-  onPickLlmAdvice?: (phase: keyof PhaseModels, id: string | undefined) => void;
+  onPickLlmAdvice?: (phase: AdviceStepKey, id: string | undefined) => void;
   onApplyLlmAdvice?: () => void;
   onRepickLlmAdvice?: () => void;
   onSaveOllamaUrl?: (url: string) => void;
@@ -473,7 +473,7 @@ export function Settings({
                 </Field>
               </Section>
               </div>)}
-              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onPickLlmAdvice={onPickLlmAdvice} onApplyLlmAdvice={onApplyLlmAdvice} onRepickLlmAdvice={onRepickLlmAdvice} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} onInstallSplash={onInstallSplash} />}
+              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onPickLlmAdvice={onPickLlmAdvice} onApplyLlmAdvice={onApplyLlmAdvice} onRepickLlmAdvice={onRepickLlmAdvice} savedRoles={{ translator: translatorSel || undefined, main: mainSel || undefined, orchestrator: orchestratorSel || undefined, plan_model: planModelSel || undefined, "tier:strong": modelTiersSel.strong || undefined, "tier:balanced": modelTiersSel.balanced || undefined }} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} onInstallSplash={onInstallSplash} />}
               {/* LLM önerisi ayarları kendisi yazar; o sekmede kaydet düğmesi eski seçimi geri yazmasın. */}
               {tab !== "advisor" && <button
                 type="button"

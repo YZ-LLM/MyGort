@@ -442,15 +442,17 @@ describe("akış", () => {
   it("uygulama: yalnız seçilen ve kurulu olmayan model iner; seçilmeyen faz atamada yok", async () => {
     const { deps, log } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }], hf: [gemma()] });
     const scan = await runAdvisorScan(deps);
-    const r = await applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(QWEN) });
+    const r = await applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(QWEN), main: L(GEMMA), "tier:strong": L(GEMMA), translator: L(QWEN) });
     expect(log.filter((l) => l.startsWith("pull:"))).toEqual(["pull:" + GEMMA]);
     expect(r.assignments["phase:8"]).toBe(L(GEMMA));
     expect(r.assignments["phase:9"]).toBe(L(QWEN));
     expect(r.assignments["phase:4"]).toBeUndefined();
-    // Fazların dışındaki roller Faz 8'in modeli; tercüman seçilenlerin en küçüğü.
+    // Roller kendi adımında seçilir; seçilmeyen rol atamada yok (eski ayar kalır).
     expect(r.assignments.main).toBe(L(GEMMA));
     expect(r.assignments["tier:strong"]).toBe(L(GEMMA));
+    expect(r.assignments["tier:balanced"]).toBeUndefined();
     expect(r.assignments.translator).toBe(L(QWEN));
+    expect(r.models.find((m) => m.id === GEMMA)!.phases).toEqual(["Faz 8", "Güçlü katman", "Main"]);
     // Ölçülen hız ÷ formül = yeni oran (iki modelin ortancası).
     const ratio = (fb: number) => 14 / (150e9 / fb);
     expect(r.speedFactor).toBeCloseTo((ratio(7 * GB) + ratio(6 * GB)) / 2);
@@ -461,7 +463,7 @@ describe("akış", () => {
     await expect(applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(GEMMA) })).rejects.toThrow(/üreten model kendi işini denetleyemez/);
     expect(log).toEqual([]);
   });
-  it("kapalı model olduğu gibi yazılır; Faz 8 kapalıysa ana model ve katmanlara dokunulmaz", async () => {
+  it("kapalı model olduğu gibi yazılır; seçilmeyen rollere dokunulmaz", async () => {
     const { deps, log } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }] });
     const scan = await runAdvisorScan(deps);
     const r = await applyAdvisorPicks(deps, scan, { "8": "claude-opus-5-5", "9": L(QWEN) });
@@ -476,7 +478,7 @@ describe("akış", () => {
     expect(scan.warnings).toContain("Splash kurulamadı: brew install çıkış kodu 1");
     const r = await applyAdvisorPicks(deps, scan, { "8": "splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS" });
     expect(r.assignments["phase:8"]).toBe("splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS");
-    expect(r.assignments.main).toBe("splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS");
+    expect(r.assignments.main).toBeUndefined();
     expect(r.warnings.some((w) => w.includes("Splash"))).toBe(false);
     expect(r.models.find((m) => m.runner === "splash")).toMatchObject({ phases: ["Faz 8"] });
     expect(log.some((l) => l.startsWith("pull:"))).toBe(false);
@@ -510,12 +512,12 @@ describe("akış", () => {
     const { deps } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }], hf: [gemma()] });
     deps.measureSpeed = async (m) => (m === QWEN ? { ok: false, error: "HTTP 500" } : { ok: true, speed: { tokensPerSecond: 14, residentBytes: 7 * GB, contextLength: 16384 } });
     const scan = await runAdvisorScan(deps);
-    const r = await applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(QWEN) });
-    expect(r.assignments.translator).toBe(L(GEMMA));
+    const r = await applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(QWEN), translator: L(QWEN) });
+    expect(r.assignments.translator).toBeUndefined();
     expect(r.assignments["phase:9"]).toBeUndefined();
     expect(r.assignments["phase:8"]).toBe(L(GEMMA));
-    expect(r.warnings.join(";")).toMatch(/qwen3.5:9b: model yüklenemedi \(HTTP 500\)\. Faz 9 bu modeli alamadı/);
-    expect(r.unassigned).toEqual([{ model: L(QWEN), phases: ["9"], reason: "model yüklenemedi (HTTP 500)" }]);
+    expect(r.warnings.join(";")).toMatch(/qwen3.5:9b: model yüklenemedi \(HTTP 500\)\. Faz 9, Tercüman bu modeli alamadı/);
+    expect(r.unassigned).toEqual([{ model: L(QWEN), phases: ["9", "translator"], reason: "model yüklenemedi (HTTP 500)" }]);
     expect(r.noTools).toEqual([]);
   });
   it("araç çağıramadığı kayıtlı model taramada önerilmez ve neden uyarıda yazar", async () => {

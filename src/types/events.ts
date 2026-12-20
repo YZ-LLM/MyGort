@@ -257,7 +257,7 @@ export interface LlmAdviceResult {
   notes?: string[];
   speedFactor: number | null;
   /** Atanamayan fazlar (model yüklenemedi ya da araç çağıramadı); kullanıcı bu fazlar için yeniden seçer. */
-  unassigned?: Array<{ model: string; phases: string[]; reason: string }>;
+  unassigned?: Array<{ model: string; phases: AdviceStepKey[]; reason: string }>;
 }
 /** Faz kartındaki bir seçenek (orkestratör llm-advisor/select.ts `PhaseOption`). */
 export interface LlmAdvicePhaseOption {
@@ -274,8 +274,13 @@ export interface LlmAdvicePhaseOption {
   /** Çalıştırıcı: Splash'ta hız ilk açılışta ölçülür, model ilk kullanımda iner. */
   runner?: "ollama" | "splash";
 }
+/** LLM önerisinin adımı: faz ya da rol (orkestratör llm-advisor/select.ts `AdvisorStepKey`). */
+export type AdviceRoleKey = "tier:strong" | "tier:balanced" | "main" | "orchestrator" | "plan_model" | "translator";
+export type AdviceStepKey = keyof PhaseModels | AdviceRoleKey;
+/** Adım → seçilen kimlik. */
+export type AdvicePicks = Partial<Record<AdviceStepKey, string>>;
 export interface LlmAdvicePhase {
-  phase: keyof PhaseModels;
+  phase: AdviceStepKey;
   name: string;
   description: string;
   role: string;
@@ -860,6 +865,6 @@ export type OrchestratorCommand =
   | { kind: "list_ollama_models"; data: { url: string } }
   | { kind: "install_splash" }
   | { kind: "run_llm_advisor" }
-  | { kind: "apply_llm_advice"; data: { picks: PhaseModels } }
+  | { kind: "apply_llm_advice"; data: { picks: AdvicePicks } }
   | { kind: "run_context_trim_doctor" }
   | { kind: "start_quality_audit"; data: { questions: string } };

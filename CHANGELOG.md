@@ -1,5 +1,14 @@
 ## 2026-12-20
 
+- **LLM önerisi rolleri de seçer; araç denemesini geçen model yeniden denenmez (Ümit: "bu modellerin de doğru seçilmesi lazım. LLM önerisi bunları düşünsün"; "tool call denemesini niye sürekli yapıyoruz").**
+  - Fazlardan sonra altı rol adımı: güçlü katman, dengeli katman, Main, orkestratör, plan modeli, tercüman (`select.ts` `ROLE_STEPS`). Her rol işine uyan sıralama ölçüsüyle puanlanır (katmanlar ve Main kod, öteki üçü tasarım; yedek kod puanı, fazlardaki kural). "Her adım için en iyisini seç" rolleri de doldurur; atlanan rol eski ayarında kalır. Katmanlar kayıtta tek tek birleşir (yalnız biri seçildiyse öteki silinmez).
+  - Önceki davranış kaldırıldı: Main, orkestratör, plan modeli ve katmanlar Faz 8'in yerel modelini, tercüman seçilenlerin en küçüğünü kendiliğinden alıyordu. Yerine kurulan: rol adımları (kural 14).
+  - Tercüman araç çağırmaz: araç çağıramayan model tercüman olarak atanabilir.
+  - Araç denemesini geçen model bu makine için kaydedilir (`llm_advisor.tools_ok`, var olan `no_tools` ile aynı biçim ve aynı geçerlik kuralı: Ollama sürümü ya da model dosyası değişince yeniden denenir; yalnız kurulu model). Canlı: Nanbeige her uygulamada yeniden deneniyordu. Hugging Face model kartı modelin araç çağırabildiğini söyler, Ollama'nın okuyabildiğini söylemez (Inkling): deneme bu yüzden kalır, yalnız tekrarlanmaz.
+  - Uyarı ve buton metni "bu fazlar" yerine "bunlar" / "Bu adımlar için başka model seç" (rol de atanamayabilir).
+  - Kural 15: yeni mekanizma yok. Rol adımları var olan faz adımı yapısını, `tools_ok` var olan araç kaydının biçimini ve geçerlik denetimini kullanır.
+  - Doğrulama: `tsc` iki tarafta temiz; eski rol türetmesini bekleyen testler yeni davranışa göre güncellendi. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Düzeltme: LLM önerisi araç çağıramayan modelin başka kopyasını yine öneriyordu ve hız oranı %193 kaydedildi.**
   - Canlı: unsloth Inkling-2-Mini gizlendi, ama lmstudio-community Inkling-2-Mini Q6_K önerildi; seçildi ve yine araç çağıramadı (Faz 13–17 atanamadı). Kayıt artık modelin kimliğiyle karşılaştırılır, depo ve nicemleme yok sayılır (`modelKey`): aynı modelin her kopyası gizlenir.
   - Canlı: bu kopyanın çalışan payı bilinmediği için tahmin 1 token/sn, ölçülen 6 çıktı; oran %193 kaydedildi ve sonraki bütün tahminler iki katına çıkacaktı. Oran 1'i geçemez (model bellek hızından hızlı okunamaz): böyle bir ölçüm orana katılmaz ve sonuçta katlanmış "Ayrıntılar" altında yazılır (`AdvisorResult.notes`). 1'i geçen kayıtlı oran kullanılmaz; tarama "başlangıç değeri" gösterir.

@@ -38,6 +38,7 @@ function ResultView({ result }: { result: LlmAdviceResult }) {
             {m.id}
             {m.tokensPerSecond !== null ? ` · ${Math.round(m.tokensPerSecond)} tok/s` : " · hız ölçülemedi"}
             {m.residentBytes !== null ? ` · ${(m.residentBytes / 1073741824).toFixed(1)} GB bellekte` : ""}
+            {m.digest ? ` · sürüm ${m.digest.slice(0, 12)}` : ""}
           </span>
           <span>{m.roles.map(roleLabel).join(", ") || "rol atanmadı"}</span>
           {result.reasons[m.id] && <span style={{ color: "var(--fg-dim)" }}>{result.reasons[m.id]}</span>}

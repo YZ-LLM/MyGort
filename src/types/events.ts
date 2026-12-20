@@ -230,6 +230,7 @@ export interface LlmAdviceModel {
   tokensPerSecond: number | null;
   residentBytes: number | null;
   tools: boolean | null;
+  digest?: string | null;
 }
 export interface LlmAdviceResult {
   machine: string;

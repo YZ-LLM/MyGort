@@ -8,8 +8,7 @@
 
 import type { OllamaModelList, OllamaPullProgress, OllamaSpeed } from "../ollama.js";
 import { OLLAMA_MODEL_PREFIX } from "../ollama.js";
-import { installedCandidates, type Candidate, type CandidateList } from "./candidates.js";
-import type { ModelShape } from "./memory.js";
+import { installedCandidates, type Candidate, type CandidateList, type InstalledInfo } from "./candidates.js";
 import { loadBandBytes, type SystemResources } from "./resources.js";
 import { allRoles, buildSelectionPrompt, parseSelection, promptCandidates, resolveAliases, validateSelection, type Selection } from "./select.js";
 import { pickSelector } from "./selector.js";
@@ -28,8 +27,8 @@ export interface AdvisorDeps {
   readResources: () => Promise<SystemResources>;
   listInstalled: () => Promise<OllamaModelList>;
   hfCandidates: (band: { min: number; max: number }, modelMemoryBytes: number, contextTokens: number) => Promise<CandidateList>;
-  /** Kurulu modelin yapısı (katman, dikkat başı); bilinmiyorsa null. */
-  installedShape: (model: string) => Promise<ModelShape | null>;
+  /** Kurulu modelin yapısı (katman, dikkat başı) ve sohbet şablonu. */
+  installedInfo: (model: string) => Promise<InstalledInfo>;
   /** Ayardaki yerel bağlam uzunluğu (Ollama bu uzunlukla açılır). */
   contextTokens: () => number;
   measureSpeed: (model: string) => Promise<{ ok: true; speed: OllamaSpeed } | { ok: false; error: string }>;
@@ -47,6 +46,8 @@ export interface AdvisorModelReport {
   tokensPerSecond: number | null;
   residentBytes: number | null;
   tools: boolean | null;
+  /** İndirilen sürüm (Ollama dosya özeti); okunamazsa null. */
+  digest: string | null;
 }
 
 export interface AdvisorResult {
@@ -70,9 +71,9 @@ async function gatherCandidates(
   const ctx = d.contextTokens();
   const listed = await d.listInstalled();
   if (!listed.ok) throw new Error(`Ollama'ya ulaşılamadı: ${listed.error}`);
-  const shapes = new Map<string, ModelShape | null>();
-  for (const m of listed.models) shapes.set(m.name, await d.installedShape(m.name));
-  const inst = installedCandidates(listed.models, shapes, band, r.modelMemoryBytes, ctx);
+  const infos = new Map<string, InstalledInfo>();
+  for (const m of listed.models) infos.set(m.name, await d.installedInfo(m.name));
+  const inst = installedCandidates(listed.models, infos, band, r.modelMemoryBytes, ctx);
   const installed = inst.candidates;
   let bandwidth: number | null = null;
   const probe = [...installed].sort((a, b) => a.fileBytes - b.fileBytes)[0];
@@ -142,7 +143,7 @@ async function verifyModels(d: AdvisorDeps, sel: Selection): Promise<{ assignmen
     const kept = tools === false ? roles.filter((r) => r === "translator") : roles;
     if (kept.length < roles.length) warnings.push(`${id} araç çağıramıyor; şu rollere atanmadı (eski ayar kalır): ${roles.filter((r) => !kept.includes(r)).join(", ")}`);
     for (const r of kept) assignments[r] = OLLAMA_MODEL_PREFIX + id;
-    models.push({ id, roles: kept, tokensPerSecond: m.ok ? m.speed.tokensPerSecond : null, residentBytes: m.ok ? m.speed.residentBytes : null, tools });
+    models.push({ id, roles: kept, tokensPerSecond: m.ok ? m.speed.tokensPerSecond : null, residentBytes: m.ok ? m.speed.residentBytes : null, tools, digest: null });
   }
   return { assignments, models, warnings };
 }
@@ -166,6 +167,10 @@ export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
   await ensureDisk(d, toDownload);
   for (const c of toDownload) await pullWithProgress(d, c.id);
   const v = await verifyModels(d, sel);
+  // Sürüm kaydı: hangi dosyanın indiği. Aynı ad sonradan yeniden indirilip değişirse bir sonraki koşu bunu uyarı olarak yazar.
+  const after = await d.listInstalled();
+  const digests = new Map(after.ok ? after.models.map((m) => [m.name, m.digest ?? null] as const) : []);
+  for (const m of v.models) m.digest = digests.get(m.id) ?? null;
   const warnings = dropped.length > 0 ? [`Aday olmayan modeller: ${dropped.join("; ")}`, ...v.warnings] : v.warnings;
   return { machine: r.machine, selector: pick.candidate.id, assignments: v.assignments, reasons: sel.reasons, models: v.models, warnings };
 }

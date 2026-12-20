@@ -17,6 +17,8 @@ export interface OllamaModelInfo {
   parameter_size?: string;
   quantization_level?: string;
   size?: number;
+  /** Ollama'daki dosya özeti: indirilen sürümün kimliği (aynı ad yeniden indirilip değişirse bu da değişir). */
+  digest?: string;
 }
 
 export type OllamaModelList = { ok: true; models: OllamaModelInfo[] } | { ok: false; error: string };
@@ -49,11 +51,13 @@ export async function listOllamaModels(baseUrl: string, opts: { fetchImpl?: Fetc
       const params = d.parameter_size;
       const quant = d.quantization_level;
       const size = m?.size;
+      const digest = m?.digest;
       models.push({
         name,
         ...(typeof params === "string" ? { parameter_size: params } : {}),
         ...(typeof quant === "string" ? { quantization_level: quant } : {}),
         ...(typeof size === "number" ? { size } : {}),
+        ...(typeof digest === "string" && digest !== "" ? { digest } : {}),
       });
     }
     return { ok: true, models: models.sort((a, b) => a.name.localeCompare(b.name)) };
@@ -64,12 +68,12 @@ export async function listOllamaModels(baseUrl: string, opts: { fetchImpl?: Fetc
   }
 }
 
-/** I/O: Ollama `/api/show` `model_info` (GGUF anahtarları: katman, dikkat başı, bağlam); okunamazsa null. */
+/** I/O: Ollama `/api/show`: `model_info` (GGUF anahtarları: katman, dikkat başı, bağlam) ve sohbet şablonu; okunamazsa null. */
 export async function ollamaModelInfo(
   baseUrl: string,
   model: string,
   opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {},
-): Promise<Record<string, unknown> | null> {
+): Promise<{ info: Record<string, unknown> | null; template: string | null } | null> {
   const f = opts.fetchImpl ?? fetch;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 10_000);
@@ -81,8 +85,12 @@ export async function ollamaModelInfo(
       signal: ctl.signal,
     });
     if (!res.ok) return null;
-    const info = ((await res.json()) as { model_info?: unknown }).model_info;
-    return info !== null && typeof info === "object" ? (info as Record<string, unknown>) : null;
+    const body = (await res.json()) as { model_info?: unknown; template?: unknown };
+    const info = body.model_info;
+    return {
+      info: info !== null && typeof info === "object" ? (info as Record<string, unknown>) : null,
+      template: typeof body.template === "string" ? body.template : null,
+    };
   } catch {
     return null;
   } finally {

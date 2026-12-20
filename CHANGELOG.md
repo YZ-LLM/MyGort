@@ -1,5 +1,11 @@
 ## 2026-12-20
 
+- **LLM önerisi: temel model aday olmaz; indirilen sürüm kaydedilir, değişirse uyarılır (videodaki base/instruct ve regresyon konuları).**
+  - Temel model: Hugging Face aramasına `expand[]=gguf` eklendi; GGUF bilgisinde `chat_template` yoksa depo süzgeçten geçmez (`isBaseModel`). Kurulu modelde Ollama şablonu yalnız `{{ .Prompt }}` ise (ya da boşsa) model görünür nedenle elenir (`isBaseTemplate`). Eskiden araç desteği olmayan temel model tercüman olabilirdi.
+  - Sürüm: `listOllamaModels` dosya özetini (`digest`) okur; öneri sonunda her modelin sürümü sonuca ve `llm_advisor.models` ayarına yazılır, panelde görünür. Sonraki koşuda aynı adın sürümü değişmişse uyarı (`versionChanges`).
+  - Kural 15: yeni mekanizma yok; var olan süzgeç ve sonuç kaydı genişletildi.
+  - Davranış regresyonu kontrolü (kural 14): GGUF bilgisi gelmeyen depo eskisi gibi süzgeçten geçer (bilinmeyen = engel yok). MyGort kurulu modeli yeniden indirmez; sürüm ancak model elle ya da başka yoldan yeniden indirilirse değişir ve o zaman uyarı çıkar.
+
 - **LLM önerisi: desteklediği en uzun bağlam ayardan kısa olan model aday olmaz (Ümit: "Ekle").** Bağlam uzunluğu zaten okunan model yapısından gelir (`<mimari>.context_length`); `candidates.ts` `contextTooShort`. Eskiden böyle bir model seçilebilir, sorun ancak yüklemede görünür hatayla çıkardı.
   - Davranış regresyonu kontrolü (kural 14): bağlam uzunluğu bilinmeyen model eskisi gibi aday kalır; yüklemedeki bağlam denetimi (`ollamaContextShortfall`) yine yakalar. Elenen model ilerlemede ve uyarılarda nedeniyle yazılır.
 

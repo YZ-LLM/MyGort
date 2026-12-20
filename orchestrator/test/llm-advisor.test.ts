@@ -5,6 +5,8 @@ import { readSystemResources, parseNvidiaSmi, loadBandBytes, type SystemResource
 import {
   hfCandidates,
   installedCandidates,
+  isBaseModel,
+  isBaseTemplate,
   parseParams,
   passesFilter,
   pickQuant,
@@ -16,7 +18,8 @@ import { kvCacheBytes, parseGgufMetadata, RUNTIME_OVERHEAD_BYTES, shapeFromMetad
 import { allRoles, parseSelection, validateSelection, buildSelectionPrompt, resolveAliases, promptCandidates, promptRoleKey } from "../src/llm-advisor/select.js";
 import { pickSelector } from "../src/llm-advisor/selector.js";
 import { runLlmAdvisor, type AdvisorDeps } from "../src/llm-advisor/run.js";
-import { acquireAdvisorLock, hasLocalSetup, settingsPatchFrom } from "../src/llm-advisor/wire.js";
+import { acquireAdvisorLock, hasLocalSetup, settingsPatchFrom, versionChanges } from "../src/llm-advisor/wire.js";
+import { listOllamaModels } from "../src/ollama.js";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -119,7 +122,7 @@ describe("adaylar", () => {
     expect(r.dropped[0]).toContain("a/Gated-9B-GGUF (Hugging Face 401");
   });
   it("kurulu modeller: dosya + bağlam belleği üst sınıra sığanlar aday; yapısı bilinmeyen görünür elenir", () => {
-    const shapes = new Map([["qwen:q6", LLAMA8B_SHAPE], ["big", LLAMA8B_SHAPE], ["noinfo", null]]);
+    const shapes = infoMap([["qwen:q6", LLAMA8B_SHAPE], ["big", LLAMA8B_SHAPE], ["noinfo", null]]);
     const r = installedCandidates(
       [{ name: "qwen:q6", size: 6 * GB }, { name: "big", size: 6.5 * GB }, { name: "nosize" }, { name: "noinfo", size: 1 * GB }],
       shapes,
@@ -136,13 +139,42 @@ describe("adaylar", () => {
     const unknown: ModelShape = { ...LLAMA8B_SHAPE, contextLength: null };
     const r = installedCandidates(
       [{ name: "old", size: 4 * GB }, { name: "nolen", size: 4 * GB }],
-      new Map([["old", short], ["nolen", unknown]]),
+      infoMap([["old", short], ["nolen", unknown]]),
       { max: 8.4 * GB },
       11.2 * GB,
       16384,
     );
     expect(r.candidates.map((c) => c.id)).toEqual(["nolen"]);
     expect(r.dropped).toEqual(["old (en çok 8192 token bağlam destekliyor, ayar 16384)"]);
+  });
+});
+
+const infoMap = (rows: Array<[string, ModelShape | null]>) =>
+  new Map(rows.map(([n, shape]) => [n, { shape, template: "{{- range .Messages }}{{ .Content }}{{ end }}" }]));
+
+describe("temel model (sohbet şablonu yok)", () => {
+  it("Hugging Face: GGUF bilgisinde şablon yoksa süzgeçten geçmez; GGUF bilgisi hiç yoksa bilinmez, geçer", () => {
+    const row = { id: "a/M-9B-GGUF", downloads: 9000, lastModified: "2026-11-01T00:00:00Z", tags: ["text-generation"] };
+    const now = new Date("2026-12-20");
+    expect(isBaseModel({ ...row, gguf: {} })).toBe(true);
+    expect(passesFilter({ ...row, gguf: {} }, now)).toBe(false);
+    expect(passesFilter({ ...row, gguf: { chat_template: "{% for m in messages %}" } }, now)).toBe(true);
+    expect(passesFilter(row, now)).toBe(true);
+  });
+  it("kurulu model: şablon yalnız istemi geçiriyorsa temel model, görünür nedenle elenir", () => {
+    expect(isBaseTemplate("{{ .Prompt }}")).toBe(true);
+    expect(isBaseTemplate("  ")).toBe(true);
+    expect(isBaseTemplate(null)).toBe(false);
+    expect(isBaseTemplate("{{ .System }}{{ .Prompt }}")).toBe(false);
+    const r = installedCandidates(
+      [{ name: "base", size: 4 * GB }],
+      new Map([["base", { shape: LLAMA8B_SHAPE, template: "{{ .Prompt }}" }]]),
+      { max: 8.4 * GB },
+      11.2 * GB,
+      16384,
+    );
+    expect(r.candidates).toEqual([]);
+    expect(r.dropped).toEqual(["base (sohbet şablonu yok: temel model)"]);
   });
 });
 
@@ -334,7 +366,7 @@ function fakeDeps(o: Partial<AdvisorDeps> & { installed?: Array<{ name: string; 
     listInstalled: async () => ({ ok: true, models: o.installed ?? [] }),
     hfCandidates: async () => ({ candidates: o.hf ?? [], dropped: [] }),
     // 4 KV başı: 16K bağlamda 1 GB; 6 GB'lık kurulu model 8,4 GB sınırına sığar.
-    installedShape: async () => ({ ...LLAMA8B_SHAPE, layers: layersOf(32, { kvHeads: 4 }) }),
+    installedInfo: async () => ({ shape: { ...LLAMA8B_SHAPE, layers: layersOf(32, { kvHeads: 4 }) }, template: "{{ .System }} {{ .Prompt }}" }),
     contextTokens: () => 16384,
     measureSpeed: async (m) => {
       log.push("measure:" + m);
@@ -460,5 +492,23 @@ describe("kilit", () => {
     expect(await acquireAdvisorLock(p)).toBe(true);
     await writeFile(p, "");
     expect(await acquireAdvisorLock(p)).toBe(true);
+  });
+});
+
+describe("sürüm kaydı", () => {
+  it("Ollama listesinden dosya özeti okunur", async () => {
+    const f = async () => new Response(JSON.stringify({ models: [{ name: "m:q4", size: 1, digest: "abc123def4567890" }, { name: "n" }] }), { status: 200 });
+    const r = await listOllamaModels("http://x", { fetchImpl: f });
+    expect(r.ok && r.models.map((m) => m.digest ?? null)).toEqual(["abc123def4567890", null]);
+  });
+  it("önceki koşudaki sürümü değişen model uyarı verir; yeni ya da özeti bilinmeyen vermez", () => {
+    const prev = { a: "111111111111aaaa", b: "222222222222bbbb" };
+    const w = versionChanges(prev, [
+      { id: "a", digest: "999999999999ffff" },
+      { id: "b", digest: "222222222222bbbb" },
+      { id: "c", digest: "333333333333cccc" },
+      { id: "a2", digest: null },
+    ]);
+    expect(w).toEqual(["a: sürüm değişti (111111111111 → 999999999999); davranışı eskisinden farklı olabilir"]);
   });
 });

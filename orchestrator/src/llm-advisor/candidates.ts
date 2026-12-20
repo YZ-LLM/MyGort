@@ -36,6 +36,8 @@ export interface HfModelRow {
   lastModified?: string;
   tags?: string[];
   cardData?: { base_model?: string | string[]; pipeline_tag?: string; license?: string };
+  /** Hugging Face'in GGUF'tan okuduğu bilgi; `chat_template` yoksa model sohbet için eğitilmemiş temel modeldir. */
+  gguf?: { chat_template?: string };
 }
 
 export interface Candidate {
@@ -57,6 +59,12 @@ export interface Candidate {
   loadShare: number;
 }
 
+/** Kurulu modelin Ollama'dan okunan yapısı ve şablonu (bilinmiyorsa null). */
+export interface InstalledInfo {
+  shape: ModelShape | null;
+  template: string | null;
+}
+
 /** Aday listesi ve yapısı okunamadığı için elenen modeller (ad ve neden). */
 export interface CandidateList {
   candidates: Candidate[];
@@ -71,8 +79,20 @@ export function parseParams(name: string): { totalB: number | null; activeB: num
   return { totalB: all.length > 0 ? Math.max(...all) : null, activeB: null };
 }
 
-/** SAF: süzgeç — yaş, indirme, etiket, görev türü. */
+/** SAF: sohbet şablonu olmayan (temel, "base") model: talimatı izlemez, soruyu metnin devamı gibi sürdürür. GGUF bilgisi hiç
+ * gelmediyse bilinmez (false). */
+export function isBaseModel(row: HfModelRow): boolean {
+  return row.gguf !== undefined && !(typeof row.gguf.chat_template === "string" && row.gguf.chat_template.trim() !== "");
+}
+
+/** SAF: kurulu modelin Ollama şablonu yalnız istemi geçiriyorsa (ya da boşsa) sohbet şablonu yoktur: temel model. */
+export function isBaseTemplate(template: string | null): boolean {
+  return template !== null && (template.trim() === "" || /^\{\{-?\s*\.Prompt\s*-?\}\}$/.test(template.trim()));
+}
+
+/** SAF: süzgeç — yaş, indirme, etiket, görev türü, sohbet şablonu. */
 export function passesFilter(row: HfModelRow, now: Date): boolean {
+  if (isBaseModel(row)) return false;
   if (EXCLUDED.test(row.id) || (row.tags ?? []).some((t) => EXCLUDED.test(t))) return false;
   if ((row.downloads ?? 0) < MIN_DOWNLOADS) return false;
   const age = row.lastModified ? (now.getTime() - Date.parse(row.lastModified)) / 86_400_000 : Infinity;
@@ -116,7 +136,7 @@ async function getJson<T>(f: FetchLike, url: string): Promise<T> {
 
 /** I/O: aranacak listeler (indirme ve gündem sırası, kod ve damıtma aramaları). */
 export async function searchHfGguf(f: FetchLike): Promise<HfModelRow[]> {
-  const ex = "expand[]=downloads&expand[]=lastModified&expand[]=tags&expand[]=cardData";
+  const ex = "expand[]=downloads&expand[]=lastModified&expand[]=tags&expand[]=cardData&expand[]=gguf";
   const urls = [
     `${HF_API}/models?filter=gguf&sort=downloads&direction=-1&limit=100&${ex}`,
     `${HF_API}/models?filter=gguf&sort=trendingScore&direction=-1&limit=60&${ex}`,
@@ -203,7 +223,7 @@ export async function hfCandidates(
 /** SAF: bilgisayarda kurulu Ollama modellerinden üst sınıra sığanlar; yapısı bilinmeyen elenir. */
 export function installedCandidates(
   models: readonly OllamaModelInfo[],
-  shapes: ReadonlyMap<string, ModelShape | null>,
+  infos: ReadonlyMap<string, InstalledInfo>,
   band: { max: number },
   modelMemoryBytes: number,
   contextTokens: number,
@@ -212,7 +232,12 @@ export function installedCandidates(
   const dropped: string[] = [];
   for (const m of models) {
     if (typeof m.size !== "number") continue;
-    const shape = shapes.get(m.name) ?? null;
+    const info = infos.get(m.name);
+    if (info && isBaseTemplate(info.template)) {
+      dropped.push(`${m.name} (sohbet şablonu yok: temel model)`);
+      continue;
+    }
+    const shape = info?.shape ?? null;
     if (!shape) {
       dropped.push(`${m.name} (Ollama model yapısını vermedi)`);
       continue;

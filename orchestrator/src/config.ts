@@ -423,6 +423,8 @@ export interface ConfigFile {
 export interface LlmAdvisorState {
   completed_at?: string;
   machine?: string;
+  /** Model → indirilen sürüm (Ollama dosya özeti). */
+  models?: Record<string, string>;
 }
 
 interface SecretsFile {

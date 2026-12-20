@@ -40,9 +40,9 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void): Advi
       }
     },
     hfCandidates: (band, mem, ctx) => hfCandidates(fetch, band, mem, ctx),
-    installedShape: async (model) => {
-      const info = await ollamaModelInfo(url(), model);
-      return info ? shapeFromMetadata(info) : null;
+    installedInfo: async (model) => {
+      const r = await ollamaModelInfo(url(), model);
+      return { shape: r?.info ? shapeFromMetadata(r.info) : null, template: r?.template ?? null };
     },
     contextTokens: () => {
       const n = getActiveMagnitudeConfig().n_ctx;
@@ -113,6 +113,13 @@ export async function acquireAdvisorLock(path: string = lockPath()): Promise<boo
   return false;
 }
 
+/** SAF: önceki koşuda kaydedilen sürümü değişen modeller (regresyon şüphesi: aynı ad, başka dosya). */
+export function versionChanges(previous: Readonly<Record<string, string>>, models: ReadonlyArray<{ id: string; digest: string | null }>): string[] {
+  return models
+    .filter((m) => m.digest !== null && previous[m.id] !== undefined && previous[m.id] !== m.digest)
+    .map((m) => `${m.id}: sürüm değişti (${previous[m.id]!.slice(0, 12)} → ${m.digest!.slice(0, 12)}); davranışı eskisinden farklı olabilir`);
+}
+
 /**
  * I/O: tek koşu (aynı anda öteki pencerede koşuyorsa görünür hata). Başarıda ayarlar ve durum kaydedilir; hata olursa hiçbir
  * ayar değişmez.
@@ -131,9 +138,12 @@ export async function runAdvisorAndSave(
     return null;
   }
   try {
+    const previous = (await readLlmAdvisorState()).models ?? {};
     const result = await runLlmAdvisor(deps);
+    result.warnings.push(...versionChanges(previous, result.models));
     await persistSelectedModels(settingsPatchFrom(result.assignments) as SelectedModels);
-    await persistLlmAdvisorState({ completed_at: new Date().toISOString(), machine: result.machine });
+    const versions = Object.fromEntries(result.models.filter((m) => m.digest !== null).map((m) => [m.id, m.digest!]));
+    await persistLlmAdvisorState({ completed_at: new Date().toISOString(), machine: result.machine, models: { ...previous, ...versions } });
     emit("llm_advice_result", { ok: true, result });
     emitChatMessage("system", `🧭 LLM önerisi tamamlandı: ${result.models.map((m) => m.id).join(", ")}. Ayarlar → Modeller'den değiştirebilirsin.`);
     return result;

@@ -207,8 +207,13 @@ export function suggestPhases(input: {
             if (p) c = { ...c, totalParamsB: c.totalParamsB ?? p.totalB, activeParamsB: p.activeB };
           }
           // Liste = bu bilgisayara sığan VE bu fazın işini ölçen bir sıralamada puanı olan modeller (Ümit: "o listede
-          // bilgisayarıma uyan modeller artı o fazın işine uyan modeller"). Fazın işini ölçmeyen bir puana düşülmez.
-          return { c, s: roleScore(names, role, input.ranking) };
+          // bilgisayarıma uyan modeller artı o fazın işine uyan modeller"). Fazın kendi ölçüsünde olmayan model için tek yedek
+          // kod puanıdır: güçlü modeller belge ve güvenlik ölçülerinde çoğu kez yok, yoksa tasarım fazına yalnız küçük model
+          // kalıyordu (Ümit 2026-12-20: "yap"). Yedek kaynağı kartta "kod puanından" diye yazar. Genel zekâ yedek değildir.
+          const own = roleScore(names, role, input.ranking);
+          if (own.score !== null || role === "code" || role === "tests") return { c, s: own };
+          const code = roleScore(names, "code", input.ranking);
+          return { c, s: { score: code.score, sources: code.sources.map((x) => ({ ...x, label: `kod puanından: ${x.label}` })) } };
         })
         .filter((x) => x.s.score !== null)
         .sort((a, b) => (b.s.score ?? -1) - (a.s.score ?? -1) || sizeOf(b.c) - sizeOf(a.c));

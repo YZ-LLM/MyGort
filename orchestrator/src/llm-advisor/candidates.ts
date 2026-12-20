@@ -29,7 +29,8 @@ const EXCLUDED = /uncensored|abliterat|heretic|nsfw|erotic|roleplay|\brp\b|lewd/
 const SPLIT = /-\d{5}-of-\d{5}\.gguf$/i;
 const QUANT_RE = /[._-](IQ\d_[A-Z]+|Q\d_K_[SML]|Q\d_K|Q\d_0|MXFP4(?:_MOE)?|BF16|F16)\.gguf$/i;
 /** Kaliteye göre sıra (önce gelen tercih). */
-export const QUANT_PREFERENCE = ["Q6_K", "Q5_K_M", "Q4_K_M", "Q8_0", "Q5_K_S", "Q4_K_S", "IQ4_XS", "MXFP4_MOE", "MXFP4"] as const;
+// Q3 en sonda: daha büyük bir model ancak öyle sığıyorsa (Ümit 2026-12-20: Qwen4 35B-A3B Q4'te ~20 GB, Q3'te ~16 GB).
+export const QUANT_PREFERENCE = ["Q6_K", "Q5_K_M", "Q4_K_M", "Q8_0", "Q5_K_S", "Q4_K_S", "IQ4_XS", "MXFP4_MOE", "MXFP4", "Q3_K_L", "Q3_K_M", "IQ3_M"] as const;
 
 export interface HfModelRow {
   id: string;
@@ -228,8 +229,8 @@ export async function hfCandidates(
     .filter((r) => {
       // Parametre addan, yoksa Hugging Face'in GGUF özetinden (adında boyut yazmayan dev modeller incelenecek yerleri doldurmasın).
       const totalB = parseParams(r.id).totalB ?? (typeof r.gguf?.total === "number" ? r.gguf.total / 1e9 : null);
-      // En küçük kuantta (IQ4_XS, MXFP4) parametre başına yaklaşık 0,53 bayt: sığması imkânsız olanın ağacı okunmaz.
-      return totalB === null || totalB * 0.53e9 + RUNTIME_OVERHEAD_BYTES <= band.max;
+      // En küçük kuantta (IQ3_M) parametre başına yaklaşık 0,43 bayt: sığması imkânsız olanın ağacı okunmaz.
+      return totalB === null || totalB * 0.43e9 + RUNTIME_OVERHEAD_BYTES <= band.max;
     })
     .sort((a, b) => Number(isRanked(b)) - Number(isRanked(a)) || (b.downloads ?? 0) - (a.downloads ?? 0))
     .slice(0, MAX_REPOS_TO_INSPECT);

@@ -233,3 +233,34 @@ describe("MoE çalışan payı sıralamadan", () => {
     expect(p8.options[0]!.tokensPerSecond).toBeCloseTo((40e9 * 0.7) / (16.3e9 * (5.4 / 26)), 1);
   });
 });
+
+describe("büyük model sığsın, tasarım fazı küçük modele kalmasın (2026-12-20)", () => {
+  it("Q4 sığmazsa Q3 alınır; Q4 sığarsa Q3'e inilmez", async () => {
+    const { pickQuant } = await import("../src/llm-advisor/candidates.js");
+    const GB = 1073741824;
+    const files = [
+      { path: "Qwen4-35B-A3B-Q4_K_M.gguf", size: 20 * GB },
+      { path: "Qwen4-35B-A3B-Q3_K_M.gguf", size: 16 * GB },
+    ];
+    expect(pickQuant(files, 18.6 * GB, 1 * GB)?.quant).toBe("Q3_K_M");
+    expect(pickQuant(files, 22 * GB, 1 * GB)?.quant).toBe("Q4_K_M");
+  });
+  it("fazın kendi ölçüsünde olmayan model kod puanıyla girer ve kaynağı 'kod puanından' yazar; genel zekâ yedek değildir", async () => {
+    const { suggestPhases } = await import("../src/llm-advisor/select.js");
+    const mk = (id: string) => ({ id: `hf.co/x/${id}-GGUF:Q4_K_M`, repo: `x/${id}-GGUF`, baseModel: null, source: "huggingface", fileBytes: 5e9, totalParamsB: null, activeParamsB: null }) as never;
+    const ranking = {
+      metrics: [
+        { id: "aa.frontiercode", label: "FC", higherIsBetter: true, rows: [{ name: "Big", score: 0.3 }, { name: "Mid", score: 0.1 }] },
+        { id: "aa.briefcase", label: "BC", higherIsBetter: true, rows: [{ name: "Tiny", score: 0.5 }, { name: "Other", score: 0.1 }] },
+        { id: "aa.intelligence", label: "GZ", higherIsBetter: true, rows: [{ name: "OnlyIntel", score: 50 }] },
+      ],
+      errors: {},
+    };
+    const phases = suggestPhases({ candidates: [mk("Big"), mk("Tiny"), mk("OnlyIntel")], ranking, bandwidth: null, factor: 0.7, outputTokens: {}, contextOf: () => 16384 });
+    const p4 = phases.find((p) => p.phase === "4")!;
+    expect(p4.options.map((o) => o.id)).toEqual(["ollama:hf.co/x/Big-GGUF:Q4_K_M", "ollama:hf.co/x/Tiny-GGUF:Q4_K_M"]);
+    expect(p4.options[0]!.scoreSources[0]!.label).toBe("kod puanından: FC");
+    // Güvenlik fazı da boş kalmaz (kod puanı).
+    expect(phases.find((p) => p.phase === "13")!.options.length).toBeGreaterThan(0);
+  });
+});

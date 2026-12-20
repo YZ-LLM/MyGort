@@ -46,12 +46,21 @@ export function bestFor(phase: LlmAdvicePhase, picks: PhaseModels, fam: Map<stri
   return phase.options.find((o) => clashes(phase, o.id, picks, fam).length === 0)?.id;
 }
 
-/** SAF: bütün fazlarda en iyisi, sırayla (her seçim sonrakilerin kural denetimine girer). Ümit 2026-12-20: "en üste koy". */
-export function bestForAll(phases: readonly LlmAdvicePhase[], start: PhaseModels, fam: Map<string, string>): PhaseModels {
+/** SAF: kurala uyan en yeni kapalı model (liste yayın tarihine göre; ad sabit yazılmaz). */
+export function bestClosedFor(phase: LlmAdvicePhase, picks: PhaseModels, fam: Map<string, string>, closed: readonly ModelInfo[]): string | undefined {
+  const byNewest = [...closed].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return byNewest.find((m) => clashes(phase, m.id, picks, fam).length === 0)?.id;
+}
+
+/**
+ * SAF: bütün fazlarda en iyisi, sırayla (her seçim sonrakilerin kural denetimine girer). Hiçbir faz boş kalmaz: kurala uyan
+ * yerel seçenek yoksa en yeni kapalı model (Ümit 2026-12-20: "kullanıcının buradaki seçimleri düşünmemesi lazım").
+ */
+export function bestForAll(phases: readonly LlmAdvicePhase[], start: PhaseModels, fam: Map<string, string>, closed: readonly ModelInfo[]): PhaseModels {
   const picks: PhaseModels = { ...start };
   for (const p of phases) {
     delete picks[p.phase];
-    const id = bestFor(p, picks, fam);
+    const id = bestFor(p, picks, fam) ?? bestClosedFor(p, picks, fam, closed);
     if (id) picks[p.phase] = id;
   }
   return picks;
@@ -85,8 +94,16 @@ export function PhaseCard({
         </span>
         <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>{phase.roleLabel}</span>
       </div>
-      {anyFree && (
-        <button type="button" className="primary" style={{ alignSelf: "flex-start" }} onClick={() => onPick(phase.phase, bestFor(phase, { ...picks, [phase.phase]: undefined }, fam))}>
+      {(anyFree || closedModels.length > 0) && (
+        <button
+          type="button"
+          className="primary"
+          style={{ alignSelf: "flex-start" }}
+          onClick={() => {
+            const others = { ...picks, [phase.phase]: undefined };
+            onPick(phase.phase, bestFor(phase, others, fam) ?? bestClosedFor(phase, others, fam, closedModels));
+          }}
+        >
           En iyisini seç
         </button>
       )}

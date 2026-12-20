@@ -83,7 +83,7 @@ function PickingView({
         className="primary"
         style={{ alignSelf: "flex-start" }}
         onClick={() => {
-          const best = bestForAll(scan.phases, {}, fam);
+          const best = bestForAll(scan.phases, {}, fam, closedModels);
           for (const p of scan.phases) onPick(p.phase, best[p.phase]);
           setStep(scan.phases.length);
         }}

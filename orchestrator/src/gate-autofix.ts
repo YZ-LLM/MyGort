@@ -952,9 +952,91 @@ const INI_LIKE_NAME = /^(?:\.flake8|setup\.cfg|tox\.ini|pytest\.ini|\.?mypy\.ini
  * SAF: ölçü ayar dosyası mı — TEK kaynak (prompt 176 B). Test çalıştırıcı ayarları (`isTestRunnerConfigPath`, bildirim dosyasının
  * betik bölümü dahil), lint, tip ve kapsama ayarları, yok sayma dosyaları ve osv-scanner ayarı.
  */
-export function isCheckConfigPath(rel: string): boolean {
+export function isCheckConfigPath(rel: string, gateTools?: ReadonlySet<string>): boolean {
+  return isNamedCheckConfigPath(rel) || isGenericCheckConfigPath(rel, gateTools);
+}
+
+/** SAF: ayrıştırıcısı olan, adı bilinen ölçü ayar dosyası. */
+function isNamedCheckConfigPath(rel: string): boolean {
   const b = basename(rel);
   return isTestRunnerConfigPath(rel) || IGNORE_FILE_NAMES.has(b) || OSV_CONFIG_NAME.test(b) || LINT_TYPE_CONFIG_NAME.test(b);
+}
+
+// Stack bağımsız ölçü (Ümit 2026-12-20: "kapat"): adı yukarıdaki listede olmayan bir stack'in ayarı da ölçülür (kural 1). Araç
+// adları kodda sabit değildir; stack profilinin kapı komutlarından okunur (`gateToolNames`). Ayrıştırıcı yok: eklenen satırda
+// gevşetme sözcüğü varsa ihlaldir (kuşkuda ret; meşru bir ayar düzeltmesi de reddedilebilir, ret görünür yazılır).
+/** Araç adı sayılmayan komut sözcükleri: paket yöneticileri, çalıştırıcılar, alt komutlar. */
+const COMMAND_STOPWORDS: ReadonlySet<string> = new Set([
+  "npm", "npx", "pnpm", "pnpx", "yarn", "bun", "bunx", "node", "deno", "python", "python3", "pip", "uv", "uvx", "poetry", "pipenv",
+  "bundle", "exec", "run", "cargo", "go", "mvn", "mvnw", "gradle", "gradlew", "dotnet", "mix", "dart", "flutter", "swift", "php",
+  "composer", "vendor", "bin", "test", "tests", "lint", "check", "build", "fix", "format", "analyse", "analyze", "audit", "scan",
+  "sh", "bash", "env", "true", "false", "then", "else", "echo", "make", "tool", "tools",
+]);
+/** Ayar dosyası uzantıları (ya da uzantısız `rc` dosyası). */
+const CONFIG_EXT = /(?:\.(?:ya?ml|toml|ini|cfg|conf|json|jsonc|xml|neon|properties|exs)|rc)$/i;
+/** Genel gevşetme sözcükleri: dışlama, susturma, kapatma, eşik ve sınır. */
+const GENERIC_WEAKEN_WORD =
+  /\b(?:exclude[sd]?|exclusions?|ignored?|ignores|skip(?:s|ped)?|disabled?|disables|off|allow(?:list|ed)?|whitelist|baseline|suppress(?:ed|ions?)?|except(?:ions?)?|exempt|severity|level|threshold|min[\w-]*|max[\w-]*|timeout|fail[\w-]*|strict|false|warn(?:ing)?)\b/i;
+
+/** SAF: kapı komutlarının çağırdığı araç adları (`golangci-lint run` → golangci-lint, golangci). */
+export function gateToolNames(commands: readonly string[]): Set<string> {
+  const out = new Set<string>();
+  for (const c of commands) {
+    for (const raw of c.split(/[\s;&|()]+/)) {
+      const t = basename(raw.replace(/^["']|["']$/g, "")).toLowerCase();
+      if (!/^[a-z][a-z0-9_.-]{2,}$/.test(t) || t.startsWith("-") || COMMAND_STOPWORDS.has(t)) continue;
+      for (const part of [t, ...t.split(/[-_.]/)]) if (part.length >= 4 && !COMMAND_STOPWORDS.has(part)) out.add(part);
+    }
+  }
+  return out;
+}
+
+/** SAF: adı bilinmeyen ölçü ayarı — her `.<ad>ignore` dosyası, ya da adı bir kapı aracının adını taşıyan ayar dosyası. */
+function isGenericCheckConfigPath(rel: string, gateTools?: ReadonlySet<string>): boolean {
+  const b = basename(rel).toLowerCase();
+  if (isGenericIgnoreName(b)) return true;
+  if (!gateTools || !CONFIG_EXT.test(b) || inNonSourceDir(rel)) return false;
+  const stem = b.replace(/^\./, "");
+  for (const t of gateTools) if (stem.startsWith(t) || stem.includes(`.${t}`) || stem.includes(`${t}.`)) return true;
+  return false;
+}
+
+/** Paketleme ve sürüm denetimi yok sayma dosyaları ölçü değildir. */
+function isGenericIgnoreName(b: string): boolean {
+  return /^\.[\w-]+ignore$/.test(b) && !/^\.(?:git|docker|npm|helm|vscode|prettier|slug|cf|gcloud|vercel|ebextensions)ignore$/.test(b);
+}
+
+/** SAF: adı bilinmeyen ayarın gevşetme birimleri — eklenen (yorum dışı) satırlar; yok sayma dosyasında her satır. */
+function genericWeakenings(older: string, newer: string, rel: string, ctx: CheckConfigContext): string[] {
+  // Liste öğesi (`- x`) üstündeki anahtarla birlikte okunur (`Exclude: - 'src/**'` → "Exclude: - 'src/**'"); yalnız anahtar
+  // satırı (`Exclude:`) birim değildir, öğesi birimdir.
+  const lines = (t: string) => {
+    const out: string[] = [];
+    let key = "";
+    for (const raw of t.split("\n")) {
+      const l = raw.replace(/(?:^|\s)(?:#|\/\/|;).*$/, "").trim();
+      if (!l || l.startsWith("<!--")) continue;
+      if (/^[\w.-]+:$/.test(l)) {
+        key = l;
+        continue;
+      }
+      out.push(l.startsWith("- ") ? `${key} ${l}` : l);
+    }
+    return out;
+  };
+  const ignore = isGenericIgnoreName(basename(rel).toLowerCase());
+  const out: string[] = [];
+  for (const l of multisetMinus(lines(newer), lines(older))) {
+    if (ignore) {
+      if (!l.startsWith("!") && !ctx.exempt(l, rel)) out.push(`ignore:${l}`);
+      continue;
+    }
+    if (!GENERIC_WEAKEN_WORD.test(l)) continue;
+    const paths = [...l.matchAll(/["']([^"']+)["']/g)].map((m) => m[1]!);
+    if (paths.length > 0 && paths.every((p) => ctx.exempt(p, rel))) continue;
+    out.push(`line:${l.slice(0, 80)}`);
+  }
+  return out;
 }
 
 /** Ölçünün dış bilgisi (I/O ile kurulur, `checkConfigContext`). */
@@ -965,6 +1047,8 @@ export interface CheckConfigContext {
   gateScripts: ReadonlySet<string>;
   /** Kapı betikleri bilinemedi (stack profili okunamadı): bildirim dosyasının betik bölümü ölçülmez, çağıran görünür yazar. */
   gateScriptsUnknown?: string;
+  /** Stack profilinin kapı komutlarındaki araç adları (`gateToolNames`): adı bilinmeyen ölçü ayarını tanımak için. */
+  gateTools?: ReadonlySet<string>;
 }
 
 /** Araç çıktı ve önbellek dizinleri (her derinlikte; kaynak değil). */
@@ -1316,6 +1400,7 @@ export function masksExitCode(body: string): boolean {
  * betiğin daralması. Ölçülemeyen değişiklik birim üretmez.
  */
 export function configWeakenings(older: string, newer: string, rel: string, ctx: CheckConfigContext): string[] {
+  if (!isNamedCheckConfigPath(rel)) return genericWeakenings(older, newer, rel, ctx);
   const b = basename(rel);
   const O = withoutComments(older, rel);
   const N = withoutComments(newer, rel);
@@ -1438,7 +1523,7 @@ export function detectConfigWeakening(
 ): IntegrityViolation[] {
   const out: IntegrityViolation[] = [];
   for (const c of changes) {
-    if (c.after === null || !isCheckConfigPath(c.rel)) continue;
+    if (c.after === null || !isCheckConfigPath(c.rel, ctx.gateTools)) continue;
     const base = c.base !== undefined ? c.base : c.before;
     if (base === null || scaffoldRewritten(base, c.after)) continue;
     const now = configWeakenings(base, c.after, c.rel, ctx);
@@ -1527,6 +1612,7 @@ export async function checkConfigContext(state: Pick<State, "project_root" | "st
     ...Object.values(profile.e2e_by_project_type ?? {}),
   ].filter((c): c is string => typeof c === "string" && c.length > 0);
   const names = new Set(commands.flatMap(invokedScriptNames));
+  const gateTools = gateToolNames(commands);
   let scripts: Record<string, unknown> = {};
   try {
     const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf-8")) as { scripts?: Record<string, unknown> };
@@ -1545,7 +1631,7 @@ export async function checkConfigContext(state: Pick<State, "project_root" | "st
       }
     }
   }
-  return { exempt, gateScripts: names };
+  return { exempt, gateScripts: names, gateTools };
 }
 
 /**
@@ -2659,7 +2745,8 @@ export async function integrityOf(
   const configUnverified: string[] = [];
   const configEdited: string[] = [];
   const configUnmeasured: { file: string; note: string }[] = [];
-  const configMeasured = [...candidates].filter((rel) => rel && !rel.startsWith("..") && isCheckConfigPath(rel));
+  const cctx = await checkConfigContext(state);
+  const configMeasured = [...candidates].filter((rel) => rel && !rel.startsWith("..") && isCheckConfigPath(rel, cctx.gateTools));
   let configViolations: IntegrityViolation[] = [];
   if (configMeasured.length > 0) {
     const bctx = await oldTestGuardContext(state);
@@ -2689,7 +2776,6 @@ export async function integrityOf(
       configChanges.push({ rel, before, after, ...(base !== undefined ? { base } : {}) });
     }
     if (configChanges.length > 0) {
-      const cctx = await checkConfigContext(state);
       if (cctx.gateScriptsUnknown) {
         for (const c of configChanges) {
           if (basename(c.rel) === "package.json") configUnmeasured.push({ file: c.rel, note: `betik bölümü ölçülmedi: ${cctx.gateScriptsUnknown}` });
@@ -3446,10 +3532,11 @@ export async function measureRequestIntegrity(state: State): Promise<RequestInte
     if (proto === undefined) proto = await appliedPrototypeReader(state).catch(() => null);
     return proto ? await proto(c.path) : null;
   };
+  const cctx = await checkConfigContext(state);
   for (const c of r.changes) {
     if (c.status === "D") continue;
     const supp = isSuppressionMeasuredPath(c.path);
-    const conf = isCheckConfigPath(c.path);
+    const conf = isCheckConfigPath(c.path, cctx.gateTools);
     if (!supp && !conf) continue;
     const base = await baseOf(c);
     const after = await readFile(join(root, c.path), "utf-8").catch(() => null);
@@ -3467,7 +3554,6 @@ export async function measureRequestIntegrity(state: State): Promise<RequestInte
   }
   let configViolations: IntegrityViolation[] = [];
   if (configChanges.length > 0) {
-    const cctx = await checkConfigContext(state);
     if (cctx.gateScriptsUnknown) {
       for (const c of configChanges) if (basename(c.rel) === "package.json") unmeasured.push(`${c.rel} betikleri (${cctx.gateScriptsUnknown})`);
     }

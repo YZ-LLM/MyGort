@@ -55,6 +55,7 @@ import {
   runRequestIntegrityGuard,
   isPlaceholderScript,
   masksExitCode,
+  gateToolNames,
 } from "../src/gate-autofix.js";
 import { ensurePlaywrightScaffold, isPristineMyGortScaffold } from "../src/playwright-setup.js";
 import { appendAudit, readAuditLog } from "../src/audit.js";
@@ -472,5 +473,37 @@ describe("kablolama (prompt 176 B)", () => {
     const idx = src("index.ts");
     expect(idx.match(/runRequestIntegrityGuard\(state\)/g)).toHaveLength(1);
     expect(idx).toContain(": courtFix?.configRefused?.length");
+  });
+});
+
+describe("adı bilinmeyen stack ayarı (stack bağımsız ölçü)", () => {
+  const tools = gateToolNames(["golangci-lint run", "bundle exec rubocop", "vendor/bin/phpstan analyse", "cargo clippy -- -D warnings", "go test ./..."]);
+  const c = { exempt: (e: string) => e.startsWith("vendor"), gateScripts: new Set<string>(), gateTools: tools };
+  it("araç adları kapı komutlarından okunur; paket yöneticisi ve alt komut sayılmaz", () => {
+    expect([...tools]).toEqual(expect.arrayContaining(["golangci-lint", "golangci", "rubocop", "phpstan", "clippy"]));
+    expect(tools.has("bundle")).toBe(false);
+    expect(tools.has("lint")).toBe(false);
+    expect(tools.has("test")).toBe(false);
+  });
+  it("kapı aracının ayar dosyası ve her yok sayma dosyası ölçülür; ilgisiz ayar ölçülmez", () => {
+    for (const f of [".golangci.yml", ".rubocop.yml", "phpstan.neon", "clippy.toml", ".swiftlintignore", ".hadolintignore"]) {
+      expect(isCheckConfigPath(f, tools)).toBe(true);
+    }
+    for (const f of ["docker-compose.yml", "config/app.yml", ".gitignore", ".dockerignore", "src/rubocop_helper.rb"]) {
+      expect(isCheckConfigPath(f, tools)).toBe(false);
+    }
+  });
+  it("eklenen dışlama ve kapatma satırı ihlal; kaynak olmayan yol ve ilgisiz satır serbest", () => {
+    const v = detectConfigWeakening(
+      [
+        { rel: ".golangci.yml", before: "linters:\n  enable:\n    - errcheck\n", after: "linters:\n  enable:\n    - errcheck\n  disable:\n    - govet\n" },
+        { rel: ".rubocop.yml", before: "AllCops:\n  NewCops: enable\n", after: "AllCops:\n  NewCops: enable\n  Exclude:\n    - 'vendor/**'\n" },
+        { rel: "phpstan.neon", before: "parameters:\n  level: 8\n", after: "parameters:\n  level: 5\n" },
+        { rel: ".swiftlintignore", before: "", after: "Sources/Legacy\n" },
+      ],
+      c,
+    );
+    expect(v.map((x) => x.file)).toEqual([".golangci.yml", "phpstan.neon", ".swiftlintignore"]);
+    expect(v[0]!.reason).toMatch(/disable/);
   });
 });

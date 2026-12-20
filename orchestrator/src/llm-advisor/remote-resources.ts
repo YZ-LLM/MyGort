@@ -11,9 +11,13 @@ import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { APPLE_GPU_SHARE, CPU_ONLY_SHARE, parseNvidiaSmi, readSystemResources, type SystemResources } from "./resources.js";
+import { APPLE_GPU_SHARE, parseNvidiaSmi, readSystemResources, type SystemResources } from "./resources.js";
 
 const execFileAsync = promisify(execFile);
+
+/** Uzak Linux'ta (ayrı ekran belleği yoksa) modele ayrılan bellek payı. Uzak makine yapay zekâ sunucusudur, belleği masaüstüyle
+ *  paylaşmaz; yerel bilgisayardaki %60 yerine %80 (Ümit 2026-12-20: "%80'e çıkar"). */
+export const REMOTE_SERVER_SHARE = 0.8;
 
 export type SshRunner = (target: string, script: string) => Promise<string>;
 
@@ -203,7 +207,7 @@ export function remoteResourcesOf(p: RemoteProbe, target: string): SystemResourc
           os: "linux",
           machine: where + " (Linux): " + cpu + cores + ", yalnız işlemci, " + gb + " GB bellek",
           totalMemoryBytes: p.mem,
-          modelMemoryBytes: Math.floor(p.mem * CPU_ONLY_SHARE),
+          modelMemoryBytes: Math.floor(p.mem * REMOTE_SERVER_SHARE),
           accelerator: "cpu",
           estimated: true,
         };
@@ -228,7 +232,7 @@ function pickDrmGpu(gpus: DrmGpu[]): DrmGpu | undefined {
 
 /**
  * SAF: NVIDIA dışı kart. Ayrı belleği olan kart (AMD/Intel Arc) o belleği kullanır. Tümleşik kart (Intel Iris Xe) sistem
- * belleğini paylaşır: model payı işlemci kuralıyla (belleğin %60'ı) aynı kalır. Ollama tümleşik GPU'yu varsayılan olarak
+ * belleğini paylaşır: model payı uzak sunucu kuralıyla (belleğin %80'i). Ollama tümleşik GPU'yu varsayılan olarak
  * kullanmaz (OLLAMA_IGPU_ENABLE=1 gerekir); bu yüzden hızlandırıcı "cpu" kalır ve özette durum yazılır.
  */
 function drmResources(p: RemoteProbe, g: DrmGpu, where: string, cpu: string, cores: string, gb: number): SystemResources {
@@ -250,7 +254,7 @@ function drmResources(p: RemoteProbe, g: DrmGpu, where: string, cpu: string, cor
     os: "linux",
     machine: where + " (Linux): " + cpu + cores + ", " + how + ", " + gb + " GB bellek",
     totalMemoryBytes: p.mem,
-    modelMemoryBytes: Math.floor(p.mem * CPU_ONLY_SHARE),
+    modelMemoryBytes: Math.floor(p.mem * REMOTE_SERVER_SHARE),
     accelerator: "cpu",
     estimated: true,
   };

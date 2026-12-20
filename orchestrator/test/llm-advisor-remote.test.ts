@@ -76,7 +76,7 @@ describe("uzak Ollama: donanım", () => {
     });
     expect(targets).toEqual(["linux-ev"]);
     expect(r).toMatchObject({ os: "linux", accelerator: "cpu", totalMemoryBytes: 33144487936, remoteOllama: true, remoteRead: true });
-    expect(r.modelMemoryBytes).toBe(Math.floor(33144487936 * 0.6));
+    expect(r.modelMemoryBytes).toBe(Math.floor(33144487936 * 0.8));
     expect(r.machine).toBe("ali-ThinkBook-14-G6-IRL (Linux): 13th Gen Intel(R) Core(TM) i7-13700H, 20 iş parçacığı, yalnız işlemci, 31 GB bellek");
   });
   it("uzak Linux, NVIDIA ekran kartı", async () => {
@@ -147,7 +147,7 @@ describe("uzak Ollama: NVIDIA dışı ekran kartları", () => {
   it("Intel Iris Xe (tümleşik): adı özette, model payı sistem belleğinin %60'ı, Ollama varsayılanı yazılır", async () => {
     const r = await probe([...base, "drm=0x8086|i915||00:02.0 VGA compatible controller: Intel Corporation Raptor Lake-P [Iris Xe Graphics] (rev 04)", "ollama_env=Environment=OLLAMA_HOST=0.0.0.0:11434"]);
     expect(r.machine).toBe("ali-ThinkBook-14-G6-IRL (Linux): 13th Gen Intel(R) Core(TM) i7-13700H, 20 iş parçacığı, Intel Iris Xe Graphics (tümleşik, sistem belleğini paylaşır; Ollama tümleşik GPU'yu varsayılan olarak kullanmaz), 31 GB bellek");
-    expect(r.modelMemoryBytes).toBe(Math.floor(33144487936 * 0.6));
+    expect(r.modelMemoryBytes).toBe(Math.floor(33144487936 * 0.8));
     expect(r.accelerator).toBe("cpu");
   });
   it("Intel Iris Xe + OLLAMA_IGPU_ENABLE=1: tümleşik GPU açık yazılır", async () => {
@@ -163,7 +163,7 @@ describe("uzak Ollama: NVIDIA dışı ekran kartları", () => {
   it("AMD tümleşik (ayrı bellek yok): sistem belleğinin %60'ı", async () => {
     const r = await probe(["os=Linux", "host=apu", "ncpu=16", "mem=" + 32 * GB, "cpu=AMD Ryzen 7", "drm=0x1002|amdgpu||05:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Phoenix1 [Radeon 780M] (rev c1)"]);
     expect(r.machine).toContain("AMD Radeon 780M (tümleşik, sistem belleğini paylaşır");
-    expect(r.modelMemoryBytes).toBe(Math.floor(32 * GB * 0.6));
+    expect(r.modelMemoryBytes).toBe(Math.floor(32 * GB * 0.8));
   });
   it("NVIDIA nvidia-smi ile öncelikli; kart yoksa yalnız işlemci", async () => {
     const nv = await probe([...base, "gpu=NVIDIA GeForce RTX 4090, 24564", "drm=0x8086|i915||00:02.0 VGA compatible controller: Intel Corporation Raptor Lake-P [Iris Xe Graphics] (rev 04)"]);

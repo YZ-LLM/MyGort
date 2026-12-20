@@ -76,6 +76,8 @@ interface Props {
   onSaveOllamaUrl?: (url: string) => void;
   llmAdvice?: LlmAdviceState;
   onRunLlmAdvisor?: () => void;
+  onPickLlmAdvice?: (phase: keyof PhaseModels, id: string | undefined) => void;
+  onApplyLlmAdvice?: () => void;
   /** Hangi sekmenin parçası çizilir: yerel sunucular, faz seçimi ya da LLM önerisi. */
   section: "local" | "phases" | "advisor";
 }
@@ -93,6 +95,8 @@ export function LocalModelsSettings({
   onSaveOllamaUrl,
   llmAdvice,
   onRunLlmAdvisor,
+  onPickLlmAdvice,
+  onApplyLlmAdvice,
 }: Props) {
   useEffect(() => {
     // Adres gelince (açılışta ve her kayıttan sonra) Ollama listesi bir kez istenir.
@@ -102,7 +106,9 @@ export function LocalModelsSettings({
   const claudeOnly = claudeModels.filter((m) => !m.id.startsWith("hf:") && !m.id.startsWith("local:"));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {section === "advisor" && onRunLlmAdvisor && <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} />}
+      {section === "advisor" && onRunLlmAdvisor && onPickLlmAdvice && onApplyLlmAdvice && (
+        <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} closedModels={claudeOnly} />
+      )}
       {section === "local" && ollamaUrl && onSaveOllamaUrl && (
         <OllamaServerCard
           url={ollamaUrl}

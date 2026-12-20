@@ -4,7 +4,8 @@
 // stdout'a NDJSON event'ler yazılır. Bu modül komut yönlendiricisi ve
 // session sahibi.
 
-import { maybeAutoRunAdvisor, runAdvisorAndSave } from "./llm-advisor/wire.js";
+import { applyAdvisorAndSave, maybeAutoRunAdvisor, runAdvisorScanAndEmit } from "./llm-advisor/wire.js";
+import { pairViolations } from "./llm-advisor/select.js";
 import { App, type IncomingCommand } from "./app.js";
 import { IpcRouter } from "./ipc-router.js";
 import {
@@ -35,9 +36,10 @@ import {
   type ApiKeys,
   type ClaudeCodeFlags,
   type SelectedModels,
+  cleanPhaseModels,
 } from "./config.js";
 import { listOllamaModels } from "./ollama.js";
-import { isRemovedMagnitudeId, localModels, type LocalModelsConfig } from "./local-models.js";
+import { isRemovedMagnitudeId, localModels, type LocalModelsConfig, type PhaseModels } from "./local-models.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
 import { readSpecForGate, saveApprovedSpec, verifyApprovedSpec } from "./phase-artifacts.js";
@@ -284,6 +286,7 @@ import {
   renderEstimateMessage,
   type PhaseEstimate,
   sharedRecordsForRun,
+  phaseOutputTokensOfIteration,
   recordRealAppVerifyDuration,
   PROCESS_STARTED_AT,
   runComparisonTable,
@@ -326,6 +329,8 @@ import {
   buildModelUpgradeAskq,
   discoverModelsViaWeb,
   isModelUpgradeAccepted,
+  knownDiscoveredModels,
+  mergeModelLists,
   verifyModelCallable,
 } from "./model-discovery.js";
 import { ensureAgentSkills } from "./skills-setup.js";
@@ -2266,6 +2271,7 @@ async function reportPhaseEstimateAtPipelineEnd(state: State, verdict: string | 
       iteration,
       actual,
       acCount: await specAcceptanceCriteriaCount(state),
+      outputTokens: phaseOutputTokensOfIteration(costs, iteration),
       nowMs: Date.now(),
     });
     await appendSharedPhaseDurations(records);
@@ -3356,12 +3362,12 @@ function emitTierUltracodeNotice(config: MyGortConfig): void {
   if (once) emitChatMessage("system", once);
 }
 
-/** Ümit 2026-12-20: LLM önerisi ilk açılışta (hiç tamamlanmadıysa) kendiliğinden, arka planda; bitince ayarlar yeniden okunur. */
+/** Ümit 2026-12-20: LLM önerisi ilk açılışta (hiç taranmadıysa) kendiliğinden taranır, arka planda; hiçbir şey indirmez. */
 let autoLlmAdvisorStarted = false;
 function startAutoLlmAdvisor(): void {
   if (autoLlmAdvisorStarted) return;
   autoLlmAdvisorStarted = true;
-  void maybeAutoRunAdvisor(emit, afterLlmAdvice).catch((e) => log.error("llm-advisor", "auto run failed", e));
+  void maybeAutoRunAdvisor(emit).catch((e) => log.error("llm-advisor", "auto run failed", e));
 }
 
 async function afterLlmAdvice(): Promise<void> {
@@ -4714,6 +4720,16 @@ async function handleSaveSelectedModels(
     // "koru" saydığı için bu AÇIK temizleme olmadan alan bir kez set edildikten sonra geri alınamazdı —
     // "boş bırakılırsa bugünkü davranış" sözü uygulanamaz kalırdı (YZLLM 2026-08-04).
     const clear: Array<keyof SelectedModels> = payload.plan_model === "" ? ["plan_model"] : [];
+    // Ümit 2026-12-20: üreten fazın modeli onu denetleyen fazın modeli olamaz; elle seçimde de kayıttan önce denetlenir.
+    const incoming = (sel as { phase_models?: PhaseModels }).phase_models;
+    if (incoming) {
+      // Kayıt faz modellerini bütünüyle değiştirir (`persistSelectedModels`): denetlenen, gelen haritanın kendisidir.
+      const violations = pairViolations(cleanPhaseModels(incoming));
+      if (violations.length > 0) {
+        emitError(`Ayarlar kaydedilmedi: üreten model kendi işini denetleyemez. ${violations.join("; ")}`, null);
+        return;
+      }
+    }
     await persistSelectedModels(sel as SelectedModels, { clear });
     if (localCfg && typeof localCfg === "object") {
       await persistLocalModelsConfig(localCfg);
@@ -4926,10 +4942,13 @@ async function handleListModels(
     if (!apiKey) {
       // API anahtarı yok (yalnız abonelik): canlı liste çekilemez → MyGort'in kendi model kataloğu gösterilir.
       // Liste boş kalsaydı yeni kullanıcı ana modeli seçemez, "hazır" duruma hiç geçemezdi.
-      log.info("orchestrator", "list_models: api key yok — yerleşik katalog", { which });
+      // Web keşfinin bulduğu güncel modeller önce (yeni çıkan model listede görünsün; Ümit 2026-12-20), katalog ardından.
+      const discovered = (await knownDiscoveredModels()).map((m) => ({ id: m.id, display_name: m.display_name, created_at: "" }));
+      const catalog = MODEL_CATALOG.map((m) => ({ id: m.id, display_name: m.label, created_at: "" }));
+      log.info("orchestrator", "list_models: api key yok — keşfedilen modeller ve yerleşik katalog", { which, discovered: discovered.length });
       emit("models_list", {
         which,
-        models: MODEL_CATALOG.map((m) => ({ id: m.id, display_name: m.label, created_at: "" })),
+        models: mergeModelLists(discovered, catalog),
         fetched_at: Date.now(),
         cached: true,
       });
@@ -14908,8 +14927,17 @@ ipcRouter.register("read_selected_models", async () => {
   await handleReadSelectedModels();
 });
 // Ümit 2026-12-20: Ayarlar → Modeller → "LLM önerisi" düğmesi.
+// LLM önerisi iki adım (Ümit 2026-12-20): tarama hiçbir şey indirmez; kullanıcı faz faz seçip onaylayınca yalnız seçilenler iner.
 ipcRouter.register("run_llm_advisor", async () => {
-  const r = await runAdvisorAndSave(emit);
+  await runAdvisorScanAndEmit(emit);
+});
+ipcRouter.register("apply_llm_advice", async (data: unknown) => {
+  const picks = (data as { picks?: unknown } | null)?.picks;
+  if (!picks || typeof picks !== "object") {
+    emit("llm_advice_result", { ok: false, error: "Seçim gelmedi" });
+    return;
+  }
+  const r = await applyAdvisorAndSave(emit, picks as PhaseModels);
   if (r) await afterLlmAdvice();
 });
 // Denetim Ajanı (YZLLM 2026-06-11): sorularla orkestratörü denetle → rapor → MyGort-içi çözülebilirler

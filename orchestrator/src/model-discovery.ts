@@ -89,6 +89,21 @@ export function lastDiscoveredModels(): readonly DiscoveredModel[] {
 }
 
 /**
+ * Anahtarsız model listesi için keşfedilen modeller (Ümit 2026-12-20: "hiçbir şeyi statik yapma"; yeni çıkan model "Bu faz için
+ * kapalı kaynak kullan" listesinde de görünsün). Bu oturumda keşif koştuysa onun sonucu, koşmadıysa son 24 saatin kaydı; ikisi
+ * de yoksa boş (çağıran yerleşik kataloğu kullanır ve bunu kaydeder). Web araması yapmaz.
+ */
+export async function knownDiscoveredModels(): Promise<readonly DiscoveredModel[]> {
+  return _lastDiscovered.length > 0 ? _lastDiscovered : ((await readDiscoveryCache()) ?? []);
+}
+
+/** SAF: keşfedilenler önce, sonra yerleşik katalogda olup keşifte olmayanlar (kimlik tekrarlanmaz). */
+export function mergeModelLists<T extends { id: string; display_name: string }>(discovered: readonly T[], catalog: readonly T[]): T[] {
+  const seen = new Set(discovered.map((m) => m.id));
+  return [...discovered, ...catalog.filter((m) => !seen.has(m.id))];
+}
+
+/**
  * Güncel modelleri web aramasıyla keşfeder. claude CLI (WebSearch/WebFetch) gerekir; yoksa/başarısızsa [] döner
  * (caller statik kataloğa düşer). API key GEREKMEZ. Tek-atış, non-blocking caller.
  */

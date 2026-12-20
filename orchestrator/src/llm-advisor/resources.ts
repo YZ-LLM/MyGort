@@ -7,7 +7,8 @@
 // görünür hata olur (kural 4); tahmin edilen değer `estimated` ile işaretlenir.
 
 import { execFile } from "node:child_process";
-import { totalmem, platform } from "node:os";
+import { availableParallelism, totalmem, platform } from "node:os";
+import { Worker } from "node:worker_threads";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -100,4 +101,40 @@ export async function readSystemResources(
 /** SAF: yük aralığına göre model için en çok ve en az bayt. */
 export function loadBandBytes(r: SystemResources): { min: number; max: number } {
   return { min: Math.floor(r.modelMemoryBytes * LOAD_BAND.min), max: Math.floor(r.modelMemoryBytes * LOAD_BAND.max) };
+}
+
+// ───────── Bellek hızı (Ümit 2026-12-20: saniyede token indirmeden tahmin edilsin) ─────────
+// Yerel modelde her token için çalışan ağırlıklar bellekten bir kez okunur; yazma hızını çoğunlukla bellek hızı belirler. Hız
+// çip tablosundan değil ölçümle bulunur (tablo yeni çipte bayatlar): her çekirdekte bir iş parçacığı 64 MB'lık iki tamponu
+// kısa süre kopyalar; okunan ve yazılan toplam bayt süreye bölünür. İşlemcinin ölçtüğü hız ekran kartının hızından düşük
+// olabilir; aradaki fark, ilk model ölçülünce düzeltme oranına girer (`speed_factor`).
+
+const BANDWIDTH_WORKER = `
+const { parentPort, workerData } = require("node:worker_threads");
+const a = Buffer.alloc(64 << 20, 1), b = Buffer.alloc(64 << 20, 2);
+a.copy(b);
+let bytes = 0;
+const start = Date.now(), end = start + workerData;
+while (Date.now() < end) { a.copy(b); bytes += a.length * 2; }
+parentPort.postMessage({ bytes, ms: Date.now() - start });
+`;
+
+/** I/O: bellek hızı, bayt/saniye (yaklaşık bir saniye sürer). Ölçülemezse görünür hata. */
+export async function measureMemoryBandwidth(durationMs = 800): Promise<number> {
+  const n = Math.max(1, Math.min(availableParallelism(), 8));
+  const results = await Promise.all(
+    Array.from(
+      { length: n },
+      () =>
+        new Promise<{ bytes: number; ms: number }>((resolve, reject) => {
+          const w = new Worker(BANDWIDTH_WORKER, { eval: true, workerData: durationMs });
+          w.once("message", (m: { bytes: number; ms: number }) => resolve(m));
+          w.once("error", reject);
+          w.once("exit", (code) => code !== 0 && reject(new Error(`bellek hızı ölçümü çıkış kodu ${code}`)));
+        }),
+    ),
+  );
+  const bps = results.reduce((s, r) => s + r.bytes / (r.ms / 1000), 0);
+  if (!Number.isFinite(bps) || bps <= 0) throw new Error("bellek hızı ölçülemedi");
+  return bps;
 }

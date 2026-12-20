@@ -78,6 +78,7 @@ export type OrchestratorEvent =
   | LlmAdviceProgressEvent
   | OllamaRestartEvent
   | LlmAdviceResultEvent
+  | LlmAdviceScanEvent
   | TechDocEvent
   | SpecReviewEvent
   | OpenProjectRequestEvent
@@ -226,8 +227,9 @@ export interface LlmAdviceProgress {
 }
 export interface LlmAdviceModel {
   id: string;
-  roles: string[];
+  phases: string[];
   tokensPerSecond: number | null;
+  estimatedTokensPerSecond: number | null;
   residentBytes: number | null;
   tools: boolean | null;
   digest?: string | null;
@@ -235,8 +237,42 @@ export interface LlmAdviceModel {
 export interface LlmAdviceResult {
   machine: string;
   assignments: Record<string, string>;
-  reasons: Record<string, string>;
   models: LlmAdviceModel[];
+  warnings: string[];
+  speedFactor: number | null;
+}
+/** Faz kartındaki bir seçenek (orkestratör llm-advisor/select.ts `PhaseOption`). */
+export interface LlmAdvicePhaseOption {
+  id: string;
+  family: string;
+  installed: boolean;
+  fileBytes: number;
+  score: number | null;
+  scoreSources: Array<{ label: string; value: number }>;
+  tokensPerSecond: number | null;
+  minutes: number | null;
+}
+export interface LlmAdvicePhase {
+  phase: keyof PhaseModels;
+  name: string;
+  description: string;
+  role: string;
+  roleLabel: string;
+  checks: Array<keyof PhaseModels>;
+  checkedBy: Array<keyof PhaseModels>;
+  outputTokens: number | null;
+  options: LlmAdvicePhaseOption[];
+}
+/** Tarama: hiçbir şey indirilmeden faz faz öneriler. */
+export interface LlmAdviceScan {
+  machine: string;
+  bandwidth: number | null;
+  speedFactor: number;
+  speedFactorMeasured: boolean;
+  phases: LlmAdvicePhase[];
+  picks: PhaseModels;
+  rankingErrors: Record<string, string>;
+  rankingEmpty: boolean;
   warnings: string[];
 }
 /** LLM önerisi bağlamı değiştirdi; arayüz Tauri `restart_ollama` komutunu çağırır. */
@@ -248,6 +284,10 @@ export interface OllamaRestartEvent {
 export interface LlmAdviceProgressEvent {
   kind: "llm_advice_progress";
   data: LlmAdviceProgress;
+}
+export interface LlmAdviceScanEvent {
+  kind: "llm_advice_scan";
+  data: { ok: true; scan: LlmAdviceScan } | { ok: false; error: string };
 }
 export interface LlmAdviceResultEvent {
   kind: "llm_advice_result";
@@ -796,5 +836,6 @@ export type OrchestratorCommand =
   | { kind: "save_ollama_url"; data: { url: string } }
   | { kind: "list_ollama_models"; data: { url: string } }
   | { kind: "run_llm_advisor" }
+  | { kind: "apply_llm_advice"; data: { picks: PhaseModels } }
   | { kind: "run_context_trim_doctor" }
   | { kind: "start_quality_audit"; data: { questions: string } };

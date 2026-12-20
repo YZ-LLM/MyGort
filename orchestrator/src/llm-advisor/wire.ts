@@ -6,10 +6,20 @@ import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { persistLlmAdvisorState, persistSelectedModels, readLlmAdvisorState, readSelectedModels, type SelectedModels } from "../config.js";
+import { readSharedPhaseDurations } from "../cost-forecast.js";
 import { emitChatMessage } from "../ipc.js";
 import { log } from "../logger.js";
 import { globalConfigDir } from "../paths.js";
-import { contextTokensOf, getActiveLocalModelsConfig, isLocalModel, localModels, makeLocalAnthropicClient, MODEL_USING_PHASE_KEYS, type PhaseModels } from "../local-models.js";
+import {
+  contextTokensOf,
+  getActiveLocalModelsConfig,
+  isLocalModel,
+  localModels,
+  makeLocalAnthropicClient,
+  MODEL_USING_PHASE_KEYS,
+  type ModelUsingPhaseKey,
+  type PhaseModels,
+} from "../local-models.js";
 import {
   getActiveOllamaUrl,
   listOllamaModels,
@@ -22,8 +32,10 @@ import {
 import { hfCandidates } from "./candidates.js";
 import { defaultMaximizeDeps, maximizeMachine } from "./maximize.js";
 import { shapeFromMetadata } from "./memory.js";
-import { readSystemResources } from "./resources.js";
-import { runLlmAdvisor, type AdvisorDeps, type AdvisorProgress, type AdvisorResult } from "./run.js";
+import { fetchRanking } from "./ranking.js";
+import { measureMemoryBandwidth, readSystemResources } from "./resources.js";
+import { applyAdvisorPicks, runAdvisorScan, type AdvisorDeps, type AdvisorProgress, type AdvisorResult, type AdvisorScan } from "./run.js";
+import { median, pairViolations } from "./select.js";
 
 /** Araç denemesinin aracı: modelin bunu doğru adla ve doğru girdiyle çağırması beklenir. */
 export const PROBE_TOOL = {
@@ -57,7 +69,14 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
         await new Promise((res) => setTimeout(res, 2000));
       }
     },
-    hfCandidates: (band, mem, ctx) => hfCandidates(fetch, band, mem, ctx),
+    measureBandwidth: () => measureMemoryBandwidth(),
+    fetchRanking: () => fetchRanking(),
+    speedFactor: async (machine) => {
+      const f = (await readLlmAdvisorState()).speed_factor;
+      return f && f.machine === machine && f.factor > 0 ? f.factor : null;
+    },
+    phaseOutputTokens: async () => phaseOutputTokensFrom(await readSharedPhaseDurations()),
+    hfCandidates: (band, mem, ctx, ranked) => hfCandidates(fetch, band, mem, ctx, new Date(), ranked),
     installedInfo: async (model) => {
       const r = await ollamaModelInfo(url(), model);
       return { shape: r?.info ? shapeFromMetadata(r.info) : null, template: r?.template ?? null };
@@ -146,47 +165,119 @@ export function versionChanges(previous: Readonly<Record<string, string>>, model
     .map((m) => `${m.id}: sürüm değişti (${previous[m.id]!.slice(0, 12)} → ${m.digest!.slice(0, 12)}); davranışı eskisinden farklı olabilir`);
 }
 
-/**
- * I/O: tek koşu (aynı anda öteki pencerede koşuyorsa görünür hata). Başarıda ayarlar ve durum kaydedilir; hata olursa hiçbir
- * ayar değişmez.
- */
-export async function runAdvisorAndSave(
-  emit: (kind: string, data: unknown) => void,
-  deps: AdvisorDeps = defaultAdvisorDeps(
-    (p) => {
-      emit("llm_advice_progress", p);
-      // Ayarlar kapalıyken de görünsün (ilk açılış): yüzdesiz adım satırları sohbete de yazılır.
-      // İndirme satırları (katman katman) sohbete yazılmaz; yalnız bitince bir satır.
-      if (p.percent === undefined && (p.stage !== "download" || p.message.endsWith(": success"))) emitChatMessage("system", `🧭 LLM önerisi: ${p.message}`);
-    },
-    // Ollama'yı Rust kabuğu başlattığı için yeniden başlatmayı arayüz ister (Tauri `restart_ollama`).
-    () => emit("ollama_restart", {}),
-  ),
-): Promise<AdvisorResult | null> {
+/** SAF: ortak kayıttan faz başına bir işte üretilen tokenin ortancası (kaydı olmayan faz yok). */
+export function phaseOutputTokensFrom(rows: ReadonlyArray<{ phase: number; output_tokens?: number }>): Partial<Record<ModelUsingPhaseKey, number>> {
+  const out: Partial<Record<ModelUsingPhaseKey, number>> = {};
+  for (const k of MODEL_USING_PHASE_KEYS) {
+    const m = median(rows.filter((r) => String(r.phase) === k && typeof r.output_tokens === "number" && r.output_tokens > 0).map((r) => r.output_tokens!));
+    if (m !== null) out[k] = Math.round(m);
+  }
+  return out;
+}
+
+/** Arayüze giden tarama (adaylar ve iç alanlar arka uçta kalır). */
+export type PublicAdvisorScan = Omit<AdvisorScan, "candidates" | "context" | "applyContext" | "modelMemoryBytes">;
+
+export function publicScan(scan: AdvisorScan): PublicAdvisorScan {
+  const { candidates: _c, context: _x, applyContext: _a, modelMemoryBytes: _m, ...rest } = scan;
+  void _c, _x, _a, _m;
+  return rest;
+}
+
+/** Son tarama: uygulama adımı aynı adayları kullanır (uygulama yeniden başlarsa tarama yeniden istenir). */
+let lastScan: AdvisorScan | null = null;
+
+const chatProgress = (emit: (kind: string, data: unknown) => void) => (p: AdvisorProgress) => {
+  emit("llm_advice_progress", p);
+  // Ayarlar kapalıyken de görünsün (ilk açılış): yüzdesiz adım satırları sohbete de yazılır.
+  // İndirme satırları (katman katman) sohbete yazılmaz; yalnız bitince bir satır.
+  if (p.percent === undefined && (p.stage !== "download" || p.message.endsWith(": success"))) emitChatMessage("system", `🧭 LLM önerisi: ${p.message}`);
+};
+
+const depsFor = (emit: (kind: string, data: unknown) => void): AdvisorDeps =>
+  // Ollama'yı Rust kabuğu başlattığı için yeniden başlatmayı arayüz ister (Tauri `restart_ollama`).
+  defaultAdvisorDeps(chatProgress(emit), () => emit("ollama_restart", {}));
+
+async function withLock<T>(emit: (kind: string, data: unknown) => void, resultKind: string, run: () => Promise<T>): Promise<T | null> {
   await fs.mkdir(globalConfigDir(), { recursive: true });
   if (!(await acquireAdvisorLock())) {
-    emit("llm_advice_result", { ok: false, error: "LLM önerisi başka bir MyGort penceresinde zaten çalışıyor" });
+    emit(resultKind, { ok: false, error: "LLM önerisi başka bir MyGort penceresinde zaten çalışıyor" });
     return null;
   }
   try {
-    const previous = (await readLlmAdvisorState()).models ?? {};
-    const result = await runLlmAdvisor(deps);
-    result.warnings.push(...versionChanges(previous, result.models));
-    await persistSelectedModels(settingsPatchFrom(result.assignments) as SelectedModels);
-    const versions = Object.fromEntries(result.models.filter((m) => m.digest !== null).map((m) => [m.id, m.digest!]));
-    await persistLlmAdvisorState({ completed_at: new Date().toISOString(), machine: result.machine, models: { ...previous, ...versions } });
-    emit("llm_advice_result", { ok: true, result });
-    emitChatMessage("system", `🧭 LLM önerisi tamamlandı: ${result.models.map((m) => m.id).join(", ")}. Ayarlar → Modeller'den değiştirebilirsin.`);
-    return result;
-  } catch (e) {
-    const error = e instanceof Error ? e.message : String(e);
-    log.error("llm-advisor", "failed", { error });
-    emit("llm_advice_result", { ok: false, error });
-    emitChatMessage("system", `❌ LLM önerisi durdu, ayarlar değişmedi: ${error}`);
-    return null;
+    return await run();
   } finally {
     await fs.rm(lockPath(), { force: true });
   }
+}
+
+/** I/O: tarama (hiçbir şey indirmez) ve faz faz önerilerin arayüze gönderilmesi. */
+export async function runAdvisorScanAndEmit(emit: (kind: string, data: unknown) => void, deps: AdvisorDeps = depsFor(emit)): Promise<AdvisorScan | null> {
+  return withLock(emit, "llm_advice_scan", async () => {
+    try {
+      const scan = await runAdvisorScan(deps);
+      lastScan = scan;
+      await persistLlmAdvisorState({ scanned_at: new Date().toISOString(), machine: scan.machine });
+      emit("llm_advice_scan", { ok: true, scan: publicScan(scan) });
+      emitChatMessage("system", "🧭 LLM önerisi hazır: her faz için önerilen modeller Ayarlar → Modeller → LLM önerisi'nde. Seçtiğin modeller indirilir.");
+      return scan;
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      log.error("llm-advisor", "scan failed", { error });
+      emit("llm_advice_scan", { ok: false, error });
+      emitChatMessage("system", `❌ LLM önerisi durdu, ayarlar değişmedi: ${error}`);
+      return null;
+    }
+  });
+}
+
+/**
+ * I/O: kullanıcının seçimini uygular ve kaydeder. Kural, kayıttan önce kaydın son hâline (eski ayar + yeni seçim) bir kez daha
+ * uygulanır: yüklenemeyen modelin fazında kalan eski ayar yeni seçimle çakışırsa ayarlar kaydedilmez.
+ */
+export async function applyAdvisorAndSave(
+  emit: (kind: string, data: unknown) => void,
+  picks: PhaseModels,
+  deps: AdvisorDeps = depsFor(emit),
+  scan: AdvisorScan | null = lastScan,
+): Promise<AdvisorResult | null> {
+  if (!scan) {
+    emit("llm_advice_result", { ok: false, error: "Önce LLM önerisini başlat (tarama yok ya da uygulama yeniden başladı)" });
+    return null;
+  }
+  return withLock(emit, "llm_advice_result", async () => {
+    try {
+      const previous = await readLlmAdvisorState();
+      const result = await applyAdvisorPicks(deps, scan, picks);
+      const after = await deps.listInstalled();
+      const digests = new Map(after.ok ? after.models.map((m) => [m.name, m.digest ?? null] as const) : []);
+      for (const m of result.models) m.digest = digests.get(m.id) ?? null;
+      result.warnings.push(...versionChanges(previous.models ?? {}, result.models));
+      const patch = settingsPatchFrom(result.assignments);
+      // Kayıt faz modellerini bütünüyle değiştirir: atanmayan fazın (yüklenemeyen model) eski ayarı burada korunur.
+      const current = (await readSelectedModels())?.phase_models ?? {};
+      patch.phase_models = { ...current, ...patch.phase_models };
+      const violations = pairViolations(patch.phase_models);
+      if (violations.length > 0) throw new Error(`Kaydın son hâli kuralı çiğniyor, ayarlar kaydedilmedi: ${violations.join("; ")}`);
+      await persistSelectedModels(patch as SelectedModels);
+      const versions = Object.fromEntries(result.models.filter((m) => m.digest !== null).map((m) => [m.id, m.digest!]));
+      await persistLlmAdvisorState({
+        completed_at: new Date().toISOString(),
+        machine: result.machine,
+        models: { ...(previous.models ?? {}), ...versions },
+        ...(result.speedFactor !== null ? { speed_factor: { machine: result.machine, factor: result.speedFactor } } : {}),
+      });
+      emit("llm_advice_result", { ok: true, result });
+      emitChatMessage("system", `🧭 LLM önerisi kaydedildi: ${result.models.map((m) => m.id).join(", ") || "yalnız kapalı modeller"}. Ayarlar → Modeller'den değiştirebilirsin.`);
+      return result;
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      log.error("llm-advisor", "apply failed", { error });
+      emit("llm_advice_result", { ok: false, error });
+      emitChatMessage("system", `❌ LLM önerisi durdu, ayarlar değişmedi: ${error}`);
+      return null;
+    }
+  });
 }
 
 /** SAF: kullanıcı yerel modelleri zaten kendisi ayarlamış mı (Ollama kimliği herhangi bir alanda). */
@@ -197,13 +288,13 @@ export function hasLocalSetup(sel: Partial<SelectedModels> | null): boolean {
 }
 
 /**
- * I/O: ilk açılışta kendiliğinden başlat: öneri hiç tamamlanmadıysa ve kullanıcı yerel modelleri kendisi ayarlamadıysa
- * (kendi ayarının üstüne yazılmasın; düğme her zaman çalışır).
+ * I/O: ilk açılışta kendiliğinden tarama (bir kez): öneri hiç taranmadıysa ve kullanıcı yerel modelleri kendisi ayarlamadıysa.
+ * Tarama hiçbir şey indirmez; seçim ve indirme kullanıcının onayıyla olur.
  */
-export async function maybeAutoRunAdvisor(emit: (kind: string, data: unknown) => void, onDone: () => Promise<void>): Promise<void> {
-  if ((await readLlmAdvisorState()).completed_at) return;
+export async function maybeAutoRunAdvisor(emit: (kind: string, data: unknown) => void): Promise<void> {
+  const st = await readLlmAdvisorState();
+  if (st.completed_at || st.scanned_at) return;
   if (hasLocalSetup(await readSelectedModels())) return;
-  emit("llm_advice_progress", { stage: "resources", message: "İlk açılış: bu bilgisayara uygun yerel modeller seçiliyor" });
-  const r = await runAdvisorAndSave(emit);
-  if (r) await onDone();
+  emit("llm_advice_progress", { stage: "resources", message: "İlk açılış: bu bilgisayar taranıyor (hiçbir şey indirilmez)" });
+  await runAdvisorScanAndEmit(emit);
 }

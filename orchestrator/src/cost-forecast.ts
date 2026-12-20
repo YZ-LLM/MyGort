@@ -117,6 +117,8 @@ export interface SharedPhaseDuration {
   duration_ms: number;
   /** Kabul ölçütü sayısı (Faz 8 tahminini orantılamak için; biliniyorsa). */
   ac_count?: number;
+  /** Fazın ürettiği token (LLM önerisi yerel modelin süresini bundan hesaplar; Ümit 2026-12-20). Eski satırlarda yok. */
+  output_tokens?: number;
   // Prompt 211: Faz 3 planı için yazılan `tier`, `effort`, `first_pass` alanları kaldırıldı (okuyanı yalnız plandı). Eski
   // satırlarda dururlarsa okunurken yok sayılır.
 }
@@ -134,6 +136,17 @@ export const ESTIMATE_PHASES: readonly number[] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 1
 
 /** Prompt 280: bu MyGort sürecinin başlangıcı. Sürdürülen işte (önceki süreç kesildi) süre tablosu yalnız bu koşuyu sayar. */
 export const PROCESS_STARTED_AT = Date.now();
+
+/** SAF: bir yinelemede fazların ürettiği token (aynı fazın girişleri toplanır). */
+export function phaseOutputTokensOfIteration(costs: readonly CostRecord[], iteration: number): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const c of costs) {
+    if (c.iteration !== iteration || typeof c.output_tokens !== "number") continue;
+    const phase = Number(c.phase);
+    out.set(phase, (out.get(phase) ?? 0) + c.output_tokens);
+  }
+  return out;
+}
 
 /** SAF: bir yinelemedeki faz süreleri (aynı fazın birden çok girişi toplanır); prompt 280: `sinceTs` verilirse yalnız o andan sonra yazılan kayıtlar. */
 export function phaseDurationsOfIteration(costs: readonly CostRecord[], iteration: number, sinceTs = 0): Map<number, number> {
@@ -359,6 +372,8 @@ export function sharedRecordsForRun(input: {
   iteration: number;
   actual: ReadonlyMap<number, number>;
   acCount?: number;
+  /** Faz → o koşuda üretilen token (`phaseOutputTokensOfIteration`). */
+  outputTokens?: ReadonlyMap<number, number>;
   nowMs: number;
 }): SharedPhaseDuration[] {
   if (input.verdict !== "PASS") return [];
@@ -374,6 +389,7 @@ export function sharedRecordsForRun(input: {
       phase,
       duration_ms: d,
       ...(phase === 8 && input.acCount && input.acCount > 0 ? { ac_count: input.acCount } : {}),
+      ...((input.outputTokens?.get(phase) ?? 0) > 0 ? { output_tokens: input.outputTokens!.get(phase)! } : {}),
     });
   }
   return out;

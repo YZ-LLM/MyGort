@@ -121,6 +121,8 @@ interface Props {
   /** Ümit 2026-12-20: LLM önerisinin durumu ve düğmesi. */
   llmAdvice?: LlmAdviceState;
   onRunLlmAdvisor?: () => void;
+  onPickLlmAdvice?: (phase: keyof PhaseModels, id: string | undefined) => void;
+  onApplyLlmAdvice?: () => void;
   onSaveOllamaUrl?: (url: string) => void;
   onListOllamaModels?: (url: string) => void;
   /** v15.8 (2026-05-30): Main model efor seçimi (CLI backend için). */
@@ -237,7 +239,7 @@ export function Settings({
   onSaveFeatures,
   onRunContextTrim,
   ollamaUrl,
-  ollamaModels, llmAdvice, onRunLlmAdvisor,
+  ollamaModels, llmAdvice, onRunLlmAdvisor, onPickLlmAdvice, onApplyLlmAdvice,
   onSaveOllamaUrl,
   onListOllamaModels,
   effort,
@@ -690,7 +692,7 @@ export function Settings({
                   1 saat: Claude'a tekrar gönderilen ortak metin daha uzun saklanır; uzun koşularda daha ucuzdur.
                 </p>
               </div>)}
-              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} />}
+              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onPickLlmAdvice={onPickLlmAdvice} onApplyLlmAdvice={onApplyLlmAdvice} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} />}
               {/* LLM önerisi ayarları kendisi yazar; o sekmede kaydet düğmesi eski seçimi geri yazmasın. */}
               {tab !== "advisor" && <button
                 type="button"

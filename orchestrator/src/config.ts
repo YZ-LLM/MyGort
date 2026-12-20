@@ -424,9 +424,16 @@ export interface ConfigFile {
 
 export interface LlmAdvisorState {
   completed_at?: string;
+  /** Son tarama (ilk açılışta kendiliğinden tarama bir kez yapılır; seçim kullanıcıda). */
+  scanned_at?: string;
   machine?: string;
   /** Model → indirilen sürüm (Ollama dosya özeti). */
   models?: Record<string, string>;
+  /**
+   * Hız tahmininin düzeltme oranı: ölçülen hız ÷ (bellek hızı ÷ token başına bayt). İlk değer 0,7 (Ümit 2026-12-20); bir model
+   * indirilip ölçülünce bu makinenin gerçek oranı yazılır. `machine` değişirse eski oran kullanılmaz.
+   */
+  speed_factor?: { machine: string; factor: number };
 }
 
 interface SecretsFile {

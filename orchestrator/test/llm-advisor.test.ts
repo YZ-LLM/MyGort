@@ -14,9 +14,19 @@ import {
   type Candidate,
 } from "../src/llm-advisor/candidates.js";
 import { kvCacheBytes, parseGgufMetadata, RUNTIME_OVERHEAD_BYTES, shapeFromMetadata, type LayerShape, type ModelShape } from "../src/llm-advisor/memory.js";
-import { allRoles, candidatePool, familyOf, REVIEWER_PHASES, selectByRules } from "../src/llm-advisor/select.js";
-import { runLlmAdvisor, type AdvisorDeps } from "../src/llm-advisor/run.js";
-import { acquireAdvisorLock, checkToolProbe, hasLocalSetup, settingsPatchFrom, versionChanges } from "../src/llm-advisor/wire.js";
+import {
+  bytesPerToken,
+  CHECKS,
+  defaultPicks,
+  estimateTokensPerSecond,
+  familyOfId,
+  pairViolations,
+  PHASES,
+  suggestPhases,
+} from "../src/llm-advisor/select.js";
+import { applyAdvisorPicks, rankedNamesOf, runAdvisorScan, type AdvisorDeps } from "../src/llm-advisor/run.js";
+import type { RankingData } from "../src/llm-advisor/ranking.js";
+import { acquireAdvisorLock, checkToolProbe, hasLocalSetup, phaseOutputTokensFrom, settingsPatchFrom, versionChanges } from "../src/llm-advisor/wire.js";
 import { listOllamaModels } from "../src/ollama.js";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -281,42 +291,97 @@ const cand = (id: string, o: Partial<Candidate> = {}): Candidate => ({
   ...o,
 });
 
-describe("kurallı seçim", () => {
-  it("yazan: yük aralığındaki en büyük; inceleyen: farklı aileden en büyük; tercüman: en küçük", () => {
-    const sel = selectByRules([
-      cand("gemma-12b", { baseModel: "google/gemma-4-12b", totalParamsB: 12, loadShare: 0.7, fileBytes: 7 * GB }),
-      cand("gemma-9b", { baseModel: "google/gemma-4-9b", totalParamsB: 9, loadShare: 0.65, fileBytes: 6 * GB }),
-      cand("qwen-9b", { baseModel: "Qwen/Qwen3.5-9B", totalParamsB: 9, loadShare: 0.62, fileBytes: 6 * GB }),
-      cand("qwen-4b", { baseModel: "Qwen/Qwen3.5-4B", totalParamsB: 4, loadShare: 0.3, fileBytes: 3 * GB }),
-      cand("tiny-1b", { baseModel: "Qwen/Qwen3.5-1B", totalParamsB: 1, loadShare: 0.1, fileBytes: 1 * GB }),
-    ])!;
-    expect(sel.assignments["phase:8"]).toBe("gemma-12b");
-    expect(sel.assignments.main).toBe("gemma-12b");
-    expect(sel.assignments["tier:strong"]).toBe("gemma-12b");
-    for (const k of REVIEWER_PHASES) expect(sel.assignments[`phase:${k}`]).toBe("qwen-9b");
-    expect(sel.assignments.translator).toBe("qwen-4b");
-    expect(Object.keys(sel.assignments).sort()).toEqual(allRoles().sort());
-    expect(sel.reasons["qwen-9b"]).toMatch(/farklı aileden/);
+const GEMMA = "hf.co/x/Gemma-4-12B-GGUF:Q4_K_M";
+const QWEN = "qwen3.5:9b";
+const gemma = () => cand(GEMMA, { repo: "x/Gemma-4-12B-GGUF", fileBytes: 7 * GB, totalParamsB: 12, loadShare: 0.7 });
+const qwen = () => cand(QWEN, { repo: QWEN, source: "installed", fileBytes: 6 * GB, totalParamsB: 9, loadShare: 0.6 });
+const EMPTY_RANKING: RankingData = { metrics: [], errors: {} };
+/** Genel zekâ endeksinde verilen adlar (puanı olmayan model listeye girmez); sıra = puan sırası. */
+const intel = (...names: string[]): RankingData => ({
+  metrics: [{ id: "aa.intelligence", label: "AA · genel zekâ", higherIsBetter: true, rows: names.map((name, i) => ({ name, score: 100 - i })) }],
+  errors: {},
+});
+const RANK = intel("Gemma 4 12B", "Qwen3.5 9B");
+const L = (id: string) => "ollama:" + id;
+
+describe("kural: üreten model kendi işini denetleyemez", () => {
+  it("aynı model ya da iki yerel modelin aynı ailesi çiğner; kapalıda farklı model yeter", () => {
+    expect(pairViolations({ "8": L(GEMMA), "9": L(GEMMA) })).toHaveLength(1);
+    expect(pairViolations({ "8": L(GEMMA), "9": L("hf.co/y/gemma-4-4b-it-GGUF:Q6_K") })[0]).toMatch(/ikisi de gemma ailesinden/);
+    expect(pairViolations({ "8": L(GEMMA), "9": L(QWEN) })).toEqual([]);
+    expect(pairViolations({ "8": "claude-opus-5-5", "9": "claude-sonnet-5-5" })).toEqual([]);
+    expect(pairViolations({ "8": "claude-opus-5-5", "9": "claude-opus-5-5" })[0]).toMatch(/Faz 9 \(Risk İncelemesi\), Faz 8/);
+    expect(pairViolations({ "8": L(GEMMA), "9": "claude-opus-5-5" })).toEqual([]);
+    // Denetim ilişkisi olmayan fazlar aynı modeli kullanabilir.
+    expect(pairViolations({ "8": L(GEMMA), "4": L(GEMMA), "1": L(QWEN), "3": L(QWEN) })).toEqual([]);
   });
-  it("aralıkta aday yoksa sığan en büyük yazar; farklı aile yoksa yazandan farklı inceler; tek aday her şeyi yapar", () => {
-    const a = selectByRules([cand("g-12b", { baseModel: "google/gemma-4-12b", totalParamsB: 12, loadShare: 0.5 }), cand("g-4b", { baseModel: "google/gemma-4-4b", totalParamsB: 4, loadShare: 0.3 })])!;
-    expect(a.assignments["phase:8"]).toBe("g-12b");
-    expect(a.assignments["phase:9"]).toBe("g-4b");
-    expect(a.reasons["g-4b"]).toMatch(/farklı aile yok/);
-    const one = selectByRules([cand("only")])!;
-    expect(new Set(Object.values(one.assignments))).toEqual(new Set(["only"]));
-    expect(selectByRules([])).toBeNull();
+  it("aile kimlikten: yerelde ad parçasının ilk kelimesi, kapalıda kimliğin kendisi", () => {
+    expect(familyOfId(L(GEMMA))).toBe("gemma");
+    expect(familyOfId(L(QWEN))).toBe("qwen");
+    expect(familyOfId("claude-opus-5-5")).toBe("claude-opus-5-5");
   });
-  it("aile taban modelden, yoksa depo adından", () => {
-    expect(familyOf(cand("x", { baseModel: "google/gemma-4-12b-it" }))).toBe("gemma");
-    expect(familyOf(cand("unsloth/Qwen3.5-9B-GGUF", { baseModel: null }))).toBe("qwen");
+  it("hiçbir faz hem üretici hem denetleyici değil: kural iki farklı modelle her zaman sağlanabilir", () => {
+    const checkers = new Set(Object.keys(CHECKS));
+    const producers = new Set(Object.values(CHECKS).flat());
+    expect([...checkers].filter((c) => producers.has(c as never))).toEqual([]);
+    for (const k of Object.keys(PHASES)) expect(PHASES[k as keyof typeof PHASES].description.length).toBeGreaterThan(0);
   });
-  it("havuz: kurulular önce, sonra en çok indirilenler, tavanla", () => {
-    const many = Array.from({ length: 30 }, (_, i) => cand("h" + i, { downloads: i }));
-    const got = candidatePool([...many, cand("inst", { source: "installed" })]);
-    expect(got).toHaveLength(16);
-    expect(got[0]!.id).toBe("inst");
-    expect(got[1]!.id).toBe("h29");
+  it("başlangıç seçimi kuralı çiğnemez: üreticiler bir aile, denetleyiciler öteki", () => {
+    const phases = suggestPhases({ candidates: [gemma(), qwen()], ranking: RANK, bandwidth: null, factor: 0.7, outputTokens: {} });
+    const picks = defaultPicks(phases);
+    expect(pairViolations(picks)).toEqual([]);
+    expect(picks["8"]).toBe(L(GEMMA));
+    expect(picks["9"]).toBe(L(QWEN));
+    expect(picks["2"]).not.toBe(picks["1"]);
+  });
+  it("tek aile varsa denetleyen fazlar boş kalır (arayüz kapalı kaynağı önerir); boş seçim kuralı çiğnemez", () => {
+    const phases = suggestPhases({ candidates: [gemma()], ranking: RANK, bandwidth: null, factor: 0.7, outputTokens: {} });
+    const picks = defaultPicks(phases);
+    expect(picks["8"]).toBe(L(GEMMA));
+    expect(picks["9"]).toBeUndefined();
+    expect(pairViolations(picks)).toEqual([]);
+  });
+});
+
+describe("faz önerileri", () => {
+  it("rol puanı sıralamadan; role özel ölçü yoksa genel zekâ; hiç puanı olmayan listeye girmez; puanın kaynağı yazılır", () => {
+    const ranking: RankingData = {
+      metrics: [
+        { id: "aa.frontiercode", label: "FC", higherIsBetter: true, rows: [{ name: "Qwen3.5 9B", score: 0.4 }, { name: "Other", score: 0.2 }] },
+        { id: "aa.intelligence", label: "GZ", higherIsBetter: true, rows: [{ name: "Gemma 4 12B", score: 30 }, { name: "X", score: 40 }] },
+      ],
+      errors: {},
+    };
+    const phases = suggestPhases({ candidates: [gemma(), qwen(), cand("hf.co/z/Unknown-7B-GGUF:Q4_K_M")], ranking, bandwidth: null, factor: 0.7, outputTokens: {} });
+    const p8 = phases.find((p) => p.phase === "8")!;
+    expect(p8.options[0]!.id).toBe(L(QWEN));
+    expect(p8.options[0]!.score).toBe(1);
+    expect(p8.options[0]!.scoreSources).toEqual([{ label: "FC", value: 0.4 }]);
+    expect(p8.options[1]!.id).toBe(L(GEMMA));
+    expect(p8.options[1]!.scoreSources).toEqual([{ label: "GZ", value: 30 }]);
+    expect(p8.options).toHaveLength(2);
+  });
+  it("saniyede token = bellek hızı × oran ÷ token başına bayt; MoE'de çalışan pay; süre = token ÷ hız", () => {
+    expect(bytesPerToken({ fileBytes: 20 * GB, totalParamsB: 35, activeParamsB: 3.5 })).toBeCloseTo(2 * GB);
+    expect(estimateTokensPerSecond({ fileBytes: 10e9, totalParamsB: 12, activeParamsB: null }, 400e9, 0.7)).toBeCloseTo(28);
+    expect(estimateTokensPerSecond({ fileBytes: 10e9, totalParamsB: 12, activeParamsB: null }, null, 0.7)).toBeNull();
+    const phases = suggestPhases({ candidates: [cand("m", { fileBytes: 10e9, totalParamsB: 12 })], ranking: intel("m"), bandwidth: 400e9, factor: 0.7, outputTokens: { "8": 16800 } });
+    const o = phases.find((p) => p.phase === "8")!.options[0]!;
+    expect(o.minutes).toBeCloseTo(16800 / 28 / 60);
+    expect(phases.find((p) => p.phase === "11")!.options[0]!.minutes).toBeNull();
+  });
+  it("seçenekler önce her ailenin en iyisi (denetleyen faza çakışmayan seçenek kalır)", () => {
+    const many = [1, 2, 3, 4, 5, 6].map((i) => cand(`hf.co/x/Gemma-${i}B-GGUF:Q4_K_M`, { totalParamsB: 20 - i }));
+    const phases = suggestPhases({ candidates: [...many, qwen()], ranking: intel(...[1, 2, 3, 4, 5, 6].map((i) => `Gemma ${i}B`), "Qwen3.5 9B"), bandwidth: null, factor: 0.7, outputTokens: {} });
+    expect(phases.find((p) => p.phase === "9")!.options.map((o) => o.family)).toContain("qwen");
+  });
+  it("sıralamadan aramaya giden adlar: her ölçünün ilk 15'i, yönüne göre", () => {
+    const names = rankedNamesOf({
+      metrics: [{ id: "h", label: "", higherIsBetter: false, rows: Array.from({ length: 20 }, (_, i) => ({ name: "m" + i, score: i })) }],
+      errors: {},
+    });
+    expect(names).toHaveLength(15);
+    expect(names[0]).toBe("m0");
   });
 });
 
@@ -325,6 +390,10 @@ function fakeDeps(o: Partial<AdvisorDeps> & { installed?: Array<{ name: string; 
   const res: SystemResources = { os: "darwin", machine: "Apple M5, 16 GB", totalMemoryBytes: 16 * GB, modelMemoryBytes: 11.2 * GB, accelerator: "apple-gpu", estimated: true };
   const deps: AdvisorDeps = {
     readResources: async () => res,
+    measureBandwidth: async () => 150e9,
+    fetchRanking: async () => RANK,
+    speedFactor: async () => null,
+    phaseOutputTokens: async () => ({}),
     listInstalled: async () => ({ ok: true, models: o.installed ?? [] }),
     hfCandidates: async () => ({ candidates: o.hf ?? [], dropped: [] }),
     // 4 KV başı: 16K bağlamda 1 GB; 6 GB'lık kurulu model 8,4 GB sınırına sığar.
@@ -346,63 +415,117 @@ function fakeDeps(o: Partial<AdvisorDeps> & { installed?: Array<{ name: string; 
   return { deps, log, res };
 }
 
-/** Yazan V2 (büyük, aralıkta), inceleyen ve tercüman kurulu qwen. */
-const V2 = "hf.co/x/V2-12B-GGUF:Q4_K_M";
-const v2 = () => cand(V2, { fileBytes: 7 * GB, totalParamsB: 12, loadShare: 0.7, baseModel: "google/gemma-4-12b" });
-
 describe("akış", () => {
-  it("roller kurallarla; yeni model indirilir ve ölçülür; seçim için model indirilmez ya da çağrılmaz", async () => {
-    const { deps, log } = fakeDeps({ installed: [{ name: "qwen:q6", size: 6 * GB }], hf: [v2()] });
-    const r = await runLlmAdvisor(deps);
-    expect(log.filter((l) => l.startsWith("pull:"))).toEqual(["pull:" + V2]);
-    expect(r.assignments["phase:8"]).toBe("ollama:" + V2);
-    expect(r.assignments["phase:9"]).toBe("ollama:qwen:q6");
-    expect(r.assignments.translator).toBe("ollama:qwen:q6");
-    expect(r.models.every((m) => m.tokensPerSecond === 14)).toBe(true);
+  it("tarama hiçbir şey indirmez ya da ölçmez; kuralı çiğnemeyen başlangıç seçimi ve hız tahmini verir", async () => {
+    const { deps, log } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }], hf: [gemma()] });
+    const scan = await runAdvisorScan(deps);
+    expect(log).toEqual([]);
+    expect(pairViolations(scan.picks)).toEqual([]);
+    expect(scan.speedFactor).toBe(0.7);
+    expect(scan.speedFactorMeasured).toBe(false);
+    expect(scan.phases.find((p) => p.phase === "8")!.options[0]!.tokensPerSecond).toBeCloseTo((150e9 * 0.7) / (7 * GB));
+    // Kayıt olmayan fazda başlangıç değeri, kayıt olanda kullanıcının kendi ortancası.
+    expect(scan.phases.find((p) => p.phase === "8")!.outputTokens).toBe(15247);
   });
-  it("kurulu model yoksa da seçim anında; yalnız seçilenler indirilir", async () => {
-    const hf = [cand("hf.co/a/B-9B-GGUF:Q6_K", { loadShare: 0.65, baseModel: "Qwen/Qwen3.5-9B" }), cand("hf.co/a/C-12B-GGUF:Q4_K_M", { loadShare: 0.72, totalParamsB: 12, baseModel: "google/gemma-4-12b" })];
-    const { deps, log } = fakeDeps({ hf });
-    const r = await runLlmAdvisor(deps);
-    expect(r.assignments["phase:8"]).toBe("ollama:hf.co/a/C-12B-GGUF:Q4_K_M");
-    expect(r.assignments["phase:9"]).toBe("ollama:hf.co/a/B-9B-GGUF:Q6_K");
-    expect(log.filter((l) => l.startsWith("pull:"))).toHaveLength(2);
+  it("kullanıcının kendi kaydı ve ölçülmüş oran taramaya geçer; sıralama kaynağı okunamazsa görünür uyarı", async () => {
+    const { deps } = fakeDeps({
+      hf: [gemma()],
+      speedFactor: async () => 0.55,
+      phaseOutputTokens: async () => ({ "8": 9000 }),
+      fetchRanking: async () => ({ metrics: [], errors: { BaxBench: "HTTP 500" } }),
+    });
+    const scan = await runAdvisorScan(deps);
+    expect(scan.speedFactor).toBe(0.55);
+    expect(scan.speedFactorMeasured).toBe(true);
+    expect(scan.phases.find((p) => p.phase === "8")!.outputTokens).toBe(9000);
+    expect(scan.warnings.join(";")).toMatch(/Sıralama kaynağı okunamadı: BaxBench \(HTTP 500\)/);
+    expect(scan.warnings.join(";")).toMatch(/Hiçbir sıralama kaynağı okunamadı; puanı olmayan model önerilmediği/);
   });
-  it("disk yetmezse indirmeden önce görünür hata", async () => {
-    const { deps, log } = fakeDeps({ hf: [cand("hf.co/a/C-12B-GGUF:Q4_K_M")], freeDiskBytes: async () => 1 * GB });
-    await expect(runLlmAdvisor(deps)).rejects.toThrow(/Disk alanı yetmiyor/);
+  it("bellek hızı ölçülemezse tahmin yazılmaz, neden uyarıda", async () => {
+    const { deps } = fakeDeps({ hf: [gemma()], measureBandwidth: async () => { throw new Error("işçi düştü"); } });
+    const scan = await runAdvisorScan(deps);
+    expect(scan.bandwidth).toBeNull();
+    expect(scan.phases[0]!.options[0]!.tokensPerSecond).toBeNull();
+    expect(scan.warnings.join(";")).toMatch(/Bellek hızı ölçülemedi.*işçi düştü/);
+  });
+  it("uygulama: yalnız seçilen ve kurulu olmayan model iner; seçilmeyen faz atamada yok", async () => {
+    const { deps, log } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }], hf: [gemma()] });
+    const scan = await runAdvisorScan(deps);
+    const r = await applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(QWEN) });
+    expect(log.filter((l) => l.startsWith("pull:"))).toEqual(["pull:" + GEMMA]);
+    expect(r.assignments["phase:8"]).toBe(L(GEMMA));
+    expect(r.assignments["phase:9"]).toBe(L(QWEN));
+    expect(r.assignments["phase:4"]).toBeUndefined();
+    // Fazların dışındaki roller Faz 8'in modeli; tercüman seçilenlerin en küçüğü.
+    expect(r.assignments.main).toBe(L(GEMMA));
+    expect(r.assignments["tier:strong"]).toBe(L(GEMMA));
+    expect(r.assignments.translator).toBe(L(QWEN));
+    // Ölçülen hız ÷ formül = yeni oran (iki modelin ortancası).
+    const ratio = (fb: number) => 14 / (150e9 / fb);
+    expect(r.speedFactor).toBeCloseTo((ratio(7 * GB) + ratio(6 * GB)) / 2);
+  });
+  it("kuralı çiğneyen seçim hiçbir şey indirmeden görünür hatayla reddedilir", async () => {
+    const { deps, log } = fakeDeps({ hf: [gemma()] });
+    const scan = await runAdvisorScan(deps);
+    await expect(applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(GEMMA) })).rejects.toThrow(/üreten model kendi işini denetleyemez/);
+    expect(log).toEqual([]);
+  });
+  it("kapalı model olduğu gibi yazılır; Faz 8 kapalıysa ana model ve katmanlara dokunulmaz", async () => {
+    const { deps, log } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }] });
+    const scan = await runAdvisorScan(deps);
+    const r = await applyAdvisorPicks(deps, scan, { "8": "claude-opus-5-5", "9": L(QWEN) });
+    expect(r.assignments["phase:8"]).toBe("claude-opus-5-5");
+    expect(r.assignments.main).toBeUndefined();
     expect(log.some((l) => l.startsWith("pull:"))).toBe(false);
   });
-  it("araç çağıramayan model yalnız tercüman kalır; öteki rolleri uyarıyla atanmaz", async () => {
-    const { deps } = fakeDeps({
-      installed: [{ name: "qwen:q6", size: 6 * GB }],
-      hf: [v2()],
-      capabilities: async (m) => (m === "qwen:q6" ? ["completion"] : ["completion", "tools"]),
-    });
-    const r = await runLlmAdvisor(deps);
-    expect(r.assignments["phase:9"]).toBeUndefined();
-    expect(r.assignments.translator).toBe("ollama:qwen:q6");
-    expect(r.warnings.join(";")).toMatch(/qwen:q6 araç çağıramıyor/);
+  it("taramada olmayan model görünür hata (yeniden tarama istenir)", async () => {
+    const { deps } = fakeDeps({ hf: [gemma()] });
+    const scan = await runAdvisorScan(deps);
+    await expect(applyAdvisorPicks(deps, scan, { "8": L("baska:model") })).rejects.toThrow(/Taramada olmayan model/);
   });
-  it("etiketi araç destekleyen ama deneme çağrısını bozan model de yalnız tercüman kalır; neden uyarıda", async () => {
-    const { deps } = fakeDeps({ installed: [{ name: "qwen:q6", size: 6 * GB }], hf: [v2()] });
-    deps.probeTools = async (m) => (m === "qwen:q6" ? { ok: false, error: "araç çağırmadı" } : { ok: true });
-    const r = await runLlmAdvisor(deps);
-    expect(r.assignments["phase:9"]).toBeUndefined();
-    expect(r.warnings.join(";")).toMatch(/qwen:q6: etiketi araç destekliyor ama deneme çağrısı başarısız \(araç çağırmadı\)/);
+  it("disk yetmezse indirmeden önce görünür hata", async () => {
+    const { deps, log } = fakeDeps({ hf: [gemma()], freeDiskBytes: async () => 1 * GB });
+    const scan = await runAdvisorScan(deps);
+    await expect(applyAdvisorPicks(deps, scan, { "8": L(GEMMA) })).rejects.toThrow(/Disk alanı yetmiyor/);
+    expect(log.some((l) => l.startsWith("pull:"))).toBe(false);
   });
-  it("yüklenemeyen model hiçbir role atanmaz (tercüman dahil); neden uyarıda", async () => {
-    const { deps } = fakeDeps({ installed: [{ name: "qwen:q6", size: 6 * GB }], hf: [v2()] });
-    deps.measureSpeed = async (m) => (m === "qwen:q6" ? { ok: false, error: "HTTP 500" } : { ok: true, speed: { tokensPerSecond: 14, residentBytes: 7 * GB, contextLength: 16384 } });
-    const r = await runLlmAdvisor(deps);
+  it("araç çağıramayan ya da deneme çağrısını bozan model faza atanmaz; neden uyarıda", async () => {
+    const { deps } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }], hf: [gemma()], capabilities: async (m) => (m === QWEN ? ["completion"] : ["completion", "tools"]) });
+    deps.probeTools = async (m) => (m === GEMMA ? { ok: false, error: "araç çağırmadı" } : { ok: true });
+    const scan = await runAdvisorScan(deps);
+    const r = await applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(QWEN) });
+    expect(r.assignments["phase:8"]).toBeUndefined();
+    expect(r.assignments["phase:9"]).toBeUndefined();
     expect(r.assignments.translator).toBeUndefined();
-    expect(r.assignments["phase:9"]).toBeUndefined();
-    expect(r.assignments["phase:8"]).toBe("ollama:" + V2);
-    expect(r.warnings.join(";")).toMatch(/qwen:q6: yüklenemedi ya da ölçülemedi, hiçbir role atanmadı \(HTTP 500\)/);
+    expect(r.warnings.join(";")).toMatch(/Gemma-4-12B-GGUF:Q4_K_M: etiketi araç destekliyor ama deneme çağrısı başarısız \(araç çağırmadı\)/);
+    expect(r.warnings.join(";")).toMatch(/qwen3.5:9b araç çağıramıyor; şu fazlara atanmadı \(eski ayar kalır\): Faz 9/);
   });
-  it("Ollama'ya ulaşılamazsa görünür hata", async () => {
+  it("yüklenemeyen model hiçbir faza atanmaz (tercüman dahil); neden uyarıda", async () => {
+    const { deps } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }], hf: [gemma()] });
+    deps.measureSpeed = async (m) => (m === QWEN ? { ok: false, error: "HTTP 500" } : { ok: true, speed: { tokensPerSecond: 14, residentBytes: 7 * GB, contextLength: 16384 } });
+    const scan = await runAdvisorScan(deps);
+    const r = await applyAdvisorPicks(deps, scan, { "8": L(GEMMA), "9": L(QWEN) });
+    expect(r.assignments.translator).toBe(L(GEMMA));
+    expect(r.assignments["phase:9"]).toBeUndefined();
+    expect(r.assignments["phase:8"]).toBe(L(GEMMA));
+    expect(r.warnings.join(";")).toMatch(/qwen3.5:9b: yüklenemedi ya da ölçülemedi, hiçbir faza atanmadı \(HTTP 500\)/);
+  });
+  it("Ollama'ya ulaşılamazsa tarama görünür hatayla durur", async () => {
     const { deps } = fakeDeps({ listInstalled: async () => ({ ok: false, error: "ECONNREFUSED" }) });
-    await expect(runLlmAdvisor(deps)).rejects.toThrow(/Ollama'ya ulaşılamadı/);
+    await expect(runAdvisorScan(deps)).rejects.toThrow(/Ollama'ya ulaşılamadı/);
+  });
+});
+
+describe("süre kaydı", () => {
+  it("ortak kayıttan faz başına üretilen tokenin ortancası; kaydı olmayan faz yok", () => {
+    const got = phaseOutputTokensFrom([
+      { phase: 8, output_tokens: 1000 },
+      { phase: 8, output_tokens: 3000 },
+      { phase: 8, output_tokens: 2000 },
+      { phase: 9 },
+      { phase: 6, output_tokens: 50 },
+    ]);
+    expect(got).toEqual({ "8": 2000 });
   });
 });
 

@@ -1,20 +1,25 @@
-// llm-advisor/run — LLM önerisinin akışı (Ümit 2026-12-20). Her adım görünür ilerleme yazar; başarısız adım görünür hata
-// ile durur (kural 4), yarım ayar kaydedilmez.
+// llm-advisor/run — LLM önerisinin akışı (Ümit 2026-12-20). İki adım:
 //
-// 0. Ayarlar en yükseğe (GPU sınırı, 8 bit bağlam belleği; `maximize.ts`).  1. Kaynaklar → yük aralığı.  2. Kurulu adaylar +
-// Hugging Face adayları.  3. Roller sabit kurallarla atanır (`select.ts`).  4. Bağlam seçilen modellere göre.  5. Disk alanı
-// denetlenir, seçilen modeller hemen indirilir.  6. Araç desteği gerçek çağrıyla: araç çağıramayan model yalnız tercüman olabilir.
-// 7. Her model gerçek hızla ölçülür.  8. Ayarlar doldurulur.
+// Tarama (hiçbir şey indirmez; Ümit: "kullanıcı seçmediği sürece bir şey indirip uğraşmasın, hızlı olması gerekiyor"):
+//   0. Ayarlar en yükseğe (GPU sınırı, 8 bit bağlam belleği; `maximize.ts`).  1. Kaynaklar ve bellek hızı.  2. Açık model
+//   sıralaması bağımsız sitelerden (`ranking.ts`).  3. Kurulu adaylar ve Hugging Face adayları (sıralamadakiler önce).
+//   4. Her faz için seçenekler: rol puanı, tahmini saniyede token, bir işte tahmini süre; kuralı çiğnemeyen başlangıç seçimi.
+// Uygulama (kullanıcının seçtikleriyle):
+//   5. Kural denetimi (`pairViolations`).  6. Bağlam seçilen modellere göre.  7. Disk denetimi, yalnız seçilen modeller iner.
+//   8. Araç desteği gerçek çağrıyla, hız gerçek ölçümle; ölçülen hız tahminin düzeltme oranını günceller.  9. Ayarlar.
+// Her adım görünür ilerleme yazar; başarısız adım görünür hata ile durur (kural 4), yarım ayar kaydedilmez.
 
+import { MODEL_USING_PHASE_KEYS, type ModelUsingPhaseKey, type PhaseModels } from "../local-models.js";
 import type { OllamaModelList, OllamaPullProgress, OllamaSpeed } from "../ollama.js";
-import { OLLAMA_MODEL_PREFIX } from "../ollama.js";
+import { isOllamaModel, ollamaModelName, OLLAMA_MODEL_PREFIX } from "../ollama.js";
 import { installedCandidates, type Candidate, type CandidateList, type InstalledInfo } from "./candidates.js";
 import type { ContextSpec } from "./memory.js";
 import { contextForModels, type MaximizeResult } from "./maximize.js";
-import { loadBandBytes, type SystemResources } from "./resources.js";
-import { allRoles, selectByRules, type Selection } from "./select.js";
+import type { RankingData } from "./ranking.js";
+import { LOAD_BAND, loadBandBytes, type SystemResources } from "./resources.js";
+import { bytesPerToken, defaultPicks, median, pairViolations, PHASE_OUTPUT_TOKENS_START, START_SPEED_FACTOR, suggestPhases, type PhaseSuggestion } from "./select.js";
 
-export type AdvisorStage = "resources" | "search" | "select" | "download" | "verify" | "save";
+export type AdvisorStage = "resources" | "ranking" | "search" | "select" | "download" | "verify" | "save";
 
 export interface AdvisorProgress {
   stage: AdvisorStage;
@@ -25,8 +30,15 @@ export interface AdvisorProgress {
 
 export interface AdvisorDeps {
   readResources: () => Promise<SystemResources>;
+  /** Bellek hızı, bayt/saniye. Yoksa hız tahmini yazılmaz. */
+  measureBandwidth?: () => Promise<number>;
+  fetchRanking: () => Promise<RankingData>;
+  /** Önceki ölçümden kalan hız düzeltme oranı (bu makine için) ya da null. */
+  speedFactor: (machine: string) => Promise<number | null>;
+  /** Faz → kullanıcının kendi koşularında bir işte üretilen token (ortak kayıt); kaydı olmayan faz yok. */
+  phaseOutputTokens: () => Promise<Partial<Record<ModelUsingPhaseKey, number>>>;
   listInstalled: () => Promise<OllamaModelList>;
-  hfCandidates: (band: { min: number; max: number }, modelMemoryBytes: number, context: number | ContextSpec) => Promise<CandidateList>;
+  hfCandidates: (band: { min: number; max: number }, modelMemoryBytes: number, context: number | ContextSpec, rankedNames: readonly string[]) => Promise<CandidateList>;
   /** Kurulu modelin yapısı (katman, dikkat başı) ve sohbet şablonu. */
   installedInfo: (model: string) => Promise<InstalledInfo>;
   /** Ayardaki yerel bağlam uzunluğu (Ollama bu uzunlukla açılır). */
@@ -45,10 +57,35 @@ export interface AdvisorDeps {
   progress: (p: AdvisorProgress) => void;
 }
 
+/** Taramanın sonucu: ekranda faz faz gösterilir; uygulama adımı aynı adayları kullanır. */
+export interface AdvisorScan {
+  machine: string;
+  /** Bayt/saniye ya da ölçülemediyse null. */
+  bandwidth: number | null;
+  speedFactor: number;
+  /** Oran bu makinede ölçülerek mi bulundu, yoksa başlangıç değeri mi. */
+  speedFactorMeasured: boolean;
+  phases: PhaseSuggestion[];
+  /** Kuralı çiğnemeyen başlangıç seçimi (kullanıcı değiştirir). */
+  picks: PhaseModels;
+  /** Okunamayan sıralama kaynakları → hata. */
+  rankingErrors: Record<string, string>;
+  /** Sıralama kaynağı hiç okunamadıysa seçenekler yalnız boyuta göredir. */
+  rankingEmpty: boolean;
+  warnings: string[];
+  /** Uygulama adımı için; arayüze gönderilmez. */
+  candidates: Candidate[];
+  context: ContextSpec;
+  applyContext?: MaximizeResult["applyContext"];
+  modelMemoryBytes: number;
+}
+
 export interface AdvisorModelReport {
   id: string;
-  roles: string[];
+  phases: string[];
   tokensPerSecond: number | null;
+  /** Tahmin edilen hız (karşılaştırma için). */
+  estimatedTokensPerSecond: number | null;
   residentBytes: number | null;
   tools: boolean | null;
   /** İndirilen sürüm (Ollama dosya özeti); okunamazsa null. */
@@ -57,11 +94,12 @@ export interface AdvisorModelReport {
 
 export interface AdvisorResult {
   machine: string;
-  /** Rol → `ollama:<ad>` (araç desteği yüzünden düşen roller burada yok). */
+  /** Rol → model (`phase:<k>`, `translator`, `main`, …); yüklenemeyen modelin fazları burada yok (eski ayar kalır). */
   assignments: Record<string, string>;
-  reasons: Record<string, string>;
   models: AdvisorModelReport[];
   warnings: string[];
+  /** Bu koşunun ölçümünden çıkan yeni hız düzeltme oranı (ölçüm yoksa null). */
+  speedFactor: number | null;
 }
 
 const GB = 1073741824;
@@ -71,6 +109,7 @@ async function gatherCandidates(
   d: AdvisorDeps,
   r: SystemResources,
   context: ContextSpec,
+  rankedNames: readonly string[],
 ): Promise<{ candidates: Candidate[]; dropped: string[] }> {
   const band = loadBandBytes(r);
   const ctx = context.tokens;
@@ -81,13 +120,75 @@ async function gatherCandidates(
   const inst = installedCandidates(listed.models, infos, band, r.modelMemoryBytes, context);
   const installed = inst.candidates;
   d.progress({ stage: "search", message: `Hugging Face'te ${ctx} token bağlamla birlikte en çok ${gb(band.max)} tutan modeller aranıyor` });
-  const hfList = await d.hfCandidates(band, r.modelMemoryBytes, context);
+  const hfList = await d.hfCandidates(band, r.modelMemoryBytes, context, rankedNames);
   const dropped = [...inst.dropped, ...hfList.dropped];
   if (dropped.length > 0) d.progress({ stage: "search", message: `Elenen ${dropped.length} model: ${dropped.join("; ")}` });
   const seen = new Set(installed.map((c) => c.id));
   const all = [...installed, ...hfList.candidates.filter((c) => !seen.has(c.id))];
   if (all.length === 0) throw new Error(`Bu makineye (${r.machine}) uyan aday model bulunamadı`);
   return { candidates: all, dropped };
+}
+
+/** SAF: sıralamadaki adlar (aramada önce bakılacaklar): her ölçünün ilk 15'i. */
+export function rankedNamesOf(data: RankingData): string[] {
+  const out = new Set<string>();
+  for (const m of data.metrics) {
+    const sorted = [...m.rows].sort((a, b) => (m.higherIsBetter ? b.score - a.score : a.score - b.score));
+    for (const r of sorted.slice(0, 15)) out.add(r.name);
+  }
+  return [...out];
+}
+
+/** I/O: tarama. Hiçbir model indirmez. Hata fırlatırsa hiçbir şey kaydedilmemiştir. */
+export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
+  d.progress({ stage: "resources", message: "Sistem kaynakları okunuyor" });
+  const r0 = await d.readResources();
+  const { resources: r, context, applyContext }: MaximizeResult = d.maximize
+    ? await d.maximize(r0)
+    : { resources: r0, context: { tokens: d.contextTokens(), kvBytes: 2 } };
+  const warnings: string[] = [];
+  let bandwidth: number | null = null;
+  if (d.measureBandwidth) {
+    try {
+      bandwidth = await d.measureBandwidth();
+    } catch (e) {
+      warnings.push(`Bellek hızı ölçülemedi, saniyede token tahmini yazılmadı: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  d.progress({
+    stage: "resources",
+    message: `${r.machine}; model belleği ${gb(r.modelMemoryBytes)}${r.estimated ? " (tahmin)" : ""}${bandwidth ? `; bellek hızı ${Math.round(bandwidth / 1e9)} GB/sn` : ""}`,
+  });
+  d.progress({ stage: "ranking", message: "Açık model sıralaması bağımsız sitelerden çekiliyor" });
+  const ranking = await d.fetchRanking();
+  const rankingErrors = ranking.errors;
+  for (const [src, err] of Object.entries(rankingErrors)) warnings.push(`Sıralama kaynağı okunamadı: ${src} (${err})`);
+  const rankingEmpty = ranking.metrics.every((m) => m.rows.length === 0);
+  if (rankingEmpty) warnings.push("Hiçbir sıralama kaynağı okunamadı; puanı olmayan model önerilmediği için yerel seçenek yok (kapalı kaynak seçilebilir)");
+  const { candidates, dropped } = await gatherCandidates(d, r, context, rankedNamesOf(ranking));
+  if (dropped.length > 0) warnings.push(`Aday olmayan modeller: ${dropped.join("; ")}`);
+  const stored = await d.speedFactor(r.machine);
+  const factor = stored ?? START_SPEED_FACTOR;
+  const recorded = await d.phaseOutputTokens();
+  const outputTokens: Partial<Record<ModelUsingPhaseKey, number>> = { ...PHASE_OUTPUT_TOKENS_START, ...recorded };
+  const phases = suggestPhases({ candidates, ranking, bandwidth, factor, outputTokens });
+  const picks = defaultPicks(phases);
+  d.progress({ stage: "select", message: `${candidates.length} aday, ${MODEL_USING_PHASE_KEYS.length} faz için öneriler hazır; seçimi sen yapacaksın` });
+  return {
+    machine: r.machine,
+    bandwidth,
+    speedFactor: factor,
+    speedFactorMeasured: stored !== null,
+    phases,
+    picks,
+    rankingErrors,
+    rankingEmpty,
+    warnings,
+    candidates,
+    context,
+    ...(applyContext ? { applyContext } : {}),
+    modelMemoryBytes: r.modelMemoryBytes,
+  };
 }
 
 async function pullWithProgress(d: AdvisorDeps, model: string): Promise<void> {
@@ -108,59 +209,75 @@ async function ensureDisk(d: AdvisorDeps, toDownload: Candidate[]): Promise<void
   if (free < need) throw new Error(`Disk alanı yetmiyor: ${gb(need)} gerekli, ${gb(free)} boş`);
 }
 
-async function verifyModels(d: AdvisorDeps, sel: Selection): Promise<{ assignments: Record<string, string>; models: AdvisorModelReport[]; warnings: string[] }> {
+/**
+ * I/O: kullanıcının seçimini uygular. `picks` faz → kimlik (`ollama:<ad>` ya da kapalı model). Kural çiğneniyorsa hiçbir şey
+ * indirmeden görünür hata. Yalnız seçilen ve kurulu olmayan yerel modeller iner.
+ */
+export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks: PhaseModels): Promise<AdvisorResult> {
+  const violations = pairViolations(picks);
+  if (violations.length > 0) throw new Error(`Seçim kuralı çiğniyor (üreten model kendi işini denetleyemez): ${violations.join("; ")}`);
+  const localIds = [...new Set(Object.values(picks).filter((id): id is string => isOllamaModel(id)).map(ollamaModelName))];
+  const byId = new Map(scan.candidates.map((c) => [c.id, c] as const));
+  const unknown = localIds.filter((id) => !byId.has(id));
+  if (unknown.length > 0) throw new Error(`Taramada olmayan model seçildi: ${unknown.join(", ")}; LLM önerisini yeniden başlat`);
+  const chosen = localIds.map((id) => byId.get(id)!);
+  // Bağlam: seçilen modellerin hepsine sığan en uzun (ölçüm ve doğrulama bu bağlamla yapılsın diye indirmeden önce).
+  if (scan.applyContext && chosen.length > 0) {
+    await scan.applyContext(contextForModels(chosen, Math.floor(scan.modelMemoryBytes * LOAD_BAND.max), scan.context.kvBytes, scan.context.tokens));
+  }
+  const toDownload = chosen.filter((c) => c.source === "huggingface");
+  await ensureDisk(d, toDownload);
+  for (const c of toDownload) await pullWithProgress(d, c.id);
+
   const assignments: Record<string, string> = {};
   const warnings: string[] = [];
   const models: AdvisorModelReport[] = [];
-  for (const id of new Set(Object.values(sel.assignments))) {
-    const roles = allRoles().filter((r) => sel.assignments[r] === id);
-    const caps = await d.capabilities(id);
+  const ratios: number[] = [];
+  const workingLocal = new Set<string>();
+  for (const c of chosen) {
+    const phases = MODEL_USING_PHASE_KEYS.filter((k) => picks[k] === OLLAMA_MODEL_PREFIX + c.id);
+    const caps = await d.capabilities(c.id);
     let tools = caps === null ? null : caps.includes("tools");
     if (tools === true && d.probeTools) {
-      d.progress({ stage: "verify", message: `${id}: araç çağrısı deneniyor` });
-      const p = await d.probeTools(id);
+      d.progress({ stage: "verify", message: `${c.id}: araç çağrısı deneniyor` });
+      const p = await d.probeTools(c.id);
       if (!p.ok) {
         tools = false;
-        warnings.push(`${id}: etiketi araç destekliyor ama deneme çağrısı başarısız (${p.error})`);
+        warnings.push(`${c.id}: etiketi araç destekliyor ama deneme çağrısı başarısız (${p.error})`);
       }
     }
-    d.progress({ stage: "verify", message: `${id}: hız ölçülüyor` });
-    const m = await d.measureSpeed(id);
-    // Ölçüm modeli yükleyerek yapılır: yüklenemeyen model (canlı 2026-12-20: Ternary Bonsai, Ollama HTTP 500) hiçbir role atanmaz;
-    // atanan rolün eski ayarı kalır (boşsa ana model).
-    if (!m.ok) warnings.push(`${id}: yüklenemedi ya da ölçülemedi, hiçbir role atanmadı (${m.error})`);
-    const kept = !m.ok ? [] : tools === false ? roles.filter((r) => r === "translator") : roles;
-    if (m.ok && kept.length < roles.length) warnings.push(`${id} araç çağıramıyor; şu rollere atanmadı (eski ayar kalır): ${roles.filter((r) => !kept.includes(r)).join(", ")}`);
-    for (const r of kept) assignments[r] = OLLAMA_MODEL_PREFIX + id;
-    models.push({ id, roles: kept, tokensPerSecond: m.ok ? m.speed.tokensPerSecond : null, residentBytes: m.ok ? m.speed.residentBytes : null, tools, digest: null });
+    d.progress({ stage: "verify", message: `${c.id}: hız ölçülüyor` });
+    const m = await d.measureSpeed(c.id);
+    const estimated = scan.bandwidth ? (scan.bandwidth * scan.speedFactor) / bytesPerToken(c) : null;
+    // Ölçüm modeli yükleyerek yapılır: yüklenemeyen model (canlı 2026-12-20: Ternary Bonsai, Ollama HTTP 500) hiçbir faza atanmaz;
+    // o fazların eski ayarı kalır. Araç çağıramayan model faz işi yapamaz (fazlar araçla dosya yazar).
+    if (!m.ok) warnings.push(`${c.id}: yüklenemedi ya da ölçülemedi, hiçbir faza atanmadı (${m.error})`);
+    else if (tools === false) warnings.push(`${c.id} araç çağıramıyor; şu fazlara atanmadı (eski ayar kalır): ${phases.map((k) => `Faz ${k}`).join(", ")}`);
+    const kept = m.ok && tools !== false ? phases : [];
+    for (const k of kept) assignments[`phase:${k}`] = OLLAMA_MODEL_PREFIX + c.id;
+    if (kept.length > 0) workingLocal.add(c.id);
+    if (m.ok && scan.bandwidth && m.speed.tokensPerSecond > 0) ratios.push(m.speed.tokensPerSecond / (scan.bandwidth / bytesPerToken(c)));
+    models.push({
+      id: c.id,
+      phases: kept.map((k) => `Faz ${k}`),
+      tokensPerSecond: m.ok ? m.speed.tokensPerSecond : null,
+      estimatedTokensPerSecond: estimated,
+      residentBytes: m.ok ? m.speed.residentBytes : null,
+      tools,
+      digest: null,
+    });
   }
-  return { assignments, models, warnings };
+  // Kapalı modeller (Ümit: "bu faz için kapalı kaynak kullan") olduğu gibi yazılır.
+  for (const k of MODEL_USING_PHASE_KEYS) {
+    const id = picks[k];
+    if (id && !isOllamaModel(id)) assignments[`phase:${k}`] = id;
+  }
+  // Fazların dışındaki roller: ana model, orkestratör, plan ve katmanlar Faz 8'in yerel modeli (önceki davranış: yazan model);
+  // tercüman seçilen ve çalışan yerel modellerin en küçüğü (ayrıca model indirilmez). Faz 8 kapalıysa bunlara dokunulmaz.
+  const writer = assignments["phase:8"];
+  if (writer && isOllamaModel(writer)) for (const role of ["main", "orchestrator", "plan_model", "tier:strong", "tier:balanced"]) assignments[role] = writer;
+  const smallest = chosen.filter((c) => workingLocal.has(c.id)).sort((a, b) => a.fileBytes - b.fileBytes)[0];
+  if (smallest) assignments.translator = OLLAMA_MODEL_PREFIX + smallest.id;
+  const factor = median(ratios);
+  return { machine: scan.machine, assignments, models, warnings, speedFactor: factor };
 }
-
-/** I/O: LLM önerisinin tamamı. Hata fırlatırsa hiçbir ayar kaydedilmemiştir. */
-export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
-  d.progress({ stage: "resources", message: "Sistem kaynakları okunuyor" });
-  const r0 = await d.readResources();
-  const { resources: r, context, applyContext }: MaximizeResult = d.maximize
-    ? await d.maximize(r0)
-    : { resources: r0, context: { tokens: d.contextTokens(), kvBytes: 2 } };
-  d.progress({ stage: "resources", message: `${r.machine}; model belleği ${gb(r.modelMemoryBytes)}${r.estimated ? " (tahmin)" : ""}` });
-  const { candidates, dropped } = await gatherCandidates(d, r, context);
-  const sel = selectByRules(candidates);
-  if (!sel) throw new Error(`Bu makineye (${r.machine}) uyan aday model bulunamadı`);
-  d.progress({ stage: "select", message: `Roller kurallarla atandı: ${[...new Set(Object.values(sel.assignments))].join(", ")}` });
-  const chosenIds = new Set(Object.values(sel.assignments));
-  // Bağlam: seçilen modellerin hepsine sığan en uzun (ölçüm ve doğrulama bu bağlamla yapılsın diye indirmeden önce).
-  if (applyContext) await applyContext(contextForModels(candidates.filter((c) => chosenIds.has(c.id)), loadBandBytes(r).max, context.kvBytes, context.tokens));
-  const toDownload = candidates.filter((c) => chosenIds.has(c.id) && c.source === "huggingface");
-  await ensureDisk(d, toDownload);
-  for (const c of toDownload) await pullWithProgress(d, c.id);
-  const v = await verifyModels(d, sel);
-  // Sürüm kaydı: hangi dosyanın indiği. Aynı ad sonradan yeniden indirilip değişirse bir sonraki koşu bunu uyarı olarak yazar.
-  const after = await d.listInstalled();
-  const digests = new Map(after.ok ? after.models.map((m) => [m.name, m.digest ?? null] as const) : []);
-  for (const m of v.models) m.digest = digests.get(m.id) ?? null;
-  const warnings = dropped.length > 0 ? [`Aday olmayan modeller: ${dropped.join("; ")}`, ...v.warnings] : v.warnings;
-  return { machine: r.machine, assignments: v.assignments, reasons: sel.reasons, models: v.models, warnings };
-}
-

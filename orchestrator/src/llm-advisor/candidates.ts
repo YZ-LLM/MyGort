@@ -8,6 +8,7 @@
 // ve adı görünür listeye yazılır (kural 4). Bilgisayarda zaten kurulu Ollama modelleri de aday.
 
 import type { FetchLike, OllamaModelInfo } from "../ollama.js";
+import { sameModel } from "./ranking.js";
 import { extraLoadBytes, readGgufShape, RUNTIME_OVERHEAD_BYTES, toContextSpec, type ContextSpec, type ModelShape } from "./memory.js";
 
 /** SAF: model ayardaki bağlamı destekliyor mu; desteklemiyorsa görünür neden. Bilinmiyorsa (null) geçer: yüklemedeki bağlam
@@ -37,7 +38,8 @@ export interface HfModelRow {
   tags?: string[];
   cardData?: { base_model?: string | string[]; pipeline_tag?: string; license?: string };
   /** Hugging Face'in GGUF'tan okuduğu bilgi; `chat_template` yoksa model sohbet için eğitilmemiş temel modeldir. */
-  gguf?: { chat_template?: string };
+  /** Hugging Face'in GGUF özeti: sohbet şablonu ve toplam parametre. */
+  gguf?: { chat_template?: string; total?: number };
 }
 
 export interface Candidate {
@@ -143,14 +145,31 @@ export function pickQuant(
   return null;
 }
 
+/** Hugging Face isteği; ağ kopukluğunda bir kez daha denenir (canlı 2026-12-20: aralıklı EHOSTUNREACH). */
 async function getJson<T>(f: FetchLike, url: string): Promise<T> {
-  const res = await f(url, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(`Hugging Face ${res.status}: ${url}`);
-  return (await res.json()) as T;
+  let last: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await f(url, { headers: { accept: "application/json" } });
+      if (!res.ok) throw new Error(`Hugging Face ${res.status}: ${url}`);
+      return (await res.json()) as T;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last instanceof Error ? last : new Error(String(last));
 }
 
-/** I/O: aranacak listeler (indirme ve gündem sırası, kod ve damıtma aramaları). */
-export async function searchHfGguf(f: FetchLike): Promise<HfModelRow[]> {
+/** SAF: sıralamadaki ad → Hugging Face araması ("DeepSeek V4.1 Flash 1214" → "DeepSeek-V4.1-Flash-1214"). */
+export function hfSearchTerm(name: string): string {
+  return name.replace(/\([^)]*\)/g, " ").trim().split(/\s+/).join("-");
+}
+
+/**
+ * I/O: aranacak listeler: indirme ve gündem sırası, kod ve damıtma aramaları ve sıralamadaki modellerin adları (Ümit
+ * 2026-12-20: "kaynaklardan araştırıp ilk 10 listeyi bulup … onları bulup indiriyor").
+ */
+export async function searchHfGguf(f: FetchLike, rankedNames: readonly string[] = [], failed: string[] = []): Promise<HfModelRow[]> {
   const ex = "expand[]=downloads&expand[]=lastModified&expand[]=tags&expand[]=cardData&expand[]=gguf";
   const urls = [
     `${HF_API}/models?filter=gguf&sort=downloads&direction=-1&limit=100&${ex}`,
@@ -160,7 +179,25 @@ export async function searchHfGguf(f: FetchLike): Promise<HfModelRow[]> {
     ),
   ];
   const seen = new Map<string, HfModelRow>();
-  for (const url of urls) for (const row of await getJson<HfModelRow[]>(f, url)) if (!seen.has(row.id)) seen.set(row.id, row);
+  const add = (page: HfModelRow[]) => {
+    for (const row of page) if (!seen.has(row.id)) seen.set(row.id, row);
+  };
+  // Temel listeler olmadan aday olmaz: biri okunamazsa görünür hata.
+  for (const page of await Promise.all(urls.map((u) => getJson<HfModelRow[]>(f, u)))) add(page);
+  // Sıralama adları onlarca arama ekler (sekizer sekizer paralel). Biri okunamazsa o ad görünür listeye düşer, tarama sürer.
+  const terms = [...new Set(rankedNames.map(hfSearchTerm))];
+  for (let i = 0; i < terms.length; i += 8) {
+    const batch = terms.slice(i, i + 8);
+    const pages = await Promise.all(
+      batch.map((q) =>
+        getJson<HfModelRow[]>(f, `${HF_API}/models?filter=gguf&search=${encodeURIComponent(q)}&sort=downloads&direction=-1&limit=10&${ex}`).catch((e: unknown) => {
+          failed.push(`${q} (Hugging Face araması yapılamadı: ${e instanceof Error ? e.message : String(e)})`);
+          return [] as HfModelRow[];
+        }),
+      ),
+    );
+    for (const page of pages) add(page);
+  }
   return [...seen.values()];
 }
 
@@ -181,18 +218,23 @@ export async function hfCandidates(
   modelMemoryBytes: number,
   contextTokens: number | ContextSpec,
   now = new Date(),
+  rankedNames: readonly string[] = [],
 ): Promise<CandidateList> {
-  const rows = (await searchHfGguf(f))
+  // Sıralamada adı geçen depolar önce incelenir (indirme sayısı az olsa da); kalan yer en çok indirilenlere.
+  const isRanked = (r: HfModelRow) => rankedNames.some((n) => sameModel(n, r.id) || (baseOf(r) !== null && sameModel(n, baseOf(r)!)));
+  const failedSearches: string[] = [];
+  const rows = (await searchHfGguf(f, rankedNames, failedSearches))
     .filter((r) => passesFilter(r, now))
     .filter((r) => {
-      const { totalB } = parseParams(r.id);
-      // Q4 kuantta parametre başına yaklaşık 0,6 bayt: sığması imkânsız olanın ağacı okunmaz.
-      return totalB === null || totalB * 0.6e9 + RUNTIME_OVERHEAD_BYTES <= band.max;
+      // Parametre addan, yoksa Hugging Face'in GGUF özetinden (adında boyut yazmayan dev modeller incelenecek yerleri doldurmasın).
+      const totalB = parseParams(r.id).totalB ?? (typeof r.gguf?.total === "number" ? r.gguf.total / 1e9 : null);
+      // En küçük kuantta (IQ4_XS, MXFP4) parametre başına yaklaşık 0,53 bayt: sığması imkânsız olanın ağacı okunmaz.
+      return totalB === null || totalB * 0.53e9 + RUNTIME_OVERHEAD_BYTES <= band.max;
     })
-    .sort((a, b) => (b.downloads ?? 0) - (a.downloads ?? 0))
+    .sort((a, b) => Number(isRanked(b)) - Number(isRanked(a)) || (b.downloads ?? 0) - (a.downloads ?? 0))
     .slice(0, MAX_REPOS_TO_INSPECT);
   const out: Candidate[] = [];
-  const dropped: string[] = [];
+  const dropped: string[] = [...failedSearches];
   for (const row of rows) {
     const tree = await getJson<Array<{ type: string; path: string; size?: number }>>(
       f,

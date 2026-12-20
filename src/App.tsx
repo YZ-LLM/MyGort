@@ -986,7 +986,7 @@ function App() {
   // Ollama adresi ve Ollama'nın model listesi (read_ollama_url / list_ollama_models cevapları).
   const [ollamaUrl, setOllamaUrl] = useState<string | null>(null);
   const [ollamaModels, setOllamaModels] = useState<OllamaModelsState | null>(null);
-  const llmAdvice = useLlmAdvice(() => orch.send({ kind: "run_llm_advisor" }), orch.ready);
+  const llmAdvice = useLlmAdvice(() => orch.send({ kind: "run_llm_advisor" }), (picks) => orch.send({ kind: "apply_llm_advice", data: { picks } }), orch.ready);
   // v15.8 (2026-05-30): Main model efor seçimi (CLI backend için). selected_models event'inden gelir.
   const [currentEffort, setCurrentEffort] = useState<string>("max");
   // v15.8: rol başına backend (api/cli). selected_models event'inden gelir.
@@ -1587,7 +1587,7 @@ function App() {
       }}
       ollamaUrl={ollamaUrl}
       ollamaModels={ollamaModels}
-      llmAdvice={llmAdvice.state} onRunLlmAdvisor={llmAdvice.run}
+      llmAdvice={llmAdvice.state} onRunLlmAdvisor={llmAdvice.run} onPickLlmAdvice={llmAdvice.pick} onApplyLlmAdvice={llmAdvice.apply}
       onSaveOllamaUrl={(url) => {
         void orch.send({ kind: "save_ollama_url", data: { url } });
       }}

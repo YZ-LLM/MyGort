@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **Düzeltme: Splash bellek bütçesi modelin tabanının altına düşüp açılmıyordu.**
+  - Canlı: boş bellek ~7 GB iken bütçe 5.9-6.1 GB verildi; Qwen4-35B-A3B en az 6.67 GB istiyor ("require 6668899600 bytes but the Metal memory budget is …"), Splash dört kez aynı hatayla çıktı ve Faz 1 durdu. Önceki değişiklik (boş bellek eksi 1 GB) tabanı bilmiyordu.
+  - Şimdi Splash bu hatayı verirse taban satırdan okunur (`splashFloorBytes`) ve bir kez taban + 256 MB bütçeyle yeniden başlatılır; macOS etkin sayfaları sıkıştırıp yer açabilir. Taban süreç boyunca hatırlanır (`withFloor`), sonraki açılışlar ondan az bütçe vermez. İkinci deneme de yetmezse sade bellek hatası görünür.
+  - Kural 15: yeni mekanizma yok; var olan Splash başlatmasına tek yeniden deneme eklendi. Kural 14: boş bellek yeterliyse ya da başka hatada davranış aynı.
+  - Doğrulama: `tsc` temiz; taban okuyucu canlı kayıttaki satırla denendi. Testler ve `npm run check` koşulmadı (kullanıcı kararı); Splash yeni yolla çalıştırılmadı.
+
 - **Yerel modelde koşan fazın süre bütçesi 5 katı (Ümit: "süre sınırlarını 5 le çarpalım. lokal modelde hızlı olmaz o kadar işler").**
   - Canlı: Splash 16 GB Mac'te 8-14 token/sn verdi; Faz 2 4 dk bütçeyi 8.1 dk'da aştı ve iş durdu. Bütçeler bulut modellerin ölçümünden geliyordu.
   - Faz girişinde fazın modeli çözülür (fazın kendi ayarı, yoksa güçlü sınıfın modeli; `phaseRunsLocal`). `ollama:` ya da `splash:` ise bütçe `LOCAL_MODEL_BUDGET_FACTOR` = 5 ile çarpılır (Faz 2: 4 → 20 dk).

@@ -333,14 +333,46 @@ export async function startSplash(model: string, contextTokens: number | null): 
   if (await isReady()) return `Splash portu ${SPLASH_PORT} başka bir sunucuda dolu; o sunucuyu kapatın`;
   const bin = findSplashBinary();
   if (!bin) return "Splash kurulu değil: Ayarlar > Yerel modeller > Splash > Kur";
-  const maxMemoryMb = splashMaxMemoryMb(await availableMemoryBytes(), os.totalmem());
+  const budget = splashMaxMemoryMb(await availableMemoryBytes(), os.totalmem());
+  const first = await startSplashOnce(bin, model, contextTokens, withFloor(budget, floorMb.get(model)));
+  if (first.floorBytes === null) return first.error;
+  // Bütçe modelin taban belleğinden azdı: Splash tabanı söyler, bir kez o tabanla (+256 MB) yeniden başlatılır. macOS etkin
+  // sayfaları sıkıştırıp yer açabilir; yine yetmezse Splash'ın kendi "boş bellek yetmiyor" hatası görünür.
+  const floor = Math.ceil(first.floorBytes / (1024 * 1024)) + 256;
+  floorMb.set(model, floor);
+  log.warn("splash", "bellek bütçesi modelin tabanından azdı; tabanla yeniden başlatılıyor", { model, budgetMb: budget, floorMb: floor });
+  const second = await startSplashOnce(bin, model, contextTokens, floor);
+  return second.floorBytes === null ? second.error : splashMemoryText(model, second.floorBytes);
+}
+
+/** Bu süreçte Splash'ın bildirdiği model taban belleği (MB); bir sonraki açılış ondan az bütçe vermez, boşuna denemez. */
+const floorMb = new Map<string, number>();
+
+/** SAF: boş bellekten gelen bütçe modelin bilinen tabanından az olamaz; bütçe yoksa (bellek yeterli) bayrak da yok. */
+export function withFloor(budgetMb: number | null, floor: number | undefined): number | null {
+  if (budgetMb === null || floor === undefined) return budgetMb;
+  return Math.max(budgetMb, floor);
+}
+
+/** SAF: Splash'ın bütçe hatasından modelin taban belleği (bayt); başka satırda null. */
+export function splashFloorBytes(line: string): number | null {
+  const m = /require (\d+) bytes but the Metal memory budget is/.exec(line);
+  return m ? Number(m[1]) : null;
+}
+
+async function startSplashOnce(
+  bin: string,
+  model: string,
+  contextTokens: number | null,
+  maxMemoryMb: number | null,
+): Promise<{ error: string | null; floorBytes: number | null }> {
   const args = splashServeArgs(model, contextTokens, SPLASH_PORT, maxMemoryMb);
   fs.mkdirSync(path.dirname(logPath()), { recursive: true });
   const out = fs.openSync(logPath(), "a");
   fs.writeSync(out, `\n[${new Date().toISOString()}] ${bin} ${args.join(" ")}\n`);
   const tail: string[] = [];
   // Bellek hatası satırları çıktının ortasında kalır (sonra uzun açıklama satırları gelir): ayrıca yakalanır.
-  const memory: { required: number | null; failed: boolean } = { required: null, failed: false };
+  const memory: { required: number | null; failed: boolean; floor: number | null } = { required: null, failed: false, floor: null };
   const proc = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
   child = proc;
   childModel = model;
@@ -358,6 +390,7 @@ export async function startSplash(model: string, contextTokens: number | null): 
       const req = /^minimum required: (\d+) bytes/.exec(l);
       if (req) memory.required = Number(req[1]);
       if (/not enough free memory to start/.test(l)) memory.failed = true;
+      memory.floor ??= splashFloorBytes(l);
     }
   };
   proc.stdout?.on("data", take);
@@ -370,12 +403,13 @@ export async function startSplash(model: string, contextTokens: number | null): 
     if (proc.exitCode !== null || proc.signalCode !== null) {
       child = null;
       childModel = null;
-      if (memory.failed) return splashMemoryText(model, memory.required);
-      return `Splash ${model} açılamadı (çıkış ${proc.exitCode ?? proc.signalCode}): ${tail.slice(-4).join(" | ")} (tam kayıt: ${logPath()})`;
+      if (memory.floor !== null) return { error: null, floorBytes: memory.floor };
+      if (memory.failed) return { error: splashMemoryText(model, memory.required), floorBytes: null };
+      return { error: `Splash ${model} açılamadı (çıkış ${proc.exitCode ?? proc.signalCode}): ${tail.slice(-4).join(" | ")} (tam kayıt: ${logPath()})`, floorBytes: null };
     }
     if (await isReady()) {
-      log.info("splash", "splash ready", { model });
-      return null;
+      log.info("splash", "splash ready", { model, maxMemoryMb });
+      return { error: null, floorBytes: null };
     }
     if (Date.now() - lastLog > 60_000) {
       lastLog = Date.now();
@@ -384,7 +418,7 @@ export async function startSplash(model: string, contextTokens: number | null): 
     await new Promise((r) => setTimeout(r, 2000));
   }
   await stopSplash();
-  return `Splash ${model} ${Math.round(SPLASH_READY_TIMEOUT_MS / 60000)} dakikada hazır olmadı: ${tail.slice(-3).join(" | ")}`;
+  return { error: `Splash ${model} ${Math.round(SPLASH_READY_TIMEOUT_MS / 60000)} dakikada hazır olmadı: ${tail.slice(-3).join(" | ")}`, floorBytes: null };
 }
 
 const statusListeners = new Set<(step: string) => void>();

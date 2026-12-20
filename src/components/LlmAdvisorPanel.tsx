@@ -22,8 +22,8 @@ type Running = { status: "running"; progress: LlmAdviceProgress | null; startedA
 export type LlmAdviceState =
   | { status: "idle" }
   | Running
-  | { status: "picking"; scan: LlmAdviceScan; picks: PhaseModels; error?: string }
-  | { status: "done"; result: LlmAdviceResult }
+  | { status: "picking"; scan: LlmAdviceScan; picks: PhaseModels; error?: string; startStep?: number }
+  | { status: "done"; result: LlmAdviceResult; scan?: LlmAdviceScan }
   | { status: "failed"; error: string };
 
 const box: CSSProperties = {
@@ -53,7 +53,7 @@ function PickingView({
   const picks = effectivePicks(saved, state.picks);
   const fam = useMemo(() => familyMap(scan), [scan]);
   // Ümit 2026-12-20: "her fazı sıra sıra göstermeli. birini seçince diğerine geçmeli." Son adım seçimin özetidir.
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(state.startStep ?? 0);
   const pickAndNext = (phase: keyof PhaseModels, id: string | undefined) => {
     onPick(phase, id);
     if (id) setStep((s) => s + 1);
@@ -134,7 +134,20 @@ function PickingView({
   );
 }
 
-function ResultView({ result }: { result: LlmAdviceResult }) {
+/**
+ * SAF: atanamayan fazlar için yeniden seçim: aynı tarama, çalışmayan modeller seçeneklerden çıkar, seçim boş başlar ve
+ * ilk atanamayan fazdan açılır (Ümit 2026-12-20: "sorunları çöz").
+ */
+export function repickState(scan: LlmAdviceScan, result: LlmAdviceResult): Extract<LlmAdviceState, { status: "picking" }> {
+  const failed = new Set((result.unassigned ?? []).map((u) => u.model));
+  const phases = new Set((result.unassigned ?? []).flatMap((u) => u.phases));
+  const next = { ...scan, phases: scan.phases.map((p) => ({ ...p, options: p.options.filter((o) => !failed.has(o.id)) })) };
+  const first = next.phases.findIndex((p) => phases.has(p.phase));
+  return { status: "picking", scan: next, picks: {}, startStep: first < 0 ? 0 : first };
+}
+
+function ResultView({ result, onRepick }: { result: LlmAdviceResult; onRepick?: () => void }) {
+  const unassigned = result.unassigned ?? [];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
       <span style={{ color: "var(--fg-dim)" }}>{result.machine} · seçimin kaydedildi</span>
@@ -157,6 +170,11 @@ function ResultView({ result }: { result: LlmAdviceResult }) {
           ⚠️ {w}
         </span>
       ))}
+      {unassigned.length > 0 && onRepick && (
+        <button type="button" className="primary" style={{ alignSelf: "flex-start" }} onClick={onRepick}>
+          {`Bu fazlar için başka model seç (${[...new Set(unassigned.flatMap((u) => u.phases))].map((k) => `Faz ${k}`).join(", ")})`}
+        </button>
+      )}
     </div>
   );
 }
@@ -195,6 +213,7 @@ export function LlmAdvisorPanel({
   onRun,
   onPick,
   onApply,
+  onRepick,
   closedModels,
   saved,
 }: {
@@ -203,6 +222,7 @@ export function LlmAdvisorPanel({
   onRun: () => void;
   onPick: (phase: keyof PhaseModels, id: string | undefined) => void;
   onApply: () => void;
+  onRepick?: () => void;
   closedModels: ModelInfo[];
 }) {
   const running = state.status === "running";
@@ -221,7 +241,7 @@ export function LlmAdvisorPanel({
       {state.status === "running" && <RunningView state={state} />}
       {state.status === "failed" && <span style={{ fontSize: 13, color: "var(--error, #e5484d)" }}>❌ {state.error}</span>}
       {state.status === "picking" && <PickingView state={state} saved={saved} closedModels={closedModels} onPick={onPick} onApply={onApply} />}
-      {state.status === "done" && <ResultView result={state.result} />}
+      {state.status === "done" && <ResultView result={state.result} onRepick={state.scan && onRepick ? onRepick : undefined} />}
     </div>
   );
 }
@@ -237,6 +257,7 @@ export function useLlmAdvice(
   run: () => void;
   pick: (phase: keyof PhaseModels, id: string | undefined) => void;
   apply: () => void;
+  repick: () => void;
 } {
   const [state, setState] = useState<LlmAdviceState>({ status: "idle" });
   const stateRef = useRef(state);
@@ -263,7 +284,7 @@ export function useLlmAdvice(
     } else if (ev.kind === "llm_advice_result") {
       const data = ev.data;
       setState((cur) => {
-        if (data.ok) return { status: "done", result: data.result };
+        if (data.ok) return { status: "done", result: data.result, ...(cur.status === "running" && cur.scan ? { scan: cur.scan } : {}) };
         // Uygulama düştüyse seçim ekranı aynı seçimle ve hatayla geri gelir (seçimi baştan yapmak gerekmesin).
         if (cur.status === "running" && cur.scan && cur.picks) return { status: "picking", scan: cur.scan, picks: cur.picks, error: data.error };
         if (cur.status === "picking") return { ...cur, error: data.error };
@@ -298,5 +319,8 @@ export function useLlmAdvice(
     setState({ status: "running", progress: null, startedAt: now, stepAt: now, steps: [], scan: cur.scan, picks: cur.picks });
     sendApply(cur.picks).catch((e: unknown) => setState({ status: "picking", scan: cur.scan, picks: cur.picks, error: `İstek gönderilemedi: ${String(e)}` }));
   }, [sendApply]);
-  return { state, handle, run, pick, apply };
+  const repick = useCallback(() => {
+    setState((cur) => (cur.status === "done" && cur.scan ? repickState(cur.scan, cur.result) : cur));
+  }, []);
+  return { state, handle, run, pick, apply, repick };
 }

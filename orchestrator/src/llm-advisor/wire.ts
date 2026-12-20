@@ -24,6 +24,7 @@ import {
 import {
   getActiveOllamaUrl,
   listOllamaModels,
+  ollamaVersion,
   ollamaCapabilities,
   ollamaModelInfo,
   ollamaMeasureSpeed,
@@ -89,6 +90,12 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
       return f && f.machine === machine && f.factor > 0 ? f.factor : null;
     },
     phaseOutputTokens: async () => phaseOutputTokensFrom(await readSharedPhaseDurations()),
+    noToolModels: async (machine) => {
+      const rec = (await readLlmAdvisorState()).no_tools;
+      if (!rec || rec.machine !== machine) return [];
+      const installed = await listOllamaModels(url());
+      return validNoTools(rec, await ollamaVersion(url()), installed.ok ? installed.models : []);
+    },
     hfCandidates: (band, mem, ctx, ranked) => hfCandidates(fetch, band, mem, ctx, new Date(), ranked),
     installedInfo: async (model) => {
       const r = await ollamaModelInfo(url(), model);
@@ -238,6 +245,17 @@ async function withLock<T>(emit: (kind: string, data: unknown) => void, resultKi
 }
 
 /** I/O: kullanıcının bastığı tarama: Splash bu Mac'te çalışabiliyor ama kurulu değilse önce kurulur (model indirilmez). */
+/** I/O: araç çağıramayan modellerin yeni kaydı; aynı makine ve aynı Ollama sürümünde eskileri korunur. */
+async function noToolsRecord(
+  prev: { machine: string; ollama: string | null; models: Record<string, string | null> } | undefined,
+  result: AdvisorResult,
+  digests: Map<string, string | null>,
+): Promise<{ machine: string; ollama: string | null; models: Record<string, string | null> }> {
+  const ollama = await ollamaVersion(getActiveOllamaUrl());
+  const keep = prev && prev.machine === result.machine && prev.ollama === ollama ? prev.models : {};
+  return { machine: result.machine, ollama, models: { ...keep, ...Object.fromEntries(result.noTools.map((id) => [id, digests.get(id) ?? null])) } };
+}
+
 export function runAdvisorScanFromButton(emit: (kind: string, data: unknown) => void): Promise<AdvisorScan | null> {
   return runAdvisorScanAndEmit(emit, depsFor(emit, { installSplash: true }));
 }
@@ -300,6 +318,7 @@ export async function applyAdvisorAndSave(
         machine: result.machine,
         models: { ...(previous.models ?? {}), ...versions },
         ...(result.speedFactor !== null ? { speed_factor: { machine: result.machine, factor: result.speedFactor } } : {}),
+        ...(result.noTools.length > 0 ? { no_tools: await noToolsRecord(previous.no_tools, result, digests) } : {}),
       });
       emit("llm_advice_result", { ok: true, result });
       emitChatMessage("system", `🧭 LLM önerisi kaydedildi: ${result.models.map((m) => m.id).join(", ") || "yalnız kapalı modeller"}. Ayarlar → Modeller'den değiştirebilirsin.`);
@@ -312,6 +331,24 @@ export async function applyAdvisorAndSave(
       return null;
     }
   });
+}
+
+/**
+ * SAF: araç çağıramadığı kayıtlı modellerden hâlâ geçerli olanlar. Ollama sürümü değiştiyse hiçbiri (yeni sürüm okuyabilir);
+ * model kuruluysa dosya özeti kayıttakiyle aynı olmalı (yeni sürüm yeniden denenir). Kurulu değilse kayıt geçerli kalır.
+ */
+export function validNoTools(
+  rec: { ollama: string | null; models: Record<string, string | null> },
+  currentOllama: string | null,
+  installed: ReadonlyArray<{ name: string; digest?: string | null }>,
+): string[] {
+  if (rec.ollama !== currentOllama) return [];
+  return Object.entries(rec.models)
+    .filter(([id, digest]) => {
+      const now = installed.find((m) => m.name === id);
+      return !now || digest === null || (now.digest ?? null) === digest;
+    })
+    .map(([id]) => id);
 }
 
 /** SAF: kullanıcı yerel modelleri zaten kendisi ayarlamış mı (Ollama kimliği herhangi bir alanda). */

@@ -123,6 +123,7 @@ interface Props {
   onRunLlmAdvisor?: () => void;
   onPickLlmAdvice?: (phase: keyof PhaseModels, id: string | undefined) => void;
   onApplyLlmAdvice?: () => void;
+  onRepickLlmAdvice?: () => void;
   onSaveOllamaUrl?: (url: string) => void;
   onListOllamaModels?: (url: string) => void;
   onInstallSplash?: () => void;
@@ -240,7 +241,7 @@ export function Settings({
   onSaveFeatures,
   onRunContextTrim,
   ollamaUrl,
-  ollamaModels, llmAdvice, onRunLlmAdvisor, onPickLlmAdvice, onApplyLlmAdvice,
+  ollamaModels, llmAdvice, onRunLlmAdvisor, onPickLlmAdvice, onApplyLlmAdvice, onRepickLlmAdvice,
   onSaveOllamaUrl,
   onListOllamaModels, onInstallSplash,
   effort,
@@ -693,7 +694,7 @@ export function Settings({
                   1 saat: Claude'a tekrar gönderilen ortak metin daha uzun saklanır; uzun koşularda daha ucuzdur.
                 </p>
               </div>)}
-              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onPickLlmAdvice={onPickLlmAdvice} onApplyLlmAdvice={onApplyLlmAdvice} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} onInstallSplash={onInstallSplash} />}
+              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onPickLlmAdvice={onPickLlmAdvice} onApplyLlmAdvice={onApplyLlmAdvice} onRepickLlmAdvice={onRepickLlmAdvice} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} onInstallSplash={onInstallSplash} />}
               {/* LLM önerisi ayarları kendisi yazar; o sekmede kaydet düğmesi eski seçimi geri yazmasın. */}
               {tab !== "advisor" && <button
                 type="button"

@@ -252,6 +252,8 @@ export interface LlmAdviceResult {
   models: LlmAdviceModel[];
   warnings: string[];
   speedFactor: number | null;
+  /** Atanamayan fazlar (model yüklenemedi ya da araç çağıramadı); kullanıcı bu fazlar için yeniden seçer. */
+  unassigned?: Array<{ model: string; phases: string[]; reason: string }>;
 }
 /** Faz kartındaki bir seçenek (orkestratör llm-advisor/select.ts `PhaseOption`). */
 export interface LlmAdvicePhaseOption {

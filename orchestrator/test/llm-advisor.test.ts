@@ -25,7 +25,7 @@ import {
 } from "../src/llm-advisor/select.js";
 import { applyAdvisorPicks, rankedNamesOf, runAdvisorScan, type AdvisorDeps } from "../src/llm-advisor/run.js";
 import type { RankingData } from "../src/llm-advisor/ranking.js";
-import { acquireAdvisorLock, checkToolProbe, hasLocalSetup, phaseOutputTokensFrom, settingsPatchFrom, versionChanges } from "../src/llm-advisor/wire.js";
+import { acquireAdvisorLock, checkToolProbe, hasLocalSetup, phaseOutputTokensFrom, settingsPatchFrom, validNoTools, versionChanges } from "../src/llm-advisor/wire.js";
 import { listOllamaModels } from "../src/ollama.js";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -499,8 +499,11 @@ describe("akış", () => {
     expect(r.assignments["phase:8"]).toBeUndefined();
     expect(r.assignments["phase:9"]).toBeUndefined();
     expect(r.assignments.translator).toBeUndefined();
-    expect(r.warnings.join(";")).toMatch(/Gemma-4-12B-GGUF:Q4_K_M: etiketi araç destekliyor ama deneme çağrısı başarısız \(araç çağırmadı\)/);
-    expect(r.warnings.join(";")).toMatch(/qwen3.5:9b araç çağıramıyor; şu fazlara atanmadı \(eski ayar kalır\): Faz 9/);
+    expect(r.warnings.join(";")).toMatch(/Gemma-4-12B-GGUF:Q4_K_M: araç çağıramadı: denemede araç çağırmadı\. Ollama bu modelin araç çağrısını okuyamıyor\. Fazlar araçla dosya yazdığı için Faz 8 bu modeli alamadı/);
+    expect(r.warnings.join(";")).toMatch(/qwen3.5:9b: Ollama bu model için araç desteği bildirmiyor\. Fazlar araçla dosya yazdığı için Faz 9 bu modeli alamadı/);
+    // Atanamayan fazlar yeniden seçim için döner; yalnız denemede başarısız olan kayda geçer (etiketsiz model ayrıca denenmedi).
+    expect(r.unassigned.map((u) => [u.model, u.phases])).toEqual([[L(GEMMA), ["8"]], [L(QWEN), ["9"]]]);
+    expect(r.noTools).toEqual([GEMMA]);
   });
   it("yüklenemeyen model hiçbir faza atanmaz (tercüman dahil); neden uyarıda", async () => {
     const { deps } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }], hf: [gemma()] });
@@ -510,7 +513,22 @@ describe("akış", () => {
     expect(r.assignments.translator).toBe(L(GEMMA));
     expect(r.assignments["phase:9"]).toBeUndefined();
     expect(r.assignments["phase:8"]).toBe(L(GEMMA));
-    expect(r.warnings.join(";")).toMatch(/qwen3.5:9b: yüklenemedi ya da ölçülemedi, hiçbir faza atanmadı \(HTTP 500\)/);
+    expect(r.warnings.join(";")).toMatch(/qwen3.5:9b: model yüklenemedi \(HTTP 500\)\. Faz 9 bu modeli alamadı/);
+    expect(r.unassigned).toEqual([{ model: L(QWEN), phases: ["9"], reason: "model yüklenemedi (HTTP 500)" }]);
+    expect(r.noTools).toEqual([]);
+  });
+  it("araç çağıramadığı kayıtlı model taramada önerilmez ve neden uyarıda yazar", async () => {
+    const { deps } = fakeDeps({ hf: [gemma()] });
+    deps.noToolModels = async () => [GEMMA];
+    const scan = await runAdvisorScan(deps);
+    expect(scan.candidates.some((c) => c.id === GEMMA)).toBe(false);
+    expect(scan.warnings.join(";")).toMatch(/araç çağıramadılar.*Gemma-4-12B-GGUF:Q4_K_M/);
+  });
+  it("araç kaydı Ollama sürümü ya da model dosyası değişince geçersizdir", () => {
+    const rec = { ollama: "0.30.1", models: { a: "d1", b: null, gone: "d9" } };
+    expect(validNoTools(rec, "0.30.2", [])).toEqual([]);
+    expect(validNoTools(rec, "0.30.1", [{ name: "a", digest: "d2" }, { name: "b", digest: "x" }])).toEqual(["b", "gone"]);
+    expect(validNoTools(rec, "0.30.1", [{ name: "a", digest: "d1" }])).toEqual(["a", "b", "gone"]);
   });
   it("Ollama'ya ulaşılamazsa tarama görünür hatayla durur", async () => {
     const { deps } = fakeDeps({ listInstalled: async () => ({ ok: false, error: "ECONNREFUSED" }) });

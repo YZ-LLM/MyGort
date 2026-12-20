@@ -434,6 +434,12 @@ export interface LlmAdvisorState {
    * indirilip ölçülünce bu makinenin gerçek oranı yazılır. `machine` değişirse eski oran kullanılmaz.
    */
   speed_factor?: { machine: string; factor: number };
+  /**
+   * Bu makinede araç denemesinde başarısız olan yerel modeller (model → dosya özeti) ve o anki Ollama sürümü (Ümit 2026-12-20:
+   * "sorunları çöz"; canlı: Inkling-2-Mini Ollama'da boş cevap). Tarama bunları bir daha önermez. Ollama sürümü ya da modelin
+   * dosyası değişince kayıt geçersizdir, model yeniden denenir (kalıcı kara liste bayatlamasın).
+   */
+  no_tools?: { machine: string; ollama: string | null; models: Record<string, string | null> };
 }
 
 interface SecretsFile {

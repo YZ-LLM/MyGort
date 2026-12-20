@@ -59,6 +59,8 @@ export interface AdvisorDeps {
   progress: (p: AdvisorProgress) => void;
   /** Bu Mac'te kurulu Splash'ın modelleri (Splash yoksa boş). Seçilirse indirme Splash'ın ilk açılışında olur. */
   splashModels?: () => Promise<{ models: SplashAdvisorModel[]; warning?: string }>;
+  /** Bu makinede araç denemesinde daha önce başarısız olmuş ve hâlâ geçerli kayıtlı modeller; tarama bunları önermez. */
+  noToolModels?: (machine: string) => Promise<string[]>;
 }
 
 /** Taramanın sonucu: ekranda faz faz gösterilir; uygulama adımı aynı adayları kullanır. */
@@ -98,6 +100,10 @@ export interface AdvisorModelReport {
 
 export interface AdvisorResult {
   machine: string;
+  /** Atanamayan fazlar, modele göre (kullanıcı bu fazlar için yeniden seçer). */
+  unassigned: Array<{ model: string; phases: ModelUsingPhaseKey[]; reason: string }>;
+  /** Araç denemesinde başarısız olan yerel modeller (kayda geçer; tarama bir daha önermez). */
+  noTools: string[];
   /** Rol → model (`phase:<k>`, `translator`, `main`, …); yüklenemeyen modelin fazları burada yok (eski ayar kalır). */
   assignments: Record<string, string>;
   models: AdvisorModelReport[];
@@ -176,7 +182,14 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
   for (const [src, err] of Object.entries(rankingErrors)) warnings.push(`Sıralama kaynağı okunamadı: ${src} (${err})`);
   const rankingEmpty = ranking.metrics.every((m) => m.rows.length === 0);
   if (rankingEmpty) warnings.push("Hiçbir sıralama kaynağı okunamadı; puanı olmayan model önerilmediği için yerel seçenek yok (kapalı kaynak seçilebilir)");
-  const { candidates, dropped } = await gatherCandidates(d, r, context, rankedNamesOf(ranking));
+  const gathered = await gatherCandidates(d, r, context, rankedNamesOf(ranking));
+  const { dropped } = gathered;
+  const noTools = new Set(d.noToolModels ? await d.noToolModels(r.machine) : []);
+  const candidates = gathered.candidates.filter((c) => !noTools.has(c.id));
+  const hidden = gathered.candidates.filter((c) => noTools.has(c.id)).map((c) => c.id);
+  if (hidden.length > 0) {
+    warnings.push(`Listede yok, çünkü bu bilgisayarda araç çağıramadılar (fazlar araçla çalışır): ${hidden.join(", ")}. Ollama güncellenince yeniden denenir.`);
+  }
   if (dropped.length > 0) warnings.push(`Aday olmayan modeller: ${dropped.join("; ")}`);
   const stored = await d.speedFactor(r.machine);
   const factor = stored ?? START_SPEED_FACTOR;
@@ -249,16 +262,19 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
   const models: AdvisorModelReport[] = [];
   const ratios: number[] = [];
   const workingLocal = new Set<string>();
+  const unassigned: AdvisorResult["unassigned"] = [];
+  const noTools: string[] = [];
   for (const c of chosen) {
     const phases = MODEL_USING_PHASE_KEYS.filter((k) => picks[k] === OLLAMA_MODEL_PREFIX + c.id);
     const caps = await d.capabilities(c.id);
     let tools = caps === null ? null : caps.includes("tools");
+    let probeError: string | null = null;
     if (tools === true && d.probeTools) {
       d.progress({ stage: "verify", message: `${c.id}: araç çağrısı deneniyor` });
       const p = await d.probeTools(c.id);
       if (!p.ok) {
         tools = false;
-        warnings.push(`${c.id}: etiketi araç destekliyor ama deneme çağrısı başarısız (${p.error})`);
+        probeError = p.error;
       }
     }
     d.progress({ stage: "verify", message: `${c.id}: hız ölçülüyor` });
@@ -266,8 +282,20 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
     const estimated = scan.bandwidth ? (scan.bandwidth * scan.speedFactor) / bytesPerToken(c) : null;
     // Ölçüm modeli yükleyerek yapılır: yüklenemeyen model (canlı 2026-12-20: Ternary Bonsai, Ollama HTTP 500) hiçbir faza atanmaz;
     // o fazların eski ayarı kalır. Araç çağıramayan model faz işi yapamaz (fazlar araçla dosya yazar).
-    if (!m.ok) warnings.push(`${c.id}: yüklenemedi ya da ölçülemedi, hiçbir faza atanmadı (${m.error})`);
-    else if (tools === false) warnings.push(`${c.id} araç çağıramıyor; şu fazlara atanmadı (eski ayar kalır): ${phases.map((k) => `Faz ${k}`).join(", ")}`);
+    // Uyarılar sade: ne oldu, hangi fazlar etkilendi, ne yapılır (Ümit 2026-12-20: "anlamadım").
+    const list = phases.map((k) => `Faz ${k}`).join(", ");
+    if (!m.ok) {
+      const reason = `model yüklenemedi (${m.error})`;
+      warnings.push(`${c.id}: ${reason}. ${list} bu modeli alamadı; aşağıdaki butonla bu fazlar için başka model seç.`);
+      unassigned.push({ model: OLLAMA_MODEL_PREFIX + c.id, phases: [...phases], reason });
+    } else if (tools === false) {
+      const reason = probeError
+        ? `araç çağıramadı: denemede ${probeError}. Ollama bu modelin araç çağrısını okuyamıyor`
+        : "Ollama bu model için araç desteği bildirmiyor";
+      warnings.push(`${c.id}: ${reason}. Fazlar araçla dosya yazdığı için ${list} bu modeli alamadı; aşağıdaki butonla bu fazlar için başka model seç.`);
+      unassigned.push({ model: OLLAMA_MODEL_PREFIX + c.id, phases: [...phases], reason });
+      if (probeError) noTools.push(c.id);
+    }
     const kept = m.ok && tools !== false ? phases : [];
     for (const k of kept) assignments[`phase:${k}`] = OLLAMA_MODEL_PREFIX + c.id;
     if (kept.length > 0) workingLocal.add(c.id);
@@ -298,5 +326,5 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
   const smallest = chosen.filter((c) => workingLocal.has(c.id)).sort((a, b) => a.fileBytes - b.fileBytes)[0];
   if (smallest) assignments.translator = OLLAMA_MODEL_PREFIX + smallest.id;
   const factor = median(ratios);
-  return { machine: scan.machine, assignments, models, warnings, speedFactor: factor };
+  return { machine: scan.machine, assignments, models, warnings, speedFactor: factor, unassigned, noTools };
 }

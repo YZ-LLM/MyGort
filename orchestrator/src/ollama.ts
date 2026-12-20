@@ -164,6 +164,19 @@ export function getActiveOllamaUrl(): string {
   return activeOllamaUrl;
 }
 
+/** I/O: Ollama sürümü (GET /api/version); okunamazsa null. */
+export async function ollamaVersion(baseUrl: string, opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {}): Promise<string | null> {
+  const f = opts.fetchImpl ?? fetch;
+  try {
+    const res = await f(`${baseUrl}/api/version`, { signal: AbortSignal.timeout(opts.timeoutMs ?? 5000) });
+    if (!res.ok) return null;
+    const v = ((await res.json()) as { version?: unknown }).version;
+    return typeof v === "string" && v ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 /** I/O: hatalı yanıtın durum kodu ve Ollama'nın yazdığı neden ({"error": …}); "HTTP 500" tek başına nedeni söylemiyordu
  *  (canlı 2026-12-20: uzak makinede model yüklenemedi, neden görünmedi). */
 export async function httpErrorText(res: Response): Promise<string> {

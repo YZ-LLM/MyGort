@@ -1587,7 +1587,7 @@ function App() {
       }}
       ollamaUrl={ollamaUrl}
       ollamaModels={ollamaModels}
-      llmAdvice={llmAdvice.state} onRunLlmAdvisor={llmAdvice.run} onPickLlmAdvice={llmAdvice.pick} onApplyLlmAdvice={llmAdvice.apply}
+      llmAdvice={llmAdvice.state} onRunLlmAdvisor={llmAdvice.run} onPickLlmAdvice={llmAdvice.pick} onApplyLlmAdvice={llmAdvice.apply} onRepickLlmAdvice={llmAdvice.repick}
       onSaveOllamaUrl={(url) => {
         void orch.send({ kind: "save_ollama_url", data: { url } });
       }}

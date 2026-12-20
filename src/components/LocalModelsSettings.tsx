@@ -80,6 +80,7 @@ interface Props {
   onRunLlmAdvisor?: () => void;
   onPickLlmAdvice?: (phase: keyof PhaseModels, id: string | undefined) => void;
   onApplyLlmAdvice?: () => void;
+  onRepickLlmAdvice?: () => void;
   /** Hangi sekmenin parçası çizilir: yerel sunucular, faz seçimi ya da LLM önerisi. */
   section: "local" | "phases" | "advisor";
 }
@@ -100,6 +101,7 @@ export function LocalModelsSettings({
   onRunLlmAdvisor,
   onPickLlmAdvice,
   onApplyLlmAdvice,
+  onRepickLlmAdvice,
 }: Props) {
   useEffect(() => {
     // Adres gelince (açılışta ve her kayıttan sonra) Ollama listesi bir kez istenir.
@@ -110,7 +112,7 @@ export function LocalModelsSettings({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {section === "advisor" && onRunLlmAdvisor && onPickLlmAdvice && onApplyLlmAdvice && (
-        <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} closedModels={claudeOnly} saved={phaseModels} />
+        <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} onRepick={onRepickLlmAdvice} closedModels={claudeOnly} saved={phaseModels} />
       )}
       {section === "local" && ollamaUrl && onSaveOllamaUrl && (
         <OllamaServerCard

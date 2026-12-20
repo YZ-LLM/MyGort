@@ -136,7 +136,7 @@ export function estimateTokens(text: string): number {
   return Math.ceil(Buffer.byteLength(text, "utf8") / 3);
 }
 
-// Ümit 2026-12-20: Ollama, Magnitude'un yanında ikinci yerel çalışma ortamı. Tek yuva yöneticisi (magnitude.ts) Ollama
+// Ümit 2026-12-20: Ollama, MyGort'un tek yerel çalışma ortamı. Tek yuva yöneticisi (local-models.ts) Ollama
 // modelini bu yardımcılarla boşaltır. Yükleme ayrı bir çağrı değildir: ilk istek modeli yükler (Ollama belgesi, docs/api.md
 // "Load a model" / "Unload a model": boş istem ve `keep_alive: 0` modeli bellekten boşaltır; GET /api/ps yüklü modeller).
 

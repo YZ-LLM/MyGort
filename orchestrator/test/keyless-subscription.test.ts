@@ -20,7 +20,6 @@ import {
   type MyGortConfig,
 } from "../src/config.js";
 import { noteCliRateLimitError, resetCliRateLimitState, cliCurrentlyLimited } from "../src/cli-rate-limit.js";
-import { MAGNITUDE_TEAM_MODELS } from "../src/magnitude.js";
 
 const KEY_ENV = [
   "ANTHROPIC_API_KEY",
@@ -117,8 +116,8 @@ describe("anahtarsız çalışma — yapılandırma yükleme", () => {
     expect(backendForRole(c, "main")).toBe("cli");
     expect(backendForRole(c, "translator")).toBe("cli");
     expect(backendForRole(c, "orchestrator")).toBe("cli");
-    // Ümit 2026-12-19: çevirmen seçilebilir; kayıt yoksa varsayılan gemma 4 E4B (Magnitude lokal).
-    expect(c.selected_models.translator).toBe(MAGNITUDE_TEAM_MODELS.E4B);
+    // Ümit 2026-12-19: çevirmen seçilebilir; kayıt yoksa ana model (Magnitude 2026-12-20'de kaldırıldı).
+    expect(c.selected_models.translator).toBe("claude-opus-5");
     expect(c.selected_models.main).toBe("claude-opus-5");
   });
 

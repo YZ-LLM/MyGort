@@ -23,8 +23,8 @@ export interface ModelInfo {
   isOpus: boolean;
   /** Ne için uygun (Türkçe, chat'te gösterilebilir). */
   blurb: string;
-  /** Sağlayıcı: varsayılan "claude"; yerel Magnitude modelleri "magnitude". */
-  provider?: "claude" | "magnitude";
+  /** Sağlayıcı: yalnız "claude" (yerel modeller katalogda değildir; Ollama listesi canlı gelir). */
+  provider?: "claude";
   /** Disk/RAM boyutu etiketi (yerel modeller için). */
   sizeLabel?: string;
 }
@@ -104,57 +104,7 @@ export const MODEL_CATALOG: ModelInfo[] = [
     isOpus: false,
     blurb: "En hızlı/ucuz — sınıflandırma + kısa/basit işler",
   },
-  // Magnitude lokal takım modelleri (tek slot, 16 GB birleşik bellek)
-  {
-    id: "hf:deadbydawn101/gemma-4-E4B-Agentic-Sol-Fable-Reasoning-GeminiCLI-GGUF/gemma-4-E4B-v2-Sol-Fable-Q4_K_M.gguf",
-    label: "gemma 4 E4B (5.34 GB · Keşif/Plan/Routing)",
-    tier: "balanced",
-    contextTokens: 131_072,
-    isOpus: false,
-    provider: "magnitude",
-    sizeLabel: "5.34 GB",
-    blurb: "Keşif / Plan / Routing — hızlı akıl yürütme ve yönlendirme (Q4_K_M)",
-  },
-  {
-    id: "hf:yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF/gemma4-coding-Q4_K_M.gguf",
-    label: "gemma 4 12B coder v1 (7.38 GB · Kod/Implement)",
-    tier: "balanced",
-    contextTokens: 262_144,
-    isOpus: false,
-    provider: "magnitude",
-    sizeLabel: "7.38 GB",
-    blurb: "Kod / Implement — UI, DB ve TDD kodlama (Q4_K_M)",
-  },
-  {
-    id: "hf:yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-tau2-GGUF/gemma4-v2-Q6_K.gguf",
-    label: "gemma 4 12B agentic v2 (9.79 GB · Ağır Kod/Mimari)",
-    tier: "strong",
-    contextTokens: 65_536,
-    isOpus: false,
-    provider: "magnitude",
-    sizeLabel: "9.79 GB",
-    blurb: "Ağır Kod / Mimari / Refactor — karmaşık hata ayıklama ve agentic kodlama (Q6_K)",
-  },
-  {
-    id: "hf:mradermacher/Qwen3.5-9B-Kimi-k3-Distilled-GGUF/Qwen3.5-9B-Kimi-k3-Distilled.Q6_K.gguf",
-    label: "Qwen3.5 9B Kimi (8.18 GB · Review/Güvenlik)",
-    tier: "strong",
-    contextTokens: 131_072,
-    isOpus: false,
-    provider: "magnitude",
-    sizeLabel: "8.18 GB",
-    blurb: "Review / Güvenlik / N+1 — risk inceleme, güvenlik ve sızma onarımı (Q6_K)",
-  },
-  {
-    id: "hf:shuhulx/Qwopus3.5-4B-Coder-Fable5-v1-GGUF/Qwopus3.5-4B-Coder-Fable5-v1-Q5_K_M.gguf",
-    label: "Qwopus3.5 4B (3.84 GB · Hızlı Test/Diff/Lint)",
-    tier: "balanced",
-    contextTokens: 262_144,
-    isOpus: false,
-    provider: "magnitude",
-    sizeLabel: "3.84 GB",
-    blurb: "Hızlı Test / Diff / Lint — mekanik kapı onarımları (Q5_K_M)",
-  },
+
 ];
 
 // (GLM_CATALOG KALDIRILDI — 2026-07-16, YZLLM: z.ai sağlayıcısı çıkarıldı; yalnız Claude.)

@@ -1,0 +1,316 @@
+// local-models — yerel model (Ollama) tek yuva yöneticisi, yerel ayarlar ve Anthropic uyumlu istemci köprüsü.
+// Ümit 2026-12-20: Magnitude kaldırıldı; bu dosya `magnitude.ts`'in yerine geçer (yerel ortam yalnız Ollama).
+//
+// Kural (tek yuva, 16 GB birleşik bellek):
+//   - Aynı anda en fazla BİR yerel model bellekte olur (sıralı kuyruk).
+//   - Başka modele geçmeden önce ve (ayar açıksa) faz geçişlerinde önceki model boşaltılır (`keep_alive: 0`).
+//   - Yüklemeden sonra Ollama'nın modeli hangi bağlamla açtığına bakılır; ayardan kısaysa model boşaltılır ve görünür hata.
+//   - Koşu bittiğinde, iptalde veya kapanışta bellek boşaltılır.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { log } from "./logger.js";
+import type { CliRunOpts, CliRunResult } from "./cli-run.js";
+import {
+  getActiveOllamaUrl,
+  isOllamaModel,
+  ollamaContextShortfall,
+  ollamaLoad,
+  ollamaLoadedModels,
+  ollamaModelName,
+  ollamaUnload,
+  type OllamaLoadedList,
+} from "./ollama.js";
+
+export const LOCAL_DEFAULT_N_CTX = 16384;
+export const LOCAL_VALID_N_CTX = [8192, 16384, 32768, 65536, "auto"] as const;
+export type LocalContextOption = (typeof LOCAL_VALID_N_CTX)[number];
+
+export const MODEL_USING_PHASE_KEYS = [
+  "0", "1", "2", "3", "4", "5",
+  "7", "8", "9",
+  "10", "11", "12", "13", "14", "15", "16", "17",
+] as const;
+export type ModelUsingPhaseKey = (typeof MODEL_USING_PHASE_KEYS)[number];
+export type PhaseModels = Partial<Record<ModelUsingPhaseKey, string>>;
+
+/** Yerel model ayarları (ayar dosyasında `local_models`; eski kayıtta `magnitude` içindeki aynı alanlar okunur). */
+export interface LocalModelsConfig {
+  n_ctx: LocalContextOption;
+  unload_on_phase_change: boolean;
+}
+
+export const DEFAULT_LOCAL_MODELS_CONFIG: LocalModelsConfig = {
+  n_ctx: LOCAL_DEFAULT_N_CTX,
+  unload_on_phase_change: true,
+};
+
+export function resolveLocalModelsConfig(raw?: Partial<LocalModelsConfig> | null): LocalModelsConfig {
+  const d = DEFAULT_LOCAL_MODELS_CONFIG;
+  if (!raw || typeof raw !== "object") return { ...d };
+  const nCtxRaw = raw.n_ctx;
+  const n_ctx: LocalContextOption =
+    nCtxRaw === "auto" || (typeof nCtxRaw === "number" && [8192, 16384, 32768, 65536].includes(nCtxRaw)) ? nCtxRaw : d.n_ctx;
+  return {
+    n_ctx,
+    unload_on_phase_change: typeof raw.unload_on_phase_change === "boolean" ? raw.unload_on_phase_change : d.unload_on_phase_change,
+  };
+}
+
+/** Ayardaki bağlam token olarak ("auto" = varsayılan). */
+export function contextTokensOf(cfg: LocalModelsConfig): number {
+  return cfg.n_ctx === "auto" ? LOCAL_DEFAULT_N_CTX : cfg.n_ctx;
+}
+
+/** Eski Magnitude kimliği (`hf:` / `local:`): Magnitude kaldırıldığı için artık çalıştırılamaz. */
+export function isRemovedMagnitudeId(modelId: string | undefined | null): boolean {
+  return typeof modelId === "string" && (modelId.startsWith("hf:") || modelId.startsWith("local:"));
+}
+
+/** Yerel model mi: yerel SDK yolu ve tek yuva yöneticisi bunu kullanır. Yerel ortam yalnız Ollama. */
+export function isLocalModel(modelId: string | undefined | null): boolean {
+  return isOllamaModel(modelId);
+}
+
+/** Tek yuva yöneticisinin Ollama'ya eriştiği yol (testler sahte verir). */
+export interface OllamaSlotOps {
+  load(model: string): Promise<string | null>;
+  unload(model: string): Promise<string | null>;
+  loaded(): Promise<OllamaLoadedList>;
+}
+
+const defaultOllamaOps: OllamaSlotOps = {
+  load: (model) => ollamaLoad(getActiveOllamaUrl(), model),
+  unload: (model) => ollamaUnload(getActiveOllamaUrl(), model),
+  loaded: () => ollamaLoadedModels(getActiveOllamaUrl()),
+};
+
+export class LocalSlotManager {
+  private activeModelId: string | null = null;
+  private queue: Promise<void> = Promise.resolve();
+  private inSlotDepth = 0;
+  private readonly ollama: OllamaSlotOps;
+
+  constructor(opts?: { ollama?: OllamaSlotOps }) {
+    this.ollama = opts?.ollama ?? defaultOllamaOps;
+  }
+
+  getActiveModelId(): string | null {
+    return this.activeModelId;
+  }
+
+  private async enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.queue;
+    let release!: () => void;
+    this.queue = new Promise<void>((r) => {
+      release = r;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }
+
+  private async stopActiveLocked(reason: string): Promise<void> {
+    if (this.activeModelId === null) return;
+    const prev = this.activeModelId;
+    const err = await this.ollama.unload(ollamaModelName(prev));
+    if (err) log.warn("local-models", "ollama unload failed", { prev, reason, error: err });
+    else log.info("local-models", "unloaded active ollama model", { prev, reason });
+    this.activeModelId = null;
+  }
+
+  /** Ollama'da bellekte kalan modelleri boşaltır (`keep` hariç). Sunucu kapalıysa yapılacak bir şey yok. */
+  private async unloadResidentsLocked(reason: string, keep?: string): Promise<void> {
+    const res = await this.ollama.loaded();
+    if (!res.ok) {
+      log.debug("local-models", "ollama /api/ps unreachable (nothing to unload)", { reason, error: res.error });
+      return;
+    }
+    for (const { name: m } of res.models) {
+      if (keep !== undefined && m === keep) continue;
+      const err = await this.ollama.unload(m);
+      if (err) log.warn("local-models", "ollama resident unload failed", { model: m, reason, error: err });
+      else log.info("local-models", "unloaded resident ollama model", { model: m, reason });
+    }
+  }
+
+  private async ensureLoadedLocked(modelId: string, cfg: LocalModelsConfig): Promise<void> {
+    if (!isOllamaModel(modelId)) throw new Error(`Yerel model değil: ${modelId} (yerel modeller \`ollama:<ad>\` biçimindedir)`);
+    if (this.activeModelId === modelId) return;
+    if (this.activeModelId !== null) await this.stopActiveLocked("switch-to:" + modelId);
+    const name = ollamaModelName(modelId);
+    await this.unloadResidentsLocked("switch-to:" + modelId, name);
+    // Yükle ve bağlamı doğrula: Anthropic uyumlu uç bağlam ayarı almaz, sunucu düşük bağlamla yüklediyse istem sessizce
+    // kesilirdi (kural 4: görünür hata + dur).
+    const loadErr = await this.ollama.load(name);
+    if (loadErr) throw new Error(`Ollama modeli ${name} yüklenemedi (${getActiveOllamaUrl()}): ${loadErr}`);
+    const ps = await this.ollama.loaded();
+    if (ps.ok) {
+      const ctx = ps.models.find((m) => m.name === name)?.context_length ?? null;
+      const short = ollamaContextShortfall(name, ctx, contextTokensOf(cfg));
+      if (short) {
+        await this.ollama.unload(name);
+        throw new Error(short);
+      }
+    }
+    this.activeModelId = modelId;
+    log.info("local-models", "ollama model loaded (single slot)", { modelId });
+  }
+
+  async ensureLoaded(modelId: string, rawCfg?: Partial<LocalModelsConfig> | null): Promise<void> {
+    const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
+    if (this.inSlotDepth > 0 && this.activeModelId === modelId) return;
+    await this.enqueue(() => this.ensureLoadedLocked(modelId, cfg));
+  }
+
+  async withModel<T>(modelId: string, rawCfg: Partial<LocalModelsConfig> | null | undefined, fn: () => Promise<T>): Promise<T> {
+    const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
+    if (this.inSlotDepth > 0 && this.activeModelId === modelId) return fn();
+    return this.enqueue(async () => {
+      await this.ensureLoadedLocked(modelId, cfg);
+      this.inSlotDepth += 1;
+      try {
+        return await fn();
+      } finally {
+        this.inSlotDepth -= 1;
+      }
+    });
+  }
+
+  async unload(reason: string): Promise<void> {
+    await this.enqueue(() => this.stopActiveLocked(reason));
+  }
+}
+
+export const localModels = new LocalSlotManager();
+
+let activeLocalModelsConfig: LocalModelsConfig = { ...DEFAULT_LOCAL_MODELS_CONFIG };
+
+export function setActiveLocalModelsConfig(cfg?: Partial<LocalModelsConfig> | null): void {
+  activeLocalModelsConfig = resolveLocalModelsConfig(cfg);
+}
+
+export function getActiveLocalModelsConfig(): LocalModelsConfig {
+  return activeLocalModelsConfig;
+}
+
+/** SAF: Anthropic'e özgü alanları (düşünme, önbellek işaretleri) yerel uca gitmeden siler. */
+export function sanitizeAnthropicBodyForLocal(rawBody: string): string {
+  try {
+    const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+    delete parsed.thinking;
+    delete parsed.output_config;
+    const strip = (b: unknown) => {
+      if (b && typeof b === "object") {
+        const copy = { ...(b as Record<string, unknown>) };
+        delete copy.cache_control;
+        return copy;
+      }
+      return b;
+    };
+    if (Array.isArray(parsed.system)) parsed.system = parsed.system.map(strip);
+    if (Array.isArray(parsed.tools)) parsed.tools = parsed.tools.map(strip);
+    return JSON.stringify(parsed);
+  } catch {
+    return rawBody;
+  }
+}
+
+/** SAF: istek gövdesindeki `model` alanını değiştirir (Ollama `ollama:` önekini tanımaz). */
+export function withRequestModel(rawBody: string, model: string): string {
+  try {
+    const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+    parsed.model = model;
+    return JSON.stringify(parsed);
+  } catch {
+    return rawBody;
+  }
+}
+
+export function makeLocalFetch(
+  modelId: string,
+  rawCfg?: Partial<LocalModelsConfig> | null,
+  manager: LocalSlotManager = localModels,
+): typeof fetch {
+  const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
+  return async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    await manager.ensureLoaded(modelId, cfg);
+    const nextInit: RequestInit = init ? { ...init } : {};
+    if (typeof nextInit.body === "string") {
+      nextInit.body = withRequestModel(sanitizeAnthropicBodyForLocal(nextInit.body), ollamaModelName(modelId));
+    }
+    if (nextInit.headers) {
+      const h = new Headers(nextInit.headers);
+      h.delete("anthropic-beta");
+      nextInit.headers = h;
+    }
+    return globalThis.fetch(input, nextInit);
+  };
+}
+
+export function makeLocalAnthropicClient(
+  modelId: string,
+  rawCfg?: Partial<LocalModelsConfig> | null,
+  opts?: { timeoutMs?: number; maxRetries?: number; manager?: LocalSlotManager },
+): Anthropic {
+  const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
+  return new Anthropic({
+    // Ollama'nın Anthropic uyumlu ucu: <adres>/v1/messages (SDK yolu ekler); anahtar istenmez ama boş olamaz.
+    apiKey: "ollama-local",
+    baseURL: getActiveOllamaUrl(),
+    timeout: opts?.timeoutMs ?? 600_000,
+    maxRetries: opts?.maxRetries ?? 1,
+    fetch: makeLocalFetch(modelId, cfg, opts?.manager ?? localModels),
+  });
+}
+
+export async function runLocalSingleShot(
+  opts: CliRunOpts,
+  rawCfg?: Partial<LocalModelsConfig> | null,
+  manager: LocalSlotManager = localModels,
+): Promise<CliRunResult> {
+  const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
+  const timeoutMs = opts.timeoutMs ?? 300_000;
+  try {
+    return await manager.withModel(opts.modelId, cfg, async () => {
+      const client = makeLocalAnthropicClient(opts.modelId, cfg, { timeoutMs, maxRetries: 0, manager });
+      // Akışlı: yerel model uzun düşünürken de bağlantıya parça gelir. Akışsız istekte cevap bitene kadar hiç bayt gelmez ve
+      // Node'un ağ katmanı (undici başlık süresi, 5 dk) isteği keser: canlı bulgu 2026-12-20, LLM önerisinin seçici modeli
+      // 5 dakikayı geçince "Request timed out".
+      const resp = await client.messages
+        .stream({
+          model: opts.modelId,
+          max_tokens: 4096,
+          ...(opts.systemPrompt ? { system: opts.systemPrompt } : {}),
+          messages: [{ role: "user", content: opts.userMessage }],
+        })
+        .finalMessage();
+      const text = resp.content
+        .filter((b): b is Anthropic.TextBlock => b.type === "text")
+        .map((b) => b.text)
+        .join("\n");
+      const toolUses = resp.content
+        .filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
+        .map((b) => ({ name: b.name, input: (b.input && typeof b.input === "object" ? b.input : {}) as Record<string, unknown> }));
+      if (text && opts.onText) opts.onText(text);
+      return {
+        ok: true,
+        text,
+        toolUses,
+        turns: 1,
+        usage: {
+          input_tokens: resp.usage.input_tokens,
+          output_tokens: resp.usage.output_tokens,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+        },
+      };
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error("local-models", "single-shot failed", { modelId: opts.modelId, error: msg });
+    return { ok: false, text: "", toolUses: [], turns: 0, error: msg };
+  }
+}

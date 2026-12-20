@@ -5,7 +5,7 @@
 //   - ~/.mygort/config.json  — kullanıcı tercihleri (selected_models, timeouts)
 //
 // Hardcoded model alias yok. Kullanıcı Settings ekranından iki model id seçer:
-//   - selected_models.translator: Ayarlar'dan seçilebilir (Ümit 2026-12-19); kayıt yoksa varsayılan gemma 4 E4B (Magnitude)
+//   - selected_models.translator: Ayarlar'dan seçilebilir (Ümit 2026-12-19); kayıt yoksa ana model
 //   - selected_models.main: production/codegen fazları için
 //
 // API key arama sırası (her key için bağımsız):
@@ -21,15 +21,15 @@ import { cliCurrentlyLimited, resolveAuto } from "./cli-rate-limit.js";
 import { globalConfigDir } from "./paths.js";
 import { modelForTier, selectModelForTask, type WorkTier } from "./model-catalog.js";
 import {
-  DEFAULT_MAGNITUDE_CONFIG,
-  MAGNITUDE_TEAM_MODELS,
+  DEFAULT_LOCAL_MODELS_CONFIG,
+  isRemovedMagnitudeId,
   MODEL_USING_PHASE_KEYS,
-  resolveMagnitudeConfig,
-  setActiveMagnitudeConfig,
-  type MagnitudeConfig,
+  resolveLocalModelsConfig,
+  setActiveLocalModelsConfig,
+  type LocalModelsConfig,
   type ModelUsingPhaseKey,
   type PhaseModels,
-} from "./magnitude.js";
+} from "./local-models.js";
 import { OLLAMA_DEFAULT_URL, setActiveOllamaUrl } from "./ollama.js";
 
 export interface ClaudeCodeFlags {
@@ -114,8 +114,8 @@ export interface ApiKeys {
 
 export interface SelectedModels {
   /**
-   * Çevirmen (Tercüman) modeli. Ümit 2026-12-19: Ayarlar'dan seçilebilir (Magnitude lokal veya Claude). Kayıtlı değer
-   * çalışma anında kullanılır; kayıt yoksa varsayılan `MAGNITUDE_TEAM_MODELS.E4B`.
+   * Çevirmen (Tercüman) modeli. Ümit 2026-12-19: Ayarlar'dan seçilebilir (Ollama yerel modeli veya Claude). Kayıtlı değer
+   * çalışma anında kullanılır; kayıt yoksa ana model.
    */
   translator: string;
   /** Phase 4/9 (production, codegen) için Anthropic model id'si. */
@@ -354,8 +354,8 @@ export interface MyGortConfig {
   declined_model_upgrades: string[];
   /** Ollama sunucusunun adresi (sonunda `/` yok). */
   ollama_url: string;
-  /** Magnitude lokal sunucu ayarları (URL, n_ctx, faz geçişinde unload). */
-  magnitude?: MagnitudeConfig;
+  /** Yerel model (Ollama) ayarları: bağlam uzunluğu, faz geçişinde boşaltma. */
+  local_models: LocalModelsConfig;
 }
 
 const DEFAULT_FLAGS: ClaudeCodeFlags = {
@@ -414,8 +414,10 @@ export interface ConfigFile {
   ollama_url?: string;
   /** Eski kayıt (Faz 8 kod yazarı, kaldırıldı): yalnız `ollama_url` taşıması için okunur, ilk kayıtta silinir. */
   phase8_writer?: { ollama_url?: string };
-  /** Magnitude lokal sunucu ayarları. */
-  magnitude?: Partial<MagnitudeConfig>;
+  /** Yerel model (Ollama) ayarları. */
+  local_models?: Partial<LocalModelsConfig>;
+  /** Eski kayıt (Magnitude, 2026-12-20'de kaldırıldı): yalnız `n_ctx` ve `unload_on_phase_change` taşıması için okunur. */
+  magnitude?: Partial<LocalModelsConfig> & { enabled?: unknown; url?: unknown };
   /** Ümit 2026-12-20: LLM önerisi en son ne zaman tamamlandı (ilk açılışta kendiliğinden koşmasın diye). */
   llm_advisor?: LlmAdvisorState;
 }
@@ -707,11 +709,11 @@ export function resolveSelectedModels(file: ConfigFile): SelectedModels {
   // gösterir; yoksa runtime'da main fallback uygulanır (helper'lar üzerinden).
   const modelTiers = sel.model_tiers ? workTiersOnly(sel.model_tiers) : undefined;
   return {
-    // Ümit 2026-12-19: kayıtlı çevirmen seçimi kullanılır; yoksa varsayılan gemma 4 E4B (Magnitude lokal).
+    // Ümit 2026-12-19: kayıtlı çevirmen seçimi kullanılır; yoksa ana model (Magnitude 2026-12-20'de kaldırıldı).
     translator:
-      typeof sel.translator === "string" && sel.translator.trim().length > 0
+      typeof sel.translator === "string" && sel.translator.trim().length > 0 && !isRemovedMagnitudeId(sel.translator)
         ? sel.translator.trim()
-        : MAGNITUDE_TEAM_MODELS.E4B,
+        : sel.main,
     main: sel.main,
     ...(sel.relevance ? { relevance: sel.relevance } : {}),
     ...(sel.orchestrator ? { orchestrator: sel.orchestrator } : {}),
@@ -877,27 +879,80 @@ export async function loadConfig(): Promise<MyGortConfig> {
       setActiveOllamaUrl(url);
       return url;
     })(),
-    magnitude: (() => {
-      const m = resolveMagnitudeConfig(fileConfig.magnitude);
-      setActiveMagnitudeConfig(m);
+    local_models: (() => {
+      const m = localModelsOf(fileConfig);
+      setActiveLocalModelsConfig(m);
       return m;
     })(),
   };
 }
 
-export async function readMagnitudeConfig(): Promise<MagnitudeConfig> {
-  const file = await loadConfigFile();
-  return resolveMagnitudeConfig(file.magnitude);
+/** SAF: yerel model ayarı; yeni alan yoksa eski `magnitude` kaydındaki aynı alanlar (taşıma). */
+export function localModelsOf(file: ConfigFile): LocalModelsConfig {
+  return resolveLocalModelsConfig(file.local_models ?? file.magnitude);
 }
 
-export async function persistMagnitudeConfig(patchCfg: Partial<MagnitudeConfig>): Promise<MagnitudeConfig> {
+export async function readLocalModelsConfig(): Promise<LocalModelsConfig> {
+  return localModelsOf(await loadConfigFile());
+}
+
+export async function persistLocalModelsConfig(patchCfg: Partial<LocalModelsConfig>): Promise<LocalModelsConfig> {
   await fs.mkdir(configDir(), { recursive: true, mode: 0o700 });
   const existing = await loadConfigFile();
-  const merged = resolveMagnitudeConfig({ ...(existing.magnitude ?? DEFAULT_MAGNITUDE_CONFIG), ...patchCfg });
-  const next: ConfigFile = { ...existing, magnitude: merged };
+  const merged = resolveLocalModelsConfig({ ...(localModelsOf(existing) ?? DEFAULT_LOCAL_MODELS_CONFIG), ...patchCfg });
+  const { magnitude: _legacy, ...rest } = existing;
+  void _legacy;
+  const next: ConfigFile = { ...rest, local_models: merged };
   await fs.writeFile(configPath(), JSON.stringify(next, null, 2) + "\n", { encoding: "utf-8", mode: 0o600 });
-  setActiveMagnitudeConfig(merged);
+  setActiveLocalModelsConfig(merged);
   return merged;
+}
+
+/**
+ * SAF: seçili modellerden kaldırılan Magnitude kimliklerini (`hf:` / `local:`) atar; atılan alanları döndürür.
+ * Magnitude 2026-12-20'de kaldırıldı: bu kimlikler artık çalıştırılamaz, alan boşalınca katman ya da ana model geçerli olur.
+ */
+export function withoutRemovedMagnitudeIds(sel: Partial<SelectedModels>): { sel: Partial<SelectedModels>; dropped: string[] } {
+  const out: Partial<SelectedModels> = { ...sel };
+  const dropped: string[] = [];
+  for (const k of ["translator", "relevance", "orchestrator", "plan_model"] as const) {
+    if (isRemovedMagnitudeId(out[k])) {
+      dropped.push(k);
+      delete out[k];
+    }
+  }
+  if (out.model_tiers) {
+    const tiers = { ...out.model_tiers };
+    for (const t of Object.keys(tiers) as Array<keyof typeof tiers>) {
+      if (isRemovedMagnitudeId(tiers[t])) {
+        dropped.push(`tier_${String(t)}`);
+        delete tiers[t];
+      }
+    }
+    out.model_tiers = tiers;
+  }
+  if (out.phase_models) {
+    const pm: PhaseModels = { ...out.phase_models };
+    for (const k of Object.keys(pm) as ModelUsingPhaseKey[]) {
+      if (isRemovedMagnitudeId(pm[k])) {
+        dropped.push(`phase_${k}`);
+        delete pm[k];
+      }
+    }
+    out.phase_models = pm;
+  }
+  return { sel: out, dropped };
+}
+
+/** I/O: ayar dosyasındaki kaldırılmış Magnitude kimliklerini bir kez temizler; atılan alanları döndürür (çağıran görünür yazar). */
+export async function migrateRemovedMagnitudeIds(): Promise<string[]> {
+  const existing = await loadConfigFile();
+  if (!existing.selected_models) return [];
+  const { sel, dropped } = withoutRemovedMagnitudeIds(existing.selected_models);
+  if (dropped.length === 0) return [];
+  const next: ConfigFile = { ...existing, selected_models: sel };
+  await fs.writeFile(configPath(), JSON.stringify(next, null, 2) + "\n", { encoding: "utf-8", mode: 0o600 });
+  return dropped;
 }
 
 /**

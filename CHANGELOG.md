@@ -1,5 +1,15 @@
 ## 2026-12-20
 
+- **Magnitude kaldırıldı; yerel modeller yalnız Ollama (Ümit: "magnitude da kaldır", "İkisini de kaldır").** Magnitude bilgisayardan da kaldırıldı (uygulama ve `~/.magnitude` Çöp Kutusu'nda).
+  - Silinen: `orchestrator/src/magnitude.ts` (CLI ve HTTP model listesi, sabit takım modelleri, `hf:`/`local:` kimlikleri, Magnitude adresi ve açık/kapalı ayarı), `magnitude-vote.ts` (yalnız kendi testi kullanıyordu), testleri, `list_magnitude_models` IPC'si, model kataloğundaki 5 Magnitude girdisi, Rust `magnitude_serve.rs` (açılışta `magnitude serve`), PATH'teki `~/.magnitude/bin`.
+  - Kural 15: yeni mekanizma yok. `local-models.ts`, `magnitude.ts`'in yerine geçer (tek yuva yöneticisinin Ollama yolu, yerel bağlam ayarı, yerel Anthropic istemcisi); `LocalModelsSettings.tsx`, `MagnitudeSettings.tsx`'in yerine geçer. Ayar `magnitude` yerine `local_models` (`n_ctx`, `unload_on_phase_change`); eski kayıttaki aynı alanlar okunur (orkestratör `localModelsOf`, Rust `settings_from_json`) ve ilk kayıtta eski alan silinir.
+  - Davranış regresyonu kontrolü (kural 14):
+    - Tercüman seçilmemişse eskiden gemma 4 E4B (Magnitude) çevirirdi; artık ana model çevirir.
+    - Ayarlarda kalan Magnitude kimlikleri (tercüman, ilgi, orkestratör, plan, katman, faz) açılışta bir kez silinir ve sohbette hangi alanların boşaltıldığı yazılır; boşalan alanda katman ya da ana model geçerli olur. Ollama modeli için LLM önerisi yeniden koşulabilir.
+    - Tek yuva: Ollama modeli yüklenmeden önce öteki Ollama modelleri boşaltılır, faz geçişinde (ayar açıksa), iptalde ve kapanışta yuva boşaltılır, yükleme sonrası bağlam denetimi sürer. Yerel olmayan kimlik (ör. eski Magnitude kimliği) yuvaya gelirse görünür hata.
+    - Bağlam ve faz geçişinde boşaltma seçenekleri Ollama kartına taşındı; "auto" 16384 demek (eskiden Magnitude'un kendi otomatiği).
+    - LLM önerisinin "kullanıcı yerel modeli kendisi ayarlamış" denetimi artık yalnız Ollama kimliğine bakar.
+
 - **LLM önerisi: temel model aday olmaz; indirilen sürüm kaydedilir, değişirse uyarılır (videodaki base/instruct ve regresyon konuları).**
   - Temel model: Hugging Face aramasına `expand[]=gguf` eklendi; GGUF bilgisinde `chat_template` yoksa depo süzgeçten geçmez (`isBaseModel`). Kurulu modelde Ollama şablonu yalnız `{{ .Prompt }}` ise (ya da boşsa) model görünür nedenle elenir (`isBaseTemplate`). Eskiden araç desteği olmayan temel model tercüman olabilirdi.
   - Sürüm: `listOllamaModels` dosya özetini (`digest`) okur; öneri sonunda her modelin sürümü sonuca ve `llm_advisor.models` ayarına yazılır, panelde görünür. Sonraki koşuda aynı adın sürümü değişmişse uyarı (`versionChanges`).

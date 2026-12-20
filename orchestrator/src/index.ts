@@ -24,9 +24,10 @@ import {
   mergeTierEffort,
   mergeTierUltracode,
   tierUltracodeNotice,
-  persistMagnitudeConfig,
+  persistLocalModelsConfig,
   readFeatures,
-  readMagnitudeConfig,
+  readLocalModelsConfig,
+  migrateRemovedMagnitudeIds,
   readOllamaUrl,
   readSelectedModels,
   orchestratorModelId,
@@ -36,12 +37,7 @@ import {
   type SelectedModels,
 } from "./config.js";
 import { listOllamaModels } from "./ollama.js";
-import {
-  listMagnitudeModels,
-  MAGNITUDE_TEAM_MODELS,
-  magnitudeManager,
-  type MagnitudeConfig,
-} from "./magnitude.js";
+import { isRemovedMagnitudeId, localModels, type LocalModelsConfig } from "./local-models.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
 import { readSpecForGate, saveApprovedSpec, verifyApprovedSpec } from "./phase-artifacts.js";
@@ -3376,6 +3372,14 @@ async function afterLlmAdvice(): Promise<void> {
 /** Config'i yüklemeyi dener, durumu UI'a yollar. */
 async function emitConfigStatus(): Promise<boolean> {
   try {
+    // Ümit 2026-12-20: Magnitude kaldırıldı; ayarlarda kalan Magnitude kimlikleri bir kez temizlenir ve görünür yazılır.
+    const droppedMagnitude = await migrateRemovedMagnitudeIds();
+    if (droppedMagnitude.length > 0) {
+      emitChatMessage(
+        "system",
+        `ℹ️ Magnitude kaldırıldı; Magnitude modeli seçili şu alanlar boşaltıldı (katman ya da ana model geçerli): ${droppedMagnitude.join(", ")}. Ollama modeli için Ayarlar → LLM önerisi.`,
+      );
+    }
     runtime.config = await loadConfig();
     applyConfigDerivedSettings(runtime.config); // restart'sız aktif: singleton'ları her yüklemede tazele
     log.info("config", "loaded", {
@@ -4701,18 +4705,18 @@ async function handleSaveSelectedModels(
     // Prompt 219: sınıf ultracode anahtarı da modellerden ayrılır (selected_models'e yazılmaz).
     const { multi_agent_selection: _droppedMultiAgent, tier_ultracode, ...sel } = rest as typeof rest & {
       multi_agent_selection?: unknown;
-      magnitude?: Partial<MagnitudeConfig>;
+      local_models?: Partial<LocalModelsConfig>;
     };
-    const magnitude = (sel as { magnitude?: Partial<MagnitudeConfig> }).magnitude;
-    delete (sel as { magnitude?: unknown }).magnitude;
+    const localCfg = (sel as { local_models?: Partial<LocalModelsConfig> }).local_models;
+    delete (sel as { local_models?: unknown }).local_models;
     void _droppedMultiAgent;
     // "Plan Modeli" seçicisinde "— varsayılan —" seçilirse boş string gelir. Alan-bazlı merge boş değeri
     // "koru" saydığı için bu AÇIK temizleme olmadan alan bir kez set edildikten sonra geri alınamazdı —
     // "boş bırakılırsa bugünkü davranış" sözü uygulanamaz kalırdı (YZLLM 2026-08-04).
     const clear: Array<keyof SelectedModels> = payload.plan_model === "" ? ["plan_model"] : [];
     await persistSelectedModels(sel as SelectedModels, { clear });
-    if (magnitude && typeof magnitude === "object") {
-      await persistMagnitudeConfig(magnitude);
+    if (localCfg && typeof localCfg === "object") {
+      await persistLocalModelsConfig(localCfg);
     }
     // v15.8: Efor + v15.13: tasarım fan-out flag'leri — Modeller sekmesinde modellerle
     // birlikte kaydedilir. CLI backend aktifse efor `--effort` olarak kullanılır.
@@ -4956,16 +4960,16 @@ async function handleReadSelectedModels(): Promise<void> {
     // v15.8: rol-backend'leri (API/Abonelik) — Modeller sekmesindeki seçiciler
     // mevcut değeri göstersin (migration uygulanmış halde).
     const backends = await readAgentBackends();
-    const magnitude = await readMagnitudeConfig();
+    const localCfg = await readLocalModelsConfig();
     emit("selected_models", {
-      // Ümit 2026-12-19: çevirmen alanı kayıtlı seçimi gösterir (seçilebilir); kayıt yoksa varsayılan gemma 4 E4B.
+      // Ümit 2026-12-19: çevirmen alanı kayıtlı seçimi gösterir (seçilebilir); kayıt yoksa boş (ana model geçerli).
       selected: sel
         ? {
             ...sel,
             translator:
-              typeof sel.translator === "string" && sel.translator.trim().length > 0
+              typeof sel.translator === "string" && sel.translator.trim().length > 0 && !isRemovedMagnitudeId(sel.translator)
                 ? sel.translator.trim()
-                : MAGNITUDE_TEAM_MODELS.E4B,
+                : "",
           }
         : null,
       effort: flags.effort ?? "max",
@@ -4980,7 +4984,7 @@ async function handleReadSelectedModels(): Promise<void> {
       design_workflow: flags.design_workflow ?? "off",
       cache_ttl: flags.cache_ttl ?? "5m",
       phase_models: sel?.phase_models ?? {},
-      magnitude,
+      local_models: localCfg,
     });
   } catch (err) {
     log.error("orchestrator", "read_selected_models failed", err);
@@ -9613,8 +9617,8 @@ function refuseAdvanceFromPhase0(from: number, via: string): void {
  * `gated`: çağıran kapıdan zaten geçti (`startPhase`).
  */
 export async function advanceToNextPhase(fromIn: PhaseId, via = "phase-closed", gated = false): Promise<void> {
-  if (runtime.config?.magnitude?.unload_on_phase_change !== false && magnitudeManager.getActiveModelId() !== null) {
-    await magnitudeManager.unload("phase-transition:" + fromIn);
+  if (runtime.config?.local_models?.unload_on_phase_change !== false && localModels.getActiveModelId() !== null) {
+    await localModels.unload("phase-transition:" + fromIn);
   }
   let from = fromIn;
   // YZLLM 2026-06-12: pipeline-derinliğini say (özyinelemeli failPhase→advance çağrıları + fazlar arası
@@ -14977,13 +14981,6 @@ ipcRouter.register("list_ollama_models", async (data: unknown) => {
   const res = /^https?:\/\/\S+$/.test(url) ? await listOllamaModels(url) : { ok: false as const, error: "adres http:// ya da https:// ile başlamalı" };
   emit("ollama_models", res.ok ? { url, ok: true, models: res.models } : { url, ok: false, models: [], error: res.error });
 });
-ipcRouter.register("list_magnitude_models", async (data: unknown) => {
-  const rawUrl = String((data as { url?: unknown } | undefined)?.url ?? "").trim().replace(/\/+$/, "");
-  const cfg = await readMagnitudeConfig();
-  const url = /^https?:\/\/\S+$/.test(rawUrl) ? rawUrl : cfg.url;
-  const res = await listMagnitudeModels(url);
-  emit("magnitude_models", res);
-});
 ipcRouter.register("run_context_trim_doctor", async () => {
   await handleRunContextTrimDoctor();
 });
@@ -14991,8 +14988,8 @@ ipcRouter.register("list_phases", () => {
   handleListPhases();
 });
 ipcRouter.register("abort_phase", () => {
-  if (magnitudeManager.getActiveModelId() !== null) {
-    void magnitudeManager.unload("abort-phase");
+  if (localModels.getActiveModelId() !== null) {
+    void localModels.unload("abort-phase");
   }
   if (!runtime.controller && _structurePlanStep) {
     // Prompt 180: yapı planı adımı (fazlar arası) — süren çağrı bitince yeni çağrı başlamaz; plan çıkmaz, akış iş paketiyle sürer.
@@ -15164,11 +15161,11 @@ async function main(): Promise<void> {
 
 void main();
 
-// magnitude-shutdown-cleanup: süreç kapanırken yüklü yerel modeli bellekten boşalt.
+// local-models-shutdown-cleanup: süreç kapanırken yüklü yerel modeli bellekten boşalt.
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.once(sig, () => {
-    if (magnitudeManager.getActiveModelId() !== null) {
-      void magnitudeManager.unload("process-" + sig);
+    if (localModels.getActiveModelId() !== null) {
+      void localModels.unload("process-" + sig);
     }
   });
 }

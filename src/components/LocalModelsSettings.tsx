@@ -1,23 +1,15 @@
 import { useEffect, useState } from "react";
 import { LlmAdvisorPanel, type LlmAdviceState } from "./LlmAdvisorPanel";
-// MagnitudeSettings — Magnitude lokal sunucu ayarları + Faz Bazlı Model Seçimi (Modeller sekmesi).
+// LocalModelsSettings — yerel model (Ollama) ayarları + Faz Bazlı Model Seçimi + LLM önerisi.
+// Ümit 2026-12-20: Magnitude kaldırıldı; bu dosya MagnitudeSettings.tsx'in yerine geçer.
 
 import type { CSSProperties } from "react";
 import type {
-  MagnitudeConfig,
-  MagnitudeModelsState,
+  LocalModelsConfig,
   ModelInfo,
   OllamaModelsState,
   PhaseModels,
 } from "../types/events";
-
-export const MAGNITUDE_TEAM = {
-  E4B: "hf:deadbydawn101/gemma-4-E4B-Agentic-Sol-Fable-Reasoning-GeminiCLI-GGUF/gemma-4-E4B-v2-Sol-Fable-Q4_K_M.gguf",
-  CODER_V1: "hf:yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF/gemma4-coding-Q4_K_M.gguf",
-  AGENTIC_V2: "hf:yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-tau2-GGUF/gemma4-v2-Q6_K.gguf",
-  QWEN_KIMI: "hf:mradermacher/Qwen3.5-9B-Kimi-k3-Distilled-GGUF/Qwen3.5-9B-Kimi-k3-Distilled.Q6_K.gguf",
-  QWOPUS_4B: "hf:shuhulx/Qwopus3.5-4B-Coder-Fable5-v1-GGUF/Qwopus3.5-4B-Coder-Fable5-v1-Q5_K_M.gguf",
-} as const;
 
 const PHASE_ROWS: ReadonlyArray<{ key: keyof PhaseModels; label: string; note: string }> = [
   { key: "0", label: "Faz 0 · Hata Ayıklama", note: "kök neden" },
@@ -70,99 +62,12 @@ const btnStyle: CSSProperties = {
   cursor: "pointer",
 };
 
-/** SAF: Magnitude model kimliği mi (hf:/local: ya da canlı listede görülen kimlik). */
-export function looksLikeMagnitudeId(id: string, live: MagnitudeModelsState | null): boolean {
-  return id.startsWith("hf:") || id.startsWith("local:") || (live?.models ?? []).some((m) => m.id === id);
-}
-
-/** SAF: Yalnız canlı Magnitude servisinin döndürdüğü modeller; sabit liste yok. Ulaşılamıyorsa boş. */
-export function liveMagnitudeOptions(live: MagnitudeModelsState | null): Array<{ id: string; label: string }> {
-  if (!live?.ok) return [];
-  return live.models.map((m) => ({ id: m.id, label: m.name || m.id }));
-}
-
-interface MagnitudeServerCardProps {
-  config: MagnitudeConfig;
-  liveState: MagnitudeModelsState | null;
-  onChange: (next: MagnitudeConfig) => void;
-  onRefresh: (url: string) => void;
-}
-
-function MagnitudeServerCard({
-  config,
-  liveState,
-  onChange,
-  onRefresh,
-}: MagnitudeServerCardProps) {
-  const connected = liveState?.ok === true;
-  const activeModel = liveState?.status?.activeModel;
-  return (
-    <div style={boxStyle}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)" }}>
-          Magnitude Lokal Ayarları
-        </span>
-        <span style={{ fontSize: 11, color: connected ? "var(--ok, #4ade80)" : "var(--fg-dim)" }}>
-          {liveState === null
-            ? "Durum kontrol edilmedi"
-            : connected
-              ? "Bağlı (" + liveState.models.length + " model)" + (activeModel ? " · Yüklü: " + activeModel : " · Bellek boş")
-              : "Bağlanamadı" + (liveState.error ? " (" + liveState.error + ")" : "")}
-        </span>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <span style={{ fontSize: 11, width: 78, color: "var(--fg-dim)" }}>Sunucu URL</span>
-        <input
-          type="text"
-          value={config.url}
-          onChange={(e) => onChange({ ...config, url: e.target.value.trim() })}
-          style={selectStyle}
-          placeholder="http://127.0.0.1:10100"
-        />
-        <button type="button" style={btnStyle} onClick={() => onRefresh(config.url)}>
-          Modelleri Yenile
-        </button>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <span style={{ fontSize: 11, width: 78, color: "var(--fg-dim)" }}>n_ctx (bağlam)</span>
-        <select
-          value={String(config.n_ctx)}
-          onChange={(e) => {
-            const v = e.target.value;
-            onChange({ ...config, n_ctx: v === "auto" ? "auto" : (Number(v) as MagnitudeConfig["n_ctx"]) });
-          }}
-          style={selectStyle}
-        >
-          <option value="8192">8192 (en düşük RAM)</option>
-          <option value="16384">16384 (önerilen · 16 GB Mac)</option>
-          <option value="32768">32768</option>
-          <option value="65536">65536</option>
-          <option value="auto">auto (Magnitude otomatik)</option>
-        </select>
-      </div>
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--fg-bright)", cursor: "pointer" }}>
-        <input
-          type="checkbox"
-          checked={config.unload_on_phase_change}
-          onChange={(e) => onChange({ ...config, unload_on_phase_change: e.target.checked })}
-        />
-        <span>Faz geçişinde modeli bellekten boşalt (tek slot)</span>
-      </label>
-      <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
-        Tek yuva kuralı: Magnitude ve Ollama'da aynı anda yalnız bir yerel model yüklenir; geçişlerde öteki boşaltılır.
-      </span>
-    </div>
-  );
-}
-
 interface Props {
-  config: MagnitudeConfig;
+  config: LocalModelsConfig;
   phaseModels: PhaseModels;
-  liveState: MagnitudeModelsState | null;
   claudeModels: ModelInfo[];
-  onChangeConfig: (next: MagnitudeConfig) => void;
+  onChangeConfig: (next: LocalModelsConfig) => void;
   onChangePhaseModel: (phaseKey: keyof PhaseModels, modelId: string) => void;
-  onRefresh: (url: string) => void;
   /** Ümit 2026-12-20: canlı Ollama listesi ve yenileme (faz seçicilerinde Ollama grubu). */
   ollamaLive?: OllamaModelsState | null;
   onRefreshOllama?: (url: string) => void;
@@ -175,15 +80,13 @@ interface Props {
   section: "local" | "phases" | "advisor";
 }
 
-export function MagnitudeSettings({
+export function LocalModelsSettings({
   section,
   config,
   phaseModels,
-  liveState,
   claudeModels,
   onChangeConfig,
   onChangePhaseModel,
-  onRefresh,
   ollamaLive,
   onRefreshOllama,
   ollamaUrl,
@@ -200,23 +103,22 @@ export function MagnitudeSettings({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {section === "advisor" && onRunLlmAdvisor && <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} />}
-      {section === "local" && (
-        <MagnitudeServerCard
-          config={config}
-          liveState={liveState}
-          onChange={onChangeConfig}
-          onRefresh={onRefresh}
-        />
-      )}
       {section === "local" && ollamaUrl && onSaveOllamaUrl && (
-        <OllamaServerCard url={ollamaUrl} live={ollamaLive ?? null} onSave={onSaveOllamaUrl} onRefresh={(u) => onRefreshOllama?.(u)} />
+        <OllamaServerCard
+          url={ollamaUrl}
+          live={ollamaLive ?? null}
+          onSave={onSaveOllamaUrl}
+          onRefresh={(u) => onRefreshOllama?.(u)}
+          config={config}
+          onChangeConfig={onChangeConfig}
+        />
       )}
       {section === "phases" && <div style={boxStyle}>
         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)" }}>
           Faz Bazlı Model Seçimi (Faz 0–17)
         </span>
         <span style={{ fontSize: 11, color: "var(--fg-dim)" }}>
-          Her faz için Magnitude ya da Ollama lokal modeli veya Claude modeli seçilebilir. Faz 6 (UI İnceleme) doğrudan model çağırmaz.
+          Her faz için Ollama yerel modeli veya Claude modeli seçilebilir. Faz 6 (UI İnceleme) doğrudan model çağırmaz.
         </span>
         <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
           {PHASE_ROWS.map((row) => (
@@ -224,7 +126,6 @@ export function MagnitudeSettings({
               key={row.key}
               row={row}
               value={phaseModels[row.key] ?? ""}
-              liveState={liveState}
               ollamaLive={ollamaLive}
               claudeOnly={claudeOnly}
               onChange={(id) => onChangePhaseModel(row.key, id)}
@@ -239,17 +140,24 @@ export function MagnitudeSettings({
   );
 }
 
-/** Ollama sunucusu: adres (kaydedilir), bağlantı durumu ve yenileme. MyGort açılışta Ollama'yı bu adresle başlatır. */
+/**
+ * Ollama sunucusu: adres (kaydedilir), bağlantı durumu, yenileme, bağlam uzunluğu ve faz geçişinde boşaltma.
+ * MyGort açılışta Ollama'yı bu adresle ve bu bağlamla başlatır.
+ */
 function OllamaServerCard({
   url,
   live,
   onSave,
   onRefresh,
+  config,
+  onChangeConfig,
 }: {
   url: string;
   live: OllamaModelsState | null;
   onSave: (url: string) => void;
   onRefresh: (url: string) => void;
+  config: LocalModelsConfig;
+  onChangeConfig: (next: LocalModelsConfig) => void;
 }) {
   const [draft, setDraft] = useState(url);
   useEffect(() => setDraft(url), [url]);
@@ -270,30 +178,54 @@ function OllamaServerCard({
           Yenile
         </button>
       </label>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={{ fontSize: 11, width: 96, color: "var(--fg-dim)" }}>Bağlam (token)</span>
+        <select
+          value={String(config.n_ctx)}
+          onChange={(e) => {
+            const v = e.target.value;
+            onChangeConfig({ ...config, n_ctx: v === "auto" ? "auto" : (Number(v) as LocalModelsConfig["n_ctx"]) });
+          }}
+          style={selectStyle}
+        >
+          <option value="8192">8192 (en düşük bellek)</option>
+          <option value="16384">16384 (önerilen · 16 GB Mac)</option>
+          <option value="32768">32768</option>
+          <option value="65536">65536</option>
+          <option value="auto">auto (16384)</option>
+        </select>
+      </div>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--fg-bright)", cursor: "pointer" }}>
+        <input
+          type="checkbox"
+          checked={config.unload_on_phase_change}
+          onChange={(e) => onChangeConfig({ ...config, unload_on_phase_change: e.target.checked })}
+        />
+        <span>Faz geçişinde modeli bellekten boşalt</span>
+      </label>
+      <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
+        Aynı anda yalnız bir yerel model yüklenir; başka modele geçerken öncekisi boşaltılır. Bağlam değişikliği MyGort yeniden açılınca geçerli olur.
+      </span>
     </div>
   );
 }
 
-/** Faz bazlı seçimin bir satırı: Magnitude, Ollama ve Claude grupları; kayıtlı değer listelerde yoksa korunur. */
+/** Faz bazlı seçimin bir satırı: Ollama ve Claude grupları; kayıtlı değer listelerde yoksa korunur. */
 function PhaseModelRow({
   row,
   value: val,
-  liveState,
   ollamaLive,
   claudeOnly,
   onChange,
 }: {
   row: { key: string; label: string; note: string };
   value: string;
-  liveState: MagnitudeModelsState | null;
   ollamaLive?: OllamaModelsState | null;
   claudeOnly: ModelInfo[];
   onChange: (modelId: string) => void;
 }) {
-  const localOptions = liveMagnitudeOptions(liveState);
   const inList =
     val === "" ||
-    localOptions.some((m) => m.id === val) ||
     val.startsWith(OLLAMA_ID_PREFIX) ||
     claudeOnly.some((m) => m.id === val);
   return (
@@ -303,13 +235,6 @@ function PhaseModelRow({
       </span>
       <select value={val} onChange={(e) => onChange(e.target.value)} style={selectStyle}>
         <option value="">— Varsayılan (katman) —</option>
-        <optgroup label={localOptions.length === 0 ? "Magnitude (Lokal · canlı liste yok)" : "Magnitude (Lokal)"}>
-          {localOptions.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </optgroup>
         <OllamaOptGroup live={ollamaLive} selected={val} />
         <optgroup label="Claude (Uzak)">
           {claudeOnly.map((m) => (
@@ -320,39 +245,11 @@ function PhaseModelRow({
         </optgroup>
         {!inList && (
           <option value={val}>
-            {val} {looksLikeMagnitudeId(val, liveState) ? "(listede görülmedi)" : "(kayıtlı)"}
+            {val} (kayıtlı)
           </option>
         )}
       </select>
     </div>
-  );
-}
-
-/**
- * Rol / iş sınıfı / plan modeli seçicilerindeki Magnitude grubu. Seçenekler yalnız canlı Magnitude listesinden gelir.
- * Kayıtlı değer bir Magnitude kimliğiyse ve canlı listede yoksa yalnız o değer "(listede görülmedi)" ile gösterilir.
- */
-export function MagnitudeOptGroup({
-  live,
-  selected,
-}: {
-  live: MagnitudeModelsState | null;
-  selected?: string;
-}) {
-  const options = liveMagnitudeOptions(live);
-  const sel = selected ?? "";
-  const showSaved = sel !== "" && !options.some((m) => m.id === sel) && looksLikeMagnitudeId(sel, live);
-  return (
-    <optgroup label={options.length === 0 ? "Magnitude (Lokal · canlı liste yok)" : "Magnitude (Lokal)"}>
-      {options.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.label}
-        </option>
-      ))}
-      {showSaved && (
-        <option value={sel}>{sel} (listede görülmedi)</option>
-      )}
-    </optgroup>
   );
 }
 
@@ -385,60 +282,35 @@ export function OllamaOptGroup({ live, selected }: { live: OllamaModelsState | n
   );
 }
 
-/** Ümit 2026-12-20: yerel gruplar birlikte (Magnitude + Ollama); rol, katman ve plan seçicileri kullanır. */
-export function LocalOptGroups({
-  magnitude,
-  ollama,
-  selected,
-}: {
-  magnitude: MagnitudeModelsState | null;
-  ollama: OllamaModelsState | null | undefined;
-  selected?: string;
-}) {
-  return (
-    <>
-      <MagnitudeOptGroup live={magnitude} selected={selected} />
-      <OllamaOptGroup live={ollama} selected={selected} />
-    </>
-  );
+/** Ümit 2026-12-20: yerel grup (Ollama); rol, katman ve plan seçicileri kullanır. */
+export function LocalOptGroups({ ollama, selected }: { ollama: OllamaModelsState | null | undefined; selected?: string }) {
+  return <OllamaOptGroup live={ollama} selected={selected} />;
 }
 
-export const DEFAULT_MAGNITUDE_UI_CONFIG: MagnitudeConfig = {
-  enabled: true,
-  url: "http://127.0.0.1:10100",
+export const DEFAULT_LOCAL_MODELS_UI_CONFIG: LocalModelsConfig = {
   n_ctx: 16384,
   unload_on_phase_change: true,
 };
 
-export function useMagnitudeDraft(
+export function useLocalModelsDraft(
   currentPhaseModels: PhaseModels | undefined,
-  currentMagnitude: MagnitudeConfig | undefined,
+  currentLocalModels: LocalModelsConfig | undefined,
 ) {
   const [phaseModelsSel, setPhaseModelsSel] = useState<PhaseModels>(currentPhaseModels ?? {});
-  const [magnitudeSel, setMagnitudeSel] = useState<MagnitudeConfig>(
-    currentMagnitude ?? DEFAULT_MAGNITUDE_UI_CONFIG,
-  );
+  const [localModelsSel, setLocalModelsSel] = useState<LocalModelsConfig>(currentLocalModels ?? DEFAULT_LOCAL_MODELS_UI_CONFIG);
   useEffect(() => {
     if (currentPhaseModels) setPhaseModelsSel(currentPhaseModels);
   }, [currentPhaseModels]);
   useEffect(() => {
-    if (currentMagnitude) setMagnitudeSel(currentMagnitude);
-  }, [currentMagnitude]);
+    if (currentLocalModels) setLocalModelsSel(currentLocalModels);
+  }, [currentLocalModels]);
   const setPhaseModel = (k: keyof PhaseModels, v: string) =>
     setPhaseModelsSel((prev) => ({ ...prev, [k]: v || undefined }));
-  return { phaseModelsSel, setPhaseModelsSel, magnitudeSel, setMagnitudeSel, setPhaseModel };
+  return { phaseModelsSel, setPhaseModelsSel, localModelsSel, setLocalModelsSel, setPhaseModel };
 }
 
-export function useAppMagnitudeState() {
+export function useAppLocalModelsState() {
   const [currentPhaseModels, setCurrentPhaseModels] = useState<PhaseModels>({});
-  const [currentMagnitude, setCurrentMagnitude] = useState<MagnitudeConfig>(DEFAULT_MAGNITUDE_UI_CONFIG);
-  const [magnitudeModels, setMagnitudeModels] = useState<MagnitudeModelsState | null>(null);
-  return {
-    currentPhaseModels,
-    setCurrentPhaseModels,
-    currentMagnitude,
-    setCurrentMagnitude,
-    magnitudeModels,
-    setMagnitudeModels,
-  };
+  const [currentLocalModels, setCurrentLocalModels] = useState<LocalModelsConfig>(DEFAULT_LOCAL_MODELS_UI_CONFIG);
+  return { currentPhaseModels, setCurrentPhaseModels, currentLocalModels, setCurrentLocalModels };
 }

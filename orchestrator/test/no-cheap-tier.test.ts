@@ -24,7 +24,6 @@ import {
 } from "../src/config.js";
 import { describeModel, findModel, modelForTier, selectModelForTask, TASK_RELEVANCE, type TaskKind } from "../src/model-catalog.js";
 import { resolvePlanModel } from "../src/plan-mode.js";
-import { MAGNITUDE_TEAM_MODELS } from "../src/magnitude.js";
 import { codeText, oneLine } from "./helpers/source-text.js";
 
 const BALANCED_DEFAULT = modelForTier("balanced", undefined).id;
@@ -36,19 +35,19 @@ describe("(a) çevirmen modeli seçilebilir (Ümit 2026-12-19)", () => {
     expect(sel.translator).toBe("claude-sonnet-4-6");
   });
 
-  it("Magnitude lokal çevirmen seçimi kullanılır; dengeli sınıf seçimi onu değiştirmez", () => {
+  it("yerel (Ollama) çevirmen seçimi kullanılır; dengeli sınıf seçimi onu değiştirmez", () => {
     const sel = resolveSelectedModels({
-      selected_models: { translator: MAGNITUDE_TEAM_MODELS.QWOPUS_4B, main: "claude-opus-5", model_tiers: { balanced: "claude-sonnet-4-6" } },
+      selected_models: { translator: "ollama:qwen", main: "claude-opus-5", model_tiers: { balanced: "claude-sonnet-4-6" } },
     } as ConfigFile);
-    expect(sel.translator).toBe(MAGNITUDE_TEAM_MODELS.QWOPUS_4B);
+    expect(sel.translator).toBe("ollama:qwen");
   });
 
-  it("çevirmen kaydı yoksa veya boşsa varsayılan gemma 4 E4B (Magnitude lokal)", () => {
-    for (const translator of [undefined, "", "   "]) {
+  it("çevirmen kaydı yoksa, boşsa ya da eski Magnitude kimliğiyse ana model", () => {
+    for (const translator of [undefined, "", "   ", "hf:a/b/c.gguf"]) {
       const sel = resolveSelectedModels({
         selected_models: { ...(translator === undefined ? {} : { translator }), main: "claude-opus-5", model_tiers: { strong: "claude-opus-4-8" } },
       } as ConfigFile);
-      expect(sel.translator).toBe(MAGNITUDE_TEAM_MODELS.E4B);
+      expect(sel.translator).toBe("claude-opus-5");
     }
   });
 });
@@ -233,11 +232,11 @@ describe("(f) kablolama: Ayarlar iki sınıf satırı ve seçilebilir çevirmen 
     expect(members).toEqual(["strong", "balanced"]);
   }, 30_000);
 
-  it("okuma olayı çevirmen alanında kayıtlı seçimi taşır; kayıt yoksa gemma 4 E4B", () => {
+  it("okuma olayı çevirmen alanında kayıtlı seçimi taşır; kayıt yoksa boş (ana model geçerli)", () => {
     const idx = oneLine(codeText(readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8")));
     const reader = idx.slice(idx.indexOf("async function handleReadSelectedModels("), idx.indexOf("async function handleCommandDirect("));
     expect(reader).not.toContain('selectModelForTask("translation"');
     expect(reader).toContain("? sel.translator.trim()");
-    expect(reader).toContain(": MAGNITUDE_TEAM_MODELS.E4B,");
+    expect(reader).toContain(': "",');
   });
 });

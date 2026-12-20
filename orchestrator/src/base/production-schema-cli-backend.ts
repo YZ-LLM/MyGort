@@ -22,7 +22,7 @@ import { isClaudeAvailable } from "../codegen/cli-backend.js";
 import { backendForRole, effortBaseForModel, isAutoMode, cliMissingRemedy, tierUltracodeForModel } from "../config.js";
 import { emitChatMessage, emitClaudeStream, emitError } from "../ipc.js";
 import { log } from "../logger.js";
-import { isLocalModel } from "../magnitude.js";
+import { isLocalModel } from "../local-models.js";
 import { buildReviseMessage, type ApprovalDecision } from "../revise-notes.js";
 import { withReadOnlyProject } from "../tool-policy.js";
 import {
@@ -241,7 +241,7 @@ export function createProductionSchemaBackend(opts: ProductionRunOpts): Producti
   // v15.11: main ajan yalnız İngilizce yazar (genel kural, CLI+SDK). Çevirmen hariç.
   opts = { ...opts, systemPrompt: opts.systemPrompt + mainAgentLanguageRule(isTurkishMode(opts.config)) };
   if (isLocalModel(opts.modelId)) {
-    log.info(opts.tag, "using Magnitude local SDK production-schema backend", { modelId: opts.modelId });
+    log.info(opts.tag, "using local (Ollama) SDK production-schema backend", { modelId: opts.modelId });
     return new ProductionSchemaBaseController(opts);
   }
   // Auto Mode: simetrik çift-yön (limit yokken CLI birincil, limitliyse API birincil);

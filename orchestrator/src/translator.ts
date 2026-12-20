@@ -1,9 +1,9 @@
 // translator — TR↔EN çeviri. Model: config.selected_models.translator (Ümit 2026-12-19: Ayarlar'dan seçilebilir);
-// seçim yoksa varsayılan gemma 4 E4B (Magnitude lokal). Magnitude modeli seçiliyse tek-slot yöneticisiyle yerelde,
+// seçim yoksa ana model. Yerel (Ollama) model seçiliyse tek yuva yöneticisiyle yerelde,
 // Claude modeli seçiliyse rolün backend'ine göre Claude API/CLI ile koşar.
 //
 // Spec §5.1:
-// - Model: config.selected_models.translator (yoksa gemma 4 E4B)
+// - Model: config.selected_models.translator (yoksa ana model)
 // - System prompt: strict translator, output only translation (no markers)
 // - API key: config.api_keys.translator (translator için ayrı key)
 // - Retry: 5x exponential backoff. 529 Overloaded için daha uzun base (3s);
@@ -13,7 +13,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "./claude-api.js";
-import { isLocalModel, MAGNITUDE_TEAM_MODELS } from "./magnitude.js";
+import { isLocalModel } from "./local-models.js";
 import type { MyGortConfig } from "./config.js";
 import { backendForRole, isAutoMode, cliMissingRemedy, isTurkishMode } from "./config.js";
 import { API_LABEL, CLI_LABEL } from "./cli-rate-limit.js";
@@ -295,13 +295,13 @@ export async function translate(
     return { text, model: "", attempts: 0, elapsed_ms: 0 };
   }
   const startTs = Date.now();
-  // Ümit 2026-12-19: çevirmen modeli Ayarlar'daki seçim; yoksa varsayılan gemma 4 E4B (Magnitude lokal).
+  // Ümit 2026-12-19: çevirmen modeli Ayarlar'daki seçim; yoksa ana model (Magnitude 2026-12-20'de kaldırıldı).
   const chosenTranslator = config.selected_models?.translator;
   const translatorModel =
     typeof chosenTranslator === "string" && chosenTranslator.trim().length > 0
       ? chosenTranslator.trim()
-      : MAGNITUDE_TEAM_MODELS.E4B;
-  const localMagnitude = isLocalModel(translatorModel);
+      : config.selected_models.main;
+  const localTranslator = isLocalModel(translatorModel);
   // YZLLM 2026-06-13: BOŞ girdi koruması — boş/whitespace metni modele GÖNDERME. Aksi halde Haiku
   // `<text_to_translate></text_to_translate>` görünce çeviri yerine "Çevrilecek metin boş. Lütfen ... yazınız."
   // kılavuz-cevabı üretir → bu metin askq sorusu olarak kullanıcıya GÖRÜNÜR (gerçek trace, Faz 9 boş soru).
@@ -376,9 +376,9 @@ export async function translate(
     return { text: out, model, attempts: totalAttempts, elapsed_ms: elapsed };
   };
 
-  // Magnitude lokal model seçiliyse Claude CLI/API yolları hiç denenmez: SDK istemcisi Magnitude'un Anthropic uyumlu
-  // uç noktasına gider ve tek-slot yöneticisi modeli yükler (cli-run Magnitude modelini zaten yerele yönlendirir).
-  if (localMagnitude) {
+  // Yerel (Ollama) model seçiliyse Claude CLI/API yolları hiç denenmez: SDK istemcisi Ollama'nın Anthropic uyumlu
+  // uç noktasına gider ve tek yuva yöneticisi modeli yükler (cli-run yerel modeli zaten yerele yönlendirir).
+  if (localTranslator) {
     return attempt(false);
   }
 

@@ -7,7 +7,7 @@
 //   - Yazan denetlemez: Faz 8 (kod yazımı) modeli Faz 9 (risk incelemesi) ve Faz 13 (güvenlik) modeliyle aynı olamaz
 //     (birden çok aday varsa).
 
-import { MODEL_USING_PHASE_KEYS } from "../magnitude.js";
+import { MODEL_USING_PHASE_KEYS } from "../local-models.js";
 import type { Candidate } from "./candidates.js";
 
 export const MAX_MODELS = 4;

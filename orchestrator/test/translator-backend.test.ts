@@ -35,7 +35,6 @@ vi.mock("../src/logger.js", () => ({
 }));
 
 import { translate } from "../src/translator.js";
-import { MAGNITUDE_TEAM_MODELS } from "../src/magnitude.js";
 
 // Ümit 2026-12-19: çevirmen modeli Ayarlar'dan seçilebilir; config'teki çevirmen alanı ("claude-sonnet-4-6") kullanılır.
 
@@ -191,25 +190,22 @@ describe("translate — model Ayarlar'daki çevirmen seçimi (Ümit 2026-12-19)"
     expect(runClaudeCliMock.mock.calls[0][0].modelId).toBe("claude-haiku-4-5");
   });
 
-  it("çevirmen seçimi boşsa varsayılan gemma 4 E4B ile Magnitude (SDK) yolundan koşar; CLI denenmez", async () => {
-    sdkCreateMock.mockResolvedValue(sdkText("Merhaba"));
+  it("çevirmen seçimi boşsa ana model kullanılır (Magnitude kaldırıldı)", async () => {
+    runClaudeCliMock.mockResolvedValue({ ok: true, text: "Merhaba", toolUses: [], turns: 1 });
     const cfg = makeConfig("cli");
     cfg.selected_models = { ...cfg.selected_models, translator: "" };
     const res = await translate(cfg, "Hello", "en-to-tr");
-    expect(res.model).toBe(MAGNITUDE_TEAM_MODELS.E4B);
-    expect(sdkCreateMock).toHaveBeenCalledTimes(1);
-    expect(sdkCreateMock.mock.calls[0][0].model).toBe(MAGNITUDE_TEAM_MODELS.E4B);
-    expect(runClaudeCliMock).not.toHaveBeenCalled();
+    expect(res.model).toBe("claude-opus-4-8");
   });
 
-  it("Magnitude lokal çevirmen + auto backend → Magnitude (SDK) yolu; claude CLI yoksa bile hata vermez", async () => {
+  it("yerel (Ollama) çevirmen + auto backend → yerel yol; claude CLI yoksa bile hata vermez", async () => {
     claudeAvailable = false;
+    runClaudeCliMock.mockResolvedValue({ ok: true, text: "Merhaba", toolUses: [], turns: 1 });
     sdkCreateMock.mockResolvedValue(sdkText("Merhaba"));
     const cfg = makeConfig("auto");
-    cfg.selected_models = { ...cfg.selected_models, translator: MAGNITUDE_TEAM_MODELS.E4B };
+    cfg.selected_models = { ...cfg.selected_models, translator: "ollama:qwen" };
     const res = await translate(cfg, "Hello", "en-to-tr");
     expect(res.text).toBe("Merhaba");
-    expect(res.model).toBe(MAGNITUDE_TEAM_MODELS.E4B);
-    expect(runClaudeCliMock).not.toHaveBeenCalled();
+    expect(res.model).toBe("ollama:qwen");
   });
 });

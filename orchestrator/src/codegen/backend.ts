@@ -25,7 +25,7 @@ import { isApiAccountError } from "../claude-api.js";
 import { backendForRole, isAutoMode, cliMissingRemedy, resolvePhaseModel } from "../config.js";
 import { emitChatMessage, emitError } from "../ipc.js";
 import { log } from "../logger.js";
-import { isLocalModel } from "../magnitude.js";
+import { isLocalModel } from "../local-models.js";
 
 export interface CodegenBackend {
   run(): Promise<CodegenOutcome>;
@@ -79,7 +79,7 @@ export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
       (writes ? FILE_TOOLS_RULE : ""),
   };
   if (isLocalModel(opts.modelId)) {
-    log.info("codegen-backend", "using Magnitude local SDK backend", { tag: opts.tag, modelId: opts.modelId });
+    log.info("codegen-backend", "using local (Ollama) SDK backend", { tag: opts.tag, modelId: opts.modelId });
     return new CodegenBaseController(opts);
   }
   const eligible = CLI_ELIGIBLE_TAGS.has(opts.tag);

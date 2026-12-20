@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
-import { isLocalModel, magnitudeManager, makeMagnitudeAnthropicClient } from "./magnitude.js";
+import { isLocalModel, localModels, makeLocalAnthropicClient } from "./local-models.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
 import { log } from "./logger.js";
 import { modelCallLog } from "./agent-trace.js";
@@ -266,7 +266,7 @@ export function resolveLlmClient(
   opts?: { timeoutMs?: number; maxRetries?: number; betas?: readonly string[] },
 ): { client: Anthropic; model: string } {
   if (isLocalModel(model)) {
-    const client = makeMagnitudeAnthropicClient(model, config.magnitude, {
+    const client = makeLocalAnthropicClient(model, config.local_models, {
       timeoutMs: opts?.timeoutMs,
       maxRetries: opts?.maxRetries,
     });
@@ -490,11 +490,11 @@ async function runTurnOnce(
   opts: RunTurnOptions,
   onEvent: StreamHandler,
 ): Promise<TurnResult> {
-  const isLocalMagnitude = isLocalModel(opts.model);
+  const isLocalRun = isLocalModel(opts.model);
   // Dış retry loop (MAX_RETRY_ATTEMPTS, isTransientError) zaten var → SDK kendi retry'ını
   // KAPAT (maxRetries:0) ki çift-retry olmasın; timeout uzun Opus/ultracode turları için cömert.
-  const client = isLocalMagnitude
-    ? makeMagnitudeAnthropicClient(opts.model, config.magnitude, { timeoutMs: 600_000, maxRetries: 0 })
+  const client = isLocalRun
+    ? makeLocalAnthropicClient(opts.model, config.local_models, { timeoutMs: 600_000, maxRetries: 0 })
     : makeAnthropicClient(apiKey, {
         timeoutMs: 600_000,
         maxRetries: 0,
@@ -748,7 +748,7 @@ export async function runTurn(
   onEvent: StreamHandler,
 ): Promise<TurnResult> {
   if (isLocalModel(opts.model)) {
-    return magnitudeManager.withModel(opts.model, config.magnitude, () =>
+    return localModels.withModel(opts.model, config.local_models, () =>
       runTurnOnce(config, apiKey, opts, onEvent),
     );
   }

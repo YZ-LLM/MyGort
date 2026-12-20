@@ -1,17 +1,16 @@
-// Ümit 2026-12-20: Ollama modelleri Magnitude ile aynı tek yuvayı paylaşır; ajan Ollama'nın Anthropic uyumlu ucuna gider.
-// Testler sahte Ollama sunucusuyla (yerel http) ve sahte yuva işlemleriyle koşar; gerçek Ollama ya da Magnitude kullanılmaz.
+// Ümit 2026-12-20: yerel modeller (Ollama) tek yuvayı paylaşır; ajan Ollama'nın Anthropic uyumlu ucuna gider.
+// Testler sahte Ollama sunucusuyla (yerel http) ve sahte yuva işlemleriyle koşar; gerçek Ollama kullanılmaz.
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  MAGNITUDE_TEAM_MODELS,
-  MagnitudeSlotManager,
+  LocalSlotManager,
   isLocalModel,
-  isMagnitudeModel,
-  makeMagnitudeAnthropicClient,
+  isRemovedMagnitudeId,
+  makeLocalAnthropicClient,
   withRequestModel,
   type OllamaSlotOps,
-} from "../src/magnitude.js";
+} from "../src/local-models.js";
 import {
   getActiveOllamaUrl,
   isOllamaModel,
@@ -40,27 +39,21 @@ function fakeOllamaOps(state: { loaded: Map<string, number | null>; log: string[
   };
 }
 
-function cliRecorder(log: string[]) {
-  return async (args: string[]) => {
-    log.push("cli:" + args.slice(0, 2).join(" "));
-    if (args[0] === "status") return { stdout: "  Runtime Ready\n  Active model mock\n", stderr: "" };
-    return { stdout: "{}", stderr: "" };
-  };
-}
-
 const QWEN = "ollama:qwen3.5-9b-kimi-k3:q6_k";
 const V2 = "ollama:hf.co/yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-tau2-GGUF:Q4_K_M";
 
 describe("Ollama model kimliği", () => {
-  it("ollama: öneki Ollama modelidir ve yerel sayılır; Magnitude kimlikleri aynen", () => {
+  it("ollama: öneki Ollama modelidir ve yerel sayılır; eski Magnitude kimliği yerel değildir", () => {
     expect(isOllamaModel(QWEN)).toBe(true);
     expect(isOllamaModel("ollama:")).toBe(false);
     expect(isOllamaModel("claude-opus-5-5")).toBe(false);
     expect(ollamaModelName(QWEN)).toBe("qwen3.5-9b-kimi-k3:q6_k");
     expect(isLocalModel(QWEN)).toBe(true);
-    expect(isLocalModel(MAGNITUDE_TEAM_MODELS.E4B)).toBe(true);
+    expect(isLocalModel("hf:a/b/c.gguf")).toBe(false);
+    expect(isRemovedMagnitudeId("hf:a/b/c.gguf")).toBe(true);
+    expect(isRemovedMagnitudeId("local:x")).toBe(true);
     expect(isLocalModel("claude-opus-5-5")).toBe(false);
-    expect(isMagnitudeModel(QWEN)).toBe(false);
+    expect(isRemovedMagnitudeId(QWEN)).toBe(false);
   });
 
   it("istek gövdesinde model adı öneksiz yazılır; bozuk gövde aynen kalır", () => {
@@ -82,53 +75,38 @@ describe("Ollama model kimliği", () => {
   });
 });
 
-describe("ortak tek yuva (Magnitude + Ollama)", () => {
-  it("Ollama modeli istenince Magnitude boşaltılır, öteki Ollama modeli boşaltılır, model yüklenip bağlamı denetlenir", async () => {
+describe("tek yuva (Ollama)", () => {
+  it("model istenince öteki yüklü modeller boşaltılır, model yüklenip bağlamı denetlenir", async () => {
     const st = { loaded: new Map<string, number | null>([["eski-model", 8192]]), log: [] as string[] };
-    const mgr = new MagnitudeSlotManager({ pollIntervalMs: 1, runCli: cliRecorder(st.log), ollama: fakeOllamaOps(st) });
+    const mgr = new LocalSlotManager({ ollama: fakeOllamaOps(st) });
     await mgr.withModel(QWEN, { n_ctx: 16384 }, async () => {
       expect(mgr.getActiveModelId()).toBe(QWEN);
     });
-    expect(st.log).toEqual(["cli:models stop", "unload:eski-model", "load:qwen3.5-9b-kimi-k3:q6_k"]);
+    expect(st.log).toEqual(["unload:eski-model", "load:qwen3.5-9b-kimi-k3:q6_k"]);
   });
 
-  it("Ollama'dan Magnitude'a geçişte Ollama modeli keep_alive ile boşaltılır, sonra Magnitude yüklenir", async () => {
+  it("iki model arasında geçiş: önceki boşaltılır; aynı model ikinci kez yüklenmez", async () => {
     const st = { loaded: new Map<string, number | null>(), log: [] as string[] };
-    const mgr = new MagnitudeSlotManager({ pollIntervalMs: 1, runCli: cliRecorder(st.log), ollama: fakeOllamaOps(st) });
-    await mgr.withModel(QWEN, { n_ctx: 16384 }, async () => undefined);
-    st.log.length = 0;
-    await mgr.withModel(MAGNITUDE_TEAM_MODELS.E4B, { n_ctx: 16384 }, async () => {
-      expect(mgr.getActiveModelId()).toBe(MAGNITUDE_TEAM_MODELS.E4B);
-    });
-    expect(st.log[0]).toBe("unload:qwen3.5-9b-kimi-k3:q6_k");
-    expect(st.log).toContain("cli:models load");
-    expect(st.log.indexOf("unload:qwen3.5-9b-kimi-k3:q6_k")).toBeLessThan(st.log.indexOf("cli:models load"));
-    expect(st.loaded.size).toBe(0);
-  });
-
-  it("iki Ollama modeli arasında geçiş: önceki boşaltılır; aynı model ikinci kez yüklenmez", async () => {
-    const st = { loaded: new Map<string, number | null>(), log: [] as string[] };
-    const mgr = new MagnitudeSlotManager({ pollIntervalMs: 1, runCli: cliRecorder(st.log), ollama: fakeOllamaOps(st) });
+    const mgr = new LocalSlotManager({ ollama: fakeOllamaOps(st) });
     await mgr.withModel(QWEN, { n_ctx: 16384 }, async () => undefined);
     await mgr.withModel(QWEN, { n_ctx: 16384 }, async () => undefined);
     expect(st.log.filter((l) => l.startsWith("load:"))).toHaveLength(1);
     await mgr.withModel(V2, { n_ctx: 16384 }, async () => undefined);
     expect(st.log).toContain("unload:qwen3.5-9b-kimi-k3:q6_k");
     expect([...st.loaded.keys()]).toEqual([ollamaModelName(V2)]);
-    // Ollama → Ollama geçişinde Magnitude yeniden durdurulmaz
-    expect(st.log.filter((l) => l === "cli:models stop")).toHaveLength(1);
   });
 
-  it("Magnitude kapalıysa (enabled=false) Ollama modeline geçerken Magnitude komutu çalışmaz", async () => {
+  it("yerel olmayan kimlik (eski Magnitude ya da Claude) görünür hata; yuva boş kalır", async () => {
     const st = { loaded: new Map<string, number | null>(), log: [] as string[] };
-    const mgr = new MagnitudeSlotManager({ pollIntervalMs: 1, runCli: cliRecorder(st.log), ollama: fakeOllamaOps(st) });
-    await mgr.withModel(QWEN, { enabled: false, n_ctx: 16384 }, async () => undefined);
-    expect(st.log.some((l) => l.startsWith("cli:"))).toBe(false);
+    const mgr = new LocalSlotManager({ ollama: fakeOllamaOps(st) });
+    await expect(mgr.withModel("hf:a/b/c.gguf", { n_ctx: 16384 }, async () => undefined)).rejects.toThrow(/Yerel model değil/);
+    expect(st.log).toEqual([]);
+    expect(mgr.getActiveModelId()).toBeNull();
   });
 
   it("model düşük bağlamla yüklendiyse görünür hata, model boşaltılır, yuva boş kalır", async () => {
     const st = { loaded: new Map<string, number | null>([["qwen3.5-9b-kimi-k3:q6_k", 4096]]), log: [] as string[] };
-    const mgr = new MagnitudeSlotManager({ pollIntervalMs: 1, runCli: cliRecorder(st.log), ollama: fakeOllamaOps(st) });
+    const mgr = new LocalSlotManager({ ollama: fakeOllamaOps(st) });
     await expect(mgr.withModel(QWEN, { n_ctx: 16384 }, async () => "çalışmamalı")).rejects.toThrow(/4096.*16384/);
     expect(mgr.getActiveModelId()).toBeNull();
     expect(st.loaded.size).toBe(0);
@@ -136,18 +114,14 @@ describe("ortak tek yuva (Magnitude + Ollama)", () => {
 
   it("model yüklenemezse görünür hata; yuva boş kalır", async () => {
     const st = { loaded: new Map<string, number | null>(), log: [] as string[] };
-    const mgr = new MagnitudeSlotManager({
-      pollIntervalMs: 1,
-      runCli: cliRecorder(st.log),
-      ollama: fakeOllamaOps(st, { loadError: "HTTP 404" }),
-    });
+    const mgr = new LocalSlotManager({ ollama: fakeOllamaOps(st, { loadError: "HTTP 404" }) });
     await expect(mgr.withModel(QWEN, { n_ctx: 16384 }, async () => undefined)).rejects.toThrow(/yüklenemedi.*HTTP 404/);
     expect(mgr.getActiveModelId()).toBeNull();
   });
 
-  it("unload (faz geçişi, iptal, kapanış) etkin Ollama modelini boşaltır", async () => {
+  it("unload (faz geçişi, iptal, kapanış) etkin modeli boşaltır", async () => {
     const st = { loaded: new Map<string, number | null>(), log: [] as string[] };
-    const mgr = new MagnitudeSlotManager({ pollIntervalMs: 1, runCli: cliRecorder(st.log), ollama: fakeOllamaOps(st) });
+    const mgr = new LocalSlotManager({ ollama: fakeOllamaOps(st) });
     await mgr.withModel(QWEN, { n_ctx: 16384 }, async () => undefined);
     await mgr.unload("phase-transition:8");
     expect(st.log.at(-1)).toBe("unload:qwen3.5-9b-kimi-k3:q6_k");
@@ -216,8 +190,8 @@ describe("Ollama HTTP yardımcıları ve Anthropic uyumlu istemci (sahte sunucu)
     const fake = await startFake();
     setActiveOllamaUrl(fake.url);
     const st = { loaded: new Map<string, number | null>(), log: [] as string[] };
-    const mgr = new MagnitudeSlotManager({ pollIntervalMs: 1, runCli: cliRecorder(st.log), ollama: fakeOllamaOps(st) });
-    const client = makeMagnitudeAnthropicClient("ollama:qwen", { enabled: false, n_ctx: 16384 }, { maxRetries: 0, manager: mgr });
+    const mgr = new LocalSlotManager({ ollama: fakeOllamaOps(st) });
+    const client = makeLocalAnthropicClient("ollama:qwen", { n_ctx: 16384 }, { maxRetries: 0, manager: mgr });
     const resp = await client.messages.create({
       model: "ollama:qwen",
       max_tokens: 10,

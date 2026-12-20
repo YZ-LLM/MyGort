@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { Splash } from "./components/Splash";
 import { Settings } from "./components/Settings";
-import { useAppMagnitudeState } from "./components/MagnitudeSettings";
+import { useAppLocalModelsState } from "./components/LocalModelsSettings";
 import { useLlmAdvice } from "./components/LlmAdvisorPanel";
 import { GuideModal } from "./components/GuideModal";
 import { CodeModal } from "./components/CodeModal";
@@ -38,7 +38,7 @@ import type {
   TaskQueueItem,
   ChatSummaryState,
   LogViewState,
-  MagnitudeConfig,
+  LocalModelsConfig,
   PhaseModels,
 } from "./types/events";
 import type { AskqEvent, OllamaModelsState, ReviseNote } from "./types/events";
@@ -834,7 +834,6 @@ const SETTINGS_ONLY_EVENTS = new Set<string>([
   "ollama_models",
   "llm_advice_progress",
   "llm_advice_result",
-  "magnitude_models",
   "tech_doc",
 ]);
 
@@ -997,7 +996,7 @@ function App() {
   const [currentTierUltracode, setCurrentTierUltracode] = useState<TierUltracodeMap>({});
   const [currentDesignWorkflow, setCurrentDesignWorkflow] = useState<DesignWorkflowMode | undefined>(undefined);
   const [currentCacheTtl, setCurrentCacheTtl] = useState<"5m" | "1h" | undefined>(undefined);
-  const mag = useAppMagnitudeState();
+  const mag = useAppLocalModelsState();
   /**
    * Boot history load guard: request yolda iken effect re-fire ederse 2.
    * send'i bloklar. onProjectSelected'ta reset (yeni proje = fresh request).
@@ -1106,8 +1105,7 @@ function App() {
         setCurrentTierUltracode(ev.data.tier_ultracode ?? {});
         if (ev.data.design_workflow) setCurrentDesignWorkflow(ev.data.design_workflow);
         if (ev.data.cache_ttl) setCurrentCacheTtl(ev.data.cache_ttl);
-        if (ev.data.phase_models) mag.setCurrentPhaseModels(ev.data.phase_models); if (ev.data.magnitude) mag.setCurrentMagnitude(ev.data.magnitude);
-      } else if (ev.kind === "magnitude_models") { mag.setMagnitudeModels(ev.data);
+        if (ev.data.phase_models) mag.setCurrentPhaseModels(ev.data.phase_models); if (ev.data.local_models) mag.setCurrentLocalModels(ev.data.local_models);
       } else if (ev.kind === "phases_list") {
         setPhasesList(ev.data.phases);
       } else if (ev.kind === "needed_phases") {
@@ -1187,14 +1185,14 @@ function App() {
       tierEffort?: TierEffortMap;
       tierUltracode?: TierUltracodeMap;
       phaseModels?: PhaseModels;
-      magnitude?: MagnitudeConfig;
+      localModels?: LocalModelsConfig;
     },
   ) => {
     setSavingModels(true);
     if (typeof opts?.planModel === "string") setCurrentPlanModel(opts.planModel);
     if (opts?.tierEffort) setCurrentTierEffort(opts.tierEffort);
     if (opts?.tierUltracode) setCurrentTierUltracode(opts.tierUltracode);
-    if (opts?.phaseModels) mag.setCurrentPhaseModels(opts.phaseModels); if (opts?.magnitude) mag.setCurrentMagnitude(opts.magnitude);
+    if (opts?.phaseModels) mag.setCurrentPhaseModels(opts.phaseModels); if (opts?.localModels) mag.setCurrentLocalModels(opts.localModels);
     if (effort) setCurrentEffort(effort);
     if (backends) setCurrentBackends(backends);
     if (modelTiers) setCurrentModelTiers(modelTiers);
@@ -1217,7 +1215,7 @@ function App() {
         ...(opts?.tierEffort ? { tier_effort: opts.tierEffort } : {}),
         // Prompt 219: false BİLEREK gönderilir — kapalı kutu o sınıfın açık kapatma sinyalidir.
         ...(opts?.tierUltracode ? { tier_ultracode: opts.tierUltracode } : {}),
-        ...(opts?.phaseModels ? { phase_models: opts.phaseModels } : {}), ...(opts?.magnitude ? { magnitude: opts.magnitude } : {}),
+        ...(opts?.phaseModels ? { phase_models: opts.phaseModels } : {}), ...(opts?.localModels ? { local_models: opts.localModels } : {}),
       },
     });
     // config_status sonrası modal kapanır
@@ -1552,7 +1550,7 @@ function App() {
       currentTierUltracode={currentTierUltracode}
       currentDesignWorkflow={currentDesignWorkflow}
       currentCacheTtl={currentCacheTtl}
-      currentPhaseModels={mag.currentPhaseModels} currentMagnitude={mag.currentMagnitude} magnitudeModels={mag.magnitudeModels} onListMagnitudeModels={(url) => void orch.send({ kind: "list_magnitude_models", data: { url } })}
+      currentPhaseModels={mag.currentPhaseModels} currentLocalModels={mag.currentLocalModels}
       modelsTranslator={modelsTranslator}
       modelsMain={modelsMain}
       onFetchModels={handleFetchModels}

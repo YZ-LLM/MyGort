@@ -470,7 +470,8 @@ describe("ayarlara yazma", () => {
     expect(hasLocalSetup(null)).toBe(false);
     expect(hasLocalSetup({ main: "claude-opus-5-5" })).toBe(false);
     expect(hasLocalSetup({ main: "claude-opus-5-5", phase_models: { "8": "ollama:v2" } })).toBe(true);
-    expect(hasLocalSetup({ translator: "hf:a/b/c.gguf" })).toBe(true);
+    // Eski Magnitude kimliği artık yerel kurulum sayılmaz (Magnitude kaldırıldı).
+    expect(hasLocalSetup({ translator: "hf:a/b/c.gguf" })).toBe(false);
   });
 });
 

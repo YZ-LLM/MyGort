@@ -1,15 +1,14 @@
-// Ümit 2026-12-20: MyGort Studio açılınca Ollama sunucusu (çalışmıyorsa) arka planda başlatılır; Magnitude başlatıcısının
-// (magnitude_serve.rs) Ollama karşılığı, aynı karar kuralını (`decide`) ve adres yardımcılarını kullanır.
+// Ümit 2026-12-20: MyGort Studio açılınca Ollama sunucusu (çalışmıyorsa) arka planda başlatılır. Magnitude kaldırıldı
+// (2026-12-20): onun başlatıcısındaki (magnitude_serve.rs) karar kuralı ve adres yardımcıları buraya taşındı.
 //
 // Sunucu MyGort'un ihtiyacına göre başlatılır:
-//   - OLLAMA_CONTEXT_LENGTH: ayarlardaki yerel bağlam (`magnitude.n_ctx`; "auto" ya da yoksa 16384). Anthropic uyumlu uç istek
+//   - OLLAMA_CONTEXT_LENGTH: ayarlardaki yerel bağlam (`local_models.n_ctx`, eski kayıtta `magnitude.n_ctx`; "auto" ya da yoksa 16384). Anthropic uyumlu uç istek
 //     başına bağlam almaz; düşük bağlamda istem kesilirdi (orkestratör yüklemeden sonra denetler, yetmezse görünür hata).
 //   - OLLAMA_MAX_LOADED_MODELS=1: tek yuva (16 GB'ta aynı anda tek model).
 //   - OLLAMA_KEEP_ALIVE=-1: model kendiliğinden boşalmaz; boşaltmayı MyGort'un tek yuva yöneticisi yapar.
 // İkili dosya önce uygulama paketinden (scripts/fetch-ollama.sh → vendor/ollama), yoksa PATH'ten aranır. Zaten çalışan sunucuya
 // dokunulmaz. Yalnız MyGort'un başlattığı süreç kapanışta durdurulur.
 
-use crate::magnitude_serve::{decide, host_port, is_local_host, Decision};
 use parking_lot::Mutex;
 use std::fs::OpenOptions;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
@@ -37,7 +36,7 @@ fn log_line(msg: &str) {
 }
 
 /// Ayarlardan Ollama adresi (tek kaynak: `ollama_url`; eski kayıtta `phase8_writer.ollama_url`, orkestratörün
-/// `resolveOllamaUrl` sırasıyla aynı) ve yerel bağlam (`magnitude.n_ctx`).
+/// `resolveOllamaUrl` sırasıyla aynı) ve yerel bağlam (`local_models.n_ctx`; eski kayıtta `magnitude.n_ctx`).
 pub fn settings_from_json(text: &str) -> (String, u64) {
     let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
     let clean = |u: Option<&serde_json::Value>| {
@@ -49,7 +48,8 @@ pub fn settings_from_json(text: &str) -> (String, u64) {
         .or_else(|| clean(v.get("phase8_writer").and_then(|w| w.get("ollama_url"))))
         .unwrap_or_else(|| DEFAULT_URL.to_string());
     let ctx = v
-        .get("magnitude")
+        .get("local_models")
+        .or_else(|| v.get("magnitude"))
         .and_then(|m| m.get("n_ctx"))
         .and_then(|n| n.as_u64())
         .filter(|n| *n >= 2048)
@@ -57,17 +57,54 @@ pub fn settings_from_json(text: &str) -> (String, u64) {
     (url, ctx)
 }
 
-/// Adres → (sunucu, kapı). Kapı yazılmamışsa Ollama'nın varsayılanı 11434 (`host_port` http için Magnitude kapısını verir).
+/// SAF: http(s) adresinden (sunucu, kapı). Kapı yazılmamışsa http için Ollama'nın varsayılanı 11434, https için 443.
 pub fn ollama_host_port(url: &str) -> Option<(String, u16)> {
-    let (h, p) = host_port(url)?;
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or("");
+    let (scheme, rest) = url.split_once("://")?;
+    let default_port = match scheme {
+        "http" => 11434,
+        "https" => 443,
+        _ => return None,
+    };
     let authority = rest.split('/').next().unwrap_or("");
     let authority = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
-    let explicit = match authority.strip_prefix('[') {
-        Some(v6) => v6.split_once(']').is_some_and(|(_, tail)| tail.starts_with(':')),
-        None => authority.contains(':'),
-    };
-    Some((h, if explicit { p } else { 11434 }))
+    if authority.is_empty() {
+        return None;
+    }
+    if let Some(end) = authority.strip_prefix('[') {
+        let (h, tail) = end.split_once(']')?;
+        let port = tail.strip_prefix(':').and_then(|p| p.parse().ok()).unwrap_or(default_port);
+        return Some((format!("[{h}]"), port));
+    }
+    match authority.rsplit_once(':') {
+        Some((h, p)) if !h.is_empty() => Some((h.to_string(), p.parse().ok()?)),
+        _ => Some((authority.to_string(), default_port)),
+    }
+}
+
+/// SAF: adres bu bilgisayarı mı gösteriyor.
+pub fn is_local_host(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "localhost" | "[::1]" | "::1" | "0.0.0.0")
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Decision {
+    AlreadyRunning,
+    Spawn,
+    SkipRemote,
+    MissingBinary,
+}
+
+/// SAF: başlatma kararı.
+pub fn decide(local_target: bool, reachable: bool, binary_found: bool) -> Decision {
+    if !local_target {
+        Decision::SkipRemote
+    } else if reachable {
+        Decision::AlreadyRunning
+    } else if !binary_found {
+        Decision::MissingBinary
+    } else {
+        Decision::Spawn
+    }
 }
 
 fn reachable(host: &str, port: u16) -> bool {
@@ -161,6 +198,21 @@ pub fn stop_if_owned() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn start_decision() {
+        assert_eq!(decide(true, true, true), Decision::AlreadyRunning);
+        assert_eq!(decide(true, true, false), Decision::AlreadyRunning);
+        assert_eq!(decide(true, false, true), Decision::Spawn);
+        assert_eq!(decide(true, false, false), Decision::MissingBinary);
+        assert_eq!(decide(false, false, true), Decision::SkipRemote);
+        assert!(is_local_host("localhost") && !is_local_host("ollama.example.com"));
+    }
+
+    #[test]
+    fn new_local_models_key_wins_over_legacy() {
+        assert_eq!(settings_from_json(r#"{"local_models":{"n_ctx":8192},"magnitude":{"n_ctx":32768}}"#).1, 8192);
+    }
 
     #[test]
     fn reads_url_and_context_from_settings() {

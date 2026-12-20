@@ -10,7 +10,7 @@ import { persistLlmAdvisorState, persistSelectedModels, readLlmAdvisorState, rea
 import { emitChatMessage } from "../ipc.js";
 import { log } from "../logger.js";
 import { globalConfigDir } from "../paths.js";
-import { getActiveMagnitudeConfig, isLocalModel, MAGNITUDE_DEFAULT_N_CTX, magnitudeManager, MODEL_USING_PHASE_KEYS, type PhaseModels } from "../magnitude.js";
+import { contextTokensOf, getActiveLocalModelsConfig, isLocalModel, localModels, MODEL_USING_PHASE_KEYS, type PhaseModels } from "../local-models.js";
 import {
   getActiveOllamaUrl,
   listOllamaModels,
@@ -44,13 +44,10 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void): Advi
       const r = await ollamaModelInfo(url(), model);
       return { shape: r?.info ? shapeFromMetadata(r.info) : null, template: r?.template ?? null };
     },
-    contextTokens: () => {
-      const n = getActiveMagnitudeConfig().n_ctx;
-      return n === "auto" ? MAGNITUDE_DEFAULT_N_CTX : n;
-    },
+    contextTokens: () => contextTokensOf(getActiveLocalModelsConfig()),
     measureSpeed: async (model) => {
       try {
-        await magnitudeManager.ensureLoaded(OLLAMA_MODEL_PREFIX + model);
+        await localModels.ensureLoaded(OLLAMA_MODEL_PREFIX + model);
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
@@ -158,7 +155,7 @@ export async function runAdvisorAndSave(
   }
 }
 
-/** SAF: kullanıcı yerel modelleri zaten kendisi ayarlamış mı (Magnitude ya da Ollama kimliği herhangi bir alanda). */
+/** SAF: kullanıcı yerel modelleri zaten kendisi ayarlamış mı (Ollama kimliği herhangi bir alanda). */
 export function hasLocalSetup(sel: Partial<SelectedModels> | null): boolean {
   if (!sel) return false;
   const ids = [sel.translator, sel.main, sel.orchestrator, sel.plan_model, ...Object.values(sel.model_tiers ?? {}), ...Object.values(sel.phase_models ?? {})];

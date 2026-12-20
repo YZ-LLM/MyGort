@@ -6,7 +6,7 @@
 //
 // v15.8 (2026-06-01): Cross-platform. Önceden Unix-only (sabit /opt/homebrew + zsh)
 // idi → Windows/Linux paketinde node hiç bulunamıyordu, orkestratör başlamıyordu.
-// v15.9 (2026-12-19): Kullanıcı bin dizinleri (~/.local/bin, ~/.magnitude/bin,
+// v15.9 (2026-12-19): Kullanıcı bin dizinleri (~/.local/bin,
 // volta/asdf/mise/fnm/nvm/nodenv/cargo) ve interactive login shell (-ilc) fallback
 // eklendi; böylece ~/.zshrc içinde tanımlı node kurulumları .app paketinden bulunur.
 
@@ -55,7 +55,6 @@ fn user_bin_dirs() -> Vec<PathBuf> {
     let h = PathBuf::from(home);
     vec![
         h.join(".local/bin"),
-        h.join(".magnitude/bin"),
         h.join(".volta/bin"),
         h.join(".asdf/shims"),
         h.join(".local/share/mise/shims"),
@@ -188,7 +187,7 @@ fn platform_find(name: &str) -> Option<PathBuf> {
 
 /// Spawn'lanan child process'lere geçirilecek genişletilmiş PATH (platform-farkında).
 /// Çözülen executable dizinleri + mevcut kullanıcı bin konumları + sistem bin konumları
-/// parent PATH'in başına tekilleştirilerek eklenir → child kendisi npm/git/magnitude
+/// parent PATH'in başına tekilleştirilerek eklenir → child kendisi npm/git/ollama
 /// spawn ederken bulabilir. Ayraç Unix'te ':', Windows'ta ';'.
 #[cfg(unix)]
 pub fn extended_path() -> String {

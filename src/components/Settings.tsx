@@ -15,17 +15,8 @@ import type {
 } from "../types/events";
 import { isAutoUpdateOnBootEnabled } from "./UpdateButton";
 import type { LlmAdviceState } from "./LlmAdvisorPanel";
-import {
-  MAGNITUDE_TEAM,
-  LocalOptGroups,
-  MagnitudeSettings,
-  useMagnitudeDraft,
-} from "./MagnitudeSettings";
-import type {
-  MagnitudeConfig,
-  MagnitudeModelsState,
-  PhaseModels,
-} from "../types/events";
+import { LocalOptGroups, LocalModelsSettings, useLocalModelsDraft } from "./LocalModelsSettings";
+import type { LocalModelsConfig, PhaseModels } from "../types/events";
 
 /**
  * Hakkında tab'ında auto-update toggle — localStorage flag (L8).
@@ -92,8 +83,8 @@ interface Props {
       tierUltracode?: TierUltracodeMap;
       /** Faz bazlı model seçimi. */
       phaseModels?: PhaseModels;
-      /** Magnitude lokal sunucu ayarları. */
-      magnitude?: MagnitudeConfig;
+      /** Yerel model (Ollama) ayarları. */
+      localModels?: LocalModelsConfig;
     },
   ) => void;
   /** v15.8: rol başına backend (api/cli) mevcut değerleri — seçiciler için. */
@@ -149,11 +140,8 @@ interface Props {
   currentCacheTtl?: "5m" | "1h";
   /** Faz bazlı model seçimi. */
   currentPhaseModels?: PhaseModels;
-  /** Magnitude lokal sunucu ayarları. */
-  currentMagnitude?: MagnitudeConfig;
-  /** Canlı Magnitude model listesi + durum. */
-  magnitudeModels?: MagnitudeModelsState | null;
-  onListMagnitudeModels?: (url?: string) => void;
+  /** Yerel model (Ollama) ayarları. */
+  currentLocalModels?: LocalModelsConfig;
 }
 
 function ModelDropdown({
@@ -163,7 +151,6 @@ function ModelDropdown({
   loading,
   onChange,
   onRefresh,
-  magnitudeLive = null,
   ollamaLive = null,
 }: {
   label: string;
@@ -172,8 +159,6 @@ function ModelDropdown({
   loading: boolean;
   onChange: (id: string) => void;
   onRefresh: () => void;
-  /** Canlı Magnitude model listesi; Magnitude seçenekleri yalnız buradan gelir. */
-  magnitudeLive?: MagnitudeModelsState | null;
   /** Ümit 2026-12-20: canlı Ollama model listesi. */
   ollamaLive?: OllamaModelsState | null;
 }) {
@@ -199,7 +184,7 @@ function ModelDropdown({
           style={{ flex: 1, fontFamily: "var(--font-mono)", fontSize: 12 }}
         >
           {!selected && <option value="">— seçin —</option>}
-          <LocalOptGroups magnitude={magnitudeLive} ollama={ollamaLive} selected={selected} />
+          <LocalOptGroups ollama={ollamaLive} selected={selected} />
           <optgroup label="Claude (Anthropic)">
             {models.map((m) => (
               <option key={m.id} value={m.id}>
@@ -262,11 +247,11 @@ export function Settings({
   currentTierUltracode,
   currentBackends,
   currentDesignWorkflow, currentCacheTtl,
-  currentPhaseModels, currentMagnitude, magnitudeModels, onListMagnitudeModels,
+  currentPhaseModels, currentLocalModels,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [translatorSel, setTranslatorSel] = useState<string>(
-    currentSelected?.translator || MAGNITUDE_TEAM.E4B,
+    currentSelected?.translator ?? "",
   );
   const [mainSel, setMainSel] = useState<string>(currentSelected?.main ?? "");
   // v15.5 Orkestrator agent — opsiyonel; boş bırakılırsa main model fallback.
@@ -304,7 +289,7 @@ export function Settings({
   const [designWorkflowSel] = useState<DesignWorkflowMode>(currentDesignWorkflow ?? "create-only");
   // v15.14 (F2): prompt cache ömrü (5m/1h).
   const [cacheTtlSel, setCacheTtlSel] = useState<"5m" | "1h">(currentCacheTtl ?? "5m");
-  const { phaseModelsSel, magnitudeSel, setMagnitudeSel, setPhaseModel } = useMagnitudeDraft(currentPhaseModels, currentMagnitude);
+  const { phaseModelsSel, localModelsSel, setLocalModelsSel, setPhaseModel } = useLocalModelsDraft(currentPhaseModels, currentLocalModels);
 
   // API Keys form state
   const [apiKeyTranslator, setApiKeyTranslator] = useState("");
@@ -324,14 +309,13 @@ export function Settings({
       if (modelsMain.models.length === 0 && !modelsMain.loading) {
         onFetchModels("main", false);
       }
-      if (!magnitudeModels) onListMagnitudeModels?.(magnitudeSel.url);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, tab]);
 
   // Current selected değişince form state'i güncelle.
   useEffect(() => {
-    setTranslatorSel(currentSelected?.translator || MAGNITUDE_TEAM.E4B);
+    setTranslatorSel(currentSelected?.translator ?? "");
     setMainSel(currentSelected?.main ?? "");
     setOrchestratorSel(currentSelected?.orchestrator ?? "");
   }, [currentSelected]);
@@ -460,24 +444,24 @@ export function Settings({
               <p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>
                 Tercüman (Translator): yalnız seninle konuşurken senin dilin ile İngilizce arasında
                 çevirir; bunun dışında sistem İngilizce ilerler. Main: faz ya da katman ayarı olmayan
-                işlerin varsayılan modeli. Listelerde bilgisayardaki Magnitude ve Ollama modelleri ile
+                işlerin varsayılan modeli. Listelerde bilgisayardaki Ollama modelleri ile
                 Claude modelleri birlikte gösterilir; Claude listesi Anthropic API'den çekilir, API
                 anahtarı yoksa MyGort'in yerleşik model kataloğu gösterilir.
               </p>
               <div>
-                {/* Ümit 2026-12-19: Tercüman modeli seçilebilir; varsayılan gemma 4 E4B (Magnitude lokal). */}
+                {/* Ümit 2026-12-19: Tercüman modeli seçilebilir; seçilmezse ana model (Magnitude 2026-12-20'de kaldırıldı). */}
                 <div>
                   <ModelDropdown
                     label="Tercüman (Translator) Modeli"
-                    selected={translatorSel || MAGNITUDE_TEAM.E4B}
+                    selected={translatorSel || undefined}
                     models={modelsTranslator.models.length ? modelsTranslator.models : modelsMain.models}
                     loading={modelsTranslator.loading}
                     onChange={setTranslatorSel}
-                    onRefresh={() => onFetchModels("translator", true)} magnitudeLive={magnitudeModels ?? null} ollamaLive={ollamaModels ?? null}
+                    onRefresh={() => onFetchModels("translator", true)} ollamaLive={ollamaModels ?? null}
                   />
                   <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
                     Yalnız seninle konuşurken senin dilin ile İngilizce arasında çevirir; onun dışında
-                    sistem İngilizce ilerler. Seçilmezse gemma 4 E4B (Magnitude) kullanılır.
+                    sistem İngilizce ilerler. Seçilmezse Main modeli kullanılır.
                   </p>
                 </div>
               </div>
@@ -490,7 +474,7 @@ export function Settings({
                   models={modelsMain.models}
                   loading={modelsMain.loading}
                   onChange={setMainSel}
-                  onRefresh={() => onFetchModels("main", true)} magnitudeLive={magnitudeModels ?? null} ollamaLive={ollamaModels ?? null}
+                  onRefresh={() => onFetchModels("main", true)} ollamaLive={ollamaModels ?? null}
                 />
               </div>
               <div>
@@ -500,7 +484,7 @@ export function Settings({
                   models={modelsMain.models}
                   loading={modelsMain.loading}
                   onChange={setOrchestratorSel}
-                  onRefresh={() => onFetchModels("main", true)} magnitudeLive={magnitudeModels ?? null} ollamaLive={ollamaModels ?? null}
+                  onRefresh={() => onFetchModels("main", true)} ollamaLive={ollamaModels ?? null}
                 />
               </div>
               <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: 0 }}>
@@ -534,7 +518,7 @@ export function Settings({
                       style={{ flex: 1 }}
                     >
                       <option value="">(main)</option>
-                      <LocalOptGroups magnitude={magnitudeModels ?? null} ollama={ollamaModels} selected={modelTiersSel[tier]} />
+                      <LocalOptGroups ollama={ollamaModels} selected={modelTiersSel[tier]} />
                       <optgroup label="Claude (Anthropic)">
                         {modelsMain.models.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -563,7 +547,7 @@ export function Settings({
                   data-testid="settings-plan-model"
                 >
                   <option value="">— varsayılan —</option>
-                  <LocalOptGroups magnitude={magnitudeModels ?? null} ollama={ollamaModels} selected={planModelSel} />
+                  <LocalOptGroups ollama={ollamaModels} selected={planModelSel} />
                   <optgroup label="Claude (Anthropic)">
                     {modelsMain.models.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -608,7 +592,7 @@ export function Settings({
                   API anahtarı yoksa API'ye geçilmez: MyGort bekler ve limit açılınca kaldığı yerden devam eder.
                   <br />
                   Bu seçim yalnız Claude modelleri içindir. Bir rol (Tercüman, Main, Orkestratör) için bilgisayardaki
-                  bir model (Magnitude ya da Ollama) seçilirse o rol bu ayardan bağımsız olarak yerelde çalışır.
+                  bir Ollama modeli seçilirse o rol bu ayardan bağımsız olarak yerelde çalışır.
                 </p>
               </div>
               {/* v15.8 (2026-05-30): Main model efor seçimi — Claude Code CLI
@@ -706,7 +690,7 @@ export function Settings({
                   1 saat: Claude'a tekrar gönderilen ortak metin daha uzun saklanır; uzun koşularda daha ucuzdur.
                 </p>
               </div>)}
-              {(tab === "local" || tab === "phases" || tab === "advisor") && <MagnitudeSettings section={tab} config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} />}
+              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} />}
               {/* LLM önerisi ayarları kendisi yazar; o sekmede kaydet düğmesi eski seçimi geri yazmasın. */}
               {tab !== "advisor" && <button
                 type="button"
@@ -725,7 +709,7 @@ export function Settings({
                         balanced: tierUltracodeSel.balanced === true,
                       },
                       phaseModels: phaseModelsSel,
-                      magnitude: magnitudeSel,
+                      localModels: localModelsSel,
                     },
                   )
                 }

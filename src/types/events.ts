@@ -77,7 +77,6 @@ export type OrchestratorEvent =
   | OllamaModelsEvent
   | LlmAdviceProgressEvent
   | LlmAdviceResultEvent
-  | MagnitudeModelsEvent
   | TechDocEvent
   | SpecReviewEvent
   | OpenProjectRequestEvent
@@ -254,12 +253,11 @@ export interface OllamaModelsEvent {
   data: { url: string; ok: boolean; models: OllamaModelInfo[]; error?: string };
 }
 
-export type MagnitudeContextOption = 8192 | 16384 | 32768 | 65536 | "auto";
+export type LocalContextOption = 8192 | 16384 | 32768 | 65536 | "auto";
 
-export interface MagnitudeConfig {
-  enabled: boolean;
-  url: string;
-  n_ctx: MagnitudeContextOption;
+/** Yerel model (Ollama) ayarları. */
+export interface LocalModelsConfig {
+  n_ctx: LocalContextOption;
   unload_on_phase_change: boolean;
 }
 
@@ -269,34 +267,6 @@ export type ModelUsingPhaseKey =
   | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17";
 
 export type PhaseModels = Partial<Record<ModelUsingPhaseKey, string>>;
-
-export interface MagnitudeStatusInfo {
-  reachable: boolean;
-  runtime: string | null;
-  version: string | null;
-  activeModel: string | null;
-  loading: boolean;
-  error?: string;
-}
-
-export interface MagnitudeModelEntry {
-  id: string;
-  name: string;
-  context_length?: number;
-}
-
-export interface MagnitudeModelsState {
-  ok: boolean;
-  url: string;
-  models: MagnitudeModelEntry[];
-  status: MagnitudeStatusInfo;
-  error?: string;
-}
-
-export interface MagnitudeModelsEvent {
-  kind: "magnitude_models";
-  data: MagnitudeModelsState;
-}
 
 /** YZLLM 2026-06-15: Proje teknik dökümanı (.mygort/tech-doc.md) içeriği —
  * "Proje Dökümanı" butonu/modalında gösterilir. Faz 17 her iterasyonda üretir. */
@@ -400,8 +370,8 @@ export interface SelectedModelsEvent {
     cache_ttl?: "5m" | "1h";
     /** Faz bazlı model seçimi ("0".."5", "7".."17"). */
     phase_models?: PhaseModels;
-    /** Magnitude lokal sunucu ayarları. */
-    magnitude?: MagnitudeConfig;
+    /** Yerel model (Ollama) ayarları. */
+    local_models?: LocalModelsConfig;
   };
 }
 
@@ -785,8 +755,8 @@ export type OrchestratorCommand =
         cache_ttl?: "5m" | "1h";
         /** Faz bazlı model seçimi. */
         phase_models?: PhaseModels;
-        /** Magnitude lokal sunucu ayarları. */
-        magnitude?: Partial<MagnitudeConfig>;
+        /** Yerel model (Ollama) ayarları. */
+        local_models?: Partial<LocalModelsConfig>;
       };
     }
   | { kind: "read_selected_models" }
@@ -820,6 +790,5 @@ export type OrchestratorCommand =
   | { kind: "save_ollama_url"; data: { url: string } }
   | { kind: "list_ollama_models"; data: { url: string } }
   | { kind: "run_llm_advisor" }
-  | { kind: "list_magnitude_models"; data?: { url?: string } }
   | { kind: "run_context_trim_doctor" }
   | { kind: "start_quality_audit"; data: { questions: string } };

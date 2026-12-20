@@ -18,7 +18,7 @@ import { kvCacheBytes, parseGgufMetadata, RUNTIME_OVERHEAD_BYTES, shapeFromMetad
 import { allRoles, parseSelection, validateSelection, buildSelectionPrompt, resolveAliases, promptCandidates, promptRoleKey } from "../src/llm-advisor/select.js";
 import { pickSelector } from "../src/llm-advisor/selector.js";
 import { runLlmAdvisor, type AdvisorDeps } from "../src/llm-advisor/run.js";
-import { acquireAdvisorLock, hasLocalSetup, settingsPatchFrom, versionChanges } from "../src/llm-advisor/wire.js";
+import { acquireAdvisorLock, checkToolProbe, hasLocalSetup, settingsPatchFrom, versionChanges } from "../src/llm-advisor/wire.js";
 import { listOllamaModels } from "../src/ollama.js";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -74,6 +74,9 @@ describe("adaylar", () => {
   it("kuant: bölünmüş ve mmproj dosyası yok sayılır; sığan en kaliteli seçilir", () => {
     expect(quantOf("m.Q6_K.gguf")).toBe("Q6_K");
     expect(quantOf("m-Q4_K_M-00001-of-00002.gguf")).toBeNull();
+    // Ümit 2026-12-20 canlı hata: taslak model ana modelin kuantı sanıldı.
+    expect(quantOf("dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf")).toBeNull();
+    expect(quantOf("mmproj-F16.gguf")).toBeNull();
     expect(quantOf("mmproj-Q8_0.gguf")).toBeNull();
     const files = [
       { path: "m.Q8_0.gguf", size: 9.5 * GB },
@@ -455,6 +458,18 @@ describe("akış", () => {
     expect(r.assignments["phase:9"]).toBeUndefined();
     expect(r.warnings.join(";")).toMatch(/qwen:q6 araç çağıramıyor/);
   });
+  it("etiketi araç destekleyen ama deneme çağrısını bozan model de yalnız tercüman kalır; neden uyarıda", async () => {
+    const hf = [cand("hf.co/x/V2-12B-GGUF:Q4_K_M")];
+    const { deps } = fakeDeps({
+      installed: [{ name: "qwen:q6", size: 6 * GB }],
+      hf,
+      answer: answerFor("hf.co/x/V2-12B-GGUF:Q4_K_M", "qwen:q6"),
+    });
+    deps.probeTools = async (m) => (m === "qwen:q6" ? { ok: false, error: "araç çağırmadı" } : { ok: true });
+    const r = await runLlmAdvisor(deps);
+    expect(r.assignments["phase:9"]).toBeUndefined();
+    expect(r.warnings.join(";")).toMatch(/qwen:q6: etiketi araç destekliyor ama deneme çağrısı başarısız \(araç çağırmadı\)/);
+  });
   it("Ollama'ya ulaşılamazsa görünür hata", async () => {
     const { deps } = fakeDeps({ listInstalled: async () => ({ ok: false, error: "ECONNREFUSED" }) });
     await expect(runLlmAdvisor(deps)).rejects.toThrow(/Ollama'ya ulaşılamadı/);
@@ -511,5 +526,28 @@ describe("sürüm kaydı", () => {
       { id: "a2", digest: null },
     ]);
     expect(w).toEqual(["a: sürüm değişti (111111111111 → 999999999999); davranışı eskisinden farklı olabilir"]);
+  });
+});
+
+describe("araç denemesi", () => {
+  it("doğru araç ve girdi geçer; çağrı yoksa, yanlış araçsa ya da girdi bozuksa neden yazılır", () => {
+    expect(checkToolProbe([{ type: "text" }, { type: "tool_use", name: "get_weather", input: { city: "Paris" } }])).toBeNull();
+    expect(checkToolProbe([{ type: "text" }])).toBe("araç çağırmadı");
+    expect(checkToolProbe([{ type: "tool_use", name: "search", input: {} }])).toBe("yanlış araç: search");
+    expect(checkToolProbe([{ type: "tool_use", name: "get_weather", input: { location: "Paris" } }])).toMatch(/^girdi bozuk/);
+  });
+});
+
+describe("bölünmüş kuant", () => {
+  it("bir kuantın bölünmüş dosyası varsa o kuant alınmaz (Ollama indiremez); yardımcı dosya kuant sayılmaz", () => {
+    const files = [
+      { path: "Q8_0/M-Q8_0-00001-of-00002.gguf", size: 50 * GB },
+      { path: "Q8_0/M-Q8_0-00002-of-00002.gguf", size: 50 * GB },
+      { path: "M-Q8_0.gguf", size: 8 * GB },
+      { path: "dspark-M-Q6_K.gguf", size: 6 * GB },
+      { path: "M-Q4_K_M.gguf", size: 5 * GB },
+    ];
+    expect(pickQuant(files, 9 * GB, 0)).toEqual({ quant: "Q4_K_M", bytes: 5 * GB });
+    expect(pickQuant(files.slice(0, 4), 9 * GB, 0)).toBeNull();
   });
 });

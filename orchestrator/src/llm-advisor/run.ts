@@ -37,6 +37,11 @@ export interface AdvisorDeps {
   measureSpeed: (model: string) => Promise<{ ok: true; speed: OllamaSpeed } | { ok: false; error: string }>;
   pull: (model: string, onProgress: (p: OllamaPullProgress) => void) => Promise<string | null>;
   capabilities: (model: string) => Promise<string[] | null>;
+  /**
+   * Gerçek araç çağrısı denemesi (Ümit 2026-12-20, video dersi: araç hatası çoğu kez etiketten değil çağrının bozulmasından
+   * gelir). Yoksa yalnız Ollama'nın etiketine bakılır.
+   */
+  probeTools?: (model: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   /** Yerel seçici modele tek çağrı (`ollama:<ad>` kimliğiyle); metin ya da hata. */
   ask: (modelId: string, system: string, user: string) => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
   freeDiskBytes: () => Promise<number>;
@@ -140,7 +145,15 @@ async function verifyModels(d: AdvisorDeps, sel: Selection): Promise<{ assignmen
   for (const id of new Set(Object.values(sel.assignments))) {
     const roles = allRoles().filter((r) => sel.assignments[r] === id);
     const caps = await d.capabilities(id);
-    const tools = caps === null ? null : caps.includes("tools");
+    let tools = caps === null ? null : caps.includes("tools");
+    if (tools === true && d.probeTools) {
+      d.progress({ stage: "verify", message: `${id}: araç çağrısı deneniyor` });
+      const p = await d.probeTools(id);
+      if (!p.ok) {
+        tools = false;
+        warnings.push(`${id}: etiketi araç destekliyor ama deneme çağrısı başarısız (${p.error})`);
+      }
+    }
     d.progress({ stage: "verify", message: `${id}: hız ölçülüyor` });
     const m = await d.measureSpeed(id);
     if (!m.ok) warnings.push(`${id}: hız ölçülemedi (${m.error})`);

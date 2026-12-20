@@ -266,6 +266,12 @@ export function makeLocalAnthropicClient(
   });
 }
 
+/**
+ * Tek çağrıda yazılabilecek en çok token. Ümit 2026-12-20 (video dersi): uzun düşünen yerel model 4096'da yarıda kesilirdi
+ * (LLM önerisinin seçicisi "okunabilir cevap yok" diye dururdu). Bağlamın içinde kalır: Ollama istemle birlikte bağlama sığdırır.
+ */
+export const LOCAL_MAX_OUTPUT_TOKENS = 16384;
+
 export async function runLocalSingleShot(
   opts: CliRunOpts,
   rawCfg?: Partial<LocalModelsConfig> | null,
@@ -282,7 +288,7 @@ export async function runLocalSingleShot(
       const resp = await client.messages
         .stream({
           model: opts.modelId,
-          max_tokens: 4096,
+          max_tokens: Math.min(LOCAL_MAX_OUTPUT_TOKENS, contextTokensOf(cfg)),
           ...(opts.systemPrompt ? { system: opts.systemPrompt } : {}),
           messages: [{ role: "user", content: opts.userMessage }],
         })
@@ -294,6 +300,10 @@ export async function runLocalSingleShot(
       const toolUses = resp.content
         .filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
         .map((b) => ({ name: b.name, input: (b.input && typeof b.input === "object" ? b.input : {}) as Record<string, unknown> }));
+      // Kesilen cevap görünür hata: yarım metin tam cevap sanılmasın (kural 4).
+      if (resp.stop_reason === "max_tokens") {
+        throw new Error(`${opts.modelId} cevabı token sınırında kesildi (${resp.usage.output_tokens} token); cevap yarım kaldı`);
+      }
       if (text && opts.onText) opts.onText(text);
       return {
         ok: true,

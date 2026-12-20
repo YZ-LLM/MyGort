@@ -1,5 +1,12 @@
 ## 2026-12-20
 
+- **LLM önerisi: gerçek araç çağrısı denemesi; yerel çağrıda token sınırı 16384 ve kesilme görünür; bölünmüş ve yardımcı GGUF dosyaları aday olmaz (Ümit: video dersi "İkisini düzelt"; canlı hata "hata var").**
+  - Araç denemesi: etiketi araç destekleyen her seçilmiş model `get_weather` aracını Paris girdisiyle çağırmalı (`wire.ts` `checkToolProbe`). Başaramazsa araç çağıramayan model gibi yalnız tercüman kalır, neden uyarıda yazılır.
+  - Token sınırı: `runLocalSingleShot` 4096 yerine en çok 16384 (bağlamı aşmadan) yazdırır. Cevap sınırda kesilirse yarım metin dönmez, görünür hata (`stop_reason: max_tokens`).
+  - Canlı hata: unsloth DeepSeek-V4.1-Flash deposundaki 8 GB'lık taslak model (`dspark-…-Q8_0.gguf`) ana modelin Q8_0'ı sanıldı; Ollama bölünmüş Q8_0'ı indiremedi ve öneri durdu. Artık yardımcı dosyalar (görüntü kodlayıcı, taslak model, önem matrisi) kuant sayılmaz, bölünmüş dosyası olan kuant alınmaz.
+  - Kural 15: yeni mekanizma yok; var olan araç denetimi, çağrı ve süzgeç sıkılaştırıldı.
+  - Davranış regresyonu kontrolü (kural 14): etiketi araç desteklemeyen model eskisi gibi denenmeden yalnız tercüman kalır. 4096'dan kısa cevaplar değişmez.
+
 - **LLM önerisi aramadan önce makineyi en yükseğe çeker (Ümit: "llm önerisini başlattığımda bilgisayardaki tüm ayarların maksimumunu set etsin. ondan sonra arasın"; seçtiği: bağlam uzunluğu, 8 bit bağlam belleği, macOS GPU bellek sınırı).**
   - Kural 15: geliştiricinin bu konuşmada istediği mekanizmalar. Yeni modül `llm-advisor/maximize.ts`; var olanların hiçbiri sistem ayarı değiştirmiyordu. Rust `ollama_serve.rs` 8 bit bağlamla başlatır, `~/.mygort/ollama-serve.json` durum dosyasını yazar ve yeni `restart_ollama` komutunu taşır.
   - GPU sınırı: sistemin şifre penceresiyle `iogpu.wired_limit_mb`, aynı izinle açılışta da uygulayan LaunchDaemon (yoksa yeniden başlatmadan sonra önerilen modeller sığmazdı). Kaldırmak için: `sudo rm /Library/LaunchDaemons/com.mygort.gpu-wired-limit.plist`.

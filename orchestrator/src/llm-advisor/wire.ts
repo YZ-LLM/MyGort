@@ -10,7 +10,7 @@ import { persistLlmAdvisorState, persistSelectedModels, readLlmAdvisorState, rea
 import { emitChatMessage } from "../ipc.js";
 import { log } from "../logger.js";
 import { globalConfigDir } from "../paths.js";
-import { contextTokensOf, getActiveLocalModelsConfig, isLocalModel, localModels, MODEL_USING_PHASE_KEYS, type PhaseModels } from "../local-models.js";
+import { contextTokensOf, getActiveLocalModelsConfig, isLocalModel, localModels, makeLocalAnthropicClient, MODEL_USING_PHASE_KEYS, type PhaseModels } from "../local-models.js";
 import {
   getActiveOllamaUrl,
   listOllamaModels,
@@ -26,6 +26,23 @@ import { defaultMaximizeDeps, maximizeMachine } from "./maximize.js";
 import { shapeFromMetadata } from "./memory.js";
 import { readSystemResources } from "./resources.js";
 import { runLlmAdvisor, type AdvisorDeps, type AdvisorProgress, type AdvisorResult } from "./run.js";
+
+/** Araç denemesinin aracı: modelin bunu doğru adla ve doğru girdiyle çağırması beklenir. */
+export const PROBE_TOOL = {
+  name: "get_weather",
+  description: "Returns the current weather for a city.",
+  input_schema: { type: "object" as const, properties: { city: { type: "string" } }, required: ["city"] },
+};
+export const PROBE_PROMPT = "What is the weather in Paris right now? Use the get_weather tool.";
+
+/** SAF: deneme cevabında `get_weather` doğru girdiyle (şehir: Paris) çağrıldı mı; değilse neden. */
+export function checkToolProbe(content: ReadonlyArray<{ type: string; name?: string; input?: unknown }>): string | null {
+  const call = content.find((b) => b.type === "tool_use");
+  if (!call) return "araç çağırmadı";
+  if (call.name !== PROBE_TOOL.name) return `yanlış araç: ${call.name ?? "adsız"}`;
+  const city = (call.input as { city?: unknown } | null)?.city;
+  return typeof city === "string" && /paris/i.test(city) ? null : `girdi bozuk: ${JSON.stringify(call.input)}`;
+}
 
 /** I/O: gerçek bağımlılıklar. Ölçümden önce tek yuva hazırlanır (öteki model boşaltılır, bağlam denetlenir). */
 export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, requestOllamaRestart: () => void = () => {}): AdvisorDeps {
@@ -58,6 +75,21 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
     },
     pull: (model, onProgress) => ollamaPull(url(), model, onProgress),
     capabilities: (model) => ollamaCapabilities(url(), model),
+    probeTools: async (model) => {
+      try {
+        const client = makeLocalAnthropicClient(OLLAMA_MODEL_PREFIX + model, undefined, { timeoutMs: 300_000, maxRetries: 0 });
+        const resp = await client.messages.create({
+          model: OLLAMA_MODEL_PREFIX + model,
+          max_tokens: 4096,
+          tools: [PROBE_TOOL],
+          messages: [{ role: "user", content: PROBE_PROMPT }],
+        });
+        const why = checkToolProbe(resp.content);
+        return why === null ? { ok: true } : { ok: false, error: why };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    },
     ask: async (modelId, system, user) => {
       const r = await runClaudeCli({ modelId, systemPrompt: system, userMessage: user, cwd: homedir(), disallowedTools: ZERO_TOOLS_DISALLOWED, timeoutMs: 600_000 });
       return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.error ?? "bilinmeyen hata" };

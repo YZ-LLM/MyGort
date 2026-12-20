@@ -92,7 +92,7 @@ Ayarlar → LLM önerisi sekmesindeki **LLM önerisi** düğmesi bu bilgisayar i
 2. **Hugging Face'te canlı arar.** Sığan GGUF modelleri bulur: popüler, yükselen ve coder / distill / agentic / instruct aramaları; yalnız sohbet modelleri (sohbet şablonu olmayan model temel modeldir, alınmaz), son bir yılda güncellenmiş, en az 500 indirme, sansürü kaldırılmış sürümler hariç. Sığan en iyi kuantizasyon seçilir (önce Q6_K).
 3. **Seçici modeli belirler.** Seçimi kurulu en büyük Ollama modeli yapar. Kurulu model yoksa önce sığan en uygun model indirilir.
 4. **Seçer ve denetler.** Seçici her role bir aday atar. MyGort kuralları uygular: her rol dolu, en çok 4 model, Faz 8'i yazan model Faz 9 ve 13'ü denetleyenden farklı. Yanlış cevap ihlallerle bir kez geri gönderilir; ikinci yanlış cevap görünür hata verir ve hiçbir ayar değişmez.
-5. **Hemen indirir, sonra ölçer.** Önce boş disk alanına bakar. Her modelin araç desteği denetlenir (araç çağıramayan model yalnız tercüman olabilir), gerçek hızı ve bellek kullanımı ölçülür. İndirilen sürüm (Ollama dosya özeti) kaydedilir; sonraki bir koşu aynı adda başka bir sürüm bulursa modelin farklı davranabileceğini uyarı olarak yazar.
+5. **Hemen indirir, sonra ölçer.** Önce boş disk alanına bakar. Her modelin araç desteği yalnız Ollama'nın etiketine bakılarak değil, gerçek bir araç çağrısıyla denetlenir (araç çağıramayan model yalnız tercüman olabilir), gerçek hızı ve bellek kullanımı ölçülür. İndirilen sürüm (Ollama dosya özeti) kaydedilir; sonraki bir koşu aynı adda başka bir sürüm bulursa modelin farklı davranabileceğini uyarı olarak yazar.
 6. **Ayarları doldurur.** Seçilen modeller faz, rol ve katman listelerinde görünür; beğenmediğini değiştirirsin. İlerleme ve sonuç panelde ve sohbette görünür.
 
 ## Lisans ve katkı

@@ -103,9 +103,15 @@ export function passesFilter(row: HfModelRow, now: Date): boolean {
   return (row.tags ?? []).some((t) => t === "conversational" || t === "text-generation");
 }
 
-/** SAF: dosya adından kuant (bölünmüş dosya, mmproj ve tanınmayan biçim null). */
+/**
+ * Ana modelin yanındaki yardımcı dosyalar: görüntü kodlayıcı, taslak (hızlandırıcı) model, önem matrisi. Ümit 2026-12-20 canlı
+ * hata: unsloth DeepSeek-V4.1-Flash deposundaki 8 GB'lık `dspark-…-Q8_0.gguf` taslak modeli ana modelin Q8_0'ı sanıldı.
+ */
+const SIDECAR = /mmproj|dspark|draft|\bmtp\b|[-_.]mtp[-_.]|imatrix|eagle/i;
+
+/** SAF: dosya adından kuant (bölünmüş dosya, yardımcı dosya ve tanınmayan biçim null). */
 export function quantOf(path: string): string | null {
-  if (SPLIT.test(path) || /mmproj/i.test(path)) return null;
+  if (SPLIT.test(path) || SIDECAR.test(path)) return null;
   const m = QUANT_RE.exec(path);
   return m ? m[1]!.toUpperCase() : null;
 }
@@ -116,12 +122,19 @@ export function pickQuant(
   maxBytes: number,
   extraBytes: number,
 ): { quant: string; bytes: number } | null {
+  // Ollama bölünmüş GGUF'u indiremez ve `depo:KUANT` önce bölünmüş dosyayı bulur: o kuantın tek dosyası olsa bile alınmaz.
+  const splitQuants = new Set<string>();
+  for (const f of files) {
+    const m = SPLIT.test(f.path) ? QUANT_RE.exec(f.path.replace(SPLIT, ".gguf")) : null;
+    if (m) splitQuants.add(m[1]!.toUpperCase());
+  }
   const byQuant = new Map<string, number>();
   for (const f of files) {
     const q = quantOf(f.path);
     if (q && !byQuant.has(q)) byQuant.set(q, f.size);
   }
   for (const q of QUANT_PREFERENCE) {
+    if (splitQuants.has(q)) continue;
     const bytes = byQuant.get(q);
     if (bytes !== undefined && bytes + extraBytes <= maxBytes) return { quant: q, bytes };
   }

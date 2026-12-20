@@ -147,3 +147,13 @@ describe("kablolama (kaynak metni)", () => {
     expect(idx).toContain('ipcRouter.register("list_ollama_models", async (data: unknown) => {');
   });
 });
+
+describe("Ollama hata nedeni görünür", () => {
+  it("yükleme hatasında Ollama'nın yazdığı neden HTTP koduyla birlikte döner", async () => {
+    const { ollamaLoad } = await import("../src/ollama.js");
+    const f = (async () => new Response(JSON.stringify({ error: "model requires more system memory (24.1 GiB) than is available (21.3 GiB)" }), { status: 500 })) as never;
+    expect(await ollamaLoad("http://x", "m", { fetchImpl: f })).toBe("HTTP 500: model requires more system memory (24.1 GiB) than is available (21.3 GiB)");
+    const plain = (async () => new Response("", { status: 500 })) as never;
+    expect(await ollamaLoad("http://x", "m", { fetchImpl: plain })).toBe("HTTP 500");
+  });
+});

@@ -19,6 +19,7 @@
   - Önceki hata: unsloth depolarında dosya adı "UD-Q4_K_M" olduğu için Ollama ":Q4_K_M" etiketini bulamıyordu ("file does not exist"). Etiket artık dosya adındaki gibi yazılır.
   - Tarama her adayın indirilebilir olduğunu baştan denetler: Ollama'nın çekeceği manifest ve her dosya Hugging Face'te var mı (yalnız ilk bayt). İnmeyen aday önerilmez, nedeni uyarıda (Ümit: "indirme linki olmayan bir şeyle uğraştırmasın bizi"; canlı: Inkling ":Q4_K_M" yapılandırma dosyası 404). Mekanizma notu: yeni modül yok, candidates.ts içinde.
   - Uzak Linux sunucuda model belleği tarama anındaki boş bellektir (MemAvailable); tek model bunun %88'ine kadar kullanır (önce toplamın %80'inin %75'i: 31 GB'ta 18.5 GB arıyordu, şimdi 28 GB boşta ~24.6 GB). Ümit: "arada bir sürü bellek kayboluyor". Bütün tek model sınırları loadBandBytes'tan geçer.
+  - Model yüklenemeyince Ollama'nın yazdığı neden de gösterilir (önce yalnız "HTTP 500"; canlı: uzak makinede Qwen4 35B-A3B yüklenemedi, neden görünmedi).
   - Kapalı kaynak butonu güncel Claude listesinden seçtirir. Anahtarsız listeye web keşfinin bulduğu modeller eklendi (`mergeModelLists`); eskiden yalnız yerleşik katalog görünüyordu.
   - Ortak süre kaydı (`phase-durations.jsonl`) fazın ürettiği tokeni de yazar (`output_tokens`).
   - Önceden var olan hata düzeltildi: kayıt faz modellerini bütünüyle değiştirdiği için, yüklenemeyen modelin fazındaki eski ayar "eski ayar kalır" yazılmasına rağmen siliniyordu; artık korunur.

@@ -164,6 +164,20 @@ export function getActiveOllamaUrl(): string {
   return activeOllamaUrl;
 }
 
+/** I/O: hatalı yanıtın durum kodu ve Ollama'nın yazdığı neden ({"error": …}); "HTTP 500" tek başına nedeni söylemiyordu
+ *  (canlı 2026-12-20: uzak makinede model yüklenemedi, neden görünmedi). */
+export async function httpErrorText(res: Response): Promise<string> {
+  const body = await res.text().catch(() => "");
+  let reason = body.trim();
+  try {
+    const j = JSON.parse(body) as { error?: unknown };
+    if (typeof j.error === "string") reason = j.error;
+  } catch {
+    // JSON değil: düz metin olduğu gibi
+  }
+  return reason ? `HTTP ${res.status}: ${reason.slice(0, 300)}` : `HTTP ${res.status}`;
+}
+
 /** I/O: modeli bellekten boşalt (POST /api/generate, `keep_alive: 0`). Hata metni döner, ok ise null. */
 export async function ollamaUnload(baseUrl: string, model: string, opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {}): Promise<string | null> {
   const f = opts.fetchImpl ?? fetch;
@@ -208,7 +222,7 @@ export async function ollamaLoad(baseUrl: string, model: string, opts: { fetchIm
       body: JSON.stringify({ model, stream: false }),
       signal: ctl.signal,
     });
-    return res.ok ? null : `HTTP ${res.status}`;
+    return res.ok ? null : await httpErrorText(res);
   } catch (e) {
     return describeFetchError(e);
   } finally {

@@ -56,7 +56,9 @@ function AutoUpdateToggle() {
   );
 }
 
-type Tab = "models" | "api_keys" | "features" | "about";
+type Tab = "models" | "claude" | "local" | "phases" | "advisor" | "api_keys" | "features" | "about";
+/** Model ayarı taşıyan sekmeler: hepsi aynı seçimleri paylaşır ve aynı "Modelleri Kaydet" düğmesini gösterir. */
+const MODEL_TABS: readonly Tab[] = ["models", "claude", "local", "phases", "advisor"];
 
 interface ModelsList {
   models: ModelInfo[];
@@ -430,8 +432,8 @@ export function Settings({
           )}
         </div>
 
-        <div style={{ display: "flex", gap: 4, marginBottom: 16, borderBottom: "1px solid var(--border)" }}>
-          {(["models", "api_keys", "features", "about"] as Tab[]).map((tabId) => (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 16, borderBottom: "1px solid var(--border)" }}>
+          {(["models", "claude", "local", "phases", "advisor", "api_keys", "features", "about"] as Tab[]).map((tabId) => (
             <button
               key={tabId}
               type="button"
@@ -440,8 +442,8 @@ export function Settings({
                 background: tab === tabId ? "var(--bg-elev)" : "transparent",
                 borderBottom: tab === tabId ? "2px solid var(--accent)" : "2px solid transparent",
                 border: "none",
-                padding: "8px 14px",
-                fontSize: 13,
+                padding: "8px 10px",
+                fontSize: 13, whiteSpace: "nowrap",
                 color: tab === tabId ? "var(--fg-bright)" : "var(--fg-dim)",
                 cursor: "pointer",
               }}
@@ -452,8 +454,9 @@ export function Settings({
         </div>
 
         <div style={{ overflowY: "auto", flex: 1 }}>
-          {tab === "models" && (
+          {MODEL_TABS.includes(tab) && (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {tab === "models" && (<>
               <p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>
                 Tercüman (Translator): yalnız seninle konuşurken senin dilin ile İngilizce arasında
                 çevirir; bunun dışında sistem İngilizce ilerler. Main: faz ya da katman ayarı olmayan
@@ -575,11 +578,9 @@ export function Settings({
                   iş türlerinin katmanını kullanır.
                 </p>
               </div>
-              {/* Ümit 2026-12-20: yalnız Claude modellerini etkileyen ayarlar tek katlanır grupta. */}
-              <details style={{ marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--border)" }} data-testid="settings-claude-group">
-                <summary style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase", letterSpacing: "0.06em", cursor: "pointer" }}>
-                  Claude ayarları (yalnız Claude modellerini etkiler)
-                </summary>
+              </>)}
+              {/* Ümit 2026-12-20: yalnız Claude modellerini etkileyen ayarlar kendi sekmesinde. */}
+              {tab === "claude" && (<div data-testid="settings-claude-group"><p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>Bu sekmedeki ayarlar yalnız Claude modellerini etkiler.</p>
               {/* Rol-başına SAĞLAYICI combobox'ı.
                   Otomatik = claude CLI↔API yönetir. */}
               <div style={{ marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
@@ -652,7 +653,7 @@ export function Settings({
                     <select
                       value={tierEffortSel[tier] ?? ""}
                       onChange={(e) => setTierEffort(tier, e.target.value)}
-                      style={{ width: 110 }}
+                      style={{ flex: 1 }}
                       title={`${tier} sınıfının modeliyle koşan işlerin eforu`}
                       data-testid={`settings-tier-effort-${tier}`}
                     >
@@ -704,9 +705,10 @@ export function Settings({
                 <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
                   1 saat: Claude'a tekrar gönderilen ortak metin daha uzun saklanır; uzun koşularda daha ucuzdur.
                 </p>
-              </details>
-              <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} />
-              <button
+              </div>)}
+              {(tab === "local" || tab === "phases" || tab === "advisor") && <MagnitudeSettings section={tab} config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} />}
+              {/* LLM önerisi ayarları kendisi yazar; o sekmede kaydet düğmesi eski seçimi geri yazmasın. */}
+              {tab !== "advisor" && <button
                 type="button"
                 className="primary"
                 disabled={!modelsValid || savingModels}
@@ -729,7 +731,7 @@ export function Settings({
                 }
               >
                 {savingModels ? "Kaydediliyor..." : "Modelleri Kaydet"}
-              </button>
+              </button>}
               {errorDetail && (
                 <p style={{ fontSize: 12, color: "var(--error)", margin: 0 }}>
                   {errorDetail}

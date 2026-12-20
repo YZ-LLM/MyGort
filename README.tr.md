@@ -76,7 +76,7 @@ npm run tauri dev
 
 ## Yerel modeller (Ollama ve Magnitude)
 
-MyGort fazları Claude'un yanında kendi bilgisayarındaki modellerle de koşabilir. Ayarlar → Modeller'de her faz, rol, katman ve plan modeli için Magnitude, Ollama ya da Claude modeli seçilebilir; Ollama listesi canlı olarak Ollama sunucusundan gelir. Ollama sunucusunun adresi aynı sekmedeki Ollama kartında ayarlanır. Yalnız Claude modellerini etkileyen ayarlar (rol başına sağlayıcı, efor, ultracode, istem önbelleği ömrü) katlanır "Claude ayarları" grubundadır.
+MyGort fazları Claude'un yanında kendi bilgisayarındaki modellerle de koşabilir. Ayarlar'da her grubun kendi sekmesi var: "Modeller" (roller, katmanlar, plan modeli), "Claude" (yalnız Claude modellerini etkileyen ayarlar: rol başına sağlayıcı, efor, ultracode, istem önbelleği ömrü), "Yerel modeller" (Magnitude ve Ollama sunucuları, Ollama adresi dahil), "Faz modelleri" ve "LLM önerisi". Her faz, rol, katman ve plan modeli için Magnitude, Ollama ya da Claude modeli seçilebilir; Ollama listesi canlı olarak Ollama sunucusundan gelir.
 
 - **Aynı anda tek model.** 16 GB'lık makine iki modeli birden tutamadığı için iki yerel ortam tek yuvayı paylaşır. Ollama modeli yüklenmeden önce Magnitude'daki model ve Ollama'daki öteki model boşaltılır; Magnitude modeli yüklenmeden önce Ollama'daki modeller boşaltılır. Yuva faz geçişinde ("faz geçişinde boşalt" açıksa), iptalde ve kapanışta da boşaltılır.
 - **Ollama MyGort'la başlar.** Ollama çalışmıyorsa MyGort açılışta onu Ayarlar'daki bağlam uzunluğuyla (`OLLAMA_CONTEXT_LENGTH`, varsayılan 16384), en çok bir yüklü modelle ve kendiliğinden boşaltma olmadan başlatır. Zaten çalışan Ollama sunucusuna dokunulmaz.
@@ -85,7 +85,7 @@ MyGort fazları Claude'un yanında kendi bilgisayarındaki modellerle de koşabi
 
 ### LLM önerisi
 
-Ayarlar → Modeller'deki **LLM önerisi** düğmesi bu bilgisayar için her faza ve role yerel model seçer; API anahtarı gerekmez. Ayarlarda yerel model yoksa ilk açılışta bir kez kendiliğinden de çalışır.
+Ayarlar → LLM önerisi sekmesindeki **LLM önerisi** düğmesi bu bilgisayar için her faza ve role yerel model seçer; API anahtarı gerekmez. Ayarlarda yerel model yoksa ilk açılışta bir kez kendiliğinden de çalışır.
 
 1. **Makineyi okur.** Modellere ayrılabilecek bellek (macOS: ekran kartı sınırı ayarlıysa o, yoksa RAM'in %70'i; Linux: en büyük NVIDIA kart, yoksa RAM'in %60'ı). Her model, bağlamıyla birlikte bunun %60–75'ini kullanmalı.
 2. **Hugging Face'te canlı arar.** Sığan GGUF modelleri bulur: popüler, yükselen ve coder / distill / agentic / instruct aramaları; yalnız sohbet modelleri, son bir yılda güncellenmiş, en az 500 indirme, sansürü kaldırılmış sürümler hariç. Sığan en iyi kuantizasyon seçilir (önce Q6_K).

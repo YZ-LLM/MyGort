@@ -171,9 +171,12 @@ interface Props {
   onSaveOllamaUrl?: (url: string) => void;
   llmAdvice?: LlmAdviceState;
   onRunLlmAdvisor?: () => void;
+  /** Hangi sekmenin parçası çizilir: yerel sunucular, faz seçimi ya da LLM önerisi. */
+  section: "local" | "phases" | "advisor";
 }
 
 export function MagnitudeSettings({
+  section,
   config,
   phaseModels,
   liveState,
@@ -196,17 +199,19 @@ export function MagnitudeSettings({
   const claudeOnly = claudeModels.filter((m) => !m.id.startsWith("hf:") && !m.id.startsWith("local:"));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {onRunLlmAdvisor && <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} />}
-      <MagnitudeServerCard
-        config={config}
-        liveState={liveState}
-        onChange={onChangeConfig}
-        onRefresh={onRefresh}
-      />
-      {ollamaUrl && onSaveOllamaUrl && (
+      {section === "advisor" && onRunLlmAdvisor && <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} />}
+      {section === "local" && (
+        <MagnitudeServerCard
+          config={config}
+          liveState={liveState}
+          onChange={onChangeConfig}
+          onRefresh={onRefresh}
+        />
+      )}
+      {section === "local" && ollamaUrl && onSaveOllamaUrl && (
         <OllamaServerCard url={ollamaUrl} live={ollamaLive ?? null} onSave={onSaveOllamaUrl} onRefresh={(u) => onRefreshOllama?.(u)} />
       )}
-      <div style={boxStyle}>
+      {section === "phases" && <div style={boxStyle}>
         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)" }}>
           Faz Bazlı Model Seçimi (Faz 0–17)
         </span>
@@ -229,7 +234,7 @@ export function MagnitudeSettings({
             Faz 6 · UI İnceleme — doğrudan model çağırmaz (kullanıcı kararını bekler).
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

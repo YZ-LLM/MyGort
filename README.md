@@ -76,7 +76,7 @@ On first launch the "Ayarlar" (Settings) window opens and asks you to choose the
 
 ## Local models (Ollama and Magnitude)
 
-MyGort can run phases on models on your own computer as well as on Claude. In Settings → Models, every phase, role, tier and the plan model can be set to a Magnitude model, an Ollama model or a Claude model; the Ollama list comes live from the Ollama server. The Ollama server address is set in the Ollama card on the same tab. Settings that only affect Claude models (provider per role, effort, ultracode, prompt cache lifetime) sit in a collapsible "Claude ayarları" (Claude settings) group.
+MyGort can run phases on models on your own computer as well as on Claude. Settings has one tab per group: "Modeller" (Models: roles, tiers, plan model), "Claude" (settings that only affect Claude models: provider per role, effort, ultracode, prompt cache lifetime), "Yerel modeller" (Local models: the Magnitude and Ollama servers, including the Ollama address), "Faz modelleri" (Phase models) and "LLM önerisi" (LLM suggestion). Every phase, role, tier and the plan model can be set to a Magnitude model, an Ollama model or a Claude model; the Ollama list comes live from the Ollama server.
 
 - **One model at a time.** Both local runtimes share a single slot, because a 16 GB machine cannot hold two models. Before an Ollama model is loaded, the Magnitude model and any other Ollama model are unloaded; before a Magnitude model is loaded, the Ollama models are unloaded. The slot is also emptied on phase change (when "unload on phase change" is on), on abort and on exit.
 - **Ollama starts with MyGort.** If Ollama is not running, MyGort starts it at launch with the context length from Settings (`OLLAMA_CONTEXT_LENGTH`, 16384 by default), one loaded model at most and no automatic unload. An Ollama server that is already running is left alone.
@@ -85,7 +85,7 @@ MyGort can run phases on models on your own computer as well as on Claude. In Se
 
 ### LLM suggestion
 
-The **LLM suggestion** button in Settings → Models picks local models for every phase and role on this computer, with no API key. It also runs once by itself on first launch, unless local models are already set in Settings.
+The **LLM suggestion** button in the Settings → LLM önerisi (LLM suggestion) tab picks local models for every phase and role on this computer, with no API key. It also runs once by itself on first launch, unless local models are already set in Settings.
 
 1. **Reads the machine.** Memory available to models (macOS: the GPU wired limit if set, otherwise 70% of RAM; Linux: the largest NVIDIA card, otherwise 60% of RAM). Each model should take 60–75% of it, context included.
 2. **Searches Hugging Face live** for GGUF models that fit: popular, trending and coder / distill / agentic / instruct searches; chat models only, updated within a year, at least 500 downloads, no uncensored or abliterated builds. The best quantization that fits is chosen (Q6_K first).

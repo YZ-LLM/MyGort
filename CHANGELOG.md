@@ -1,5 +1,9 @@
 ## 2026-12-20
 
+- **Ayarlar: her grup kendi sekmesinde (Ümit: "ayarlar sayfasındaki her grubu yukardaki sekmeye al").** Modeller sekmesi beşe bölündü: Modeller, Claude, Yerel modeller, Faz modelleri, LLM önerisi.
+  - Davranış regresyonu kontrolü (kural 14): seçimlerin hepsi aynı durumda tutulur; "Modelleri Kaydet" model sekmelerinin hepsinde aynı şeyi yazar, sekme değiştirmek seçimi kaybettirmez. LLM önerisi sekmesinde kaydet düğmesi yok, çünkü öneri ayarları kendisi yazar ve düğme eski seçimi geri yazabilirdi. Ollama listesi, Ollama listesini kullanan sekme açılınca istenir.
+  - Kural 15: yeni mekanizma yok, yalnız yerleşim.
+
 - **Ayarlar sadeleştirildi: Faz 8 kod yazarı, ısı bekçisi, Agent Teams, takım varsayılanları düğmesi ve iş tanımı kaldırıldı; Ollama adresi kendi kartında; Claude ayarları katlanır grupta; yerel model çağrısı akışla.**
   - Silinen: `phase-8-local-writer.ts`, `phase-8-magnitude-writer.ts`, `project-rules.ts`, `heat-guard.ts`, testleri, `Phase8WriterSettings.tsx`, şablonlar `project-rules.md`, `structure-plan-job.md`, `design-negotiate.md`; `structure-plan.ts`'teki iş tanımı alanları; `design-fanout.ts`'teki çatışma müzakeresi; Faz 0'daki hipotez dağıtımı dalı; `agent_teams_optin` ayarı.
   - Kural 15: yeni mekanizma yok. Yeni olan yalnız `ollama_url` ayar alanı; Ollama adresi daha önce `phase8_writer.ollama_url` içindeydi, o ayar kalkınca adres kendi alanına taşındı.

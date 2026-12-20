@@ -13,6 +13,10 @@ const BUNDLES: Record<Locale, Record<string, string>> = {
   tr: {
     "settings.title": "Ayarlar",
     "settings.tab.models": "Modeller",
+    "settings.tab.claude": "Claude",
+    "settings.tab.local": "Yerel modeller",
+    "settings.tab.phases": "Faz modelleri",
+    "settings.tab.advisor": "LLM önerisi",
     "settings.tab.api_keys": "API Keys",
     "settings.tab.features": "Özellikler",
     "settings.tab.about": "Hakkında",
@@ -33,6 +37,10 @@ const BUNDLES: Record<Locale, Record<string, string>> = {
   en: {
     "settings.title": "Settings",
     "settings.tab.models": "Models",
+    "settings.tab.claude": "Claude",
+    "settings.tab.local": "Local models",
+    "settings.tab.phases": "Phase models",
+    "settings.tab.advisor": "LLM suggestion",
     "settings.tab.api_keys": "API Keys",
     "settings.tab.features": "Features",
     "settings.tab.about": "About",

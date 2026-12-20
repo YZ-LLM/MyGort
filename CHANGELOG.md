@@ -17,6 +17,7 @@
   - Q4 ile sığmayan model Q3 ile denenir (31 GB Linux'ta Qwen4 35B-A3B Q4 ~20 GB sığmıyordu). Fazın kendi ölçüsünde olmayan model kod puanıyla girer ("kod puanından"); tasarım fazları 1.7B modele kalmıyordu, Faz 13 ve 17 boş kalmaz. "Her faz için en iyisini seç" yerel seçeneği olmayan fazda en yeni kapalı modeli seçer (Ümit: "kullanıcının buradaki seçimleri düşünmemesi lazım").
   - Önceki hata: indirme öncesi disk kontrolü Ollama uzaktayken de Mac'in diskine bakıyordu; artık modellerin indiği makinenin diskini SSH ile okur (okunamazsa görünür hata, indirme yok).
   - Önceki hata: unsloth depolarında dosya adı "UD-Q4_K_M" olduğu için Ollama ":Q4_K_M" etiketini bulamıyordu ("file does not exist"). Etiket artık dosya adındaki gibi yazılır.
+  - Tarama her adayın indirilebilir olduğunu baştan denetler: Ollama'nın çekeceği manifest ve her dosya Hugging Face'te var mı (yalnız ilk bayt). İnmeyen aday önerilmez, nedeni uyarıda (Ümit: "indirme linki olmayan bir şeyle uğraştırmasın bizi"; canlı: Inkling ":Q4_K_M" yapılandırma dosyası 404). Mekanizma notu: yeni modül yok, candidates.ts içinde.
   - Kapalı kaynak butonu güncel Claude listesinden seçtirir. Anahtarsız listeye web keşfinin bulduğu modeller eklendi (`mergeModelLists`); eskiden yalnız yerleşik katalog görünüyordu.
   - Ortak süre kaydı (`phase-durations.jsonl`) fazın ürettiği tokeni de yazar (`output_tokens`).
   - Önceden var olan hata düzeltildi: kayıt faz modellerini bütünüyle değiştirdiği için, yüklenemeyen modelin fazındaki eski ayar "eski ayar kalır" yazılmasına rağmen siliniyordu; artık korunur.

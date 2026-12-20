@@ -275,3 +275,18 @@ describe("Ollama etiketi dosya adındaki gibi (unsloth UD-)", () => {
     expect(pickQuant(both, 18.6 * GB, 1 * GB)?.quant).toBe("Q4_K_M");
   });
 });
+
+describe("indirilebilirlik: Ollama'nın çekeceği her dosya var mı", () => {
+  const manifest = { config: { digest: "sha256:cfg" }, layers: [{ digest: "sha256:model" }] };
+  const fetchWith = (missing: string | null, noManifest = false) =>
+    (async (url: string) => {
+      if (url.includes("/manifests/")) return noManifest ? new Response("", { status: 404 }) : new Response(JSON.stringify(manifest), { status: 200 });
+      return new Response("x", { status: missing && url.endsWith(missing) ? 404 : 206 });
+    }) as never;
+  it("hepsi iniyorsa sorun yok; blob ya da manifest yoksa nedeni yazar", async () => {
+    const { pullProblem } = await import("../src/llm-advisor/candidates.js");
+    expect(await pullProblem(fetchWith(null), "a/b", "Q4_K_M")).toBeNull();
+    expect(await pullProblem(fetchWith("sha256:cfg"), "a/b", "Q4_K_M")).toMatch(/indirilecek dosya yok .*404/);
+    expect(await pullProblem(fetchWith(null, true), "a/b", "Q4_K_M")).toMatch(/indirme kaydı yok \(HTTP 404\)/);
+  });
+});

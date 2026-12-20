@@ -167,6 +167,35 @@ async function getJson<T>(f: FetchLike, url: string): Promise<T> {
   throw last instanceof Error ? last : new Error(String(last));
 }
 
+/**
+ * I/O: Ollama'nın `hf.co/<depo>:<etiket>` için çekeceği her dosya gerçekten iniyor mu (Hugging Face kayıt defteri: manifest ve
+ * içindeki her blob). İnmeyen aday önerilmez; neden "aday olmayan" uyarısına yazılır. Canlı 2026-12-20: unsloth/Inkling-2-Mini-GGUF
+ * ":Q4_K_M" manifesti vardı ama yapılandırma blob'u 404'tü, indirme "file does not exist" ile kaldı (Ümit: "indirme linki olmayan bir
+ * şeyle uğraştırmasın bizi"). Blob'un yalnız ilk baytı istenir. Hata yoksa null, varsa neden.
+ */
+export async function pullProblem(f: FetchLike, repo: string, tag: string): Promise<string | null> {
+  const base = `https://huggingface.co/v2/${repo}`;
+  let manifest: { config?: { digest?: string }; layers?: Array<{ digest?: string }> };
+  try {
+    const res = await f(`${base}/manifests/${tag}`, { headers: { accept: "application/vnd.docker.distribution.manifest.v2+json" } });
+    if (!res.ok) return `indirme kaydı yok (HTTP ${res.status})`;
+    manifest = (await res.json()) as typeof manifest;
+  } catch (e) {
+    return `indirme kaydı okunamadı (${e instanceof Error ? e.message : String(e)})`;
+  }
+  const digests = [manifest.config?.digest, ...(manifest.layers ?? []).map((l) => l.digest)].filter((d): d is string => !!d);
+  for (const d of digests) {
+    try {
+      const res = await f(`${base}/blobs/${d}`, { headers: { range: "bytes=0-0" }, redirect: "follow" });
+      await res.body?.cancel().catch(() => {});
+      if (!res.ok) return `indirilecek dosya yok (${d.slice(0, 19)}…: HTTP ${res.status})`;
+    } catch (e) {
+      return `indirilecek dosya okunamadı (${e instanceof Error ? e.message : String(e)})`;
+    }
+  }
+  return null;
+}
+
 /** SAF: sıralamadaki ad → Hugging Face araması ("DeepSeek V4.1 Flash 1214" → "DeepSeek-V4.1-Flash-1214"). */
 export function hfSearchTerm(name: string): string {
   return name.replace(/\([^)]*\)/g, " ").trim().split(/\s+/).join("-");
@@ -265,6 +294,11 @@ export async function hfCandidates(
     const extra = extraLoadBytes(shape, contextTokens);
     const pick = pickQuant(files, band.max, extra);
     if (!pick) continue;
+    const problem = await pullProblem(f, row.id, pick.quant);
+    if (problem) {
+      dropped.push(`${row.id}:${pick.quant} (${problem})`);
+      continue;
+    }
     const p = parseParams(row.id);
     out.push({
       id: `hf.co/${row.id}:${pick.quant}`,

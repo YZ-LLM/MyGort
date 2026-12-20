@@ -978,7 +978,7 @@ function App() {
   const [phase8Writer, setPhase8Writer] = useState<Phase8WriterConfig | null>(null);
   const [heatGuard, setHeatGuard] = useState<HeatGuardStatus | null>(null);
   const [ollamaModels, setOllamaModels] = useState<OllamaModelsState | null>(null);
-  const llmAdvice = useLlmAdvice(() => void orch.send({ kind: "run_llm_advisor" }));
+  const llmAdvice = useLlmAdvice(() => orch.send({ kind: "run_llm_advisor" }), orch.ready);
   // v15.8 (2026-05-30): Main model efor seçimi (CLI backend için). selected_models event'inden gelir.
   const [currentEffort, setCurrentEffort] = useState<string>("max");
   // v15.8: rol başına backend (api/cli). selected_models event'inden gelir.

@@ -2,12 +2,12 @@
 // uyan modelleri arar, kurulu en iyi yerel modelle (yoksa önce indirdiği modelle) her rol için seçim yapar, modelleri indirir,
 // ölçer ve ayarları doldurur. Kullanıcı beğenmediği seçimi aşağıdaki faz listesinden değiştirir.
 
-import { useCallback, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { LlmAdviceProgress, LlmAdviceResult, OrchestratorEvent } from "../types/events";
 
 export type LlmAdviceState =
   | { status: "idle" }
-  | { status: "running"; progress: LlmAdviceProgress | null }
+  | { status: "running"; progress: LlmAdviceProgress | null; startedAt: number; stepAt: number; steps: string[] }
   | { status: "done"; result: LlmAdviceResult }
   | { status: "failed"; error: string };
 
@@ -53,6 +53,35 @@ function ResultView({ result }: { result: LlmAdviceResult }) {
   );
 }
 
+const clock = (ms: number): string => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${s} sn` : `${Math.floor(s / 60)} dk ${s % 60} sn`;
+};
+
+/** Çalışırken: tamamlanan adımlar, şu anki adım, adımın ve toplamın geçen süresi (her saniye yenilenir; uzun adımda da donmuş görünmez). */
+function RunningView({ state }: { state: Extract<LlmAdviceState, { status: "running" }> }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const p = state.progress;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11 }}>
+      {state.steps.map((m, i) => (
+        <span key={i} style={{ color: "var(--fg-dim)" }}>
+          ✓ {m}
+        </span>
+      ))}
+      <span style={{ color: "var(--fg-bright)" }}>
+        ⏳ {p ? p.message : "İstek gönderildi, başlıyor…"}
+        {p?.percent !== undefined ? ` (%${p.percent})` : ""} · {clock(now - state.stepAt)}
+      </span>
+      <span style={{ color: "var(--fg-dim)" }}>Toplam: {clock(now - state.startedAt)}</span>
+    </div>
+  );
+}
+
 export function LlmAdvisorPanel({ state, onRun }: { state: LlmAdviceState; onRun: () => void }) {
   const running = state.status === "running";
   return (
@@ -67,12 +96,7 @@ export function LlmAdvisorPanel({ state, onRun }: { state: LlmAdviceState; onRun
         Bilgisayarın kaynaklarına uyan, akıllı ve hızlı açık modelleri Hugging Face'ten bulur, kurulu en iyi yerel modelle her faz için
         seçim yapar, modelleri hemen indirir ve ayarları doldurur. API anahtarı gerekmez.
       </span>
-      {running && state.progress && (
-        <span style={{ fontSize: 11 }}>
-          {state.progress.message}
-          {state.progress.percent !== undefined ? ` (%${state.progress.percent})` : ""}
-        </span>
-      )}
+      {state.status === "running" && <RunningView state={state} />}
       {state.status === "failed" && <span style={{ fontSize: 11, color: "var(--error, #e5484d)" }}>❌ {state.error}</span>}
       {state.status === "done" && <ResultView result={state.result} />}
     </div>
@@ -80,17 +104,36 @@ export function LlmAdvisorPanel({ state, onRun }: { state: LlmAdviceState; onRun
 }
 
 /** Panelin durumu: olayları işler (işlediyse true) ve düğme çağrısını sarar. */
-export function useLlmAdvice(send: () => void): { state: LlmAdviceState; handle: (ev: OrchestratorEvent) => boolean; run: () => void } {
+export function useLlmAdvice(
+  send: () => Promise<void>,
+  ready: boolean,
+): { state: LlmAdviceState; handle: (ev: OrchestratorEvent) => boolean; run: () => void } {
   const [state, setState] = useState<LlmAdviceState>({ status: "idle" });
   const handle = useCallback((ev: OrchestratorEvent): boolean => {
-    if (ev.kind === "llm_advice_progress") setState({ status: "running", progress: ev.data });
+    if (ev.kind === "llm_advice_progress") {
+      const p = ev.data;
+      setState((cur) => {
+        const now = Date.now();
+        if (cur.status !== "running") return { status: "running", progress: p, startedAt: now, stepAt: now, steps: [] };
+        // Aynı adımın yüzde güncellemesi adımı yenilemez; yeni adım öncekini "tamamlandı" listesine taşır.
+        const sameStep = cur.progress !== null && cur.progress.percent !== undefined && p.percent !== undefined && cur.progress.stage === p.stage;
+        if (sameStep) return { ...cur, progress: p };
+        const steps = cur.progress ? [...cur.steps, cur.progress.message] : cur.steps;
+        return { ...cur, progress: p, stepAt: now, steps };
+      });
+    }
     else if (ev.kind === "llm_advice_result") setState(ev.data.ok ? { status: "done", result: ev.data.result } : { status: "failed", error: ev.data.error });
     else return false;
     return true;
   }, []);
   const run = useCallback(() => {
-    setState({ status: "running", progress: null });
-    send();
-  }, [send]);
+    if (!ready) {
+      setState({ status: "failed", error: "Arka uç (orkestratör) çalışmıyor; istek gönderilemedi. Pencereyi kapatıp yeniden aç." });
+      return;
+    }
+    const now = Date.now();
+    setState({ status: "running", progress: null, startedAt: now, stepAt: now, steps: [] });
+    send().catch((e: unknown) => setState({ status: "failed", error: `İstek gönderilemedi: ${String(e)}` }));
+  }, [send, ready]);
   return { state, handle, run };
 }

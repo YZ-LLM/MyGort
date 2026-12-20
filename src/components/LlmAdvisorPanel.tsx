@@ -8,7 +8,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type {
-  LlmAdvicePhase,
   LlmAdviceProgress,
   LlmAdviceResult,
   LlmAdviceScan,
@@ -16,6 +15,7 @@ import type {
   OrchestratorEvent,
   PhaseModels,
 } from "../types/events";
+import { card, conflicts, familyMap, GB, gb, PhaseCard, shortName } from "./LlmAdvicePhaseCard";
 
 type Running = { status: "running"; progress: LlmAdviceProgress | null; startedAt: number; stepAt: number; steps: string[]; scan?: LlmAdviceScan; picks?: PhaseModels };
 
@@ -35,134 +35,6 @@ const box: CSSProperties = {
   borderRadius: 6,
 };
 
-const card: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 6,
-  padding: 10,
-  border: "1px solid var(--border)",
-  borderRadius: 6,
-  background: "var(--bg-elev)",
-};
-
-const GB = 1073741824;
-const gb = (b: number) => `${(b / GB).toFixed(1)} GB`;
-const isLocal = (id: string) => id.startsWith("ollama:");
-const shortName = (id: string) => (isLocal(id) ? id.slice("ollama:".length).replace(/^hf\.co\//, "") : id);
-
-/** Kimlik → aile (taramadaki seçeneklerden; kapalı model için kimliğin kendisi). Kural arka uçtakiyle aynıdır. */
-function familyMap(scan: LlmAdviceScan): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const p of scan.phases) for (const o of p.options) m.set(o.id, o.family);
-  return m;
-}
-
-function conflicts(a: string, b: string, fam: Map<string, string>): boolean {
-  if (a === b) return true;
-  return isLocal(a) && isLocal(b) && (fam.get(a) ?? a) === (fam.get(b) ?? b);
-}
-
-/** Bu fazda `id` seçilirse çakıştığı fazlar (denetlediği ya da onu denetleyen fazların seçimiyle). */
-function clashes(phase: LlmAdvicePhase, id: string, picks: PhaseModels, fam: Map<string, string>): Array<keyof PhaseModels> {
-  return [...phase.checks, ...phase.checkedBy].filter((k) => {
-    const other = picks[k];
-    return !!other && conflicts(id, other, fam);
-  });
-}
-
-const minutes = (m: number | null): string => (m === null ? "süre: henüz veri yok" : m < 1 ? "~1 dk'dan az" : `~${Math.round(m)} dk`);
-
-function PhaseCard({
-  phase,
-  picks,
-  fam,
-  closedModels,
-  onPick,
-}: {
-  phase: LlmAdvicePhase;
-  picks: PhaseModels;
-  fam: Map<string, string>;
-  closedModels: ModelInfo[];
-  onPick: (phase: keyof PhaseModels, id: string | undefined) => void;
-}) {
-  const current = picks[phase.phase];
-  const [closedOpen, setClosedOpen] = useState(current !== undefined && !isLocal(current));
-  const relation = [
-    phase.checks.length > 0 ? `denetlediği: ${phase.checks.map((k) => `Faz ${k}`).join(", ")}` : "",
-    phase.checkedBy.length > 0 ? `onu denetleyen: ${phase.checkedBy.map((k) => `Faz ${k}`).join(", ")}` : "",
-  ].filter(Boolean);
-  const anyFree = phase.options.some((o) => clashes(phase, o.id, picks, fam).length === 0);
-  return (
-    <div style={card}>
-      <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: "var(--fg-bright)" }}>
-          Faz {phase.phase} · {phase.name}
-        </span>
-        <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>{phase.roleLabel}</span>
-      </div>
-      <span style={{ fontSize: 13 }}>{phase.description}</span>
-      {relation.length > 0 && <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>{relation.join(" · ")}</span>}
-      <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>
-        Bu faz için önerdiğim modeller{phase.outputTokens ? ` (bir işte ortalama ${phase.outputTokens.toLocaleString("tr-TR")} token yazar)` : ""}:
-      </span>
-      {phase.options.length === 0 && (
-        <span style={{ fontSize: 13, color: "var(--warn, #d9a400)" }}>Bu bilgisayara sığan ve bağımsız sıralamalarda puanı olan yerel model yok.</span>
-      )}
-      {phase.options.map((o) => {
-        const clash = clashes(phase, o.id, picks, fam);
-        const disabled = clash.length > 0 && current !== o.id;
-        return (
-          <label key={o.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, opacity: disabled ? 0.45 : 1 }}>
-            <input type="radio" name={`phase-${phase.phase}`} checked={current === o.id} disabled={disabled} onChange={() => onPick(phase.phase, o.id)} />
-            <span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg-bright)" }}>{shortName(o.id)}</span>
-              <span>
-                {o.tokensPerSecond !== null ? `${Math.round(o.tokensPerSecond)} token/sn (tahmini)` : "hız tahmini yok"} · {minutes(o.minutes)} ·{" "}
-                {o.installed ? "kurulu" : `indirilecek, ${gb(o.fileBytes)}`}
-              </span>
-              <span style={{ color: "var(--fg-dim)" }}>
-                {`puan ${Math.round((o.score ?? 0) * 100)}/100 · ${o.scoreSources.map((s) => s.label).join(", ")}`}
-              </span>
-              {clash.length > 0 && (
-                <span style={{ color: "var(--warn, #d9a400)" }}>
-                  {clash.map((k) => `Faz ${k}`).join(", ")} bu modeli ya da ailesini kullanıyor: üreten model kendi işini denetleyemez
-                </span>
-              )}
-            </span>
-          </label>
-        );
-      })}
-      {!anyFree && phase.options.length > 0 && !current && (
-        <span style={{ fontSize: 13, color: "var(--warn, #d9a400)" }}>Kurala uyan yerel seçenek kalmadı; başka fazda başka model seç ya da kapalı kaynak kullan.</span>
-      )}
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <button type="button" onClick={() => setClosedOpen((v) => !v)}>
-          Bu faz için kapalı kaynak kullan
-        </button>
-        {closedOpen && (
-          <select value={current && !isLocal(current) ? current : ""} onChange={(e) => onPick(phase.phase, e.target.value || undefined)} style={{ fontSize: 13 }}>
-            <option value="">— kapalı model seç —</option>
-            {closedModels.map((m) => {
-              const clash = clashes(phase, m.id, picks, fam);
-              return (
-                <option key={m.id} value={m.id} disabled={clash.length > 0 && current !== m.id}>
-                  {m.display_name || m.id}
-                  {clash.length > 0 ? ` (${clash.map((k) => `Faz ${k}`).join(", ")} kullanıyor)` : ""}
-                </option>
-              );
-            })}
-          </select>
-        )}
-        {current && (
-          <button type="button" onClick={() => onPick(phase.phase, undefined)}>
-            Seçme (eski ayar kalsın)
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function PickingView({
   state,
   closedModels,
@@ -176,6 +48,12 @@ function PickingView({
 }) {
   const { scan, picks } = state;
   const fam = useMemo(() => familyMap(scan), [scan]);
+  // Ümit 2026-12-20: "her fazı sıra sıra göstermeli. birini seçince diğerine geçmeli." Son adım seçimin özetidir.
+  const [step, setStep] = useState(0);
+  const pickAndNext = (phase: keyof PhaseModels, id: string | undefined) => {
+    onPick(phase, id);
+    if (id) setStep((s) => s + 1);
+  };
   const violations = scan.phases.flatMap((p) =>
     p.checks.filter((k) => picks[p.phase] && picks[k] && conflicts(picks[p.phase]!, picks[k]!, fam)).map((k) => `Faz ${p.phase} ↔ Faz ${k}`),
   );
@@ -200,12 +78,37 @@ function PickingView({
           ⚠️ {w}
         </span>
       ))}
-      {scan.phases.map((p) => (
-        <PhaseCard key={p.phase} phase={p} picks={picks} fam={fam} closedModels={closedModels} onPick={onPick} />
-      ))}
+      {step < scan.phases.length ? (
+        <>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <span style={{ color: "var(--fg-dim)", flex: 1 }}>
+              {step + 1} / {scan.phases.length} · seçince sonraki faza geçer
+            </span>
+            <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)}>
+              ← Önceki faz
+            </button>
+            <button type="button" onClick={() => setStep(step + 1)}>
+              {picks[scan.phases[step]!.phase] ? "Sonraki faz →" : "Atla (eski ayar kalsın) →"}
+            </button>
+          </div>
+          <PhaseCard key={scan.phases[step]!.phase} phase={scan.phases[step]!} picks={picks} fam={fam} closedModels={closedModels} onPick={pickAndNext} />
+        </>
+      ) : (
+        <div style={card}>
+          <span style={{ fontSize: 14, fontWeight: 600, color: "var(--fg-bright)" }}>Seçimin</span>
+          {scan.phases.map((p, i) => (
+            <span key={p.phase} style={{ cursor: "pointer" }} onClick={() => setStep(i)} title="Değiştirmek için tıkla">
+              Faz {p.phase} · {p.name}: <span style={{ fontFamily: "var(--font-mono)" }}>{picks[p.phase] ? shortName(picks[p.phase]!) : "seçilmedi (eski ayar kalır)"}</span>
+            </span>
+          ))}
+          <button type="button" style={{ alignSelf: "flex-start" }} onClick={() => setStep(scan.phases.length - 1)}>
+            ← Son faza dön
+          </button>
+        </div>
+      )}
       {violations.length > 0 && <span style={{ color: "var(--error, #e5484d)" }}>❌ Kuralı çiğneyen seçim: {violations.join(", ")}</span>}
       {state.error && <span style={{ color: "var(--error, #e5484d)" }}>❌ {state.error}</span>}
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <div style={{ display: step < scan.phases.length ? "none" : "flex", gap: 8, alignItems: "center" }}>
         <button type="button" className="primary" disabled={violations.length > 0 || picked === 0} onClick={onApply}>
           {toDownload.size > 0 ? `Seçilenleri indir (${toDownload.size} model, ${gb(total)}) ve kaydet` : "Seçilenleri kaydet"}
         </button>

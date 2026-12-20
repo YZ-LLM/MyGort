@@ -129,13 +129,14 @@ async function gatherCandidates(
   return { candidates: all, dropped };
 }
 
-/** SAF: sıralamadaki adlar (aramada önce bakılacaklar): her ölçünün ilk 15'i. */
+/** SAF: sıralamadaki adlar (aramada önce bakılacaklar): her ölçünün ilk 15'i ve Artificial Analysis'in verdiği depo adları. */
 export function rankedNamesOf(data: RankingData): string[] {
   const out = new Set<string>();
   for (const m of data.metrics) {
     const sorted = [...m.rows].sort((a, b) => (m.higherIsBetter ? b.score - a.score : a.score - b.score));
     for (const r of sorted.slice(0, 15)) out.add(r.name);
   }
+  for (const repo of data.repos ?? []) out.add(repo.split("/").pop()!);
   return [...out];
 }
 

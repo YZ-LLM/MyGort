@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   aaMetrics,
+  aaRepos,
   fetchRanking,
   nameKey,
   parseAaModels,
@@ -63,6 +64,11 @@ describe("kaynak ayrıştırıcılar", () => {
     expect(metrics.find((m) => m.id === "aa.hallucination")!.rows).toEqual([{ name: "Kimi K3.1 Pro", score: 0.4 }]);
     expect(() => parseAaModels("<html></html>")).toThrow(/initialModels bulunamadı/);
   });
+  it("Artificial Analysis: modelin Hugging Face deposu aramaya gider", () => {
+    expect(aaRepos([{ modelWeightsSourceUrl: "https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B" }, { modelWeightsSourceUrl: null }, { modelWeightsSourceUrl: "https://example.com/x/y" }])).toEqual([
+      "openbmb/MiniCPM5-15B-A2.5B",
+    ]);
+  });
   it("BenchLM, ReviewBench ve BaxBench", () => {
     const b = parseBenchLm(nextPage({ props: { pageProps: { leaderboard: [{ model: "A", score: 50 }, { model: "A", score: 60 }, { model: "B", score: null }] } } }));
     expect(b.rows).toEqual([{ name: "A", score: 60 }]);
@@ -97,6 +103,8 @@ describe("rol puanı", () => {
     // Denetçi: uydurma oranında C en iyi (1), FrontierCode'da en kötü (0).
     expect(roleScore(["C"], "review", data)).toEqual({ score: 0.5, sources: [{ label: "H", value: 0.1 }, { label: "FC", value: 1 }] });
     expect(roleScore(["Z"], "code", data)).toEqual({ score: null, sources: [] });
+    // Son yedek: bütün ölçüler.
+    expect(roleScore(["C"], "any", data).sources).toHaveLength(2);
   });
 });
 

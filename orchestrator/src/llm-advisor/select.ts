@@ -195,9 +195,11 @@ export function suggestPhases(input: {
       list = input.candidates
         .map((c) => {
           const names = [c.repo, c.baseModel ?? "", c.id];
+          // Role özel ölçü yoksa genel zekâ endeksi, o da yoksa bağımsız ölçülerin herhangi biri; hiçbiri yoksa model listeye
+          // girmez (Ümit: "zekâ puanı yoksa gelmesin listeye … kimse onu test etmemiş demektir").
           const own = roleScore(names, role, input.ranking);
-          // Role özel ölçü yoksa genel zekâ endeksi; o da yoksa model listeye girmez (Ümit: "zekâ puanı yoksa gelmesin listeye … kimse onu test etmemiş demektir").
-          return { c, s: own.score !== null ? own : roleScore(names, "translate", input.ranking) };
+          const general = own.score !== null ? own : roleScore(names, "translate", input.ranking);
+          return { c, s: general.score !== null ? general : roleScore(names, "any", input.ranking) };
         })
         .filter((x) => x.s.score !== null)
         .sort((a, b) => (b.s.score ?? -1) - (a.s.score ?? -1) || sizeOf(b.c) - sizeOf(a.c));

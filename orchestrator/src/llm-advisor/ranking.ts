@@ -20,6 +20,8 @@ export interface Metric {
 
 export interface RankingData {
   metrics: Metric[];
+  /** Sıralamadaki açık modellerin Hugging Face depoları (Artificial Analysis'in verdiği; GGUF araması bunlarla da yapılır). */
+  repos?: string[];
   /** Kaynak → hata (görünür yazılır). */
   errors: Record<string, string>;
 }
@@ -98,6 +100,16 @@ const AA_FIELDS: ReadonlyArray<[string, string, string, boolean]> = [
   ["aa.gdppdf", "Artificial Analysis · GDP.pdf (belgede akıl yürütme)", "gdpPdfAllPass", true],
 ];
 
+/** SAF: AA model kayıtlarındaki Hugging Face depoları ("https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B" → "openbmb/MiniCPM5-15B-A2.5B"). */
+export function aaRepos(models: Array<Record<string, unknown>>): string[] {
+  const out = new Set<string>();
+  for (const m of models) {
+    const u = /^https:\/\/huggingface\.co\/([\w.-]+\/[\w.-]+)/.exec(String(m.modelWeightsSourceUrl ?? ""));
+    if (u) out.add(u[1]!);
+  }
+  return [...out];
+}
+
 /** SAF: AA açık model sayfasından ölçüler; bir modelin efor sürümlerinden en iyisi kalır. */
 export function aaMetrics(models: Array<Record<string, unknown>>): Metric[] {
   return AA_FIELDS.map(([id, label, field, higher]) => {
@@ -175,7 +187,8 @@ export interface RoleScore {
 
 /** SAF: modelin bir roldeki puanı. Ad eşleşmesi `sameModel`; her ölçüde yüzdelik sıra (açık modeller arasında). */
 export function roleScore(modelNames: readonly string[], role: string, data: RankingData): RoleScore {
-  const ids = ROLE_METRICS[role] ?? [];
+  // "any": bütün ölçüler (rol ve genel zekâ ölçüsü olmayan modelin son yedeği).
+  const ids = role === "any" ? data.metrics.map((m) => m.id) : (ROLE_METRICS[role] ?? []);
   const parts: number[] = [];
   const sources: RoleScore["sources"] = [];
   for (const id of ids) {
@@ -209,10 +222,22 @@ async function getText(url: string, timeoutMs = 30000): Promise<string> {
 }
 
 /** Bütün kaynakları paralel çeker; bozulan kaynak `errors`'a düşer. */
+const AA_PAGES = ["", "/medium", "/small", "/tiny"].map((p) => `https://artificialanalysis.ai/models/open-source${p}`);
+
 export async function fetchRanking(get: (url: string) => Promise<string> = getText): Promise<RankingData> {
   const errors: Record<string, string> = {};
+  const repos: string[] = [];
   const jobs: Array<[string, () => Promise<Metric[]>]> = [
-    ["Artificial Analysis", async () => aaMetrics(parseAaModels(await get("https://artificialanalysis.ai/models/open-source")))],
+    [
+      "Artificial Analysis",
+      async () => {
+        // Ana açık model sayfası yalnız büyük modelleri gösterir; küçük bilgisayara sığanlar boy sayfalarındadır.
+        const pages = await Promise.all(AA_PAGES.map(async (u) => parseAaModels(await get(u))));
+        const all = pages.flat();
+        repos.push(...aaRepos(all));
+        return aaMetrics(all);
+      },
+    ],
     ["BenchLM SWE-bench Pro", async () => [parseBenchLm(await get("https://benchlm.ai/benchmarks/swe-bench-pro"))]],
     [
       "ReviewBench",
@@ -237,5 +262,5 @@ export async function fetchRanking(get: (url: string) => Promise<string> = getTe
       }
     }),
   );
-  return { metrics: settled.flat(), errors };
+  return { metrics: settled.flat(), errors, repos };
 }

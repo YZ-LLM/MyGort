@@ -13,6 +13,7 @@
   - Tarama hiçbir fazda modeli kendisi seçmez; her faz boş gelir, seçimi kullanıcı yapar (Ümit: "benim yerime seçmesin"). Başlangıç seçimi kodu silindi.
   - Uzak Linux sunucuda (ayrı ekran belleği yoksa) modele ayrılan pay %60'tan %80'e çıktı (canlı: 31 GB Linux'ta yalnız 15B altı modeller kalıyordu; Ümit: "%80'e çıkar"). Yerel bilgisayar %60'ta kalır.
   - Adı çalışan payı söylemeyen uzman karışımı modelin hızı, Artificial Analysis'in parametre sayısıyla hesaplanır (canlı: Inkling-2-Mini 26B, çalışan 5.4B, dosyanın tamamıyla hesaplanıp 2 token/sn görünüyordu; doğrusu ~8).
+  - En üstte "Her faz için en iyisini seç", her kartın başında "En iyisini seç": kuralı çiğnemeyen en yüksek puanlı model, yalnız kullanıcı basınca (Ümit: "en üste koy").
   - Kapalı kaynak butonu güncel Claude listesinden seçtirir. Anahtarsız listeye web keşfinin bulduğu modeller eklendi (`mergeModelLists`); eskiden yalnız yerleşik katalog görünüyordu.
   - Ortak süre kaydı (`phase-durations.jsonl`) fazın ürettiği tokeni de yazar (`output_tokens`).
   - Önceden var olan hata düzeltildi: kayıt faz modellerini bütünüyle değiştirdiği için, yüklenemeyen modelin fazındaki eski ayar "eski ayar kalır" yazılmasına rağmen siliniyordu; artık korunur.

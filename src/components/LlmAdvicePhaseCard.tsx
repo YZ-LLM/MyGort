@@ -41,6 +41,22 @@ export function clashes(phase: LlmAdvicePhase, id: string, picks: PhaseModels, f
 
 export const minutes = (m: number | null): string => (m === null ? "süre: henüz veri yok" : m < 1 ? "~1 dk'dan az" : `~${Math.round(m)} dk`);
 
+/** SAF: fazın kurala uyan en yüksek puanlı seçeneği (seçenekler puana göre sıralı gelir); yoksa undefined. */
+export function bestFor(phase: LlmAdvicePhase, picks: PhaseModels, fam: Map<string, string>): string | undefined {
+  return phase.options.find((o) => clashes(phase, o.id, picks, fam).length === 0)?.id;
+}
+
+/** SAF: bütün fazlarda en iyisi, sırayla (her seçim sonrakilerin kural denetimine girer). Ümit 2026-12-20: "en üste koy". */
+export function bestForAll(phases: readonly LlmAdvicePhase[], start: PhaseModels, fam: Map<string, string>): PhaseModels {
+  const picks: PhaseModels = { ...start };
+  for (const p of phases) {
+    delete picks[p.phase];
+    const id = bestFor(p, picks, fam);
+    if (id) picks[p.phase] = id;
+  }
+  return picks;
+}
+
 export function PhaseCard({
   phase,
   picks,
@@ -69,6 +85,11 @@ export function PhaseCard({
         </span>
         <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>{phase.roleLabel}</span>
       </div>
+      {anyFree && (
+        <button type="button" className="primary" style={{ alignSelf: "flex-start" }} onClick={() => onPick(phase.phase, bestFor(phase, { ...picks, [phase.phase]: undefined }, fam))}>
+          En iyisini seç
+        </button>
+      )}
       <span style={{ fontSize: 13 }}>{phase.description}</span>
       {relation.length > 0 && <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>{relation.join(" · ")}</span>}
       <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>

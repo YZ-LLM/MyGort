@@ -15,7 +15,7 @@ import type {
   OrchestratorEvent,
   PhaseModels,
 } from "../types/events";
-import { card, conflicts, familyMap, GB, gb, PhaseCard, shortName } from "./LlmAdvicePhaseCard";
+import { bestForAll, card, conflicts, familyMap, GB, gb, PhaseCard, shortName } from "./LlmAdvicePhaseCard";
 
 type Running = { status: "running"; progress: LlmAdviceProgress | null; startedAt: number; stepAt: number; steps: string[]; scan?: LlmAdviceScan; picks?: PhaseModels };
 
@@ -78,6 +78,18 @@ function PickingView({
           ⚠️ {w}
         </span>
       ))}
+      <button
+        type="button"
+        className="primary"
+        style={{ alignSelf: "flex-start" }}
+        onClick={() => {
+          const best = bestForAll(scan.phases, {}, fam);
+          for (const p of scan.phases) onPick(p.phase, best[p.phase]);
+          setStep(scan.phases.length);
+        }}
+      >
+        Her faz için en iyisini seç
+      </button>
       {step < scan.phases.length ? (
         <>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

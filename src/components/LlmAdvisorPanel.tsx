@@ -241,7 +241,7 @@ export function useLlmAdvice(
         return { ...cur, progress: p, stepAt: now, steps };
       });
     } else if (ev.kind === "llm_advice_scan") {
-      setState(ev.data.ok ? { status: "picking", scan: ev.data.scan, picks: ev.data.scan.picks } : { status: "failed", error: ev.data.error });
+      setState(ev.data.ok ? { status: "picking", scan: ev.data.scan, picks: {} } : { status: "failed", error: ev.data.error });
     } else if (ev.kind === "llm_advice_result") {
       const data = ev.data;
       setState((cur) => {

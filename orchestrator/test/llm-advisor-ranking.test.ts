@@ -148,7 +148,6 @@ describe("seçimin kaydı", () => {
     speedFactor: 0.7,
     speedFactorMeasured: false,
     phases: [],
-    picks: {},
     rankingErrors: {},
     rankingEmpty: true,
     warnings: [],

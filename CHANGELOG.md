@@ -10,6 +10,7 @@
   - Uydurma oranı tek başına puan vermez; yetenek ölçüsü eşleşmeyen model puansızdır (canlı: 1.7B LFM3 güvenlik fazında 100/100 çıktı; Ümit: "bu mümkün mü?").
   - Faz listesi yalnız o fazın işini ölçen puanla dolar; genel zekâ ya da başka işin puanı yedek olmaz (Ümit: "o listede bilgisayarıma uyan modeller artı o fazın işine uyan modeller"). Küçük bilgisayarda bazı fazlar boş kalabilir, kapalı kaynak kalır.
   - Ollama uzak Linux bilgisayardaysa bellek hızı SSH ile orada ölçülür (önceden ölçülmüyor, "hız tahmini yok" yazıyordu). Mekanizma notu: yeni modül yok; var olan remote-resources.ts SSH yolu kullanıldı.
+  - Tarama hiçbir fazda modeli kendisi seçmez; her faz boş gelir, seçimi kullanıcı yapar (Ümit: "benim yerime seçmesin"). Başlangıç seçimi kodu silindi.
   - Kapalı kaynak butonu güncel Claude listesinden seçtirir. Anahtarsız listeye web keşfinin bulduğu modeller eklendi (`mergeModelLists`); eskiden yalnız yerleşik katalog görünüyordu.
   - Ortak süre kaydı (`phase-durations.jsonl`) fazın ürettiği tokeni de yazar (`output_tokens`).
   - Önceden var olan hata düzeltildi: kayıt faz modellerini bütünüyle değiştirdiği için, yüklenemeyen modelin fazındaki eski ayar "eski ayar kalır" yazılmasına rağmen siliniyordu; artık korunur.

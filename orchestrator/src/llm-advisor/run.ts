@@ -17,7 +17,7 @@ import type { ContextSpec } from "./memory.js";
 import { contextForModels, fitContextTokens, type MaximizeResult } from "./maximize.js";
 import type { RankingData } from "./ranking.js";
 import { LOAD_BAND, loadBandBytes, type SystemResources } from "./resources.js";
-import { bytesPerToken, defaultPicks, median, pairViolations, PHASE_OUTPUT_TOKENS_START, START_SPEED_FACTOR, suggestPhases, type PhaseSuggestion } from "./select.js";
+import { bytesPerToken, median, pairViolations, PHASE_OUTPUT_TOKENS_START, START_SPEED_FACTOR, suggestPhases, type PhaseSuggestion } from "./select.js";
 
 export type AdvisorStage = "resources" | "ranking" | "search" | "select" | "download" | "verify" | "save";
 
@@ -67,8 +67,6 @@ export interface AdvisorScan {
   /** Oran bu makinede ölçülerek mi bulundu, yoksa başlangıç değeri mi. */
   speedFactorMeasured: boolean;
   phases: PhaseSuggestion[];
-  /** Kuralı çiğnemeyen başlangıç seçimi (kullanıcı değiştirir). */
-  picks: PhaseModels;
   /** Okunamayan sıralama kaynakları → hata. */
   rankingErrors: Record<string, string>;
   /** Sıralama kaynağı hiç okunamadıysa seçenekler yalnız boyuta göredir. */
@@ -182,7 +180,6 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
   const bandMax = Math.floor(r.modelMemoryBytes * LOAD_BAND.max);
   const contextOf = (c: Candidate) => fitContextTokens(c, bandMax, context.kvBytes, context.tokens);
   const phases = suggestPhases({ candidates, ranking, bandwidth, factor, outputTokens, contextOf });
-  const picks = defaultPicks(phases);
   d.progress({ stage: "select", message: `${candidates.length} aday, ${MODEL_USING_PHASE_KEYS.length} faz için öneriler hazır; seçimi sen yapacaksın` });
   return {
     machine: r.machine,
@@ -190,7 +187,6 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
     speedFactor: factor,
     speedFactorMeasured: stored !== null,
     phases,
-    picks,
     rankingErrors,
     rankingEmpty,
     warnings,

@@ -243,32 +243,3 @@ export function suggestPhases(input: {
   });
 }
 
-/**
- * SAF: başlangıç seçimi (kullanıcı değiştirir). Üretici fazlar kendi seçeneklerinin en iyisini, denetleyen fazlar denetledikleri
- * fazların seçimiyle çakışmayan en iyiyi alır. Bir denetleyen faza uygun seçenek kalmazsa denetlenen üretici fazların hepsi Faz
- * 8'in seçimine çekilip yeniden denenir (çakışacak aile sayısı azalır); yine yoksa o faz boş kalır (arayüz bunu söyler).
- */
-export function defaultPicks(suggestions: readonly PhaseSuggestion[]): PhaseModels {
-  const writer = suggestions.find((s) => s.phase === "8")?.options[0]?.id;
-  const attempt = (unifyProducers: boolean): { picks: PhaseModels; missing: number } => {
-    const picks: PhaseModels = {};
-    for (const s of suggestions) {
-      if (s.checks.length > 0) continue;
-      const pick = unifyProducers && s.checkedBy.length > 0 && writer ? writer : s.options[0]?.id;
-      if (pick) picks[s.phase] = pick;
-    }
-    let missing = 0;
-    for (const s of suggestions) {
-      if (s.checks.length === 0) continue;
-      const taken = s.checks.map((p) => picks[p]).filter((x): x is string => !!x);
-      const ok = s.options.find((o) => !taken.some((t) => conflicts(o.id, t)));
-      if (ok) picks[s.phase] = ok.id;
-      else missing++;
-    }
-    return { picks, missing };
-  };
-  const first = attempt(false);
-  if (first.missing === 0) return first.picks;
-  const second = attempt(true);
-  return second.missing < first.missing ? second.picks : first.picks;
-}

@@ -272,7 +272,6 @@ export interface LlmAdviceScan {
   speedFactor: number;
   speedFactorMeasured: boolean;
   phases: LlmAdvicePhase[];
-  picks: PhaseModels;
   rankingErrors: Record<string, string>;
   rankingEmpty: boolean;
   warnings: string[];

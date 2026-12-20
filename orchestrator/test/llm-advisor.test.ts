@@ -17,7 +17,6 @@ import { kvCacheBytes, parseGgufMetadata, RUNTIME_OVERHEAD_BYTES, shapeFromMetad
 import {
   bytesPerToken,
   CHECKS,
-  defaultPicks,
   estimateTokensPerSecond,
   familyOfId,
   pairViolations,
@@ -332,21 +331,6 @@ describe("kural: üreten model kendi işini denetleyemez", () => {
     expect([...checkers].filter((c) => producers.has(c as never))).toEqual([]);
     for (const k of Object.keys(PHASES)) expect(PHASES[k as keyof typeof PHASES].description.length).toBeGreaterThan(0);
   });
-  it("başlangıç seçimi kuralı çiğnemez: üreticiler bir aile, denetleyiciler öteki", () => {
-    const phases = suggestPhases({ candidates: [gemma(), qwen()], ranking: RANK, bandwidth: null, factor: 0.7, outputTokens: {}, contextOf: () => 16384 });
-    const picks = defaultPicks(phases);
-    expect(pairViolations(picks)).toEqual([]);
-    expect(picks["8"]).toBe(L(GEMMA));
-    expect(picks["9"]).toBe(L(QWEN));
-    expect(picks["2"]).not.toBe(picks["1"]);
-  });
-  it("tek aile varsa denetleyen fazlar boş kalır (arayüz kapalı kaynağı önerir); boş seçim kuralı çiğnemez", () => {
-    const phases = suggestPhases({ candidates: [gemma()], ranking: RANK, bandwidth: null, factor: 0.7, outputTokens: {}, contextOf: () => 16384 });
-    const picks = defaultPicks(phases);
-    expect(picks["8"]).toBe(L(GEMMA));
-    expect(picks["9"]).toBeUndefined();
-    expect(pairViolations(picks)).toEqual([]);
-  });
 });
 
 describe("faz önerileri", () => {
@@ -422,11 +406,12 @@ function fakeDeps(o: Partial<AdvisorDeps> & { installed?: Array<{ name: string; 
 }
 
 describe("akış", () => {
-  it("tarama hiçbir şey indirmez ya da ölçmez; kuralı çiğnemeyen başlangıç seçimi ve hız tahmini verir", async () => {
+  it("tarama hiçbir şey indirmez ya da ölçmez; hiçbir modeli kendisi seçmez; hız tahmini verir", async () => {
     const { deps, log } = fakeDeps({ installed: [{ name: QWEN, size: 6 * GB }], hf: [gemma()] });
     const scan = await runAdvisorScan(deps);
     expect(log).toEqual([]);
-    expect(pairViolations(scan.picks)).toEqual([]);
+    // Ümit: "benim yerime seçmesin" — tarama hiçbir modeli kendisi seçmez.
+    expect("picks" in scan).toBe(false);
     expect(scan.speedFactor).toBe(0.7);
     expect(scan.speedFactorMeasured).toBe(false);
     expect(scan.phases.find((p) => p.phase === "8")!.options[0]!.tokensPerSecond).toBeCloseTo((150e9 * 0.7) / (7 * GB));

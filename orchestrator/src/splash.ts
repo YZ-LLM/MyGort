@@ -97,7 +97,7 @@ function isQwen4(model: string): boolean {
  *   - DFlash2 taslağı Splash'ın varsayılanı (bayrak yok).
  * Bağlam MyGort'un yerel bağlam ayarından gelir; "auto" ise Splash belleğe göre kendisi seçer.
  */
-export function splashServeArgs(model: string, contextTokens: number | null, port = SPLASH_PORT): string[] {
+export function splashServeArgs(model: string, contextTokens: number | null, port = SPLASH_PORT, maxMemoryMb: number | null = null): string[] {
   return [
     "serve",
     "--model", model,
@@ -107,7 +107,43 @@ export function splashServeArgs(model: string, contextTokens: number | null, por
     "--max-cache-disk", "0",
     ...(isQwen4(model) ? ["--kv-format", "nvfp4", "--ple-memory", "64M"] : []),
     ...(contextTokens ? ["--max-context", String(contextTokens)] : []),
+    ...(maxMemoryMb ? ["--max-memory", `${maxMemoryMb}M`] : []),
   ];
+}
+
+/**
+ * SAF: Splash'ın RAM bütçesi, başlatma anındaki gerçek boş belleğe göre (Ümit 2026-12-21: "sığdığı kadar rame koysun.
+ * gerisini diske koysun"). Splash'ın kendi bütçesi Mac belleğinin ~%75'i ve o kadar boş yer varsayar; canlıda öteki
+ * uygulamalar yüzünden boş bellek azdı ve "not enough free memory to start" ile çıktı. Boş bellek o bütçeden azsa
+ * `--max-memory` boş belleğin 1 GB eksiğidir: Splash RAM'e sığanı koyar, uzmanların ve tablonun kalanını SSD'den okur.
+ * Boş bellek yetiyorsa bayrak yok (Splash kendi planlar). MB döner ya da null.
+ */
+export function splashMaxMemoryMb(availableBytes: number | null, totalBytes: number): number | null {
+  if (availableBytes === null) return null;
+  const MB = 1024 * 1024;
+  const own = totalBytes * 0.75;
+  const budget = availableBytes - 1024 * MB;
+  if (budget >= own) return null;
+  return Math.max(0, Math.floor(budget / MB));
+}
+
+/** SAF: `vm_stat` çıktısından geri alınabilir bellek (boş + etkin olmayan + spekülatif + boşaltılabilir sayfalar). */
+export function availableFromVmStat(out: string): number | null {
+  const page = Number(/page size of (\d+) bytes/.exec(out)?.[1]);
+  const pages = (name: string) => Number(new RegExp(`Pages ${name}:\\s+(\\d+)`).exec(out)?.[1] ?? NaN);
+  const sum = pages("free") + pages("inactive") + pages("speculative") + pages("purgeable");
+  return Number.isFinite(page) && Number.isFinite(sum) ? sum * page : null;
+}
+
+/** I/O: bu Mac'in şu anki geri alınabilir belleği; okunamazsa null (Splash kendi bütçesini kullanır, hata görünür kalır). */
+async function availableMemoryBytes(): Promise<number | null> {
+  try {
+    const { stdout } = await execFileP("vm_stat", [], { timeout: 5000 });
+    return availableFromVmStat(stdout);
+  } catch (e) {
+    log.warn("splash", "vm_stat okunamadı; Splash kendi bellek bütçesiyle başlar", { error: String(e) });
+    return null;
+  }
 }
 
 export type SplashSupport = { ok: true } | { ok: false; reason: string };
@@ -297,7 +333,8 @@ export async function startSplash(model: string, contextTokens: number | null): 
   if (await isReady()) return `Splash portu ${SPLASH_PORT} başka bir sunucuda dolu; o sunucuyu kapatın`;
   const bin = findSplashBinary();
   if (!bin) return "Splash kurulu değil: Ayarlar > Yerel modeller > Splash > Kur";
-  const args = splashServeArgs(model, contextTokens);
+  const maxMemoryMb = splashMaxMemoryMb(await availableMemoryBytes(), os.totalmem());
+  const args = splashServeArgs(model, contextTokens, SPLASH_PORT, maxMemoryMb);
   fs.mkdirSync(path.dirname(logPath()), { recursive: true });
   const out = fs.openSync(logPath(), "a");
   fs.writeSync(out, `\n[${new Date().toISOString()}] ${bin} ${args.join(" ")}\n`);
@@ -363,7 +400,7 @@ export function onSplashStatus(fn: (step: string) => void): () => void {
  */
 export function splashMemoryText(model: string, requiredBytes: number | null): string {
   const need = requiredBytes ? `${(requiredBytes / 1024 ** 3).toFixed(1)} GB` : "bu bilgisayarda olandan çok";
-  return `Splash ${model} modelini açamadı: bellek yetmiyor (en az ${need} boş bellek istiyor). Bu model bu Mac'te çalışmaz; Ayarlar > LLM önerisi'nden başka model seç`;
+  return `Splash ${model} modelini açamadı: bellek yetmiyor (en az ${need} boş bellek istiyor). Öteki uygulamaları kapatıp yeniden dene ya da Ayarlar > LLM önerisi'nden başka model seç`;
 }
 
 /**

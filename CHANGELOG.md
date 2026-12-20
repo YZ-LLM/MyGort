@@ -1,5 +1,13 @@
 ## 2026-12-21
 
+- **Splash bellek bütçesini gerçek boş bellekten alır (Ümit: "sığdığı kadar rame koysun. gerisini diske koysun ve sadece okuma yapsın ssd den").**
+  - Splash uzmanları ve PLE tablosunu zaten SSD'den okuyordu (canlı kayıt: tablonun 10.7 GB'ı ve uzmanların %71'i SSD'de). Ama RAM planını kendi bütçesiyle (16 GB Mac'te 12 GB) yapıyor ve o kadar boş bellek varsayıyordu; canlıda öteki uygulamalar yüzünden geri alınabilir bellek 0.8 GB'tı, plan açığı göstermediği hâlde "not enough free memory to start" ile çıktı.
+  - Şimdi MyGort başlatmadan önce `vm_stat` ile geri alınabilir belleği okur; bu Splash'ın bütçesinden (belleğin %75'i) azsa `--max-memory` boş belleğin 1 GB eksiği olur (`splashMaxMemoryMb`). Boş bellek yetiyorsa bayrak yok, Splash eskisi gibi kendi planlar.
+  - Bilinmeyen: Splash'ın bu modeli ne kadar küçük bütçeyle açabildiği denenmedi (kayıttaki sabit kısım ~10 GB görünüyor). Açamazsa LLM önerisinin açma denemesi (önceki düzeltme) bunu kaydetmeden önce yakalar ve sade nedeni yazar.
+  - `--language-only` (görüntü katmanı, 860 MB) eklenmedi: ajanlar ekran görüntüsü okuyabilir, Splash görüntüyü reddederdi.
+  - Kural 15: yeni mekanizma yok; Splash başlatma argümanlarına bir bayrak eklendi. Kural 14: boş bellek yeterliyse argümanlar değişmez; `vm_stat` okunamazsa bayrak yok (önceki davranış, kayda uyarı yazılır).
+  - Doğrulama: `tsc` temiz; bellek okuyucu bu Mac'in gerçek `vm_stat` çıktısıyla denendi (8.9 GB geri alınabilir → `--max-memory 8138M`). Testler ve `npm run check` koşulmadı (kullanıcı kararı); Splash bu bayrakla çalıştırılmadı.
+
 - **Düzeltme: LLM önerisi açılamayan Splash modelini kaydediyordu (Ümit: "cevap veremeyen ajanı niye yükledi bu mygort. bunlar hep önceden hesaplanmalı").**
   - Canlı: 16 GB Mac'te Splash Qwen4-35B-A3B indi, ama açılırken 12.1 GB boş bellek istedi ve "not enough free memory to start" ile çıktı. Model rollerin ve fazların çoğuna atanmıştı; hata ancak Faz 1'de "Ajan şu an cevap veremedi … minimum required: 12721" diye göründü.
   - Şimdi uygulama adımı seçilen her Splash modelini kaydetmeden önce indirir ve tek yuvada gerçekten açar (`verifySplash`, Ollama'daki yükleme denetiminin aynısı). Açılamayan model hiçbir adıma atanmaz; nedeni sade yazar ve "Bu adımlar için başka model seç" butonu çıkar. İndirme ilerlemesi panelde görünür.

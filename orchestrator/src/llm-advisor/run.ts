@@ -85,7 +85,7 @@ async function gatherCandidates(
   d.progress({ stage: "search", message: `Hugging Face'te ${ctx} token bağlamla birlikte en çok ${gb(band.max)} tutan modeller aranıyor` });
   const hfList = await d.hfCandidates(band, r.modelMemoryBytes, ctx);
   const dropped = [...inst.dropped, ...hfList.dropped];
-  if (dropped.length > 0) d.progress({ stage: "search", message: `Yapısı okunamadığı için elenen ${dropped.length} model: ${dropped.join("; ")}` });
+  if (dropped.length > 0) d.progress({ stage: "search", message: `Elenen ${dropped.length} model: ${dropped.join("; ")}` });
   const seen = new Set(installed.map((c) => c.id));
   const all = [...installed, ...hfList.candidates.filter((c) => !seen.has(c.id))];
   if (all.length === 0) throw new Error(`Bu makineye (${r.machine}) uyan aday model bulunamadı`);
@@ -166,7 +166,7 @@ export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
   await ensureDisk(d, toDownload);
   for (const c of toDownload) await pullWithProgress(d, c.id);
   const v = await verifyModels(d, sel);
-  const warnings = dropped.length > 0 ? [`Yapısı okunamadığı için aday olmayan modeller: ${dropped.join("; ")}`, ...v.warnings] : v.warnings;
+  const warnings = dropped.length > 0 ? [`Aday olmayan modeller: ${dropped.join("; ")}`, ...v.warnings] : v.warnings;
   return { machine: r.machine, selector: pick.candidate.id, assignments: v.assignments, reasons: sel.reasons, models: v.models, warnings };
 }
 

@@ -1,5 +1,8 @@
 ## 2026-12-20
 
+- **LLM önerisi: desteklediği en uzun bağlam ayardan kısa olan model aday olmaz (Ümit: "Ekle").** Bağlam uzunluğu zaten okunan model yapısından gelir (`<mimari>.context_length`); `candidates.ts` `contextTooShort`. Eskiden böyle bir model seçilebilir, sorun ancak yüklemede görünür hatayla çıkardı.
+  - Davranış regresyonu kontrolü (kural 14): bağlam uzunluğu bilinmeyen model eskisi gibi aday kalır; yüklemedeki bağlam denetimi (`ollamaContextShortfall`) yine yakalar. Elenen model ilerlemede ve uyarılarda nedeniyle yazılır.
+
 - **LLM önerisi: bağlam belleği her model için hesaplanır (Ümit: videodaki KV cache konusu; "Düzelt").** Eskiden her modelin dosyasına sabit 1,5 GB eklenirdi; büyük model ya da uzun bağlam bu payı aşıp belleği taşırabilirdi.
   - Yazılan: `llm-advisor/memory.ts` (GGUF başlığı okuyucu, katman başına KV hesabı, 0,5 GB çalışma payı), `ollama.ts` `ollamaModelInfo`. `candidates.ts` sabit `CONTEXT_OVERHEAD_BYTES` yerine bunu kullanır.
   - Kural 15: yeni modül `memory.ts`, kaldırılan `CONTEXT_OVERHEAD_BYTES` sabitinin yerine geçer; aynı sığma hesabının doğru hali. Mevcut modüllerin hiçbiri model yapısını okumuyordu.

@@ -131,6 +131,19 @@ describe("adaylar", () => {
     expect(r.candidates[0]!.loadShare).toBeCloseTo((6 * GB + 2 * GB + RUNTIME_OVERHEAD_BYTES) / (11.2 * GB));
     expect(r.dropped).toEqual(["noinfo (Ollama model yapısını vermedi)"]);
   });
+  it("ayardaki bağlamı desteklemeyen model görünür nedenle elenir; bilinmeyen bağlam geçer", () => {
+    const short: ModelShape = { ...LLAMA8B_SHAPE, contextLength: 8192 };
+    const unknown: ModelShape = { ...LLAMA8B_SHAPE, contextLength: null };
+    const r = installedCandidates(
+      [{ name: "old", size: 4 * GB }, { name: "nolen", size: 4 * GB }],
+      new Map([["old", short], ["nolen", unknown]]),
+      { max: 8.4 * GB },
+      11.2 * GB,
+      16384,
+    );
+    expect(r.candidates.map((c) => c.id)).toEqual(["nolen"]);
+    expect(r.dropped).toEqual(["old (en çok 8192 token bağlam destekliyor, ayar 16384)"]);
+  });
 });
 
 /** Llama 3 8B yapısı: 32 katman, 8 KV başı, 128 boyutlu baş → 16K bağlamda 2 GB KV. */

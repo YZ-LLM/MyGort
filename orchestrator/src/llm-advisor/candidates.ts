@@ -10,6 +10,14 @@
 import type { FetchLike, OllamaModelInfo } from "../ollama.js";
 import { extraLoadBytes, readGgufShape, RUNTIME_OVERHEAD_BYTES, type ModelShape } from "./memory.js";
 
+/** SAF: model ayardaki bağlamı destekliyor mu; desteklemiyorsa görünür neden. Bilinmiyorsa (null) geçer: yüklemedeki bağlam
+ * denetimi (`ollamaContextShortfall`) yine yakalar. */
+export function contextTooShort(shape: ModelShape, contextTokens: number): string | null {
+  return shape.contextLength !== null && shape.contextLength < contextTokens
+    ? `en çok ${shape.contextLength} token bağlam destekliyor, ayar ${contextTokens}`
+    : null;
+}
+
 export const HF_API = "https://huggingface.co/api";
 export const MIN_DOWNLOADS = 500;
 export const MAX_AGE_DAYS = 365;
@@ -165,6 +173,11 @@ export async function hfCandidates(
       dropped.push(`${row.id} (${e instanceof Error ? e.message : String(e)})`);
       continue;
     }
+    const short = contextTooShort(shape, contextTokens);
+    if (short) {
+      dropped.push(`${row.id} (${short})`);
+      continue;
+    }
     const extra = extraLoadBytes(shape, contextTokens);
     const pick = pickQuant(files, band.max, extra);
     if (!pick) continue;
@@ -202,6 +215,11 @@ export function installedCandidates(
     const shape = shapes.get(m.name) ?? null;
     if (!shape) {
       dropped.push(`${m.name} (Ollama model yapısını vermedi)`);
+      continue;
+    }
+    const short = contextTooShort(shape, contextTokens);
+    if (short) {
+      dropped.push(`${m.name} (${short})`);
       continue;
     }
     const extra = extraLoadBytes(shape, contextTokens);

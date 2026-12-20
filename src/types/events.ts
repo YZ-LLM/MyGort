@@ -251,6 +251,8 @@ export interface LlmAdvicePhaseOption {
   scoreSources: Array<{ label: string; value: number }>;
   tokensPerSecond: number | null;
   minutes: number | null;
+  /** Bu bilgisayarda sığan en uzun bağlam; tek yanıtın en çok yazabileceği token da budur (girdi kadar azalır). */
+  maxContextTokens: number;
 }
 export interface LlmAdvicePhase {
   phase: keyof PhaseModels;

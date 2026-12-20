@@ -327,7 +327,7 @@ describe("kural: üreten model kendi işini denetleyemez", () => {
     for (const k of Object.keys(PHASES)) expect(PHASES[k as keyof typeof PHASES].description.length).toBeGreaterThan(0);
   });
   it("başlangıç seçimi kuralı çiğnemez: üreticiler bir aile, denetleyiciler öteki", () => {
-    const phases = suggestPhases({ candidates: [gemma(), qwen()], ranking: RANK, bandwidth: null, factor: 0.7, outputTokens: {} });
+    const phases = suggestPhases({ candidates: [gemma(), qwen()], ranking: RANK, bandwidth: null, factor: 0.7, outputTokens: {}, contextOf: () => 16384 });
     const picks = defaultPicks(phases);
     expect(pairViolations(picks)).toEqual([]);
     expect(picks["8"]).toBe(L(GEMMA));
@@ -335,7 +335,7 @@ describe("kural: üreten model kendi işini denetleyemez", () => {
     expect(picks["2"]).not.toBe(picks["1"]);
   });
   it("tek aile varsa denetleyen fazlar boş kalır (arayüz kapalı kaynağı önerir); boş seçim kuralı çiğnemez", () => {
-    const phases = suggestPhases({ candidates: [gemma()], ranking: RANK, bandwidth: null, factor: 0.7, outputTokens: {} });
+    const phases = suggestPhases({ candidates: [gemma()], ranking: RANK, bandwidth: null, factor: 0.7, outputTokens: {}, contextOf: () => 16384 });
     const picks = defaultPicks(phases);
     expect(picks["8"]).toBe(L(GEMMA));
     expect(picks["9"]).toBeUndefined();
@@ -352,7 +352,7 @@ describe("faz önerileri", () => {
       ],
       errors: {},
     };
-    const phases = suggestPhases({ candidates: [gemma(), qwen(), cand("hf.co/z/Unknown-7B-GGUF:Q4_K_M")], ranking, bandwidth: null, factor: 0.7, outputTokens: {} });
+    const phases = suggestPhases({ candidates: [gemma(), qwen(), cand("hf.co/z/Unknown-7B-GGUF:Q4_K_M")], ranking, bandwidth: null, factor: 0.7, outputTokens: {}, contextOf: () => 16384 });
     const p8 = phases.find((p) => p.phase === "8")!;
     expect(p8.options[0]!.id).toBe(L(QWEN));
     expect(p8.options[0]!.score).toBe(1);
@@ -365,14 +365,16 @@ describe("faz önerileri", () => {
     expect(bytesPerToken({ fileBytes: 20 * GB, totalParamsB: 35, activeParamsB: 3.5 })).toBeCloseTo(2 * GB);
     expect(estimateTokensPerSecond({ fileBytes: 10e9, totalParamsB: 12, activeParamsB: null }, 400e9, 0.7)).toBeCloseTo(28);
     expect(estimateTokensPerSecond({ fileBytes: 10e9, totalParamsB: 12, activeParamsB: null }, null, 0.7)).toBeNull();
-    const phases = suggestPhases({ candidates: [cand("m", { fileBytes: 10e9, totalParamsB: 12 })], ranking: intel("m"), bandwidth: 400e9, factor: 0.7, outputTokens: { "8": 16800 } });
+    const phases = suggestPhases({ candidates: [cand("m", { fileBytes: 10e9, totalParamsB: 12 })], ranking: intel("m"), bandwidth: 400e9, factor: 0.7, outputTokens: { "8": 16800 }, contextOf: (c) => (c.id === "m" ? 65536 : 16384) });
+    // Her seçenek bu bilgisayarda sığdığı en uzun bağlamı taşır (tek yanıtın en çok yazabileceği token da odur).
+    expect(phases.find((p) => p.phase === "8")!.options[0]!.maxContextTokens).toBe(65536);
     const o = phases.find((p) => p.phase === "8")!.options[0]!;
     expect(o.minutes).toBeCloseTo(16800 / 28 / 60);
     expect(phases.find((p) => p.phase === "11")!.options[0]!.minutes).toBeNull();
   });
   it("seçenekler önce her ailenin en iyisi (denetleyen faza çakışmayan seçenek kalır)", () => {
     const many = [1, 2, 3, 4, 5, 6].map((i) => cand(`hf.co/x/Gemma-${i}B-GGUF:Q4_K_M`, { totalParamsB: 20 - i }));
-    const phases = suggestPhases({ candidates: [...many, qwen()], ranking: intel(...[1, 2, 3, 4, 5, 6].map((i) => `Gemma ${i}B`), "Qwen3.5 9B"), bandwidth: null, factor: 0.7, outputTokens: {} });
+    const phases = suggestPhases({ candidates: [...many, qwen()], ranking: intel(...[1, 2, 3, 4, 5, 6].map((i) => `Gemma ${i}B`), "Qwen3.5 9B"), bandwidth: null, factor: 0.7, outputTokens: {}, contextOf: () => 16384 });
     expect(phases.find((p) => p.phase === "9")!.options.map((o) => o.family)).toContain("qwen");
   });
   it("sıralamadan aramaya giden adlar: her ölçünün ilk 15'i, yönüne göre", () => {

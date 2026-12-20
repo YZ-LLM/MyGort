@@ -6,6 +6,7 @@
   - Hiç puanı olmayan model önerilmez (Ümit: "zekâ puanı yoksa gelmesin listeye … kimse onu test etmemiş demektir"); role özel ölçü yoksa genel zekâ endeksi kullanılır. Küçük bilgisayarda yerel seçenek az kalabilir.
   - Fazlar sıra sıra gösterilir, seçince sonraki faza geçer; son adım seçimin özetidir (Ümit: "her fazı sıra sıra göstermeli. birini seçince diğerine geçmeli").
   - Artificial Analysis'in orta, küçük ve çok küçük açık model sayfaları da okunur ve her modelin Hugging Face deposu aranır; puan yedeği rol → genel zekâ → herhangi bir bağımsız ölçü (canlı: 16 GB Mac'te yalnız Ornith ailesi kalıyordu; Ümit: "bu bilgisayarda çalışabilecek model sayısı daha fazla ama bulamamış").
+  - Her model kartı bu bilgisayarda sığdığı en büyük bağlamı ve bir yanıtta yazabileceği en çok tokenı gösterir (aramadaki 16384 tokenlık taban korunur; hesap var olan `fitContextTokens` ile; Ümit: "token ın max değerini hesaplasın").
   - Kapalı kaynak butonu güncel Claude listesinden seçtirir. Anahtarsız listeye web keşfinin bulduğu modeller eklendi (`mergeModelLists`); eskiden yalnız yerleşik katalog görünüyordu.
   - Ortak süre kaydı (`phase-durations.jsonl`) fazın ürettiği tokeni de yazar (`output_tokens`).
   - Önceden var olan hata düzeltildi: kayıt faz modellerini bütünüyle değiştirdiği için, yüklenemeyen modelin fazındaki eski ayar "eski ayar kalır" yazılmasına rağmen siliniyordu; artık korunur.

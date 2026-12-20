@@ -123,6 +123,9 @@ export interface PhaseOption {
   tokensPerSecond: number | null;
   /** Bir işte tahmini yazma süresi, dakika (token kaydı ve hız biliniyorsa). */
   minutes: number | null;
+  /** Bu bilgisayarda modelle birlikte belleğe sığan en uzun bağlam (token; Ümit 2026-12-20). Tek yanıtın yazabileceği en çok
+   *  token da budur: Ollama'da girdi ile yanıt aynı bağlamı paylaşır, yanıt girdi kadar kısalır. */
+  maxContextTokens: number;
 }
 
 export interface PhaseSuggestion {
@@ -187,6 +190,8 @@ export function suggestPhases(input: {
   factor: number;
   /** Faz → bir işte üretilen token (kayıt ya da başlangıç değeri). */
   outputTokens: Readonly<Partial<Record<ModelUsingPhaseKey, number>>>;
+  /** Adayın bu bilgisayarda sığdığı en uzun bağlam (maximize.ts `fitContextTokens`). */
+  contextOf: (c: Candidate) => number;
 }): PhaseSuggestion[] {
   const byRole = new Map<PhaseRole, Array<{ c: Candidate; s: ReturnType<typeof roleScore> }>>();
   const ranked = (role: PhaseRole) => {
@@ -223,6 +228,7 @@ export function suggestPhases(input: {
           scoreSources: s.sources,
           tokensPerSecond: tps,
           minutes: tps && tokens ? tokens / tps / 60 : null,
+          maxContextTokens: input.contextOf(c),
         };
       });
     return {

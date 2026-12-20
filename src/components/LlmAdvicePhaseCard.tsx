@@ -89,6 +89,10 @@ export function PhaseCard({
                 {o.tokensPerSecond !== null ? `${Math.round(o.tokensPerSecond)} token/sn (tahmini)` : "hız tahmini yok"} · {minutes(o.minutes)} ·{" "}
                 {o.installed ? "kurulu" : `indirilecek, ${gb(o.fileBytes)}`}
               </span>
+              <span>
+                {`en büyük bağlam ${o.maxContextTokens.toLocaleString("tr-TR")} token · bir yanıtta en çok ${o.maxContextTokens.toLocaleString("tr-TR")} token yazar (girdi kadar azalır)`}
+                {o.tokensPerSecond ? `; bunu yazması ~${Math.round(o.maxContextTokens / o.tokensPerSecond / 60)} dk` : ""}
+              </span>
               <span style={{ color: "var(--fg-dim)" }}>
                 {`puan ${Math.round((o.score ?? 0) * 100)}/100 · ${o.scoreSources.map((s) => s.label).join(", ")}`}
               </span>

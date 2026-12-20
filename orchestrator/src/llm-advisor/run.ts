@@ -14,7 +14,7 @@ import type { OllamaModelList, OllamaPullProgress, OllamaSpeed } from "../ollama
 import { isOllamaModel, ollamaModelName, OLLAMA_MODEL_PREFIX } from "../ollama.js";
 import { installedCandidates, type Candidate, type CandidateList, type InstalledInfo } from "./candidates.js";
 import type { ContextSpec } from "./memory.js";
-import { contextForModels, type MaximizeResult } from "./maximize.js";
+import { contextForModels, fitContextTokens, type MaximizeResult } from "./maximize.js";
 import type { RankingData } from "./ranking.js";
 import { LOAD_BAND, loadBandBytes, type SystemResources } from "./resources.js";
 import { bytesPerToken, defaultPicks, median, pairViolations, PHASE_OUTPUT_TOKENS_START, START_SPEED_FACTOR, suggestPhases, type PhaseSuggestion } from "./select.js";
@@ -172,7 +172,9 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
   const factor = stored ?? START_SPEED_FACTOR;
   const recorded = await d.phaseOutputTokens();
   const outputTokens: Partial<Record<ModelUsingPhaseKey, number>> = { ...PHASE_OUTPUT_TOKENS_START, ...recorded };
-  const phases = suggestPhases({ candidates, ranking, bandwidth, factor, outputTokens });
+  const bandMax = Math.floor(r.modelMemoryBytes * LOAD_BAND.max);
+  const contextOf = (c: Candidate) => fitContextTokens(c, bandMax, context.kvBytes, context.tokens);
+  const phases = suggestPhases({ candidates, ranking, bandwidth, factor, outputTokens, contextOf });
   const picks = defaultPicks(phases);
   d.progress({ stage: "select", message: `${candidates.length} aday, ${MODEL_USING_PHASE_KEYS.length} faz için öneriler hazır; seçimi sen yapacaksın` });
   return {

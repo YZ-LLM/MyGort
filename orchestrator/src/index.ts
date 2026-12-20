@@ -5889,6 +5889,21 @@ async function executeAgentDecision(
       message_to_user: undefined,
     };
   }
+  // Aynı emniyet ağı, faz kapsamı kararı için (canlı 2026-12-21, todo): yarıda kalan iş temizlenmişken (niyet yok, akış
+  // yok) kullanıcı "todo web sitesi yap" yazdı; model eski denetim kaydına bakıp Faz 1'in bittiğini sandı ve yalnız
+  // `set_optional_phases` döndü. O dal kapsamı yazıp döner, hiçbir şey başlatmaz → MyGort sustu. Niyet yoksa kapsam
+  // kararı yeni iş başlatmaya çevrilir (Faz 1 niyeti toplar, kapsam sonra yeniden belirlenir) ve görünür yazılır.
+  if (decision.action === "set_optional_phases" && !runtime.state.intent_summary && !flowRunningElsewhere()) {
+    log.info("orchestrator", "set_optional_phases converted to develop_new_or_iter (no intent yet)", {
+      reason: decision.reason.slice(0, 200),
+    });
+    decision = {
+      ...decision,
+      action: "develop_new_or_iter",
+      reason: "↪️ Bu iş için henüz niyet toplanmamıştı; faz kapsamını belirlemek yerine iletini yeni iş olarak ele alıyorum (Faz 1 niyeti netleştirir).",
+      message_to_user: undefined,
+    };
+  }
   // TEK AKIŞ KURALI (2026-11-28, prompt 26): kullanıcı iletisinden gelen her karar BURADAN geçer. Akış başlatan
   // bir karar, başka bir akış sürerken (açılıştaki kendiliğinden sürdürme dahil) ikinci akış AÇMAZ; kullanıcıya
   // hangi fazın sürdüğü söylenir. Sınıflama eksiksiz (`decisionFlowKind`, `never`) → yeni karar türü atlayamaz.

@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **Düzeltme: niyet yokken gelen faz kapsamı kararı işi başlatmadan susuyordu.**
+  - Canlı (todo, başsız koşu): yarıda kalan iş temizlenmişti (niyet yok, akış yok). "todo web sitesi yap" iletisine model eski denetim kaydına bakıp Faz 1'in bittiğini sandı ve yalnız `set_optional_phases` döndü; o dal kapsamı yazıp döner, MyGort 8 dakika sessiz kaldı.
+  - Şimdi niyet yokken ve akış sürmüyorken bu karar yeni iş başlatmaya çevrilir ve görünür yazılır; `chat` kararı için var olan emniyet ağının aynısı. Aynı koşuda Faz 1 bu yolla başladı ve bitti.
+  - Kural 15: yeni mekanizma yok; var olan emniyet ağı bir karar türüne daha uygulandı. Kural 14: niyeti olan ya da akışı süren işte kapsam kararı eskisi gibi yalnız kapsamı yazar.
+  - Doğrulama: `tsc` temiz; başsız koşuda Faz 1 tamamlandı. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Düzeltme: Splash bellek bütçesi modelin tabanının altına düşüp açılmıyordu.**
   - Canlı: boş bellek ~7 GB iken bütçe 5.9-6.1 GB verildi; Qwen4-35B-A3B en az 6.67 GB istiyor ("require 6668899600 bytes but the Metal memory budget is …"), Splash dört kez aynı hatayla çıktı ve Faz 1 durdu. Önceki değişiklik (boş bellek eksi 1 GB) tabanı bilmiyordu.
   - Şimdi Splash bu hatayı verirse taban satırdan okunur (`splashFloorBytes`) ve bir kez taban + 256 MB bütçeyle yeniden başlatılır; macOS etkin sayfaları sıkıştırıp yer açabilir. Taban süreç boyunca hatırlanır (`withFloor`), sonraki açılışlar ondan az bütçe vermez. İkinci deneme de yetmezse sade bellek hatası görünür.

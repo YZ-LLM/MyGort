@@ -10,7 +10,7 @@ Yapay zekâ modelleri kod yazabiliyor ama adım atlıyor, unutuyor, sınamadan "
 - **Sıra bozulmaz.** İş 17 fazdan sırayla geçer. Bir faz bir şeyi ölçemezse (projede aracı yok, bir ayar kapatıyor ya da projeye uymuyor) bu sohbette söylenir ve doğrulama özeti onu doğrulanmadı, projeye uymuyorsa uygulanamaz diye gösterir. Kopya kod ve performans her zaman MyGort'in stack bağımsız kendi denetimleriyle de ölçülür; projenin kendi aracı yoksa da bu fazlar ölçer.
 - **Söze değil ölçüme bakar.** Modelin "yaptım" dediği her şeyi MyGort kendisi ölçer: testler, güvenlik taraması, çalışan uygulama.
 - **Yazan denetlemez.** Kodu bir model yazar, başka bir model hata arar; testlerin kendisi de sınanır.
-- **Bırakmaz.** Bir ölçüm tutmazsa sebebini bulur, düzeltir, yeniden ölçer. Güvenlik bulgusu geçiştirilemez. Sınırı: bir faz süre bütçesini doldurursa yeni deneme başlamaz; iş durur ve bunu açıkça söyler.
+- **Bırakmaz.** Bir ölçüm tutmazsa sebebini bulur, düzeltir, yeniden ölçer. Güvenlik bulgusu geçiştirilemez. Sınırı: bir faz süre bütçesini doldurursa yeni deneme başlamaz; iş durur ve bunu açıkça söyler. Yerel modelde (Ollama, Splash) koşan fazın bütçesi beş katıdır.
 - **Var olanı bozmaz.** Çalışan projeye yeni istek geldiğinde eski davranışlar korunur.
 
 Ölçülen süreler (eski bir derlemeyle yapılan deneme koşularından; söz değil ölçüm): var olan projede istek başına yaklaşık 20–30 dakika, yeni projede yaklaşık 55 dakika.

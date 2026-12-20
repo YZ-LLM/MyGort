@@ -1,5 +1,12 @@
 ## 2026-12-21
 
+- **Yerel modelde koşan fazın süre bütçesi 5 katı (Ümit: "süre sınırlarını 5 le çarpalım. lokal modelde hızlı olmaz o kadar işler").**
+  - Canlı: Splash 16 GB Mac'te 8-14 token/sn verdi; Faz 2 4 dk bütçeyi 8.1 dk'da aştı ve iş durdu. Bütçeler bulut modellerin ölçümünden geliyordu.
+  - Faz girişinde fazın modeli çözülür (fazın kendi ayarı, yoksa güçlü sınıfın modeli; `phaseRunsLocal`). `ollama:` ya da `splash:` ise bütçe `LOCAL_MODEL_BUDGET_FACTOR` = 5 ile çarpılır (Faz 2: 4 → 20 dk).
+  - Kural 15: yeni mekanizma yok; var olan faz bütçesine çarpan eklendi. Kural 14: bulut modelde bütçeler aynı; config yoksa bulut bütçesi.
+  - Bilinen sınır: süre tahmini (`cost-forecast`) bulut bütçesinden hesaplanmaya devam eder.
+  - Doğrulama: `tsc` temiz. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Düzeltme: hiç commit olmayan yeni projede Faz 1 çöküyordu.**
   - Canlı: todo projesinde depo yeni açılmıştı, Faz 1'in bağlam toplayıcısı son commit'leri okurken `git log` "your current branch 'main' does not have any commits yet" ile 128 döndü; iş "Bir işlem beklenmedik şekilde durdu" ile kesildi.
   - Şimdi `getRecentCommits` önce HEAD'e bakar: dal henüz doğmamışsa (depo var, commit yok) boş liste döner. Depo değilse ya da başka bir git hatasında eskisi gibi görünür hata verir (sessiz geçiş yok).

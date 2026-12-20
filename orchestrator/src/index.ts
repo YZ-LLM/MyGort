@@ -32,6 +32,7 @@ import {
   readOllamaUrl,
   readSelectedModels,
   orchestratorModelId,
+  resolvePhaseModel,
   type AgentBackends,
   type ApiKeys,
   type ClaudeCodeFlags,
@@ -40,7 +41,7 @@ import {
 } from "./config.js";
 import { listOllamaModels } from "./ollama.js";
 import { installSplash, splashState } from "./splash.js";
-import { isRemovedMagnitudeId, localModels, type LocalModelsConfig, type PhaseModels } from "./local-models.js";
+import { isLocalModel, isRemovedMagnitudeId, localModels, type LocalModelsConfig, type PhaseModels } from "./local-models.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
 import { readSpecForGate, saveApprovedSpec, verifyApprovedSpec } from "./phase-artifacts.js";
@@ -2501,6 +2502,16 @@ async function beginRequestIdentity(task: { id: string; requestTs?: number } | u
 }
 
 /** Prompt 146: faz bütçesi izleyicisinin yineleme anahtarı (aynı yinelemede fazın her girişi aynı bütçeye sayılır). */
+/**
+ * Faz yerel modelde mi koşuyor (bütçesi 5 katı)? Fazın kendi ayarı, yoksa güçlü sınıfın modeli (orkestratör ajanı ve faz
+ * ayarı boş fazlar onu kullanır). Config yoksa false (bulut bütçesi; eski davranış).
+ */
+function phaseRunsLocal(phase: number): boolean {
+  const c = runtime.config;
+  if (!c) return false;
+  return isLocalModel(resolvePhaseModel(c, phase, orchestratorModelId(c.selected_models)));
+}
+
 function phaseBudgetIterKey(): string {
   return `${runtime.state?.project_root ?? ""}#${runtime.state?.iteration_count ?? 1}-${runtime.state?.iteration_started_at ?? 0}`;
 }
@@ -4232,7 +4243,7 @@ async function restartPhase1WithIntent(intentText: string): Promise<void> {
   await logPhaseStart(runtime.state.project_root, 1); // prompt 194: faz satırı (CSV)
   await flushActivePhaseCost(runtime.state.project_root); // prompt 208: önceki kova ezilmeden kayda
   beginPhaseCost(1, runtime.state.iteration_count ?? 1);
-  phaseBudgetBegin(phaseBudgetIterKey(), 1, Date.now(), askqWaitTotalMs()); // prompt 146
+  phaseBudgetBegin(phaseBudgetIterKey(), 1, Date.now(), askqWaitTotalMs(), phaseRunsLocal(1)); // prompt 146
   try {
   const result = await runController(p1, () => p1.run(intentText), "Niyet toplanıyor");
   if (result === "complete") {
@@ -7220,7 +7231,7 @@ async function runDevelopIteration(
   await logPhaseStart(runtime.state.project_root, 1); // prompt 194: faz satırı (CSV)
   await flushActivePhaseCost(runtime.state.project_root); // prompt 208: önceki kova ezilmeden kayda
   beginPhaseCost(1, runtime.state.iteration_count ?? 1);
-  phaseBudgetBegin(phaseBudgetIterKey(), 1, Date.now(), askqWaitTotalMs()); // prompt 146
+  phaseBudgetBegin(phaseBudgetIterKey(), 1, Date.now(), askqWaitTotalMs(), phaseRunsLocal(1)); // prompt 146
   try {
   runtime.lastPhase1Intent = text; // iter=1 Faz 1'i pürüzsüz tekrar koşmak için (canlı niyet)
   const result = await runController(p1, () => p1.run(text), "Niyet toplanıyor");
@@ -11016,7 +11027,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
     // Spec var — controller başlat. Token kovasını bu faz için aç (turn'ler
     // recordTokenUsage üzerinden buraya akar; bir sonraki loop başında flush).
     beginPhaseCost(next, state.iteration_count ?? 1);
-    phaseBudgetBegin(phaseBudgetIterKey(), next, Date.now(), askqWaitTotalMs()); // prompt 146: fazın yeni dilimi
+    phaseBudgetBegin(phaseBudgetIterKey(), next, Date.now(), askqWaitTotalMs(), phaseRunsLocal(next)); // prompt 146: fazın yeni dilimi
     // Prompt 146: karar noktası — model çalıştıran fazın (1–9) yeniden denenmesi (aynı yinelemede yeniden giriş) bütçe zaten
     // aşılmışsa BAŞLAMAZ. Prompt 185: kesin kapıya (10–17) yeniden giriş her zaman ölçümdür, bütçe aşılmış olsa da kapı koşar
     // (budgetVerifyRunAtReentry); kırmızıysa fazın içindeki karar noktaları yeni iş başlatmadan durdurur.

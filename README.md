@@ -10,7 +10,7 @@ AI models can write code, but they skip steps, forget things, and say "done" wit
 - **The order never breaks.** The work goes through 17 phases in order. When a phase cannot measure something (the project has no tool for it, a setting turns it off, or it does not apply to the project), the chat says so and the verification summary shows it as not verified, or as not applicable when it does not apply. Duplicated code and performance are always measured with MyGort's own stack-independent checks as well, so these phases measure even when the project has no tool of its own.
 - **It looks at measurements, not words.** Everything the model says it "did", MyGort measures itself: tests, security scan, the running app.
 - **The writer does not review.** One model writes the code, another model looks for bugs; the tests themselves are tested too.
-- **It does not give up.** If a measurement does not hold, it finds the cause, fixes it and measures again. A security finding cannot be waved through. Its limit: when a phase uses up its time budget, no new attempt starts; the job stops and says so.
+- **It does not give up.** If a measurement does not hold, it finds the cause, fixes it and measures again. A security finding cannot be waved through. Its limit: when a phase uses up its time budget, no new attempt starts; the job stops and says so. A phase that runs on a local model (Ollama, Splash) gets five times the budget.
 - **It does not break what exists.** When a new request comes to a working project, the old behaviors are kept.
 
 Measured durations (from test runs on an earlier build; a measurement, not a promise): about 20–30 minutes per request on an existing project, about 55 minutes for a new project.

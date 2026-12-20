@@ -31,10 +31,17 @@ export const PHASE_BUDGET_MIN: Readonly<Record<number, number>> = {
   17: 8,
 };
 
-/** SAF: fazın bütçesi (ms); bütçesi olmayan faz (6, 0) → null. */
-export function phaseBudgetMs(phase: number): number | null {
+/**
+ * Yerel modelde (Ollama, Splash) koşan fazın bütçe çarpanı (Ümit 2026-12-21: "süre sınırlarını 5 le çarpalım. lokal modelde
+ * hızlı olmaz o kadar işler"). Bütçeler bulut modellerin ölçümünden; canlıda Splash 16 GB Mac'te 8-14 token/sn verdi ve Faz 2
+ * 4 dk bütçeyi 8.1 dk'da aştı.
+ */
+export const LOCAL_MODEL_BUDGET_FACTOR = 5;
+
+/** SAF: fazın bütçesi (ms); bütçesi olmayan faz (6, 0) → null. `local`: faz yerel modelde koşuyor (bütçe 5 katı). */
+export function phaseBudgetMs(phase: number, local = false): number | null {
   const m = PHASE_BUDGET_MIN[phase];
-  return typeof m === "number" ? m * 60_000 : null;
+  return typeof m === "number" ? m * 60_000 * (local ? LOCAL_MODEL_BUDGET_FACTOR : 1) : null;
 }
 
 export interface PhaseBudgetStatus {
@@ -51,8 +58,9 @@ export function evaluatePhaseBudget(i: {
   segStartMs: number;
   nowMs: number;
   segAskqWaitMs: number;
+  local?: boolean;
 }): PhaseBudgetStatus | null {
-  const budgetMs = phaseBudgetMs(i.phase);
+  const budgetMs = phaseBudgetMs(i.phase, i.local === true);
   if (budgetMs === null) return null;
   const elapsedMs = Math.max(0, i.priorMs + (i.nowMs - i.segStartMs) - Math.max(0, i.segAskqWaitMs));
   return { phase: i.phase, elapsedMs, budgetMs, exceeded: elapsedMs > budgetMs };
@@ -66,6 +74,8 @@ export function fmtMin(ms: number): string {
 interface Entry {
   phase: number;
   priorMs: number;
+  /** Faz yerel modelde koşuyor (son girişteki ayar; bütçe 5 katı). */
+  local: boolean;
   /** Açık dilim (fazın şu an koşan girişi); kapalıysa null. */
   seg: { startMs: number; askqBase: number } | null;
 }
@@ -90,11 +100,12 @@ function closeActive(nowMs: number, askqTotalMs: number): void {
  * analizi gibi araya giren iş düşen fazın diliminde sayılmış olur. Bütçesiz fazda (6) yeni dilim açılmaz. `askqTotalMs`: süreç
  * boyu işe ait soru bekleme toplamı (ipc `askqWaitTotalMs`).
  */
-export function phaseBudgetBegin(iterationKey: string, phase: number, nowMs: number, askqTotalMs: number): void {
+export function phaseBudgetBegin(iterationKey: string, phase: number, nowMs: number, askqTotalMs: number, local = false): void {
   closeActive(nowMs, askqTotalMs);
   if (phaseBudgetMs(phase) === null) return;
   const k = key(iterationKey, phase);
-  const e = entries.get(k) ?? { phase, priorMs: 0, seg: null };
+  const e = entries.get(k) ?? { phase, priorMs: 0, local, seg: null };
+  e.local = local;
   e.seg = { startMs: nowMs, askqBase: askqTotalMs };
   entries.set(k, e);
   activeKey = k;
@@ -120,6 +131,7 @@ export function phaseBudgetActiveStatus(nowMs: number, askqTotalMs: number): Pha
     segStartMs: e.seg.startMs,
     nowMs,
     segAskqWaitMs: askqTotalMs - e.seg.askqBase,
+    local: e.local,
   });
 }
 

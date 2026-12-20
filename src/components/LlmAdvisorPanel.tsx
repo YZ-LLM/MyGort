@@ -126,7 +126,8 @@ function PickingView({
   const toDownload = new Map<string, number>();
   for (const p of scan.phases) {
     const o = p.options.find((x) => x.id === state.picks[p.phase]);
-    if (o && !o.installed && o.runner !== "splash") toDownload.set(o.id, o.fileBytes);
+    // Splash modeli de kaydederken iner ve açılarak denenir (boyutu Splash listesinden; zaten inmişse yeniden inmez).
+    if (o && !o.installed) toDownload.set(o.id, o.fileBytes);
   }
   const total = [...toDownload.values()].reduce((a, b) => a + b, 0);
   const picked = Object.values(state.picks).filter(Boolean).length;
@@ -222,7 +223,7 @@ function ModelResultCard({ m }: { m: LlmAdviceResult["models"][number] }) {
         {splash ? (
           <>
             <Chip tone="info">Splash</Chip>
-            <Chip>{m.downloadBytes ? `ilk kullanıldığı fazda iner · ${gb(m.downloadBytes)}` : "ilk kullanıldığı fazda iner"}</Chip>
+            {m.phases.length > 0 && <Chip tone="success">açıldı{m.downloadBytes ? ` · ${gb(m.downloadBytes)}` : ""}</Chip>}
           </>
         ) : (
           <>

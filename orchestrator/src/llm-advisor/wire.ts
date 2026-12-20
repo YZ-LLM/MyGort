@@ -2,7 +2,7 @@
 // ve ilk açılışta kendiliğinden başlatma (Ümit 2026-12-20: "mygort ilk açılışta bilgisayarda yüklü modellere baksın … hiç api
 // key kullanmayız").
 
-import { splashAdvisorModels } from "../splash.js";
+import { onSplashStatus, splashAdvisorModels } from "../splash.js";
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -120,6 +120,22 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
       return ollamaMeasureSpeed(url(), model);
+    },
+    verifySplash: async (id) => {
+      let last = 0;
+      const off = onSplashStatus((step) => {
+        if (Date.now() - last < 3000) return;
+        last = Date.now();
+        progress({ stage: "download", message: step });
+      });
+      try {
+        await localModels.ensureLoaded(id);
+        return null;
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+      } finally {
+        off();
+      }
     },
     pull: (model, onProgress) => ollamaPull(url(), model, onProgress),
     capabilities: (model) => ollamaCapabilities(url(), model),

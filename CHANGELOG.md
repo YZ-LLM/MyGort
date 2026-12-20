@@ -1,5 +1,13 @@
 ## 2026-12-21
 
+- **Düzeltme: LLM önerisi açılamayan Splash modelini kaydediyordu (Ümit: "cevap veremeyen ajanı niye yükledi bu mygort. bunlar hep önceden hesaplanmalı").**
+  - Canlı: 16 GB Mac'te Splash Qwen4-35B-A3B indi, ama açılırken 12.1 GB boş bellek istedi ve "not enough free memory to start" ile çıktı. Model rollerin ve fazların çoğuna atanmıştı; hata ancak Faz 1'de "Ajan şu an cevap veremedi … minimum required: 12721" diye göründü.
+  - Şimdi uygulama adımı seçilen her Splash modelini kaydetmeden önce indirir ve tek yuvada gerçekten açar (`verifySplash`, Ollama'daki yükleme denetiminin aynısı). Açılamayan model hiçbir adıma atanmaz; nedeni sade yazar ve "Bu adımlar için başka model seç" butonu çıkar. İndirme ilerlemesi panelde görünür.
+  - Splash'ın bellek hatası sade cümleyle yazılır (`splashMemoryText`): kaç GB boş bellek istediği ve bu Mac'te çalışmadığı.
+  - Seçim ekranında Splash modeli indirme toplamına girer ("kaydederken iner ve denenir").
+  - Kural 15: yeni mekanizma yok; var olan yükleme denetimi (Ollama modelinde `ensureLoaded`) Splash seçimine de uygulandı. Kural 14: Ollama yolu, elle seçilen Splash modelinin ilk kullanımda inmesi ve atanmayan adımın eski ayarını koruması değişmedi.
+  - Doğrulama: `tsc` iki tarafta temiz. Testler ve `npm run check` koşulmadı (kullanıcı kararı); canlı denenmedi.
+
 - **Düzeltme: Splash modeli ilk açılışta inerken durum bandı "planlıyor / düşünüyor" yazıyordu.**
   - Canlı: Faz 1'de Splash Qwen4 IQ4_XS (32.94 GB) iniyordu, band 5 dakika "henüz dosyaya/komuta dokunmadı" gösterdi; kullanıcı MyGort'un cevap vermediğini sandı. İndirme yalnız `~/.mygort/splash-serve.log` dosyasındaydı.
   - Şimdi Splash'ın indirme ve kurulum satırları (`splashStatusLine`) durum bandına yazılır, band hemen güncellenir ("Splash modeli indiriyor (ilk açılış): … 23.08 / 32.94 GB (%70)"). `ipc.ts` `noteActivity` aynı "son adım" alanını kullanır; ajan araç çağırınca o adım yine üzerine yazılır.

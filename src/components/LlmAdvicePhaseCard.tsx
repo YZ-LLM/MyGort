@@ -154,8 +154,7 @@ export function PhaseCard({
                   {o.runner === "splash" ? (
                     <>
                       <Chip tone="info">Splash</Chip>
-                      <Chip>{o.fileBytes > 0 ? `ilk kullanımda iner · ${gb(o.fileBytes)}` : "ilk kullanımda iner"}</Chip>
-                      <Chip>hız ilk açılışta ölçülür</Chip>
+                      <Chip>{o.fileBytes > 0 ? `kaydederken iner ve denenir · ${gb(o.fileBytes)}` : "kaydederken iner ve denenir"}</Chip>
                     </>
                   ) : (
                     <>

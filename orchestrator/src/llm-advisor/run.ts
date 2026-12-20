@@ -61,6 +61,8 @@ export interface AdvisorDeps {
   splashModels?: () => Promise<{ models: SplashAdvisorModel[]; warning?: string }>;
   /** Bu makinede araç denemesinde daha önce başarısız olmuş ve hâlâ geçerli kayıtlı modeller; tarama bunları önermez. */
   noToolModels?: (machine: string) => Promise<string[]>;
+  /** Seçilen Splash modelini gerçekten açar (ilk açılışta indirir); açılamazsa nedeni. Yoksa Splash seçimi denenmeden yazılır. */
+  verifySplash?: (id: string) => Promise<string | null>;
   /** Bu makinede araç denemesini daha önce geçen modeller (aynı Ollama sürümü ve aynı dosya): deneme tekrarlanmaz. */
   toolsOkModels?: (machine: string) => Promise<string[]>;
 }
@@ -347,15 +349,29 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
   // Kapalı modeller (Ümit: "bu faz için kapalı kaynak kullan") ve Splash modelleri olduğu gibi yazılır. Splash modeli
   // burada inmez: Splash ilk açılışta modeli ve taslağını kendisi indirir. Bu sorun değil, bilgidir: uyarı olarak değil, sonuçta
   // model satırı olarak yazılır (Ümit 2026-12-20: "sarı yazılar çıkınca sorun var sanıyor kullanıcı").
+  // Splash modeli kayıttan önce gerçekten açılır (Ümit 2026-12-21: "cevap veremeyen ajanı niye yükledi … bunlar hep önceden
+  // hesaplanmalı"): canlıda 16 GB Mac'te Qwen4-35B-A3B 12.1 GB boş bellek istedi ve ancak Faz 1'de açılamadığı görüldü.
+  // Açılamayan Splash modeli Ollama'da yüklenemeyen model gibi hiçbir adıma atanmaz; o adımların eski ayarı kalır.
+  const failedSplash = new Set<string>();
+  for (const id of new Set(Object.values(picks).filter((id): id is string => isSplashModel(id)))) {
+    if (!d.verifySplash) break;
+    const steps = ADVISOR_STEP_KEYS.filter((k) => picks[k] === id);
+    d.progress({ stage: "verify", message: `${id}: Splash'ta açılıyor (ilk açılışta model iner, uzun sürebilir)` });
+    const err = await d.verifySplash(id);
+    if (!err) continue;
+    failedSplash.add(id);
+    warnings.push(`${id}: ${err}. ${steps.map(stepLabel).join(", ")} bu modeli alamadı; aşağıdaki butonla bunlar için başka model seç.`);
+    unassigned.push({ model: id, phases: steps, reason: err });
+  }
   for (const k of ADVISOR_STEP_KEYS) {
     const id = picks[k];
-    if (id && !isOllamaModel(id)) assignments[assignmentKey(k)] = id;
+    if (id && !isOllamaModel(id) && !failedSplash.has(id)) assignments[assignmentKey(k)] = id;
   }
   for (const id of new Set(Object.values(picks).filter((id): id is string => isSplashModel(id)))) {
     const bytes = scan.phases.flatMap((p) => p.options).find((o) => o.id === id)?.fileBytes ?? 0;
     models.push({
       id,
-      phases: ADVISOR_STEP_KEYS.filter((k) => picks[k] === id).map(stepLabel),
+      phases: failedSplash.has(id) ? [] : ADVISOR_STEP_KEYS.filter((k) => picks[k] === id).map(stepLabel),
       tokensPerSecond: null,
       estimatedTokensPerSecond: null,
       residentBytes: null,

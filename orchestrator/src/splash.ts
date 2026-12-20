@@ -302,6 +302,8 @@ export async function startSplash(model: string, contextTokens: number | null): 
   const out = fs.openSync(logPath(), "a");
   fs.writeSync(out, `\n[${new Date().toISOString()}] ${bin} ${args.join(" ")}\n`);
   const tail: string[] = [];
+  // Bellek hatası satırları çıktının ortasında kalır (sonra uzun açıklama satırları gelir): ayrıca yakalanır.
+  const memory: { required: number | null; failed: boolean } = { required: null, failed: false };
   const proc = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
   child = proc;
   childModel = model;
@@ -312,7 +314,13 @@ export async function startSplash(model: string, contextTokens: number | null): 
       if (tail.length > 12) tail.shift();
       // İlk açılışta model ve taslağı iner (Qwen4 IQ4_XS ~33 GB, dakikalar sürer): her indirme satırı durum bandına yazılır.
       const step = splashStatusLine(l);
-      if (step) noteActivity(step);
+      if (step) {
+        noteActivity(step);
+        for (const fn of statusListeners) fn(step);
+      }
+      const req = /^minimum required: (\d+) bytes/.exec(l);
+      if (req) memory.required = Number(req[1]);
+      if (/not enough free memory to start/.test(l)) memory.failed = true;
     }
   };
   proc.stdout?.on("data", take);
@@ -325,6 +333,7 @@ export async function startSplash(model: string, contextTokens: number | null): 
     if (proc.exitCode !== null || proc.signalCode !== null) {
       child = null;
       childModel = null;
+      if (memory.failed) return splashMemoryText(model, memory.required);
       return `Splash ${model} açılamadı (çıkış ${proc.exitCode ?? proc.signalCode}): ${tail.slice(-4).join(" | ")} (tam kayıt: ${logPath()})`;
     }
     if (await isReady()) {
@@ -339,6 +348,22 @@ export async function startSplash(model: string, contextTokens: number | null): 
   }
   await stopSplash();
   return `Splash ${model} ${Math.round(SPLASH_READY_TIMEOUT_MS / 60000)} dakikada hazır olmadı: ${tail.slice(-3).join(" | ")}`;
+}
+
+const statusListeners = new Set<(step: string) => void>();
+/** Splash'ın indirme ve kurulum satırlarını dinler (LLM önerisi panelinde ilerleme); dönen işlev dinlemeyi bırakır. */
+export function onSplashStatus(fn: (step: string) => void): () => void {
+  statusListeners.add(fn);
+  return () => statusListeners.delete(fn);
+}
+
+/**
+ * SAF: Splash belleğe sığmadığında sade neden (canlı 2026-12-21: 16 GB Mac'te Qwen4-35B-A3B 12.1 GB boş bellek istedi,
+ * Splash "not enough free memory to start" ile çıktı; mesajda yalnız "minimum required: …" satırı görünüyordu).
+ */
+export function splashMemoryText(model: string, requiredBytes: number | null): string {
+  const need = requiredBytes ? `${(requiredBytes / 1024 ** 3).toFixed(1)} GB` : "bu bilgisayarda olandan çok";
+  return `Splash ${model} modelini açamadı: bellek yetmiyor (en az ${need} boş bellek istiyor). Bu model bu Mac'te çalışmaz; Ayarlar > LLM önerisi'nden başka model seç`;
 }
 
 /**

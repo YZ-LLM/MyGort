@@ -64,6 +64,32 @@ export async function listOllamaModels(baseUrl: string, opts: { fetchImpl?: Fetc
   }
 }
 
+/** I/O: Ollama `/api/show` `model_info` (GGUF anahtarları: katman, dikkat başı, bağlam); okunamazsa null. */
+export async function ollamaModelInfo(
+  baseUrl: string,
+  model: string,
+  opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {},
+): Promise<Record<string, unknown> | null> {
+  const f = opts.fetchImpl ?? fetch;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 10_000);
+  try {
+    const res = await f(`${baseUrl}/api/show`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model }),
+      signal: ctl.signal,
+    });
+    if (!res.ok) return null;
+    const info = ((await res.json()) as { model_info?: unknown }).model_info;
+    return info !== null && typeof info === "object" ? (info as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * I/O: modelin bildirdiği yetenekler (`POST /api/show`, `capabilities`: ör. "completion", "tools", "thinking"). Okunamazsa
  * null. Ümit 2026-12-20: LLM önerisi araç çağıramayan modeli ajan rollerine atamamak için `tools`a bakar.

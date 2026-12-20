@@ -4,15 +4,15 @@
 // Kaynak: Hugging Face Hub API (`GET /api/models?filter=gguf&sort=…&expand[]=…`, `GET /api/models/<depo>/tree/main?recursive=true`
 // dosya boyutları). Süzgeç (kesin kurallar): son 12 ayda güncellenmiş, en az MIN_DOWNLOADS indirme, metin üreten model,
 // sohbet eden metin modeli, "uncensored / abliterated / heretic" gibi talimat takibini bozabilen etiketler dışarıda. Kuant seçimi: depo içinde yük
-// aralığına sığan en kaliteli kuant (dosya + bağlam payı ≤ üst sınır). Bilgisayarda zaten kurulu Ollama modelleri de aday.
+// aralığına sığan en kaliteli kuant (dosya + bağlam belleği + çalışma payı ≤ üst sınır; `memory.ts`). Yapısı okunamayan model elenir
+// ve adı görünür listeye yazılır (kural 4). Bilgisayarda zaten kurulu Ollama modelleri de aday.
 
 import type { FetchLike, OllamaModelInfo } from "../ollama.js";
+import { extraLoadBytes, readGgufShape, RUNTIME_OVERHEAD_BYTES, type ModelShape } from "./memory.js";
 
 export const HF_API = "https://huggingface.co/api";
 export const MIN_DOWNLOADS = 500;
 export const MAX_AGE_DAYS = 365;
-/** Bağlam (16K) ve çalışma payı: dosya boyutuna eklenir. Kurulumdan sonra gerçek bellek /api/ps ile ölçülür. */
-export const CONTEXT_OVERHEAD_BYTES = 1.5 * 1073741824;
 /** Dosya ağacı okunacak en çok depo (her biri bir istek). */
 export const MAX_REPOS_TO_INSPECT = 40;
 
@@ -43,8 +43,16 @@ export interface Candidate {
   downloads: number | null;
   lastModified: string | null;
   baseModel: string | null;
-  /** Model belleğine oranı (dosya + bağlam payı). */
+  /** Dosyanın dışında gereken bellek: bağlam belleği (ayardaki bağlam uzunluğunda) + çalışma payı. */
+  extraBytes: number;
+  /** Model belleğine oranı (dosya + extraBytes). */
   loadShare: number;
+}
+
+/** Aday listesi ve yapısı okunamadığı için elenen modeller (ad ve neden). */
+export interface CandidateList {
+  candidates: Candidate[];
+  dropped: string[];
 }
 
 /** SAF: addan parametre sayısı: "12B", "4.5B", MoE için "35B-A3B" → toplam 35, çalışan 3. */
@@ -78,6 +86,7 @@ export function quantOf(path: string): string | null {
 export function pickQuant(
   files: ReadonlyArray<{ path: string; size: number }>,
   maxBytes: number,
+  extraBytes: number,
 ): { quant: string; bytes: number } | null {
   const byQuant = new Map<string, number>();
   for (const f of files) {
@@ -86,7 +95,7 @@ export function pickQuant(
   }
   for (const q of QUANT_PREFERENCE) {
     const bytes = byQuant.get(q);
-    if (bytes !== undefined && bytes + CONTEXT_OVERHEAD_BYTES <= maxBytes) return { quant: q, bytes };
+    if (bytes !== undefined && bytes + extraBytes <= maxBytes) return { quant: q, bytes };
   }
   return null;
 }
@@ -117,30 +126,47 @@ function baseOf(row: HfModelRow): string | null {
   return Array.isArray(b) ? (b[0] ?? null) : typeof b === "string" ? b : null;
 }
 
+/** SAF: yapıyı okumak için depodaki bir GGUF dosyası (yapı bütün kuantlarda aynıdır). */
+export function shapeFile(files: ReadonlyArray<{ path: string; size: number }>): string | null {
+  return files.find((f) => quantOf(f.path) !== null)?.path ?? null;
+}
+
 /** I/O: süzülmüş depoların dosya ağacından adaylar. */
 export async function hfCandidates(
   f: FetchLike,
   band: { min: number; max: number },
   modelMemoryBytes: number,
+  contextTokens: number,
   now = new Date(),
-): Promise<Candidate[]> {
+): Promise<CandidateList> {
   const rows = (await searchHfGguf(f))
     .filter((r) => passesFilter(r, now))
     .filter((r) => {
       const { totalB } = parseParams(r.id);
       // Q4 kuantta parametre başına yaklaşık 0,6 bayt: sığması imkânsız olanın ağacı okunmaz.
-      return totalB === null || totalB * 0.6e9 + CONTEXT_OVERHEAD_BYTES <= band.max;
+      return totalB === null || totalB * 0.6e9 + RUNTIME_OVERHEAD_BYTES <= band.max;
     })
     .sort((a, b) => (b.downloads ?? 0) - (a.downloads ?? 0))
     .slice(0, MAX_REPOS_TO_INSPECT);
   const out: Candidate[] = [];
+  const dropped: string[] = [];
   for (const row of rows) {
     const tree = await getJson<Array<{ type: string; path: string; size?: number }>>(
       f,
       `${HF_API}/models/${row.id}/tree/main?recursive=true`,
     ).catch(() => []);
     const files = tree.filter((t) => t.type === "file" && typeof t.size === "number").map((t) => ({ path: t.path, size: t.size! }));
-    const pick = pickQuant(files, band.max);
+    const path = shapeFile(files);
+    if (!path) continue;
+    let shape: ModelShape;
+    try {
+      shape = await readGgufShape(f, row.id, path);
+    } catch (e) {
+      dropped.push(`${row.id} (${e instanceof Error ? e.message : String(e)})`);
+      continue;
+    }
+    const extra = extraLoadBytes(shape, contextTokens);
+    const pick = pickQuant(files, band.max, extra);
     if (!pick) continue;
     const p = parseParams(row.id);
     out.push({
@@ -154,30 +180,47 @@ export async function hfCandidates(
       downloads: row.downloads ?? null,
       lastModified: row.lastModified ?? null,
       baseModel: baseOf(row),
-      loadShare: (pick.bytes + CONTEXT_OVERHEAD_BYTES) / modelMemoryBytes,
+      extraBytes: extra,
+      loadShare: (pick.bytes + extra) / modelMemoryBytes,
     });
   }
-  return out;
+  return { candidates: out, dropped };
 }
 
-/** SAF: bilgisayarda kurulu Ollama modellerinden üst sınıra sığanlar. */
-export function installedCandidates(models: readonly OllamaModelInfo[], band: { max: number }, modelMemoryBytes: number): Candidate[] {
-  return models
-    .filter((m) => typeof m.size === "number" && m.size + CONTEXT_OVERHEAD_BYTES <= band.max)
-    .map((m) => {
-      const p = parseParams(m.name);
-      return {
-        id: m.name,
-        source: "installed" as const,
-        repo: m.name.replace(/^hf\.co\//, "").replace(/:[^:]*$/, ""),
-        quant: m.quantization_level ?? "",
-        fileBytes: m.size!,
-        totalParamsB: p.totalB,
-        activeParamsB: p.activeB,
-        downloads: null,
-        lastModified: null,
-        baseModel: null,
-        loadShare: (m.size! + CONTEXT_OVERHEAD_BYTES) / modelMemoryBytes,
-      };
+/** SAF: bilgisayarda kurulu Ollama modellerinden üst sınıra sığanlar; yapısı bilinmeyen elenir. */
+export function installedCandidates(
+  models: readonly OllamaModelInfo[],
+  shapes: ReadonlyMap<string, ModelShape | null>,
+  band: { max: number },
+  modelMemoryBytes: number,
+  contextTokens: number,
+): CandidateList {
+  const candidates: Candidate[] = [];
+  const dropped: string[] = [];
+  for (const m of models) {
+    if (typeof m.size !== "number") continue;
+    const shape = shapes.get(m.name) ?? null;
+    if (!shape) {
+      dropped.push(`${m.name} (Ollama model yapısını vermedi)`);
+      continue;
+    }
+    const extra = extraLoadBytes(shape, contextTokens);
+    if (m.size + extra > band.max) continue;
+    const p = parseParams(m.name);
+    candidates.push({
+      id: m.name,
+      source: "installed",
+      repo: m.name.replace(/^hf\.co\//, "").replace(/:[^:]*$/, ""),
+      quant: m.quantization_level ?? "",
+      fileBytes: m.size,
+      totalParamsB: p.totalB,
+      activeParamsB: p.activeB,
+      downloads: null,
+      lastModified: null,
+      baseModel: null,
+      extraBytes: extra,
+      loadShare: (m.size + extra) / modelMemoryBytes,
     });
+  }
+  return { candidates, dropped };
 }

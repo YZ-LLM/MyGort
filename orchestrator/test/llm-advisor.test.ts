@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import { readSystemResources, parseNvidiaSmi, loadBandBytes, type SystemResources } from "../src/llm-advisor/resources.js";
 import {
-  CONTEXT_OVERHEAD_BYTES,
   hfCandidates,
   installedCandidates,
   parseParams,
@@ -13,6 +12,7 @@ import {
   type Candidate,
 } from "../src/llm-advisor/candidates.js";
 import { bandwidthFrom, bytesPerToken, estimateTps } from "../src/llm-advisor/speed.js";
+import { kvCacheBytes, parseGgufMetadata, RUNTIME_OVERHEAD_BYTES, shapeFromMetadata, type LayerShape, type ModelShape } from "../src/llm-advisor/memory.js";
 import { allRoles, parseSelection, validateSelection, buildSelectionPrompt, resolveAliases, promptCandidates, promptRoleKey } from "../src/llm-advisor/select.js";
 import { pickSelector } from "../src/llm-advisor/selector.js";
 import { runLlmAdvisor, type AdvisorDeps } from "../src/llm-advisor/run.js";
@@ -77,14 +77,17 @@ describe("adaylar", () => {
       { path: "m.Q6_K.gguf", size: 7.6 * GB },
       { path: "m.Q4_K_M.gguf", size: 5.8 * GB },
     ];
-    expect(pickQuant(files, 8.4 * GB)?.quant).toBe("Q4_K_M");
-    expect(pickQuant(files, 9.2 * GB)?.quant).toBe("Q6_K");
-    expect(pickQuant(files, 5 * GB)).toBeNull();
+    expect(pickQuant(files, 8.4 * GB, 1.5 * GB)?.quant).toBe("Q4_K_M");
+    expect(pickQuant(files, 9.2 * GB, 1.5 * GB)?.quant).toBe("Q6_K");
+    expect(pickQuant(files, 5 * GB, 1.5 * GB)).toBeNull();
+    // Bağlam belleği büyürse daha küçük kuanta iner.
+    expect(pickQuant(files, 9.2 * GB, 3 * GB)?.quant).toBe("Q4_K_M");
   });
   it("Hugging Face: süzülen depoların ağacından aday; sığmayan ağaç okunmaz", async () => {
     const urls: string[] = [];
     const f = async (url: string) => {
       urls.push(url);
+      if (url.includes("/resolve/main/")) return new Response(gguf(LLAMA8B), { status: 206 });
       const body = url.includes("/tree/")
         ? [{ type: "file", path: "x.Q4_K_M.gguf", size: 5 * GB }]
         : url.includes("sort=downloads&direction=-1&limit=100")
@@ -95,14 +98,124 @@ describe("adaylar", () => {
           : [];
       return new Response(JSON.stringify(body), { status: 200 });
     };
-    const c = await hfCandidates(f, { min: 6 * GB, max: 8.4 * GB }, 11.2 * GB, new Date("2026-12-20"));
+    const { candidates: c, dropped } = await hfCandidates(f, { min: 6 * GB, max: 8.4 * GB }, 11.2 * GB, 16384, new Date("2026-12-20"));
     expect(c.map((x) => x.id)).toEqual(["hf.co/a/Good-9B-GGUF:Q4_K_M"]);
+    expect(dropped).toEqual([]);
+    expect(c[0]!.extraBytes).toBe(2 * GB + RUNTIME_OVERHEAD_BYTES);
     expect(urls.some((u) => u.includes("Huge-70B") && u.includes("/tree/"))).toBe(false);
   });
-  it("kurulu modeller: üst sınıra sığanlar aday", () => {
-    const c = installedCandidates([{ name: "qwen:q6", size: 6 * GB }, { name: "big", size: 10 * GB }, { name: "nosize" }], { max: 8.4 * GB }, 11.2 * GB);
-    expect(c.map((x) => x.id)).toEqual(["qwen:q6"]);
-    expect(c[0]!.loadShare).toBeCloseTo((6 * GB + CONTEXT_OVERHEAD_BYTES) / (11.2 * GB));
+  it("Hugging Face: başlığı okunamayan depo görünür listeye düşer", async () => {
+    const f = async (url: string) => {
+      if (url.includes("/resolve/main/")) return new Response("yok", { status: 401 });
+      const body = url.includes("/tree/")
+        ? [{ type: "file", path: "x.Q4_K_M.gguf", size: 5 * GB }]
+        : url.includes("limit=100")
+          ? [{ id: "a/Gated-9B-GGUF", downloads: 9000, lastModified: "2026-11-01T00:00:00Z", tags: ["conversational"] }]
+          : [];
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    const r = await hfCandidates(f, { min: 6 * GB, max: 8.4 * GB }, 11.2 * GB, 16384, new Date("2026-12-20"));
+    expect(r.candidates).toEqual([]);
+    expect(r.dropped[0]).toContain("a/Gated-9B-GGUF (Hugging Face 401");
+  });
+  it("kurulu modeller: dosya + bağlam belleği üst sınıra sığanlar aday; yapısı bilinmeyen görünür elenir", () => {
+    const shapes = new Map([["qwen:q6", LLAMA8B_SHAPE], ["big", LLAMA8B_SHAPE], ["noinfo", null]]);
+    const r = installedCandidates(
+      [{ name: "qwen:q6", size: 6 * GB }, { name: "big", size: 6.5 * GB }, { name: "nosize" }, { name: "noinfo", size: 1 * GB }],
+      shapes,
+      { max: 8.6 * GB },
+      11.2 * GB,
+      16384,
+    );
+    expect(r.candidates.map((x) => x.id)).toEqual(["qwen:q6"]);
+    expect(r.candidates[0]!.loadShare).toBeCloseTo((6 * GB + 2 * GB + RUNTIME_OVERHEAD_BYTES) / (11.2 * GB));
+    expect(r.dropped).toEqual(["noinfo (Ollama model yapısını vermedi)"]);
+  });
+});
+
+/** Llama 3 8B yapısı: 32 katman, 8 KV başı, 128 boyutlu baş → 16K bağlamda 2 GB KV. */
+const LLAMA8B: Record<string, unknown> = {
+  "general.architecture": "llama",
+  "llama.block_count": 32,
+  "llama.attention.head_count": 32,
+  "llama.attention.head_count_kv": 8,
+  "llama.embedding_length": 4096,
+  "llama.context_length": 131072,
+};
+const layersOf = (n: number, l: Partial<LayerShape> = {}): LayerShape[] =>
+  Array.from({ length: n }, () => ({ kvHeads: 8, keyLength: 128, valueLength: 128, window: null, ...l }));
+const LLAMA8B_SHAPE: ModelShape = { architecture: "llama", layers: layersOf(32), contextLength: 131072 };
+
+/** Testte GGUF v3 başlığı üretir: sayılar u32, metinler string; ardından büyük bir metin dizisi (tokenizer gibi). */
+function gguf(meta: Record<string, unknown>, extraTokens = 0): Uint8Array {
+  const parts: number[] = [];
+  const u32 = (n: number) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); parts.push(...b); };
+  const u64 = (n: number) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); parts.push(...b); };
+  const str = (t: string) => { const e = new TextEncoder().encode(t); u64(e.length); parts.push(...e); };
+  const entries = Object.entries(meta);
+  u32(0x46554747); u32(3); u64(0); u64(entries.length + (extraTokens > 0 ? 1 : 0));
+  if (extraTokens > 0) {
+    str("tokenizer.ggml.tokens"); u32(9); u32(8); u64(extraTokens);
+    for (let i = 0; i < extraTokens; i++) str(`tok${i}`);
+  }
+  for (const [k, v] of entries) {
+    str(k);
+    if (typeof v === "string") { u32(8); str(v); } else { u32(4); u32(v as number); }
+  }
+  return new Uint8Array(parts);
+}
+
+describe("bellek (bağlam belleği)", () => {
+  it("GGUF başlığından yapı ve 16K bağlamda KV belleği", () => {
+    const { meta, complete } = parseGgufMetadata(gguf(LLAMA8B, 50));
+    expect(complete).toBe(true);
+    const s = shapeFromMetadata(meta);
+    expect(s).toEqual(LLAMA8B_SHAPE);
+    expect(kvCacheBytes(s!, 16384)).toBe(2 * GB);
+    expect(kvCacheBytes(s!, 32768)).toBe(4 * GB);
+  });
+  it("yarım başlık: tamamlanmadı der, okunan anahtarlar korunur", () => {
+    const full = gguf(LLAMA8B);
+    const { meta, complete } = parseGgufMetadata(full.subarray(0, full.length - 3));
+    expect(complete).toBe(false);
+    expect(meta["general.architecture"]).toBe("llama");
+  });
+  it("KV başı yoksa dikkat başı; anahtar boyu yoksa gömme / baş; katman başına dizi o katmanın değeri", () => {
+    const s = shapeFromMetadata({ "general.architecture": "x", "x.block_count": 2, "x.attention.head_count": [4, 8], "x.embedding_length": 1024 });
+    expect(s!.layers).toEqual([
+      { kvHeads: 4, keyLength: 256, valueLength: 256, window: null },
+      { kvHeads: 8, keyLength: 128, valueLength: 128, window: null },
+    ]);
+    expect(shapeFromMetadata({ "general.architecture": "x" })).toBeNull();
+  });
+  it("kayan pencereli katman (Gemma 4 düzeni): pencere kadar token ve kendi baş boyu", () => {
+    const pattern = Array.from({ length: 48 }, (_, i) => i % 6 !== 5);
+    const s = shapeFromMetadata({
+      "general.architecture": "gemma4",
+      "gemma4.block_count": 48,
+      "gemma4.attention.head_count": 16,
+      "gemma4.attention.head_count_kv": pattern.map((p) => (p ? 8 : 1)),
+      "gemma4.attention.key_length": 512,
+      "gemma4.attention.value_length": 512,
+      "gemma4.attention.key_length_swa": 256,
+      "gemma4.attention.value_length_swa": 256,
+      "gemma4.attention.sliding_window": 1024,
+      "gemma4.attention.sliding_window_pattern": pattern,
+    })!;
+    // 40 pencereli katman: 8 × 512 × 1024 × 2; 8 tam katman: 1 × 1024 × 16384 × 2.
+    expect(kvCacheBytes(s, 16384)).toBe(40 * 8 * 512 * 1024 * 2 + 8 * 1 * 1024 * 16384 * 2);
+    // Gemma 3 düzeni dosyada yok: llama.cpp'deki gibi her 6. katman tam.
+    const g3 = shapeFromMetadata({ "general.architecture": "gemma3", "gemma3.block_count": 12, "gemma3.attention.head_count": 8, "gemma3.attention.head_count_kv": 4, "gemma3.attention.key_length": 256, "gemma3.attention.sliding_window": 1024 })!;
+    expect(g3.layers.filter((l) => l.window === null).length).toBe(2);
+    // Karma model: her 4. katman bağlam tutar.
+    const hybrid = shapeFromMetadata({ "general.architecture": "qwen35", "qwen35.block_count": 33, "qwen35.attention.head_count": 16, "qwen35.attention.head_count_kv": 4, "qwen35.attention.key_length": 256, "qwen35.full_attention_interval": 4 })!;
+    expect(hybrid.layers.length).toBe(8);
+    // Pencere düzeni ne dosyada ne bilinen listede: hepsi tam bağlam (güvenli taraf).
+    const noPattern = shapeFromMetadata({ "general.architecture": "g", "g.block_count": 2, "g.attention.head_count": 1, "g.attention.key_length": 4, "g.attention.sliding_window": 8 })!;
+    expect(noPattern.layers.every((l) => l.window === null)).toBe(true);
+  });
+  it("GGUF olmayan dosya görünür hata", () => {
+    expect(() => parseGgufMetadata(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow("GGUF değil");
   });
 });
 
@@ -117,6 +230,7 @@ const cand = (id: string, o: Partial<Candidate> = {}): Candidate => ({
   downloads: 1000,
   lastModified: null,
   baseModel: null,
+  extraBytes: 2.5 * GB,
   loadShare: 0.68,
   ...o,
 });
@@ -205,7 +319,10 @@ function fakeDeps(o: Partial<AdvisorDeps> & { installed?: Array<{ name: string; 
   const deps: AdvisorDeps = {
     readResources: async () => res,
     listInstalled: async () => ({ ok: true, models: o.installed ?? [] }),
-    hfCandidates: async () => o.hf ?? [],
+    hfCandidates: async () => ({ candidates: o.hf ?? [], dropped: [] }),
+    // 4 KV başı: 16K bağlamda 1 GB; 6 GB'lık kurulu model 8,4 GB sınırına sığar.
+    installedShape: async () => ({ ...LLAMA8B_SHAPE, layers: layersOf(32, { kvHeads: 4 }) }),
+    contextTokens: () => 16384,
     measureSpeed: async (m) => {
       log.push("measure:" + m);
       return { ok: true, speed: { tokensPerSecond: 14, residentBytes: 7 * GB, contextLength: 16384 } };

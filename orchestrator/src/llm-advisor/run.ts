@@ -8,7 +8,8 @@
 
 import type { OllamaModelList, OllamaPullProgress, OllamaSpeed } from "../ollama.js";
 import { OLLAMA_MODEL_PREFIX } from "../ollama.js";
-import { installedCandidates, type Candidate } from "./candidates.js";
+import { installedCandidates, type Candidate, type CandidateList } from "./candidates.js";
+import type { ModelShape } from "./memory.js";
 import { loadBandBytes, type SystemResources } from "./resources.js";
 import { allRoles, buildSelectionPrompt, parseSelection, promptCandidates, resolveAliases, validateSelection, type Selection } from "./select.js";
 import { pickSelector } from "./selector.js";
@@ -26,7 +27,11 @@ export interface AdvisorProgress {
 export interface AdvisorDeps {
   readResources: () => Promise<SystemResources>;
   listInstalled: () => Promise<OllamaModelList>;
-  hfCandidates: (band: { min: number; max: number }, modelMemoryBytes: number) => Promise<Candidate[]>;
+  hfCandidates: (band: { min: number; max: number }, modelMemoryBytes: number, contextTokens: number) => Promise<CandidateList>;
+  /** Kurulu modelin yapısı (katman, dikkat başı); bilinmiyorsa null. */
+  installedShape: (model: string) => Promise<ModelShape | null>;
+  /** Ayardaki yerel bağlam uzunluğu (Ollama bu uzunlukla açılır). */
+  contextTokens: () => number;
   measureSpeed: (model: string) => Promise<{ ok: true; speed: OllamaSpeed } | { ok: false; error: string }>;
   pull: (model: string, onProgress: (p: OllamaPullProgress) => void) => Promise<string | null>;
   capabilities: (model: string) => Promise<string[] | null>;
@@ -57,11 +62,18 @@ export interface AdvisorResult {
 const GB = 1073741824;
 const gb = (b: number) => `${(b / GB).toFixed(1)} GB`;
 
-async function gatherCandidates(d: AdvisorDeps, r: SystemResources): Promise<{ candidates: (Candidate & { estTps: number | null })[]; bandwidth: number | null }> {
+async function gatherCandidates(
+  d: AdvisorDeps,
+  r: SystemResources,
+): Promise<{ candidates: (Candidate & { estTps: number | null })[]; bandwidth: number | null; dropped: string[] }> {
   const band = loadBandBytes(r);
+  const ctx = d.contextTokens();
   const listed = await d.listInstalled();
   if (!listed.ok) throw new Error(`Ollama'ya ulaşılamadı: ${listed.error}`);
-  const installed = installedCandidates(listed.models, band, r.modelMemoryBytes);
+  const shapes = new Map<string, ModelShape | null>();
+  for (const m of listed.models) shapes.set(m.name, await d.installedShape(m.name));
+  const inst = installedCandidates(listed.models, shapes, band, r.modelMemoryBytes, ctx);
+  const installed = inst.candidates;
   let bandwidth: number | null = null;
   const probe = [...installed].sort((a, b) => a.fileBytes - b.fileBytes)[0];
   if (probe) {
@@ -70,12 +82,14 @@ async function gatherCandidates(d: AdvisorDeps, r: SystemResources): Promise<{ c
     if (m.ok) bandwidth = bandwidthFrom(m.speed.tokensPerSecond, probe);
     else d.progress({ stage: "measure", message: `Ölçüm yapılamadı (${m.error}); hız tahmini kurulumdan sonraya kaldı` });
   }
-  d.progress({ stage: "search", message: `Hugging Face'te en çok ${gb(band.max)} modeller aranıyor` });
-  const hf = await d.hfCandidates(band, r.modelMemoryBytes);
+  d.progress({ stage: "search", message: `Hugging Face'te ${ctx} token bağlamla birlikte en çok ${gb(band.max)} tutan modeller aranıyor` });
+  const hfList = await d.hfCandidates(band, r.modelMemoryBytes, ctx);
+  const dropped = [...inst.dropped, ...hfList.dropped];
+  if (dropped.length > 0) d.progress({ stage: "search", message: `Yapısı okunamadığı için elenen ${dropped.length} model: ${dropped.join("; ")}` });
   const seen = new Set(installed.map((c) => c.id));
-  const all = [...installed, ...hf.filter((c) => !seen.has(c.id))];
+  const all = [...installed, ...hfList.candidates.filter((c) => !seen.has(c.id))];
   if (all.length === 0) throw new Error(`Bu makineye (${r.machine}) uyan aday model bulunamadı`);
-  return { candidates: all.map((c) => ({ ...c, estTps: estimateTps(c, bandwidth) })), bandwidth };
+  return { candidates: all.map((c) => ({ ...c, estTps: estimateTps(c, bandwidth) })), bandwidth, dropped };
 }
 
 async function pullWithProgress(d: AdvisorDeps, model: string): Promise<void> {
@@ -138,7 +152,7 @@ export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
   d.progress({ stage: "resources", message: "Sistem kaynakları okunuyor" });
   const r = await d.readResources();
   d.progress({ stage: "resources", message: `${r.machine}; model belleği ${gb(r.modelMemoryBytes)}${r.estimated ? " (tahmin)" : ""}` });
-  const { candidates } = await gatherCandidates(d, r);
+  const { candidates, dropped } = await gatherCandidates(d, r);
   const pick = pickSelector(candidates);
   if (!pick) throw new Error("Seçimi yapacak model bulunamadı");
   if (pick.needsDownload) {
@@ -152,6 +166,7 @@ export async function runLlmAdvisor(d: AdvisorDeps): Promise<AdvisorResult> {
   await ensureDisk(d, toDownload);
   for (const c of toDownload) await pullWithProgress(d, c.id);
   const v = await verifyModels(d, sel);
-  return { machine: r.machine, selector: pick.candidate.id, assignments: v.assignments, reasons: sel.reasons, models: v.models, warnings: v.warnings };
+  const warnings = dropped.length > 0 ? [`Yapısı okunamadığı için aday olmayan modeller: ${dropped.join("; ")}`, ...v.warnings] : v.warnings;
+  return { machine: r.machine, selector: pick.candidate.id, assignments: v.assignments, reasons: sel.reasons, models: v.models, warnings };
 }
 

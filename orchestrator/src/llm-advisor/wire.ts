@@ -10,17 +10,19 @@ import { persistLlmAdvisorState, persistSelectedModels, readLlmAdvisorState, rea
 import { emitChatMessage } from "../ipc.js";
 import { log } from "../logger.js";
 import { globalConfigDir } from "../paths.js";
-import { isLocalModel, magnitudeManager, MODEL_USING_PHASE_KEYS, type PhaseModels } from "../magnitude.js";
+import { getActiveMagnitudeConfig, isLocalModel, MAGNITUDE_DEFAULT_N_CTX, magnitudeManager, MODEL_USING_PHASE_KEYS, type PhaseModels } from "../magnitude.js";
 import {
   getActiveOllamaUrl,
   listOllamaModels,
   ollamaCapabilities,
+  ollamaModelInfo,
   ollamaMeasureSpeed,
   ollamaPull,
   OLLAMA_MODEL_PREFIX,
 } from "../ollama.js";
 import { ZERO_TOOLS_DISALLOWED } from "../tool-policy.js";
 import { hfCandidates } from "./candidates.js";
+import { shapeFromMetadata } from "./memory.js";
 import { readSystemResources } from "./resources.js";
 import { runLlmAdvisor, type AdvisorDeps, type AdvisorProgress, type AdvisorResult } from "./run.js";
 
@@ -37,7 +39,15 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void): Advi
         await new Promise((res) => setTimeout(res, 2000));
       }
     },
-    hfCandidates: (band, mem) => hfCandidates(fetch, band, mem),
+    hfCandidates: (band, mem, ctx) => hfCandidates(fetch, band, mem, ctx),
+    installedShape: async (model) => {
+      const info = await ollamaModelInfo(url(), model);
+      return info ? shapeFromMetadata(info) : null;
+    },
+    contextTokens: () => {
+      const n = getActiveMagnitudeConfig().n_ctx;
+      return n === "auto" ? MAGNITUDE_DEFAULT_N_CTX : n;
+    },
     measureSpeed: async (model) => {
       try {
         await magnitudeManager.ensureLoaded(OLLAMA_MODEL_PREFIX + model);

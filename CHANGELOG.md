@@ -1,5 +1,12 @@
 ## 2026-12-20
 
+- **LLM önerisi: bağlam belleği her model için hesaplanır (Ümit: videodaki KV cache konusu; "Düzelt").** Eskiden her modelin dosyasına sabit 1,5 GB eklenirdi; büyük model ya da uzun bağlam bu payı aşıp belleği taşırabilirdi.
+  - Yazılan: `llm-advisor/memory.ts` (GGUF başlığı okuyucu, katman başına KV hesabı, 0,5 GB çalışma payı), `ollama.ts` `ollamaModelInfo`. `candidates.ts` sabit `CONTEXT_OVERHEAD_BYTES` yerine bunu kullanır.
+  - Kural 15: yeni modül `memory.ts`, kaldırılan `CONTEXT_OVERHEAD_BYTES` sabitinin yerine geçer; aynı sığma hesabının doğru hali. Mevcut modüllerin hiçbiri model yapısını okumuyordu.
+  - Hesap: her katman için KV başı × (anahtar + değer boyu) × token × 2 bayt (Ollama varsayılanı f16). Kayan pencereli katman pencere kadar token tutar (dosyadaki `sliding_window_pattern`; Gemma 2 ve 3 için llama.cpp'deki düzen). Karma modelde (`full_attention_interval`) yalnız tam dikkat katmanları sayılır. Düzen bilinmiyorsa bütün katmanlar tam sayılır (güvenli taraf).
+  - Canlı kanıt (16K bağlam): Qwen2.5 7B 0,88 GB, Gemma 3 12B 1,31 GB, kurulu Gemma 4 12B 0,56 GB, kurulu Qwen 3.5 9B 0,50 GB.
+  - Davranış regresyonu kontrolü (kural 14): kurulu iki model yine aday (Qwen 3.5 9B eskiden 1,5 GB payla sığmıyordu, şimdi sığıyor). Yapısı okunamayan model (ör. giriş isteyen depo) artık elenir ve adı ilerlemede ve sonuç uyarılarında yazılır; eskiden sabit payla aday olurdu.
+
 - **Ayarlar: her grup kendi sekmesinde (Ümit: "ayarlar sayfasındaki her grubu yukardaki sekmeye al").** Modeller sekmesi beşe bölündü: Modeller, Claude, Yerel modeller, Faz modelleri, LLM önerisi.
   - Davranış regresyonu kontrolü (kural 14): seçimlerin hepsi aynı durumda tutulur; "Modelleri Kaydet" model sekmelerinin hepsinde aynı şeyi yazar, sekme değiştirmek seçimi kaybettirmez. LLM önerisi sekmesinde kaydet düğmesi yok, çünkü öneri ayarları kendisi yazar ve düğme eski seçimi geri yazabilirdi. Ollama listesi, Ollama listesini kullanan sekme açılınca istenir.
   - Kural 15: yeni mekanizma yok, yalnız yerleşim.

@@ -36,15 +36,17 @@ fn log_line(msg: &str) {
     }
 }
 
-/// Ayarlardan Ollama adresi (tek kaynak: `phase8_writer.ollama_url`) ve yerel bağlam (`magnitude.n_ctx`).
+/// Ayarlardan Ollama adresi (tek kaynak: `ollama_url`; eski kayıtta `phase8_writer.ollama_url`, orkestratörün
+/// `resolveOllamaUrl` sırasıyla aynı) ve yerel bağlam (`magnitude.n_ctx`).
 pub fn settings_from_json(text: &str) -> (String, u64) {
     let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
-    let url = v
-        .get("phase8_writer")
-        .and_then(|w| w.get("ollama_url"))
-        .and_then(|u| u.as_str())
-        .map(|u| u.trim().trim_end_matches('/').to_string())
-        .filter(|u| !u.is_empty())
+    let clean = |u: Option<&serde_json::Value>| {
+        u.and_then(|u| u.as_str())
+            .map(|u| u.trim().trim_end_matches('/').to_string())
+            .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+    };
+    let url = clean(v.get("ollama_url"))
+        .or_else(|| clean(v.get("phase8_writer").and_then(|w| w.get("ollama_url"))))
         .unwrap_or_else(|| DEFAULT_URL.to_string());
     let ctx = v
         .get("magnitude")
@@ -164,8 +166,14 @@ mod tests {
     fn reads_url_and_context_from_settings() {
         assert_eq!(settings_from_json("{}"), (DEFAULT_URL.to_string(), DEFAULT_CONTEXT));
         assert_eq!(
-            settings_from_json(r#"{"phase8_writer":{"ollama_url":"http://127.0.0.1:11500/"},"magnitude":{"n_ctx":32768}}"#),
+            settings_from_json(r#"{"ollama_url":"http://127.0.0.1:11500/","magnitude":{"n_ctx":32768}}"#),
             ("http://127.0.0.1:11500".to_string(), 32768)
+        );
+        // eski kayıt: adres Faz 8 kod yazarı ayarında; yeni alan önce gelir
+        assert_eq!(settings_from_json(r#"{"phase8_writer":{"ollama_url":"http://127.0.0.1:11600"}}"#).0, "http://127.0.0.1:11600");
+        assert_eq!(
+            settings_from_json(r#"{"ollama_url":"http://127.0.0.1:11500","phase8_writer":{"ollama_url":"http://127.0.0.1:11600"}}"#).0,
+            "http://127.0.0.1:11500"
         );
         // "auto" ya da geçersiz bağlam → varsayılan
         assert_eq!(settings_from_json(r#"{"magnitude":{"n_ctx":"auto"}}"#).1, DEFAULT_CONTEXT);

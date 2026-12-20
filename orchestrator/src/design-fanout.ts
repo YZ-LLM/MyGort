@@ -30,7 +30,6 @@ import { templatePath } from "./phase-registry.js";
 import { log } from "./logger.js";
 import { emitAgentEvent, recordTokenUsage } from "./ipc.js";
 import { withAgentRun } from "./agent-cost-context.js";
-import { traceAgentEvent } from "./agent-trace.js";
 
 interface PerspectiveDef {
   role: SubagentRole;
@@ -268,119 +267,6 @@ export async function runDesignFanout(
     conflicts: parsed.conflicts,
     perspectivesUsed: perspectives.length,
   };
-}
-
-// ───────────────── Layer B: çatışma → gerçek Agent Teams peer-müzakere ─────────────────
-// runDesignFanout conflicts[] döndürdüyse + agent_teams_optin açıksa: abonelik (CLI) modunda
-// GERÇEK Agent Team (CLAUDE_CODE_WORKFLOWS + CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS env, extraEnv ile)
-// çelişen-rol savunucularını peer-müzakereyle uzlaştırır → güncellenmiş design.md. API modunda
-// (gerçek Agent Teams yok) MyGort-simüle cross-critique turu (aynı template, tek-tur muhakeme). İkisi de
-// görünür (sessiz değil); başarısızsa synthesizer'ın provizyon kararı kalır (Faz A davranışı).
-
-const NEGOTIATE_TIMEOUT_MS = 300_000; // takım müzakeresi uzun sürebilir (idle-bazlı)
-
-export interface NegotiateResult {
-  ok: boolean;
-  designMarkdown?: string;
-  mode: "team" | "cross-critique";
-  reason?: string;
-}
-
-export function conflictsToText(conflicts: DesignConflict[]): string {
-  return conflicts
-    .map((c, i) => `${i + 1}. [${c.between || "?"}] ${c.topic}: ${c.summary}`)
-    .join("\n");
-}
-
-export async function negotiateConflicts(
-  config: MyGortConfig,
-  projectRoot: string,
-  designMarkdown: string,
-  conflicts: DesignConflict[],
-): Promise<NegotiateResult> {
-  const backend = backendForRole(config, "main");
-  const mode: NegotiateResult["mode"] = backend === "cli" ? "team" : "cross-critique";
-  if (conflicts.length === 0) return { ok: false, mode, reason: "çatışma yok" };
-
-  let template: string;
-  try {
-    template = await readFile(templatePath("design-negotiate.md"), "utf-8");
-  } catch (err) {
-    return { ok: false, mode, reason: `negotiate template yüklenemedi: ${String(err)}` };
-  }
-  const userMsg =
-    `Current design plan:\n\n${designMarkdown}\n\n---\nUnresolved conflicts to resolve:\n${conflictsToText(conflicts)}`;
-  const synthModel = subagentModelId(config.selected_models, "synthesizer");
-
-  // Ajan Takımı görünürlüğü (mahkeme #7): müzakere tek takım üyesi → withAgentRun ile token kendi koşusuna
-  // yazılır (CLI→runClaudeCli içeride recordTokenUsage; API→aşağıda recordTokenUsage) + started/completed popup'ta.
-  const NEGOTIATE_LABEL = "Agent Teams müzakere";
-  let text: string;
-  try {
-    text = await withAgentRun({ label: NEGOTIATE_LABEL, group: "Tasarım Müzakeresi", phase: 5 }, async () => {
-      // started/completed callback İÇİNDE (perspektif/hipotez desenleriyle tutarlı; mahkeme LOW).
-      emitAgentEvent({ sub: "started", agent_label: NEGOTIATE_LABEL, agent_group: "Tasarım Müzakeresi", phase: 5 });
-      try {
-        if (backend === "cli") {
-          // GERÇEK Agent Teams (abonelik): lead, çelişen-rol savunucularından kısa-ömürlü takım kurar
-          // (env flag'leri extraEnv ile), peer müzakereyle uzlaşır, güncellenmiş design_plan döner.
-          const res = await runClaudeCli({
-            systemPrompt: template,
-            userMessage: userMsg,
-            modelId: synthModel,
-            cwd: projectRoot,
-            disallowedTools: [...SUBAGENT_SPAWN_TOOLS, "Write", "Edit", "Bash(rm *)", "Bash(git push *)"], // salt-okunur akıl-yürütme: alt-ajan + yazma + yıkıcı Bash yasak
-            extraEnv: { CLAUDE_CODE_WORKFLOWS: "1", CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1" },
-            timeoutMs: NEGOTIATE_TIMEOUT_MS,
-          });
-          if (!res.ok) throw new Error(res.error ?? "takım müzakeresi başarısız");
-          const t = res.text.trim();
-          // Tam iz: gerçek Agent Teams peer-müzakeresi (kör nokta kalmasın) — çelişki sayısı + uzlaşı çıktısı.
-          void traceAgentEvent({
-            ts: Date.now(),
-            agent_label: NEGOTIATE_LABEL,
-            sub: "output",
-            text: `conflicts=${conflicts.length} → ${t.slice(0, 1500)}`,
-          });
-          return t;
-        }
-        // API (gerçek Agent Teams YOK): MyGort-simüle cross-critique — synthesizer çelişkileri tek-tur
-        // muhakemeyle (her iki tarafı steel-man) çözer. Aynı template; "teams yoksa kendin akıl yürüt" der.
-        const { client, model: apiSynthModel } = resolveLlmClient(config, "main", config.api_keys.main, synthModel);
-        const response = await client.messages.create({
-          model: apiSynthModel,
-          max_tokens: SYNTH_MAX_TOKENS,
-          system: template,
-          messages: [{ role: "user", content: userMsg }],
-        });
-        recordTokenUsage({
-          input_tokens: response.usage.input_tokens,
-          output_tokens: response.usage.output_tokens,
-          cache_read_input_tokens: response.usage.cache_read_input_tokens ?? 0,
-          cache_creation_input_tokens: response.usage.cache_creation_input_tokens ?? 0,
-          model: apiSynthModel,
-        });
-        return response.content
-          .filter((c): c is Anthropic.TextBlock => c.type === "text")
-          .map((c) => c.text)
-          .join("")
-          .trim();
-      } finally {
-        emitAgentEvent({ sub: "completed", agent_label: NEGOTIATE_LABEL });
-      }
-    });
-  } catch (err) {
-    return { ok: false, mode, reason: String((err as Error)?.message ?? err) };
-  }
-
-  const parsed = parseDesignPlan(text);
-  if (!parsed) return { ok: false, mode, reason: "müzakere geçerli design_plan döndürmedi" };
-  try {
-    await writeFile(join(projectRoot, ".mygort", "design.md"), parsed.designMarkdown + "\n", "utf-8");
-  } catch (err) {
-    return { ok: false, mode, reason: `design.md güncellenemedi: ${String(err)}` };
-  }
-  return { ok: true, designMarkdown: parsed.designMarkdown, mode };
 }
 
 // ───────────────── Faz 0 (FIX): çok-perspektifli kök-neden hipotez fan-out ─────────────────

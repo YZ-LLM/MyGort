@@ -22,7 +22,6 @@ import { globalConfigDir } from "./paths.js";
 import { modelForTier, selectModelForTask, type WorkTier } from "./model-catalog.js";
 import {
   DEFAULT_MAGNITUDE_CONFIG,
-  MAGNITUDE_DEFAULT_URL,
   MAGNITUDE_TEAM_MODELS,
   MODEL_USING_PHASE_KEYS,
   resolveMagnitudeConfig,
@@ -31,7 +30,7 @@ import {
   type ModelUsingPhaseKey,
   type PhaseModels,
 } from "./magnitude.js";
-import { setActiveOllamaUrl } from "./ollama.js";
+import { OLLAMA_DEFAULT_URL, setActiveOllamaUrl } from "./ollama.js";
 
 export interface ClaudeCodeFlags {
   /**
@@ -77,17 +76,6 @@ export interface ClaudeCodeFlags {
    * (tweak hariç). Settings'ten seçilir.
    */
   design_workflow?: "off" | "create-only" | "always";
-  /**
-   * v15.13 (Layer B): Faz 5 tasarım çatışmalarını GERÇEK Agent Teams peer-müzakeresiyle çöz.
-   * false (default): synthesizer'ın provizyon kararı kullanılır (Faz A davranışı korunur). true:
-   * design_workflow açık + conflicts[] varsa → abonelik (CLI) modunda kısa-ömürlü Agent Team
-   * (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS) çelişkileri müzakere eder; API modunda MyGort-simüle
-   * cross-critique turu. ~2.5-5x token → opt-in.
-   * v15.13 (Faz 0): AYRICA debug hipotez fan-out'unu açar — Faz 0 D1'den önce 3 mercekten
-   * (state/async/integration) paralel kök-neden hipotezi üretilir + D1'e rehber verilir (tünel-
-   * görüşünü önler). Yani "gerçek çok-ajanlı derinlik" umbrella flag'i: tasarım müzakeresi + debug.
-   */
-  agent_teams_optin?: boolean;
   /**
    * v15.14 (F2): Prompt cache ömrü. "5m" (default): mevcut davranış (Anthropic
    * varsayılanı). "1h": uzun pipeline koşularında cache-hit'i artırır → maliyet
@@ -284,79 +272,16 @@ export function isTurkishMode(config: { features?: { turkish?: boolean } } | nul
 }
 
 /**
- * Prompt 233 (Ümit'in isteği, 2026-12-11): Faz 8'de proje kodunu kim yazar. "remote" (varsayılan): bugünkü uzak ajan, davranış
- * aynen. "ollama": düz Faz 8 yazımında planın üretim dosyalarını Ayarlar'dan seçilen yerel Ollama modeli yazar; testler, hata
- * analizi, test güçlendirme, düşman testi ve bütün düzeltmeler uzak modelde kalır. Model adı hiçbir yere sabit yazılmaz: Ollama'nın
- * kendi listesinden seçilir. Çağrı ayarlarının varsayılanları Ümit'in ölçtüğü değerlerdir.
+ * Ümit 2026-12-20: Ollama sunucusunun adresi (tek kaynak: `ollama_url`). Eski kayıtlarda adres Faz 8 kod yazarı ayarındaydı
+ * (`phase8_writer.ollama_url`, yazar 2026-12-20'de kaldırıldı); yeni alan yoksa oradan okunur ve ilk kayıtta yeni alana taşınır.
  */
-export type Phase8WriterKind = "remote" | "ollama" | "magnitude";
-
-export interface Phase8WriterConfig {
-  kind: Phase8WriterKind;
-  /** Ollama sunucusunun adresi (sonunda `/` yok). */
-  ollama_url: string;
-  /** Ollama'nın listesinden seçilen model adı; boş = seçilmedi. */
-  ollama_model: string;
-  /** Bağlam penceresi (Ollama `num_ctx`). */
-  num_ctx: number;
-  /** Cevap sınırı (Ollama `num_predict`). */
-  num_predict: number;
-  /** İlk denemenin sıcaklığı (Ollama `temperature`). */
-  temperature: number;
-  /** Bir çağrının girdi sınırı (token); her çağrıdan önce ölçülür, yeniden denemeler dahil. */
-  input_limit: number;
-  /** Ümit 2026-12-19: "magnitude" seçilirse Magnitude sunucusunun adresi (sonunda `/` yok). */
-  magnitude_url: string;
-  /** "magnitude" seçilirse Magnitude model kimliği (varsayılan gemma 4 12B coder v1). */
-  magnitude_model: string;
-}
-
-export const DEFAULT_PHASE8_WRITER: Phase8WriterConfig = {
-  kind: "remote",
-  ollama_url: "http://127.0.0.1:11434",
-  ollama_model: "",
-  num_ctx: 24576,
-  num_predict: 20000,
-  temperature: 0,
-  input_limit: 12000,
-  magnitude_url: MAGNITUDE_DEFAULT_URL,
-  magnitude_model: MAGNITUDE_TEAM_MODELS.CODER_V1,
-};
-
-const positiveInt = (x: unknown, dflt: number): number => (typeof x === "number" && Number.isInteger(x) && x > 0 ? x : dflt);
-
-/**
- * SAF: ayar dosyasındaki (kısmi, belki bozuk) Faz 8 yazar kaydını varsayılanlarla birleştirir. Geçersiz alan varsayılanına döner
- * (sessiz değil: Ayarlar ekranı kaydedilen değeri geri gösterir). Adres `http://` ya da `https://` ile başlamalı.
- */
-export function resolvePhase8Writer(raw: unknown): Phase8WriterConfig {
-  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const d = DEFAULT_PHASE8_WRITER;
-  const url = typeof r.ollama_url === "string" ? r.ollama_url.trim().replace(/\/+$/, "") : "";
-  const magUrl = typeof r.magnitude_url === "string" ? r.magnitude_url.trim().replace(/\/+$/, "") : "";
-  const magModel = typeof r.magnitude_model === "string" ? r.magnitude_model.trim() : "";
-  const temp = r.temperature;
-  return {
-    kind: r.kind === "ollama" || r.kind === "magnitude" ? r.kind : "remote",
-    ollama_url: /^https?:\/\/\S+$/.test(url) ? url : d.ollama_url,
-    ollama_model: typeof r.ollama_model === "string" ? r.ollama_model.trim() : d.ollama_model,
-    num_ctx: positiveInt(r.num_ctx, d.num_ctx),
-    num_predict: positiveInt(r.num_predict, d.num_predict),
-    temperature: typeof temp === "number" && Number.isFinite(temp) && temp >= 0 && temp <= 2 ? temp : d.temperature,
-    input_limit: positiveInt(r.input_limit, d.input_limit),
-    magnitude_url: /^https?:\/\/\S+$/.test(magUrl) ? magUrl : d.magnitude_url,
-    magnitude_model: magModel || d.magnitude_model,
-  };
-}
-
-/** Etkin Faz 8 yazar ayarı. Alanı taşımayan yapılandırma (testler, eski çağıranlar) bugünkü uzak yazardadır. */
-export function phase8WriterOf(config: { phase8_writer?: Phase8WriterConfig } | null | undefined): Phase8WriterConfig {
-  return config?.phase8_writer ?? DEFAULT_PHASE8_WRITER;
-}
-
-/** Yerel yazar seçili mi: bilgisayardaki Ollama ya da Magnitude modeli (ikisi de yerel yazım yolunu kullanır). */
-export function isLocalWriterSelected(config: { phase8_writer?: Phase8WriterConfig } | null | undefined): boolean {
-  return phase8WriterOf(config).kind !== "remote";
+export function resolveOllamaUrl(file: { ollama_url?: unknown; phase8_writer?: unknown }): string {
+  const legacy = file.phase8_writer && typeof file.phase8_writer === "object" ? (file.phase8_writer as Record<string, unknown>).ollama_url : undefined;
+  for (const raw of [file.ollama_url, legacy]) {
+    const url = typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
+    if (/^https?:\/\/\S+$/.test(url)) return url;
+  }
+  return OLLAMA_DEFAULT_URL;
 }
 
 const DEFAULT_FEATURES: FeatureFlags = {
@@ -427,8 +352,8 @@ export interface MyGortConfig {
   };
   /** YZLLM 2026-06-13: kullanıcının kalıcı reddettiği model-upgrade id'leri (bir kez sor, "hayır"ı hatırla). */
   declined_model_upgrades: string[];
-  /** Prompt 233: Faz 8 kod yazarı (yoksa bugünkü uzak yazar; okuyucu `phase8WriterOf`). */
-  phase8_writer?: Phase8WriterConfig;
+  /** Ollama sunucusunun adresi (sonunda `/` yok). */
+  ollama_url: string;
   /** Magnitude lokal sunucu ayarları (URL, n_ctx, faz geçişinde unload). */
   magnitude?: MagnitudeConfig;
 }
@@ -444,8 +369,6 @@ const DEFAULT_FLAGS: ClaudeCodeFlags = {
   // v15.13: tasarım fan-out'u default KAPALI (opt-in, geriye uyum). Settings'te
   // "create-only" / "always" ile açılır.
   design_workflow: "off",
-  // v15.13 (Layer B): çatışma → gerçek Agent Teams müzakeresi default KAPALI (opt-in, maliyet).
-  agent_teams_optin: false,
   // v15.14 (F2): prompt cache ömrü default 5dk (mevcut davranış; geriye uyum). "1h" opt-in.
   cache_ttl: "5m",
   // v15.15: pre-hoc kör-nokta merceği — açık ama gate'li (yalnız consequential + geri-dönülemez;
@@ -487,8 +410,10 @@ export interface ConfigFile {
   /** YZLLM 2026-06-13: kullanıcının "Hayır, kalsın" dediği model-upgrade id'leri — KALICI
    *  (eskiden bellek-içiydi → her oturum tekrar soruyordu = "kafasına göre seçiyor" hissi). */
   declined_model_upgrades?: string[];
-  /** Prompt 233: Faz 8 kod yazarı (kısmi kayıt; `resolvePhase8Writer` varsayılanlarla birleştirir). */
-  phase8_writer?: Partial<Phase8WriterConfig>;
+  /** Ollama sunucusunun adresi. */
+  ollama_url?: string;
+  /** Eski kayıt (Faz 8 kod yazarı, kaldırıldı): yalnız `ollama_url` taşıması için okunur, ilk kayıtta silinir. */
+  phase8_writer?: { ollama_url?: string };
   /** Magnitude lokal sunucu ayarları. */
   magnitude?: Partial<MagnitudeConfig>;
   /** Ümit 2026-12-20: LLM önerisi en son ne zaman tamamlandı (ilk açılışta kendiliğinden koşmasın diye). */
@@ -934,10 +859,9 @@ export async function loadConfig(): Promise<MyGortConfig> {
     claude_code_flags: {
       ...DEFAULT_FLAGS,
       ...withoutRemovedFlags(fileConfig.claude_code_flags),
-      // SABİT (YZLLM 2026-06-22): bu 2 ayar kullanıcı-değiştirilemez (Settings'ten kaldırıldı) → her
-      // config-yüklemede ZORLANIR (kayıtlı değer EZİLİR). create-only tasarım paneli; Agent Teams kapalı.
+      // SABİT (YZLLM 2026-06-22): kullanıcı değiştiremez (Settings'ten kaldırıldı) → her config yüklemede ZORLANIR
+      // (kayıtlı değer EZİLİR): create-only tasarım paneli. (Agent Teams 2026-12-20'de tamamen kaldırıldı.)
       design_workflow: "create-only",
-      agent_teams_optin: false,
     },
     agent_backends: resolveAgentBackends(fileConfig),
     features: { ...DEFAULT_FEATURES, ...(fileConfig.features ?? {}) },
@@ -945,11 +869,11 @@ export async function loadConfig(): Promise<MyGortConfig> {
     declined_model_upgrades: Array.isArray(fileConfig.declined_model_upgrades)
       ? fileConfig.declined_model_upgrades.filter((m): m is string => typeof m === "string")
       : [],
-    phase8_writer: (() => {
-      const w = resolvePhase8Writer(fileConfig.phase8_writer);
-      // Ümit 2026-12-20: Ollama adresinin tek kaynağı bu ayar; tek yuva yöneticisi ve Ollama istemcisi buradan okur.
-      setActiveOllamaUrl(w.ollama_url);
-      return w;
+    ollama_url: (() => {
+      const url = resolveOllamaUrl(fileConfig);
+      // Ollama adresinin tek kaynağı bu ayar; tek yuva yöneticisi ve Ollama istemcisi buradan okur.
+      setActiveOllamaUrl(url);
+      return url;
     })(),
     magnitude: (() => {
       const m = resolveMagnitudeConfig(fileConfig.magnitude);
@@ -1105,8 +1029,13 @@ export async function persistClaudeCodeFlags(
  */
 function withoutRemovedFlags(flags: Partial<ClaudeCodeFlags> | undefined): Partial<ClaudeCodeFlags> {
   if (!flags) return {};
-  const { multi_agent_selection: _removed, ...rest } = flags as Partial<ClaudeCodeFlags> & { multi_agent_selection?: unknown };
+  // Kaldırılan bayraklar eski kayıtlarda kalabilir; okumada atılır (Agent Teams: 2026-12-20).
+  const { multi_agent_selection: _removed, agent_teams_optin: _teams, ...rest } = flags as Partial<ClaudeCodeFlags> & {
+    multi_agent_selection?: unknown;
+    agent_teams_optin?: unknown;
+  };
   void _removed;
+  void _teams;
   return rest;
 }
 
@@ -1118,7 +1047,6 @@ export async function readClaudeCodeFlags(): Promise<ClaudeCodeFlags> {
     ...withoutRemovedFlags(file.claude_code_flags),
     // SABİT (YZLLM 2026-06-22): kullanıcı-değiştirilemez (Settings'ten kaldırıldı) — kayıtlı değer EZİLİR.
     design_workflow: "create-only",
-    agent_teams_optin: false,
   };
 }
 
@@ -1144,23 +1072,21 @@ export async function readFeatures(): Promise<FeatureFlags> {
   return { ...DEFAULT_FEATURES, ...(file.features ?? {}) };
 }
 
-/**
- * Prompt 233: Faz 8 kod yazarı ayarını config.json'a yazar (kayıtlı değerle birleştirir, `resolvePhase8Writer` ile düzeltir)
- * ve kaydedilen değeri döner (Ayarlar ekranı onu geri gösterir).
- */
-export async function persistPhase8Writer(patch: Partial<Phase8WriterConfig>): Promise<Phase8WriterConfig> {
+/** Ollama adresini kaydeder (geçersizse görünür hata); eski `phase8_writer` kaydı silinir. Kaydedilen adresi döner. */
+export async function persistOllamaUrl(url: string): Promise<string> {
+  const clean = url.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\/\S+$/.test(clean)) throw new Error(`Ollama adresi http:// ya da https:// ile başlamalı: ${url}`);
   await fs.mkdir(configDir(), { recursive: true, mode: 0o700 });
-  const existing = await loadConfigFile();
-  const next = resolvePhase8Writer({ ...(existing.phase8_writer ?? {}), ...patch });
-  const raw = JSON.stringify({ ...existing, phase8_writer: next }, null, 2) + "\n";
+  const { phase8_writer: _legacy, ...existing } = await loadConfigFile();
+  const raw = JSON.stringify({ ...existing, ollama_url: clean }, null, 2) + "\n";
   await fs.writeFile(configPath(), raw, { encoding: "utf-8", mode: 0o600 });
-  setActiveOllamaUrl(next.ollama_url);
-  return next;
+  setActiveOllamaUrl(clean);
+  return clean;
 }
 
-/** Prompt 233: kayıtlı Faz 8 kod yazarı ayarı (yoksa varsayılan: bugünkü uzak yazar). */
-export async function readPhase8Writer(): Promise<Phase8WriterConfig> {
-  return resolvePhase8Writer((await loadConfigFile()).phase8_writer);
+/** Kayıtlı Ollama adresi. */
+export async function readOllamaUrl(): Promise<string> {
+  return resolveOllamaUrl(await loadConfigFile());
 }
 
 /**

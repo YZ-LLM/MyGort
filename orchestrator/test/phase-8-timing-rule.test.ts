@@ -36,7 +36,6 @@ describe("prompt 231 · 1. yeni testler süre eşiğine dayanmaz", () => {
       DEV_COMMAND: templateDevCommand("node-npm", "npm run dev"),
       NO_WALL_CLOCK_TEST_RULE,
       // Prompt 233: yerel yazarın koşullu talimatı; yerel yazım kapalıyken boş (şablon bugünkü metin).
-      LOCAL_WRITER_RULE: "",
       // Prompt 238: susturma yasağı tek kaynaktan.
       RULE_SUPPRESSION_BAN,
     });

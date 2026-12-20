@@ -16,7 +16,7 @@ import {
   hasUsableKeysAfterMerge,
   persistAgentBackends,
   persistFeatures,
-  persistPhase8Writer,
+  persistOllamaUrl,
   persistSelectedModels,
   persistDeclinedModelUpgrade,
   readAgentBackends,
@@ -27,13 +27,12 @@ import {
   persistMagnitudeConfig,
   readFeatures,
   readMagnitudeConfig,
-  readPhase8Writer,
+  readOllamaUrl,
   readSelectedModels,
   orchestratorModelId,
   type AgentBackends,
   type ApiKeys,
   type ClaudeCodeFlags,
-  type Phase8WriterConfig,
   type SelectedModels,
 } from "./config.js";
 import { listOllamaModels } from "./ollama.js";
@@ -43,7 +42,6 @@ import {
   magnitudeManager,
   type MagnitudeConfig,
 } from "./magnitude.js";
-import { heatGuardStatus, type HeatGuardStatus } from "./heat-guard.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
 import { readSpecForGate, saveApprovedSpec, verifyApprovedSpec } from "./phase-artifacts.js";
@@ -4682,7 +4680,6 @@ async function handleSaveSelectedModels(
     effort?: string;
     backends?: Partial<AgentBackends>;
     design_workflow?: ClaudeCodeFlags["design_workflow"];
-    agent_teams_optin?: boolean;
     cache_ttl?: ClaudeCodeFlags["cache_ttl"];
     /** Prompt 213: sınıf başına efor (güçlü, dengeli); boş metin o sınıfı temizler, geçersiz değer yazılmaz. */
     tier_effort?: Partial<Record<"strong" | "balanced", string>>;
@@ -4697,10 +4694,10 @@ async function handleSaveSelectedModels(
     return;
   }
   try {
-    // v15.13: tasarım flag'lerini (design_workflow/agent_teams_optin) modellerden ayır;
+    // v15.13: tasarım flag'ini (design_workflow) modellerden ayır;
     // gerisi (translator/main/orchestrator/model_tiers) selected_models'e gider.
     // Eski arayüzden `multi_agent_selection` gelirse ayıklanır ve yok sayılır (Çoklu Ajan Seçimi kaldırıldı, 2026-11-28).
-    const { effort, backends, design_workflow, agent_teams_optin, cache_ttl, tier_effort, ...rest } = payload;
+    const { effort, backends, design_workflow, cache_ttl, tier_effort, ...rest } = payload;
     // Prompt 219: sınıf ultracode anahtarı da modellerden ayrılır (selected_models'e yazılmaz).
     const { multi_agent_selection: _droppedMultiAgent, tier_ultracode, ...sel } = rest as typeof rest & {
       multi_agent_selection?: unknown;
@@ -4726,9 +4723,6 @@ async function handleSaveSelectedModels(
     }
     if (design_workflow === "off" || design_workflow === "create-only" || design_workflow === "always") {
       flagsPatch.design_workflow = design_workflow;
-    }
-    if (typeof agent_teams_optin === "boolean") {
-      flagsPatch.agent_teams_optin = agent_teams_optin;
     }
     if (cache_ttl === "5m" || cache_ttl === "1h") {
       flagsPatch.cache_ttl = cache_ttl;
@@ -4837,45 +4831,29 @@ async function handleSaveFeatures(
   }
 }
 
-/**
- * Prompt 233: Faz 8 kod yazarı ayarı (Ayarlar → Özellikler). Kayıttan sonra çalışma anı yapılandırması yeniden yüklenir; yeni
- * değer arayüze geri gönderilir ve sohbette tek satır görünür (hangi yazar seçili).
- */
-async function handleSavePhase8Writer(patch: Partial<Phase8WriterConfig>): Promise<void> {
+/** Ümit 2026-12-20: Ollama adresi (Ayarlar → Modeller → yerel modeller). Kayıttan sonra çalışma anı yapılandırması yenilenir. */
+async function handleSaveOllamaUrl(url: string): Promise<void> {
   try {
-    const saved = await persistPhase8Writer(patch);
+    const saved = await persistOllamaUrl(url);
     try {
       runtime.config = await loadConfig();
       applyConfigDerivedSettings(runtime.config);
     } catch (err) {
-      log.warn("orchestrator", "config reload after save_phase8_writer failed", err);
+      log.warn("orchestrator", "config reload after save_ollama_url failed", err);
     }
-    emit("phase8_writer_value", await phase8WriterValue(saved));
-    emitChatMessage(
-      "system",
-      saved.kind === "ollama"
-        ? `🖥️ Faz 8 kod yazarı: yerel Ollama modeli${saved.ollama_model ? ` ${saved.ollama_model}` : " (model seçilmedi — Faz 8 uzak yazarla sürer)"} (${saved.ollama_url}).`
-        : saved.kind === "magnitude"
-          ? `🖥️ Faz 8 kod yazarı: bilgisayardaki Magnitude modeli ${saved.magnitude_model} (${saved.magnitude_url}).`
-          : "🖥️ Faz 8 kod yazarı: uzak model (bugünkü yazar).",
-    );
+    emit("ollama_url_value", { url: saved });
   } catch (err) {
-    log.error("orchestrator", "save_phase8_writer failed", err);
-    emitError("Faz 8 kod yazarı ayarı kaydedilemedi", String(err));
+    log.error("orchestrator", "save_ollama_url failed", err);
+    emitError("Ollama adresi kaydedilemedi", String(err));
   }
 }
 
-/** Prompt 234: ayar değeri; ısı bekçisinin durumu YALNIZ yerel yazar seçiliyse okunur (değilse süreç denetimi yok). */
-async function phase8WriterValue(writer: Phase8WriterConfig): Promise<{ writer: Phase8WriterConfig; heat_guard?: HeatGuardStatus }> {
-  return writer.kind === "ollama" ? { writer, heat_guard: await heatGuardStatus() } : { writer };
-}
-
-async function handleReadPhase8Writer(): Promise<void> {
+async function handleReadOllamaUrl(): Promise<void> {
   try {
-    emit("phase8_writer_value", await phase8WriterValue(await readPhase8Writer()));
+    emit("ollama_url_value", { url: await readOllamaUrl() });
   } catch (err) {
-    log.warn("orchestrator", "read_phase8_writer failed", err);
-    emitError("Faz 8 kod yazarı ayarı okunamadı", String(err));
+    log.warn("orchestrator", "read_ollama_url failed", err);
+    emitError("Ollama adresi okunamadı", String(err));
   }
 }
 
@@ -5000,7 +4978,6 @@ async function handleReadSelectedModels(): Promise<void> {
       model_tiers: sel?.model_tiers,
       plan_model: sel?.plan_model,
       design_workflow: flags.design_workflow ?? "off",
-      agent_teams_optin: flags.agent_teams_optin ?? false,
       cache_ttl: flags.cache_ttl ?? "5m",
       phase_models: sel?.phase_models ?? {},
       magnitude,
@@ -14988,12 +14965,12 @@ ipcRouter.register("save_features", async (data: unknown) => {
 ipcRouter.register("read_features", async () => {
   await handleReadFeatures();
 });
-// Prompt 233: Faz 8 kod yazarı ayarı ve Ollama'nın model listesi (model adı hiçbir yere sabit yazılmaz).
-ipcRouter.register("read_phase8_writer", async () => {
-  await handleReadPhase8Writer();
+// Ollama adresi ve Ollama'nın model listesi (model adı hiçbir yere sabit yazılmaz).
+ipcRouter.register("read_ollama_url", async () => {
+  await handleReadOllamaUrl();
 });
-ipcRouter.register("save_phase8_writer", async (data: unknown) => {
-  await handleSavePhase8Writer((data ?? {}) as Partial<Phase8WriterConfig>);
+ipcRouter.register("save_ollama_url", async (data: unknown) => {
+  await handleSaveOllamaUrl(String((data as { url?: unknown } | undefined)?.url ?? ""));
 });
 ipcRouter.register("list_ollama_models", async (data: unknown) => {
   const url = String((data as { url?: unknown } | undefined)?.url ?? "").trim().replace(/\/+$/, "");

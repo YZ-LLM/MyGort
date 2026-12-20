@@ -100,49 +100,6 @@ const writer = {
 };
 const noop = () => {};
 
-describe("Faz 8 kod yazarı Magnitude listesi: yalnız canlı", () => {
-  it("Magnitude'a ulaşılamıyorsa hiçbir sabit model gösterilmez", async () => {
-    const html = await render("../../src/components/Phase8WriterSettings.tsx", "Phase8WriterSettings", {
-      value: { ...writer, magnitude_model: "" },
-      models: null,
-      onSave: noop,
-      onListModels: noop,
-      magnitudeModels: { ok: false, url: "http://127.0.0.1:10100", models: [], status: {}, error: "fetch failed" },
-    });
-    for (const id of TEAM_IDS) expect(html).not.toContain(id);
-    expect(html).toContain("(model bulunamadı)");
-    expect(html).toContain("Magnitude&#x27;a ulaşılamadı");
-    expect(html).toContain("Modelleri yenile");
-  });
-
-  it("canlı liste gelince yalnız canlı modeller; kayıtlı ama listede olmayan tek değer işaretlenir", async () => {
-    const live = await render("../../src/components/Phase8WriterSettings.tsx", "Phase8WriterSettings", {
-      value: writer,
-      models: null,
-      onSave: noop,
-      onListModels: noop,
-      magnitudeModels: { ok: true, url: "http://127.0.0.1:10100", models: [{ id: "hf:x/live-only.gguf", name: "live only" }], status: {} },
-    });
-    expect(live).toContain("hf:x/live-only.gguf");
-    for (const id of TEAM_IDS) expect(live).not.toContain(id);
-
-    const saved = await render("../../src/components/Phase8WriterSettings.tsx", "Phase8WriterSettings", {
-      value: { ...writer, magnitude_model: "hf:saved/old-model.gguf" },
-      models: null,
-      onSave: noop,
-      onListModels: noop,
-      magnitudeModels: { ok: false, url: "http://127.0.0.1:10100", models: [], status: {}, error: "fetch failed" },
-    });
-    expect(saved).toContain("old-model (listede görülmedi)");
-    for (const id of TEAM_IDS) expect(saved).not.toContain(id);
-  });
-
-  it("kaynak: Faz 8 paneli sabit takım kataloğunu kullanmaz", () => {
-    const src = readFileSync(new URL("../../src/components/Phase8WriterSettings.tsx", import.meta.url), "utf-8");
-    expect(src).not.toContain("MAGNITUDE_TEAM");
-  });
-});
-
 describe("Ayarlar → Modeller Magnitude grubu: yalnız canlı", () => {
   it("ulaşılamıyorsa seçenek yok; canlıysa yalnız canlı; kayıtlı eksik değer işaretli", async () => {
     const down = await render("../../src/components/MagnitudeSettings.tsx", "MagnitudeOptGroup", {

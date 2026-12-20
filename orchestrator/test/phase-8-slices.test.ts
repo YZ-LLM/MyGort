@@ -123,11 +123,10 @@ describe("phase8Slices — bölmeyi kod yapar", () => {
 });
 
 describe("saf parçalar", () => {
-  it("dilim yolu kapalıysa neden: iş parçası, yerel yazar, plan yok, tek dilim, hepsi bitti", () => {
-    const on = { isPiece: false, localSelected: false, planPresent: true, slices: 3, pending: 2 };
+  it("dilim yolu kapalıysa neden: iş parçası, plan yok, tek dilim, hepsi bitti", () => {
+    const on = { isPiece: false, planPresent: true, slices: 3, pending: 2 };
     expect(sliceOffReason(on)).toBeNull();
     expect(sliceOffReason({ ...on, isPiece: true })).toContain("iş parçası");
-    expect(sliceOffReason({ ...on, localSelected: true })).toContain("yerel yazar");
     expect(sliceOffReason({ ...on, planPresent: false })).toBe("mühürlü yapı planı yok");
     expect(sliceOffReason({ ...on, slices: 1 })).toBe("planda 1 dilim çıktı");
     expect(sliceOffReason({ ...on, pending: 0 })).toContain("bütün dilimler bu yinelemede bitti");
@@ -177,7 +176,7 @@ type SliceCtl = {
     opts: unknown,
     notes: { first: string; every: string },
   ): Promise<boolean>;
-  sliceDecision(localSelected: boolean): Promise<unknown>;
+  sliceDecision(): Promise<unknown>;
   lastFailReason?: string;
   lastFailEscalatable?: boolean;
 };
@@ -309,14 +308,14 @@ describe("runSlices — döngüyü MyGort yürütür", () => {
 describe("plan yokken bugünkü yol", () => {
   it("mühürlü plan yok → dilim kapalı, nedeni denetim satırında; sohbete satır yok", async () => {
     const c = controller();
-    expect(await c.sliceDecision(false)).toBeNull();
+    expect(await c.sliceDecision()).toBeNull();
     const off = (await readAuditLog(dir)).filter((e) => e.event === PHASE8_SLICE_OFF_EVENT);
     expect(off.map((e) => e.detail)).toEqual(['reason="mühürlü yapı planı yok"']);
     expect(h.chat).toEqual([]);
   });
   it("kaynak: düzeltme kipinde dilim yolu sorulmaz; kapalıyken tek oturum dalı birebir; kapılar dilimlerden sonra", () => {
     const p8 = codeText(readFileSync(new URL("../src/phase-8.ts", import.meta.url), "utf-8"));
-    expect(p8).toContain("const slicing = this.isFixMode ? null : await this.sliceDecision(local !== null);");
+    expect(p8).toContain("const slicing = this.isFixMode ? null : await this.sliceDecision();");
     expect(p8).toContain('} else { const outcome = await this.base.run(); if (!(await this.settleCodegen(outcome))) return "fail"; }');
     expect(p8).toContain("if (!this.isFixMode && !slicing) {");
     expect(p8.indexOf("const ok = await this.runSlices(slicing, backendOpts, {")).toBeLessThan(p8.indexOf("await this.runIntegrityAnchor();"));

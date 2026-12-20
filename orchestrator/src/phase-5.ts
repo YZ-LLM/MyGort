@@ -29,7 +29,7 @@ import { verifyApprovedSpec } from "./phase-artifacts.js";
 import { createCodegenBackend, type CodegenBackend } from "./codegen/backend.js";
 import { cspFixHints, scanCspViolations, ensureCspMeta } from "./csp-compliance.js";
 import { runVisualDesignAgent } from "./visual-design-agent.js";
-import { runDesignFanout, negotiateConflicts } from "./design-fanout.js";
+import { runDesignFanout } from "./design-fanout.js";
 import { designPanelDecision, designSynthesizedInCurrentIteration } from "./design-panel-gate.js";
 import { changedFilesVsSnapshot, copySourceTree, readSnapshotFile, snapshotAttemptStart, disarmRollback, type FixSnapshot } from "./fix-snapshot.js";
 import { escalatedModelEffort } from "./escalation.js";
@@ -742,51 +742,10 @@ export class Phase5Controller {
             "system",
             `✅ Tasarım paneli tamam (${design.perspectivesUsed}/4 perspektif). \`.mygort/design.md\` yazıldı.`,
           );
-          // Layer B: çatışma + opt-in → GERÇEK Agent Teams (abonelik) / cross-critique (API) müzakere.
-          if (design.conflicts.length > 0 && (this.config.claude_code_flags.agent_teams_optin ?? false)) {
+          if (design.conflicts.length > 0) {
             emitChatMessage(
               "system",
-              `🤝 ${design.conflicts.length} tasarım çatışması müzakereye gidiyor: ${design.conflicts.map((c) => c.topic).join("; ").slice(0, 140)}…`,
-            );
-            emitPhaseRunning("Tasarım çatışmaları müzakere ediliyor");
-            try {
-              const nego = await negotiateConflicts(
-                this.config,
-                this.state.project_root,
-                design.designMarkdown ?? "",
-                design.conflicts,
-              );
-              if (nego.ok) {
-                await appendAudit(this.state.project_root, {
-                  ts: Date.now(),
-                  phase: 5,
-                  event: "ui-design-negotiated",
-                  caller: "mygort-orchestrator",
-                  detail: `mode=${nego.mode} conflicts=${design.conflicts.length}`,
-                });
-                emitChatMessage(
-                  "system",
-                  nego.mode === "team"
-                    ? "✅ Çatışmalar GERÇEK Agent Teams eş müzakeresiyle çözüldü; `.mygort/design.md` güncellendi."
-                    : "✅ Çatışmalar cross-critique turuyla çözüldü (API modu); `.mygort/design.md` güncellendi.",
-                );
-              } else {
-                emitChatMessage(
-                  "system",
-                  `ℹ️ Müzakere uygulanamadı (${nego.reason}) — sentezleyicinin provizyon kararı kullanılıyor.`,
-                );
-              }
-            } catch (err) {
-              log.warn("phase-5", "design negotiate error", err);
-              emitChatMessage(
-                "system",
-                "ℹ️ Müzakere hata verdi — sentezleyicinin provizyon kararı kullanılıyor.",
-              );
-            }
-          } else if (design.conflicts.length > 0) {
-            emitChatMessage(
-              "system",
-              `ℹ️ ${design.conflicts.length} çelişki sentezleyicide provizyon karara bağlandı (gerçek müzakere için: Settings → agent_teams_optin).`,
+              `ℹ️ ${design.conflicts.length} çelişki sentezleyicide provizyon karara bağlandı.`,
             );
           }
         } else {

@@ -5,7 +5,6 @@ import "./App.css";
 import { Splash } from "./components/Splash";
 import { Settings } from "./components/Settings";
 import { useAppMagnitudeState } from "./components/MagnitudeSettings";
-import type { OllamaModelsState } from "./components/Phase8WriterSettings";
 import { useLlmAdvice } from "./components/LlmAdvisorPanel";
 import { GuideModal } from "./components/GuideModal";
 import { CodeModal } from "./components/CodeModal";
@@ -42,7 +41,7 @@ import type {
   MagnitudeConfig,
   PhaseModels,
 } from "./types/events";
-import type { AskqEvent, HeatGuardStatus, Phase8WriterConfig, ReviseNote } from "./types/events";
+import type { AskqEvent, OllamaModelsState, ReviseNote } from "./types/events";
 import { MAX_TASK_AUTO_RETRIES } from "./types/events";
 import { TaskQueuePanel } from "./components/TaskQueuePanel";
 import { TokenTimelinePanel } from "./components/TokenTimelinePanel";
@@ -831,7 +830,7 @@ const SETTINGS_ONLY_EVENTS = new Set<string>([
   "phases_list",
   "needed_phases",
   "features_value",
-  "phase8_writer_value",
+  "ollama_url_value",
   "ollama_models",
   "llm_advice_progress",
   "llm_advice_result",
@@ -974,9 +973,8 @@ function App() {
     parallel_task_batching: false,
     turkish: true,
   });
-  // Prompt 233: Faz 8 kod yazarı ayarı ve Ollama'nın model listesi (read_phase8_writer / list_ollama_models cevapları).
-  const [phase8Writer, setPhase8Writer] = useState<Phase8WriterConfig | null>(null);
-  const [heatGuard, setHeatGuard] = useState<HeatGuardStatus | null>(null);
+  // Ollama adresi ve Ollama'nın model listesi (read_ollama_url / list_ollama_models cevapları).
+  const [ollamaUrl, setOllamaUrl] = useState<string | null>(null);
   const [ollamaModels, setOllamaModels] = useState<OllamaModelsState | null>(null);
   const llmAdvice = useLlmAdvice(() => orch.send({ kind: "run_llm_advisor" }), orch.ready);
   // v15.8 (2026-05-30): Main model efor seçimi (CLI backend için). selected_models event'inden gelir.
@@ -998,7 +996,6 @@ function App() {
   const [currentTierEffort, setCurrentTierEffort] = useState<TierEffortMap>({});
   const [currentTierUltracode, setCurrentTierUltracode] = useState<TierUltracodeMap>({});
   const [currentDesignWorkflow, setCurrentDesignWorkflow] = useState<DesignWorkflowMode | undefined>(undefined);
-  const [currentAgentTeamsOptIn, setCurrentAgentTeamsOptIn] = useState<boolean | undefined>(undefined);
   const [currentCacheTtl, setCurrentCacheTtl] = useState<"5m" | "1h" | undefined>(undefined);
   const mag = useAppMagnitudeState();
   /**
@@ -1047,7 +1044,7 @@ function App() {
           setConfigStatus({ state: "ready" });
           void orch.send({ kind: "read_selected_models" });
           void orch.send({ kind: "read_features" });
-          void orch.send({ kind: "read_phase8_writer" });
+          void orch.send({ kind: "read_ollama_url" });
           // v15.13 (saha 3/5): oto-cevap tercihini (localStorage) backend'e geri yükle.
           void orch.send({ kind: "set_auto_answer", data: { enabled: autoAnswer } });
           // Prompt 242: "hiçbir şey sorma" modu kaldırıldı. Eski sürümden kalan kayıt silinir; açık kaldıysa bir kez söylenir.
@@ -1108,8 +1105,6 @@ function App() {
         setCurrentTierEffort(ev.data.tier_effort ?? {});
         setCurrentTierUltracode(ev.data.tier_ultracode ?? {});
         if (ev.data.design_workflow) setCurrentDesignWorkflow(ev.data.design_workflow);
-        if (typeof ev.data.agent_teams_optin === "boolean")
-          setCurrentAgentTeamsOptIn(ev.data.agent_teams_optin);
         if (ev.data.cache_ttl) setCurrentCacheTtl(ev.data.cache_ttl);
         if (ev.data.phase_models) mag.setCurrentPhaseModels(ev.data.phase_models); if (ev.data.magnitude) mag.setCurrentMagnitude(ev.data.magnitude);
       } else if (ev.kind === "magnitude_models") { mag.setMagnitudeModels(ev.data);
@@ -1125,9 +1120,8 @@ function App() {
           parallel_task_batching: ev.data.features.parallel_task_batching ?? false,
           turkish: ev.data.features.turkish ?? true,
         });
-      } else if (ev.kind === "phase8_writer_value") {
-        setPhase8Writer(ev.data.writer);
-        setHeatGuard(ev.data.heat_guard ?? null);
+      } else if (ev.kind === "ollama_url_value") {
+        setOllamaUrl(ev.data.url);
       } else if (ev.kind === "ollama_models") {
         setOllamaModels(ev.data);
       } else if (llmAdvice.handle(ev)) {
@@ -1184,7 +1178,7 @@ function App() {
     });
   };
 
-  const handleSaveModels = (translator: string, main: string, orchestrator?: string, effort?: string, backends?: AgentBackends, modelTiers?: ModelTiers, designWorkflow?: DesignWorkflowMode, agentTeamsOptIn?: boolean, cacheTtl?: "5m" | "1h",
+  const handleSaveModels = (translator: string, main: string, orchestrator?: string, effort?: string, backends?: AgentBackends, modelTiers?: ModelTiers, designWorkflow?: DesignWorkflowMode, cacheTtl?: "5m" | "1h",
     // Yeni alanlar buraya değil, bu nesnenin İÇİNE eklenir — konumsal liste 10'a dayandı, 11.'si
     // sırası karışabilecek bir tuzak olurdu (YZLLM 2026-08-04).
     opts?: {
@@ -1205,7 +1199,6 @@ function App() {
     if (backends) setCurrentBackends(backends);
     if (modelTiers) setCurrentModelTiers(modelTiers);
     if (designWorkflow) setCurrentDesignWorkflow(designWorkflow);
-    if (typeof agentTeamsOptIn === "boolean") setCurrentAgentTeamsOptIn(agentTeamsOptIn);
     if (cacheTtl) setCurrentCacheTtl(cacheTtl);
     void orch.send({
       kind: "save_settings",
@@ -1217,7 +1210,6 @@ function App() {
         ...(backends ? { backends } : {}),
         ...(modelTiers ? { model_tiers: modelTiers } : {}),
         ...(designWorkflow ? { design_workflow: designWorkflow } : {}),
-        ...(typeof agentTeamsOptIn === "boolean" ? { agent_teams_optin: agentTeamsOptIn } : {}),
         ...(cacheTtl ? { cache_ttl: cacheTtl } : {}),
         // Boş string BİLEREK gönderilir: "— varsayılan —" seçimi açık temizleme sinyalidir.
         ...(typeof opts?.planModel === "string" ? { plan_model: opts.planModel } : {}),
@@ -1559,7 +1551,6 @@ function App() {
       currentTierEffort={currentTierEffort}
       currentTierUltracode={currentTierUltracode}
       currentDesignWorkflow={currentDesignWorkflow}
-      currentAgentTeamsOptIn={currentAgentTeamsOptIn}
       currentCacheTtl={currentCacheTtl}
       currentPhaseModels={mag.currentPhaseModels} currentMagnitude={mag.currentMagnitude} magnitudeModels={mag.magnitudeModels} onListMagnitudeModels={(url) => void orch.send({ kind: "list_magnitude_models", data: { url } })}
       modelsTranslator={modelsTranslator}
@@ -1585,12 +1576,11 @@ function App() {
       onRunContextTrim={() => {
         void orch.send({ kind: "run_context_trim_doctor" });
       }}
-      phase8Writer={phase8Writer}
-      heatGuard={heatGuard}
+      ollamaUrl={ollamaUrl}
       ollamaModels={ollamaModels}
       llmAdvice={llmAdvice.state} onRunLlmAdvisor={llmAdvice.run}
-      onSavePhase8Writer={(w) => {
-        void orch.send({ kind: "save_phase8_writer", data: w });
+      onSaveOllamaUrl={(url) => {
+        void orch.send({ kind: "save_ollama_url", data: { url } });
       }}
       onListOllamaModels={(url) => {
         void orch.send({ kind: "list_ollama_models", data: { url } });

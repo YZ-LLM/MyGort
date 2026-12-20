@@ -1,5 +1,18 @@
 ## 2026-12-20
 
+- **Ayarlar sadeleştirildi: Faz 8 kod yazarı, ısı bekçisi, Agent Teams, takım varsayılanları düğmesi ve iş tanımı kaldırıldı; Ollama adresi kendi kartında; Claude ayarları katlanır grupta; yerel model çağrısı akışla.**
+  - Silinen: `phase-8-local-writer.ts`, `phase-8-magnitude-writer.ts`, `project-rules.ts`, `heat-guard.ts`, testleri, `Phase8WriterSettings.tsx`, şablonlar `project-rules.md`, `structure-plan-job.md`, `design-negotiate.md`; `structure-plan.ts`'teki iş tanımı alanları; `design-fanout.ts`'teki çatışma müzakeresi; Faz 0'daki hipotez dağıtımı dalı; `agent_teams_optin` ayarı.
+  - Kural 15: yeni mekanizma yok. Yeni olan yalnız `ollama_url` ayar alanı; Ollama adresi daha önce `phase8_writer.ollama_url` içindeydi, o ayar kalkınca adres kendi alanına taşındı.
+  - Kalan iz: eski kayıtlardaki `phase8_writer.ollama_url` okunur (orkestratör `resolveOllamaUrl`, Rust `settings_from_json`); adres bir kez kaydedilince eski alan silinir. Eski `agent_teams_optin` değeri okumada atılır.
+  - Davranış regresyonu kontrolü (kural 14):
+    - Faz 8 yazarı: seçenekler uzak, Ollama ve Magnitude idi. Artık Faz 8 her zaman faz ve katman ayarının modeliyle yazar; Faz 8 için yerel model `phase_models` üstünden seçilir (tek yuva onu yönetir). Faz 9'un yazarı bulma kaydı (`PHASE8_WRITER_EVENT`) uzak yazar için yazılmaya devam eder.
+    - Isı bekçisi yalnız yerel yazarla çalışıyordu; o yol kalkınca bekçinin işi de kalmadı.
+    - Agent Teams ayarda zorla kapalıydı (`agent_teams_optin: false` her yüklemede), yani Faz 0 dalı ve Faz 5 müzakeresi hiç koşmuyordu. Faz 5'te çatışma varsa eskisi gibi "sentezleyicide provizyon karara bağlandı" yazılır.
+    - Takım varsayılanları düğmesinin yerini LLM önerisi aldı.
+    - Ollama adresi: Ayarlar → Modeller → Ollama kartı (Kaydet, Yenile, bağlantı durumu). Geçersiz adres görünür hata verir.
+    - Yerel model tek çağrısı (`runMagnitudeSingleShot`) akışla yapılır; yavaş yerel modelde 5 dakikalık başlık zaman aşımı ("Request timed out") artık olmaz.
+  - Düzeltilen açıklamalar: Advisor (mahkeme sözü kalktı), Orkestratör API anahtarı (sohbet özeti, hata analizi, plan modu), Modeller üst yazısı, Sağlayıcı notu (Ollama).
+
 - **LLM önerisi: MyGort makinenin kaynaklarını okur, Hugging Face'te uyan modelleri arar, kurulu en iyi yerel modelle her faza ve role model seçer, modelleri hemen indirir, ölçer ve ayarları doldurur; API anahtarı yok (Ümit'in isteği).**
   - Yazılan:
     - `orchestrator/src/llm-advisor/`: `resources.ts` (bellek ve hızlandırıcı; yük aralığı %60–75), `candidates.ts` (Hugging Face araması, süzgeç, sığan kuantizasyon; kurulu Ollama modelleri), `speed.ts` (Magnitude yöntemi: makine bir kez ölçülür, her modelin hızı boyutundan hesaplanır), `selector.ts` (seçiciyi kesin kuralla seçer: kurulu en büyük, yoksa indirilecek en uygun aday), `select.ts` (istem, kısa adlar `c1`/`phase_8`, cevap okuma, kesin kurallar), `run.ts` (akış), `wire.ts` (gerçek bağımlılıklar, ayara yazma, kilit, ilk açılış).

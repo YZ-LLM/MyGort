@@ -22,7 +22,6 @@ import {
   ollamaUnload,
   setActiveOllamaUrl,
 } from "../src/ollama.js";
-import { runLocalWriter } from "../src/phase-8-local-writer.js";
 
 function fakeOllamaOps(state: { loaded: Map<string, number | null>; log: string[] }, opts: { loadError?: string } = {}): OllamaSlotOps {
   return {
@@ -230,21 +229,6 @@ describe("Ollama HTTP yardımcıları ve Anthropic uyumlu istemci (sahte sunucu)
     expect(msg?.body.model).toBe("qwen");
     expect(JSON.stringify(msg?.body.system)).not.toContain("cache_control");
     expect(mgr.getActiveModelId()).toBe("ollama:qwen");
-  });
-});
-
-describe("Faz 8 Ollama yazıcısı tek yuvayı hazırlar", () => {
-  it("yazımdan önce yuva boşaltılır (Magnitude ya da Ollama'daki öteki model)", async () => {
-    const calls: string[] = [];
-    // Hazırlık çağrısından sonra yazım hemen iptal edilir: yalnız sıra denetlenir.
-    await runLocalWriter({
-      writer: { kind: "ollama", ollama_model: "qwen" } as never,
-      prepareOllamaSlot: async () => {
-        calls.push("prepare");
-        throw new Error("hazırlık-sonu");
-      },
-    } as never).catch((e: Error) => calls.push(e.message));
-    expect(calls).toEqual(["prepare", "hazırlık-sonu"]);
   });
 });
 

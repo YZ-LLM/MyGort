@@ -17,7 +17,6 @@ vi.mock("../src/ipc.js", async (orig) => ({
 }));
 
 import { ADVERSARIAL_SYSTEM } from "../src/adversarial-test.js";
-import { LOCAL_WRITER_SYSTEM } from "../src/phase-8-local-writer.js";
 import { RULE_SUPPRESSION_BAN, SUPPRESSION_FIX_GUIDANCE } from "../src/agent-language.js";
 import {
   SUPPRESSION_FIX_GUIDANCE as GATE_GUIDANCE,
@@ -46,8 +45,6 @@ describe("1. yasak metni tek kaynaktan düşman testi ajanına da gider", () => 
     expect(RULE_SUPPRESSION_BAN).toContain("`# noqa`");
     expect(RULE_SUPPRESSION_BAN).toContain("MyGort counts the markers added in this request and fails the phase; fix the rule's cause instead.");
     expect(SUPPRESSION_FIX_GUIDANCE.join("\n")).toContain("- ruff BLE001 (broad except): log with `logger.exception(...)` or re-raise.");
-    // Bilinmeyen 2: kendi yasağı olmayan öteki kod yazan ajan yerel yazardı; aynı metni alır.
-    expect(LOCAL_WRITER_SYSTEM.endsWith(`No rule-suppression markers: ${RULE_SUPPRESSION_BAN}`)).toBe(true);
     // Kapı düzeltmesinin yolları aynı dizidir (taşındı, kopyalanmadı).
     expect(GATE_GUIDANCE).toBe(SUPPRESSION_FIX_GUIDANCE);
   });
@@ -61,13 +58,12 @@ describe("1. yasak metni tek kaynaktan düşman testi ajanına da gider", () => 
       SPEC_PATH: "devs/spec.md",
       DEV_COMMAND: "npm run dev",
       NO_WALL_CLOCK_TEST_RULE: "R",
-      LOCAL_WRITER_RULE: "",
       RULE_SUPPRESSION_BAN,
     });
     expect(out).toContain(`- **No rule-suppression markers** — ${RULE_SUPPRESSION_BAN}\n`);
     const p8 = oneLine(src("phase-8.ts"));
     expect(p8).toContain("SPEC_PATH: currentSpecRelPath(this.state), RULE_SUPPRESSION_BAN,");
-    for (const f of ["phase-8.ts", "adversarial-test.ts", "gate-autofix.ts", "phase-5.ts", "phase-8-local-writer.ts"]) {
+    for (const f of ["phase-8.ts", "adversarial-test.ts", "gate-autofix.ts", "phase-5.ts"]) {
       expect(src(f)).not.toContain("coverage-ignore comments and the like");
       expect(src(f)).not.toContain('"- ruff BLE001 (broad except)');
     }

@@ -211,7 +211,9 @@ describe("(f) kablolama: Ayarlar iki sınıf satırı ve seçilebilir çevirmen 
       ts.forEachChild(n, visit);
     };
     visit(sf);
-    expect(tierArrays).toEqual([["strong", "balanced"]]);
+    // Sınıf satırları iki yerde: model seçimi ve katlanır Claude grubundaki efor/ultracode. Her biri yalnız iki sınıf.
+    expect(tierArrays.length).toBeGreaterThan(0);
+    for (const arr of tierArrays) expect(arr).toEqual(["strong", "balanced"]);
     expect(strings).not.toContain("cheap");
     // Ümit 2026-12-19: kilitli kutu kalktı; Tercüman gerçek bir ModelDropdown.
     expect(jsxTexts).not.toContain("🔒 Sabit — dengeli sınıfın modeli (otomatik, değiştirilemez)");

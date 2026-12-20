@@ -1,6 +1,4 @@
-// Prompt 233: Faz 8 yerel kod yazarının Ollama istemcisi ve ayarı. Gerçek Ollama'ya bağlanılmaz: sahte bir HTTP sunucusu
-// (127.0.0.1, rastgele kapı) Ollama'nın /api/tags ve /api/chat cevaplarını taklit eder; istek gövdeleri kaydedilir.
-
+// Ollama istemcisi: model listesi, yetenekler, token tahmini ve Ollama adresi ayarı. Sahte HTTP sunucusu; gerçek Ollama yok.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,26 +7,8 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codeText, oneLine } from "./helpers/source-text.js";
-import {
-  DEFAULT_PHASE8_WRITER,
-  isLocalWriterSelected,
-  loadConfig,
-  persistPhase8Writer,
-  phase8WriterOf,
-  readPhase8Writer,
-  resolvePhase8Writer,
-} from "../src/config.js";
-import { MAGNITUDE_TEAM_MODELS } from "../src/magnitude.js";
-import {
-  estimateTokens,
-  listOllamaModels,
-  localModelUnavailableReason,
-  ollamaAnswerTruncated,
-  ollamaModelThinks,
-  ollamaChat,
-  ollamaChatBody,
-  type OllamaChatRequest,
-} from "../src/ollama.js";
+import { loadConfig, persistOllamaUrl, readOllamaUrl, resolveOllamaUrl } from "../src/config.js";
+import { estimateTokens, listOllamaModels, ollamaCapabilities } from "../src/ollama.js";
 
 type Handler = (req: IncomingMessage, body: string, res: ServerResponse) => void;
 let handler: Handler = (_q, _b, res) => res.end();
@@ -98,121 +78,27 @@ describe("model listesi (GET /api/tags)", () => {
     handler = (_q, _b, res) => res.writeHead(200).end(JSON.stringify({ hello: 1 }));
     expect(await listOllamaModels(base)).toEqual({ ok: false, error: "beklenmeyen cevap (models listesi yok)" });
   });
-  it("yerel model hazır mı: seçilmedi, sunucu kapalı, listede yok, hazır", async () => {
-    handler = tags;
-    expect(await localModelUnavailableReason({ ollama_url: base, ollama_model: "" })).toBe("Ayarlar'da yerel model seçilmedi");
-    const dead = await deadUrl();
-    expect(await localModelUnavailableReason({ ollama_url: dead, ollama_model: "alpha:1b" })).toMatch(
-      new RegExp(`^Ollama sunucusuna ulaşılamadı \\(${dead.replace(/[.:/]/g, "\\$&")}\\): bağlantı reddedildi`),
-    );
-    expect(await localModelUnavailableReason({ ollama_url: base, ollama_model: "beta:3b" })).toBe("seçilen model Ollama'nın listesinde yok: beta:3b");
-    expect(await localModelUnavailableReason({ ollama_url: base, ollama_model: "zeta-coder:12b" })).toBeNull();
-  });
 });
 
-describe("düşünme desteği (POST /api/show, capabilities) — model adından değil, modelin bildirdiğinden (prompt 233 C)", () => {
-  it("thinking listede: true; liste var ama yok: false; okunamadı: null", async () => {
-    const show = (body: unknown, status = 200): Handler => (req, _b, res) => {
+describe("model yetenekleri (POST /api/show, capabilities) — model adından değil, modelin bildirdiğinden", () => {
+  it("liste döner; liste yoksa ya da okunamazsa null", async () => {
+    const show = (b: unknown, status = 200): Handler => (req, _b, res) => {
       if (req.url !== "/api/show") return void res.writeHead(404).end();
-      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(b));
     };
-    handler = show({ capabilities: ["completion", "thinking"] });
-    expect(await ollamaModelThinks(base, "m")).toBe(true);
+    handler = show({ capabilities: ["completion", "tools"] });
+    expect(await ollamaCapabilities(base, "m")).toEqual(["completion", "tools"]);
     expect(JSON.parse(seen[0]!.body)).toEqual({ model: "m" });
-    handler = show({ capabilities: ["completion"] });
-    expect(await ollamaModelThinks(base, "m")).toBe(false);
     handler = show({ modelfile: "x" });
-    expect(await ollamaModelThinks(base, "m")).toBeNull();
+    expect(await ollamaCapabilities(base, "m")).toBeNull();
     handler = show({ error: "model not found" }, 404);
-    expect(await ollamaModelThinks(base, "m")).toBeNull();
-    expect(await ollamaModelThinks(await deadUrl(), "m")).toBeNull();
+    expect(await ollamaCapabilities(base, "m")).toBeNull();
+    expect(await ollamaCapabilities(await deadUrl(), "m")).toBeNull();
   });
 });
 
-describe("sohbet çağrısı (POST /api/chat, akışlı)", () => {
-  const req = (o: Partial<OllamaChatRequest> = {}): OllamaChatRequest => ({
-    baseUrl: base,
-    model: "zeta-coder:12b",
-    system: "SİSTEM",
-    user: "KULLANICI",
-    num_ctx: 24576,
-    num_predict: 20000,
-    temperature: 0,
-    seed: 1,
-    timeoutMs: 5_000,
-    ...o,
-  });
-  const ndjson = (...lines: unknown[]) => lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
-
-  it("istek gövdesi: model, iki ileti, akış, seçenekler; think yalnız verilince", async () => {
-    expect(ollamaChatBody(req())).toEqual({
-      model: "zeta-coder:12b",
-      messages: [
-        { role: "system", content: "SİSTEM" },
-        { role: "user", content: "KULLANICI" },
-      ],
-      stream: true,
-      options: { num_ctx: 24576, num_predict: 20000, temperature: 0, seed: 1 },
-    });
-    expect(ollamaChatBody(req({ think: false, temperature: 0.3, seed: 3 }))).toMatchObject({
-      think: false,
-      options: { temperature: 0.3, seed: 3 },
-    });
-  });
-
-  it("akış satırları birikir (parçalı gelen satır dahil); bitiş satırından neden ve sayılar", async () => {
-    handler = (_q, _b, res) => {
-      res.writeHead(200, { "content-type": "application/x-ndjson" });
-      res.write(ndjson({ message: { role: "assistant", content: "", thinking: "düşün" }, done: false }));
-      res.write('{"message":{"content":"```js\\nexport const a'); // satır ortasında bölünür
-      setTimeout(() => {
-        res.end(' = 1;\\n```"},"done":false}\n' + ndjson({ message: { content: "" }, done: true, done_reason: "stop", prompt_eval_count: 120, eval_count: 40 }));
-      }, 20);
-    };
-    const r = await ollamaChat(req());
-    expect(r).toMatchObject({
-      ok: true,
-      content: "```js\nexport const a = 1;\n```",
-      thinking: "düşün",
-      done_reason: "stop",
-      prompt_eval_count: 120,
-      eval_count: 40,
-    });
-    expect(JSON.parse(seen[0]!.body)).toEqual(ollamaChatBody(req()));
-    expect(seen[0]!.url).toBe("/api/chat");
-  });
-
-  it("hatalar görünür: HTTP hatası (Ollama'nın error alanı), akıştaki error, bitişsiz akış, sunucu kapalı, zaman aşımı, durmuş akış", async () => {
-    handler = (_q, _b, res) => res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: "model 'x' not found" }));
-    expect(await ollamaChat(req())).toMatchObject({ ok: false, error: "HTTP 404: model 'x' not found" });
-    handler = (_q, _b, res) => res.writeHead(200).end(ndjson({ message: { content: "ab" }, done: false }, { error: "out of memory" }));
-    expect(await ollamaChat(req())).toMatchObject({ ok: false, error: "out of memory", content: "ab" });
-    handler = (_q, _b, res) => res.writeHead(200).end(ndjson({ message: { content: "yarım" }, done: false }));
-    expect(await ollamaChat(req())).toMatchObject({ ok: false, error: "akış bitiş satırı gelmeden kapandı", content: "yarım" });
-    expect(await ollamaChat(req({ baseUrl: await deadUrl() }))).toMatchObject({ ok: false, error: expect.stringContaining("bağlantı reddedildi") });
-    handler = () => undefined; // cevap hiç gelmez
-    expect(await ollamaChat(req({ timeoutMs: 300 }))).toMatchObject({ ok: false, error: expect.stringMatching(/^zaman aşımı \(\d+ sn\)$/) });
-    handler = (_q, _b, res) => {
-      res.writeHead(200);
-      res.write(ndjson({ message: { content: "a" }, done: false })); // sonra durur
-    };
-    expect(await ollamaChat(req({ timeoutMs: 10_000, idleTimeoutMs: 300 }))).toMatchObject({
-      ok: false,
-      error: expect.stringMatching(/^akış \d+ sn boyunca durdu$/),
-      content: "a",
-    });
-  });
-
-  it("kesik cevap: length, cevap sınırına ulaşan sayı ya da pencereyi dolduran toplam", () => {
-    const w = { num_ctx: 24576, num_predict: 20000 };
-    expect(ollamaAnswerTruncated({ done_reason: "stop", prompt_eval_count: 5000, eval_count: 3000 }, w)).toBe(false);
-    expect(ollamaAnswerTruncated({ done_reason: "length", prompt_eval_count: 5000, eval_count: 3000 }, w)).toBe(true);
-    expect(ollamaAnswerTruncated({ done_reason: "stop", prompt_eval_count: 100, eval_count: 20000 }, w)).toBe(true);
-    expect(ollamaAnswerTruncated({ done_reason: "stop", prompt_eval_count: 12000, eval_count: 12576 }, w)).toBe(true);
-    expect(ollamaAnswerTruncated({ done_reason: "", prompt_eval_count: null, eval_count: null }, w)).toBe(false);
-  });
-
-  it("token tahmini: UTF-8 baytın üçte biri, yukarı yuvarlanmış", () => {
+describe("token tahmini", () => {
+  it("UTF-8 baytın üçte biri, yukarı yuvarlanmış", () => {
     expect(estimateTokens("")).toBe(0);
     expect(estimateTokens("abc")).toBe(1);
     expect(estimateTokens("abcd")).toBe(2);
@@ -221,11 +107,11 @@ describe("sohbet çağrısı (POST /api/chat, akışlı)", () => {
   });
 });
 
-describe("ayar: Faz 8 kod yazarı", () => {
+describe("ayar: Ollama adresi", () => {
   let dir = "";
   let prevHome: string | undefined;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mygort-phase8-writer-"));
+    dir = await mkdtemp(join(tmpdir(), "mygort-ollama-url-"));
     prevHome = process.env.MYGORT_HOME;
     process.env.MYGORT_HOME = dir;
   });
@@ -235,110 +121,29 @@ describe("ayar: Faz 8 kod yazarı", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("varsayılan bugünkü uzak yazar; model adı sabit yazılmaz; Ümit'in ölçtüğü değerler", () => {
-    expect(DEFAULT_PHASE8_WRITER).toEqual({
-      kind: "remote",
-      ollama_url: "http://127.0.0.1:11434",
-      ollama_model: "",
-      num_ctx: 24576,
-      num_predict: 20000,
-      temperature: 0,
-      input_limit: 12000,
-      magnitude_url: "http://127.0.0.1:10100",
-      magnitude_model: MAGNITUDE_TEAM_MODELS.CODER_V1,
-    });
-    expect(phase8WriterOf({})).toEqual(DEFAULT_PHASE8_WRITER);
-    expect(isLocalWriterSelected({})).toBe(false);
-    expect(isLocalWriterSelected(null)).toBe(false);
+  it("çözüm: yeni alan, yoksa eski Faz 8 yazar kaydındaki adres, yoksa varsayılan; bozuk adres atlanır", () => {
+    expect(resolveOllamaUrl({})).toBe("http://127.0.0.1:11434");
+    expect(resolveOllamaUrl({ ollama_url: " http://10.0.0.2:11434/ " })).toBe("http://10.0.0.2:11434");
+    expect(resolveOllamaUrl({ phase8_writer: { ollama_url: "http://10.0.0.3:11434" } })).toBe("http://10.0.0.3:11434");
+    expect(resolveOllamaUrl({ ollama_url: "ftp://x", phase8_writer: { ollama_url: "http://10.0.0.3:11434" } })).toBe("http://10.0.0.3:11434");
   });
 
-  it("kayıt düzeltilir: bilinmeyen tür uzak, bozuk adres ve sayı varsayılana döner, adresin sonundaki / atılır", () => {
-    expect(resolvePhase8Writer({ kind: "x", ollama_url: "ftp://a", num_ctx: -1, num_predict: 1.5, temperature: 9, input_limit: "12" })).toEqual(DEFAULT_PHASE8_WRITER);
-    expect(resolvePhase8Writer({ kind: "ollama", ollama_url: " http://10.0.0.2:11434/ ", ollama_model: " m:7b ", temperature: 0.3 })).toEqual({
-      ...DEFAULT_PHASE8_WRITER,
-      kind: "ollama",
-      ollama_url: "http://10.0.0.2:11434",
-      ollama_model: "m:7b",
-      temperature: 0.3,
-    });
-  });
-
-  it("kaydet ve oku: config.json'daki öteki alanlar korunur; loadConfig aynı değeri taşır; dosya yoksa varsayılan", async () => {
-    expect(await readPhase8Writer()).toEqual(DEFAULT_PHASE8_WRITER);
-    await writeFile(join(dir, "config.json"), JSON.stringify({ selected_models: { main: "claude-opus-5" } }));
-    const saved = await persistPhase8Writer({ kind: "ollama", ollama_model: "zeta-coder:12b" });
-    expect(saved).toEqual({ ...DEFAULT_PHASE8_WRITER, kind: "ollama", ollama_model: "zeta-coder:12b" });
+  it("kaydet: öteki alanlar korunur, eski yazar kaydı silinir, loadConfig aynı adresi taşır; bozuk adres görünür hata", async () => {
+    await writeFile(join(dir, "config.json"), JSON.stringify({ selected_models: { main: "claude-opus-5" }, phase8_writer: { kind: "ollama", ollama_url: "http://10.0.0.3:11434" } }));
+    expect(await readOllamaUrl()).toBe("http://10.0.0.3:11434");
+    expect(await persistOllamaUrl("http://10.0.0.9:11434/")).toBe("http://10.0.0.9:11434");
     const file = JSON.parse(await readFile(join(dir, "config.json"), "utf-8"));
-    expect(file.selected_models).toEqual({ main: "claude-opus-5" });
-    expect(await readPhase8Writer()).toEqual(saved);
-    expect((await loadConfig()).phase8_writer).toEqual(saved);
-    // kısmi kayıt öteki alanları korur
-    expect(await persistPhase8Writer({ num_ctx: 32768 })).toEqual({ ...saved, num_ctx: 32768 });
+    expect(file).toEqual({ selected_models: { main: "claude-opus-5" }, ollama_url: "http://10.0.0.9:11434" });
+    expect((await loadConfig()).ollama_url).toBe("http://10.0.0.9:11434");
+    await expect(persistOllamaUrl("10.0.0.9")).rejects.toThrow(/http/);
   });
 });
 
 describe("kablolama (kaynak metni)", () => {
-  const read = (f: string) => oneLine(codeText(readFileSync(new URL(f, import.meta.url), "utf-8")));
-  it("arayüz ayarı okur, kaydeder ve modelleri Ollama'dan ister", () => {
-    const idx = read("../src/index.ts");
-    expect(idx).toContain('ipcRouter.register("read_phase8_writer", async () => { await handleReadPhase8Writer(); });');
-    expect(idx).toContain('ipcRouter.register("save_phase8_writer", async (data: unknown) => {');
+  it("arayüz adresi okur, kaydeder ve modelleri Ollama'dan ister", () => {
+    const idx = oneLine(codeText(readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8")));
+    expect(idx).toContain('ipcRouter.register("read_ollama_url", async () => { await handleReadOllamaUrl(); });');
+    expect(idx).toContain('ipcRouter.register("save_ollama_url", async (data: unknown) => {');
     expect(idx).toContain('ipcRouter.register("list_ollama_models", async (data: unknown) => {');
-    // TSX dosyaları yorum ayıklayıcıdan geçirilmez (JSX metnindeki kesme işareti dize sanılır); yalnız boşluk tek satıra iner.
-    const raw = (f: string) => oneLine(readFileSync(new URL(f, import.meta.url), "utf-8"));
-    const app = raw("../../src/App.tsx");
-    expect(app).toContain('void orch.send({ kind: "read_phase8_writer" });');
-    const settings = raw("../../src/components/Settings.tsx");
-    expect(settings).toContain("<Phase8WriterSettings value={phase8Writer ?? null}");
-  });
-});
-
-// Ümit 2026-12-19: Faz 8 kod yazarı "Bilgisayardaki Magnitude modeli".
-describe("ayar: Faz 8 kod yazarı Magnitude", () => {
-  let dir = "";
-  let prevHome: string | undefined;
-  beforeEach(async () => {
-    prevHome = process.env.MYGORT_HOME;
-    dir = await mkdtemp(join(tmpdir(), "mygort-p8mag-cfg-"));
-    process.env.MYGORT_HOME = dir;
-  });
-  afterEach(async () => {
-    if (prevHome === undefined) delete process.env.MYGORT_HOME;
-    else process.env.MYGORT_HOME = prevHome;
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it("magnitude türü kabul edilir ve yerel yazar sayılır; Magnitude alanları varsayılan ve düzeltilmiş", () => {
-    const m = resolvePhase8Writer({ kind: "magnitude" });
-    expect(m.kind).toBe("magnitude");
-    expect(m.magnitude_url).toBe("http://127.0.0.1:10100");
-    expect(m.magnitude_model).toBe(MAGNITUDE_TEAM_MODELS.CODER_V1);
-    expect(isLocalWriterSelected({ phase8_writer: m })).toBe(true);
-    expect(isLocalWriterSelected({ phase8_writer: { ...DEFAULT_PHASE8_WRITER, kind: "ollama" } })).toBe(true);
-    const bad = resolvePhase8Writer({ kind: "magnitude", magnitude_url: "ftp://x", magnitude_model: "  " });
-    expect(bad).toMatchObject({ kind: "magnitude", magnitude_url: "http://127.0.0.1:10100", magnitude_model: MAGNITUDE_TEAM_MODELS.CODER_V1 });
-    expect(resolvePhase8Writer({ kind: "magnitude", magnitude_url: " http://127.0.0.1:10100/ " }).magnitude_url).toBe("http://127.0.0.1:10100");
-  });
-
-  it("kaydet ve oku: magnitude config.json'a yazılır, kısmi kayıt Magnitude alanlarını korur", async () => {
-    await writeFile(join(dir, "config.json"), JSON.stringify({ selected_models: { main: "claude-opus-5" } }));
-    const saved = await persistPhase8Writer({
-      kind: "magnitude",
-      magnitude_model: MAGNITUDE_TEAM_MODELS.AGENTIC_V2,
-      magnitude_url: "http://127.0.0.1:10100",
-      num_ctx: 16384,
-    });
-    expect(saved).toEqual({
-      ...DEFAULT_PHASE8_WRITER,
-      kind: "magnitude",
-      magnitude_model: MAGNITUDE_TEAM_MODELS.AGENTIC_V2,
-      num_ctx: 16384,
-    });
-    const file = JSON.parse(await readFile(join(dir, "config.json"), "utf-8"));
-    expect(file.phase8_writer).toEqual(saved);
-    expect(await readPhase8Writer()).toEqual(saved);
-    expect((await loadConfig()).phase8_writer).toEqual(saved);
-    expect(await persistPhase8Writer({ temperature: 0.2 })).toEqual({ ...saved, temperature: 0.2 });
-    expect(await persistPhase8Writer({ kind: "remote" })).toMatchObject({ kind: "remote", magnitude_model: MAGNITUDE_TEAM_MODELS.AGENTIC_V2 });
   });
 });

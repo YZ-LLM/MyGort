@@ -24,8 +24,6 @@ import { selectModelForTask, formatModelChoice, modelChoiceLineIfChanged } from 
 import { isClaudeAvailable } from "./codegen/cli-backend.js";
 import { runPreD1UiProbe } from "./phase-0-ui-probe.js";
 import { runTurn, type ToolDef } from "./claude-api.js";
-import { runHypothesisFanout } from "./design-fanout.js";
-import { runHypothesisInvestigations } from "./hypothesis-investigation.js";
 import { backendForRole, effortBaseForModel, resolvePhaseModel, type MyGortConfig, cliMissingRemedy, isTurkishMode } from "./config.js";
 import { ensureErrorCatalog } from "./errors-db.js";
 import { buildReverseImportGraph, getAffected } from "./fix/dep-graph/index.js";
@@ -391,11 +389,6 @@ export class Phase0Controller {
       .filter((s): s is string => typeof s === "string" && s.length > 0)
       .join("\n\n");
 
-    // v15.13 (debug fan-out): agent_teams_optin açıksa D1'den ÖNCE çok-perspektifli kök-neden
-    // hipotezleri üret (state/async/integration) → D1 araştırmasına rehber (tünel-görüşünü önler).
-    // İKİ MOD: CLI/abonelik → GERÇEK İNCELEME (Read/Grep/Glob/Bash ile kodu araştırır → kanıta-dayalı);
-    // API → saf-akıl-yürütme fan-out (parite; Bash'li forced-tool asimetrisinden kaçınır). Her ikisi de
-    // aynı contextWithHypotheses'e enjekte; D1 yine NORMAL koşar (başarısız/azsa sessizce atla = regresyon yok).
     let contextWithHypotheses = contextSuffix;
     // Orkestratör derin-çözüm akışı ZATEN somut çözüm bulduysa (priorAnalysis): onu D1'e
     // YÜKSEK-ÖNCELİKLİ KANIT olarak ver + "DOĞRULA, yeniden türetme" diye yönlendir → D1
@@ -424,44 +417,6 @@ export class Phase0Controller {
             "orchestrator re-confirms with the user. Omitting the flag is treated as 'not confirmed' → re-asked."
           : "");
       contextWithHypotheses = contextSuffix ? `${contextSuffix}\n\n${priorBlock}` : priorBlock;
-    }
-    if (!hasPrior && this.config.claude_code_flags.agent_teams_optin) {
-      try {
-        const useInvestigation = backendForRole(this.config, "main") === "cli";
-        const hyps = useInvestigation
-          ? await runHypothesisInvestigations(
-              this.config,
-              this.state.project_root,
-              bugReportEn,
-              contextSuffix,
-            )
-          : await runHypothesisFanout(
-              this.config,
-              this.state.project_root,
-              bugReportEn,
-              contextSuffix,
-            );
-        if (hyps.length >= 2) {
-          const modeTr = useInvestigation ? "İNCELEME — Bash'li" : "akıl yürütme";
-          emitChatMessage(
-            "system",
-            `🔬 ${hyps.length} kök neden hipotezi (çok perspektifli ${modeTr}) üretildi → D1 araştırmasına rehber.`,
-          );
-          const block =
-            "## Candidate root-cause hypotheses (multi-perspective — confirm or refute each during investigation)\n" +
-            hyps.map((h, i) => `${i + 1}. ${h}`).join("\n");
-          contextWithHypotheses = contextSuffix ? `${contextSuffix}\n\n${block}` : block;
-          await appendAudit(this.state.project_root, {
-            ts: Date.now(),
-            phase: 0,
-            event: "debug-hypotheses-generated",
-            caller: "mygort-orchestrator",
-            detail: `count=${hyps.length} mode=${useInvestigation ? "investigation" : "reasoning"}`,
-          });
-        }
-      } catch (err) {
-        log.warn("phase-0", "hypothesis fan-out failed (non-fatal)", err);
-      }
     }
 
     // "Kaliteli hız": debug kök-neden akıl yürütmesi KALİTE-kritik → strong tier seçilir + chat'te gösterilir.

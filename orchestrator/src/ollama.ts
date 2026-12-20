@@ -65,35 +65,6 @@ export async function listOllamaModels(baseUrl: string, opts: { fetchImpl?: Fetc
 }
 
 /**
- * I/O: seçilen yerel yazar kullanılabilir mi — null (hazır) ya da görünür neden: model seçilmedi, sunucuya ulaşılamadı, model
- * Ollama'nın listesinde yok.
- */
-export async function localModelUnavailableReason(
-  w: { ollama_url: string; ollama_model: string },
-  opts: { fetchImpl?: FetchLike } = {},
-): Promise<string | null> {
-  if (!w.ollama_model) return "Ayarlar'da yerel model seçilmedi";
-  const list = await listOllamaModels(w.ollama_url, opts);
-  if (!list.ok) return `Ollama sunucusuna ulaşılamadı (${w.ollama_url}): ${list.error}`;
-  if (!list.models.some((m) => m.name === w.ollama_model)) return `seçilen model Ollama'nın listesinde yok: ${w.ollama_model}`;
-  return null;
-}
-
-/**
- * I/O: model düşünmeyi destekliyor mu — Ollama'nın model bilgisi (`POST /api/show`, `capabilities` listesi, docs/api.md "Show
- * Model Information"; düşünme yeteneğinin adı `thinking`, docs/capabilities/thinking.mdx). true: listede `thinking` var;
- * false: liste var, `thinking` yok; null: bilgi okunamadı. Karar modelin bildirdiği yetenekten gelir, model adından değil.
- */
-export async function ollamaModelThinks(
-  baseUrl: string,
-  model: string,
-  opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {},
-): Promise<boolean | null> {
-  const caps = await ollamaCapabilities(baseUrl, model, opts);
-  return caps === null ? null : caps.includes("thinking");
-}
-
-/**
  * I/O: modelin bildirdiği yetenekler (`POST /api/show`, `capabilities`: ör. "completion", "tools", "thinking"). Okunamazsa
  * null. Ümit 2026-12-20: LLM önerisi araç çağıramayan modeli ajan rollerine atamamak için `tools`a bakar.
  */
@@ -131,158 +102,6 @@ export function estimateTokens(text: string): number {
   return Math.ceil(Buffer.byteLength(text, "utf8") / 3);
 }
 
-export interface OllamaChatRequest {
-  baseUrl: string;
-  model: string;
-  system: string;
-  user: string;
-  num_ctx: number;
-  num_predict: number;
-  temperature: number;
-  seed: number;
-  /** Verilmezse alan gönderilmez (modelin varsayılanı); false düşünmeyi kapatır. */
-  think?: boolean;
-  /** Toplam süre sınırı. */
-  timeoutMs: number;
-  /** Akışta bu kadar süre hiç parça gelmezse çağrı kesilir. */
-  idleTimeoutMs?: number;
-}
-
-export interface OllamaChatAnswer {
-  content: string;
-  thinking: string;
-  /** Ollama'nın bitiş nedeni ("stop", "length", …); gelmediyse "". */
-  done_reason: string;
-  /** Ollama'nın bildirdiği gerçek girdi token sayısı; gelmediyse null. */
-  prompt_eval_count: number | null;
-  /** Ollama'nın bildirdiği üretilen token sayısı (düşünme dahil); gelmediyse null. */
-  eval_count: number | null;
-  ms: number;
-}
-
-export type OllamaChatResult = ({ ok: true } & OllamaChatAnswer) | ({ ok: false; error: string } & OllamaChatAnswer);
-
-/** SAF: /api/chat isteğinin gövdesi (testler istek gövdesini buna göre denetler). */
-export function ollamaChatBody(req: OllamaChatRequest): Record<string, unknown> {
-  return {
-    model: req.model,
-    messages: [
-      { role: "system", content: req.system },
-      { role: "user", content: req.user },
-    ],
-    stream: true,
-    options: { num_ctx: req.num_ctx, num_predict: req.num_predict, temperature: req.temperature, seed: req.seed },
-    ...(req.think === undefined ? {} : { think: req.think }),
-  };
-}
-
-/**
- * SAF: cevap kesik mi — Ollama "length" dediyse, üretilen sayı cevap sınırına ulaştıysa ya da girdi ve üretilen birlikte
- * pencereyi doldurduysa. Kesik cevap "kod yok" sayılır (yarım dosya yazılmaz).
- */
-export function ollamaAnswerTruncated(a: Pick<OllamaChatAnswer, "done_reason" | "prompt_eval_count" | "eval_count">, w: { num_ctx: number; num_predict: number }): boolean {
-  if (a.done_reason === "length") return true;
-  if (a.eval_count !== null && a.eval_count >= w.num_predict) return true;
-  return a.prompt_eval_count !== null && a.eval_count !== null && a.prompt_eval_count + a.eval_count >= w.num_ctx;
-}
-
-/**
- * I/O: tek sohbet çağrısı (POST /api/chat, akışlı). Akış satırları biriktirilir: `message.content`, `message.thinking`; son
- * satırdan bitiş nedeni ve sayılar. Ağ hatası, HTTP hatası, akıştaki `error`, zaman aşımı ya da bitiş satırı gelmeden kapanan
- * akış `ok: false` döner (o ana kadar gelen metinle).
- */
-export async function ollamaChat(req: OllamaChatRequest, opts: { fetchImpl?: FetchLike } = {}): Promise<OllamaChatResult> {
-  const f = opts.fetchImpl ?? fetch;
-  const started = Date.now();
-  const ctl = new AbortController();
-  // Zamanlayıcıların ve akış okuyucusunun değiştirdiği durum (kapanışlar içinden yazılır).
-  const run = { why: "", done: false };
-  const total = setTimeout(() => {
-    run.why = `zaman aşımı (${Math.round(req.timeoutMs / 1000)} sn)`;
-    ctl.abort();
-  }, req.timeoutMs);
-  const timers: { idle: ReturnType<typeof setTimeout> | null } = { idle: null };
-  const touch = () => {
-    if (!req.idleTimeoutMs) return;
-    if (timers.idle) clearTimeout(timers.idle);
-    timers.idle = setTimeout(() => {
-      run.why = `akış ${Math.round((req.idleTimeoutMs ?? 0) / 1000)} sn boyunca durdu`;
-      ctl.abort();
-    }, req.idleTimeoutMs);
-  };
-  const ans: OllamaChatAnswer = { content: "", thinking: "", done_reason: "", prompt_eval_count: null, eval_count: null, ms: 0 };
-  const fail = (error: string): OllamaChatResult => ({ ok: false, error, ...ans, ms: Date.now() - started });
-  try {
-    touch();
-    const res = await f(`${req.baseUrl}/api/chat`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(ollamaChatBody(req)),
-      signal: ctl.signal,
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      let msg = text;
-      try {
-        msg = String((JSON.parse(text) as { error?: unknown }).error ?? text);
-      } catch {
-        // gövde JSON değil: ham metin
-      }
-      return fail(`HTTP ${res.status}: ${msg.slice(0, 300)}`);
-    }
-    if (!res.body) return fail("cevap gövdesi yok");
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    const take = (line: string): string | null => {
-      if (line.trim() === "") return null;
-      let o: Record<string, unknown>;
-      try {
-        o = JSON.parse(line) as Record<string, unknown>;
-      } catch {
-        return `bozuk akış satırı: ${line.slice(0, 120)}`;
-      }
-      if (typeof o.error === "string") return o.error;
-      const m = (o.message ?? {}) as Record<string, unknown>;
-      if (typeof m.content === "string") ans.content += m.content;
-      if (typeof m.thinking === "string") ans.thinking += m.thinking;
-      if (o.done === true) {
-        run.done = true;
-        ans.done_reason = typeof o.done_reason === "string" ? o.done_reason : "";
-        ans.prompt_eval_count = typeof o.prompt_eval_count === "number" ? o.prompt_eval_count : null;
-        ans.eval_count = typeof o.eval_count === "number" ? o.eval_count : null;
-      }
-      return null;
-    };
-    for (;;) {
-      const { value, done: end } = await reader.read();
-      if (value) {
-        touch();
-        buf += decoder.decode(value, { stream: true });
-        let nl: number;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const err = take(buf.slice(0, nl));
-          buf = buf.slice(nl + 1);
-          if (err) {
-            await reader.cancel().catch(() => undefined);
-            return fail(err);
-          }
-        }
-      }
-      if (end) break;
-    }
-    const err = take(buf + decoder.decode());
-    if (err) return fail(err);
-    if (!run.done) return fail("akış bitiş satırı gelmeden kapandı");
-    return { ok: true, ...ans, ms: Date.now() - started };
-  } catch (e) {
-    return fail(run.why || describeFetchError(e));
-  } finally {
-    clearTimeout(total);
-    if (timers.idle) clearTimeout(timers.idle);
-  }
-}
-
 // Ümit 2026-12-20: Ollama, Magnitude'un yanında ikinci yerel çalışma ortamı. Tek yuva yöneticisi (magnitude.ts) Ollama
 // modelini bu yardımcılarla boşaltır. Yükleme ayrı bir çağrı değildir: ilk istek modeli yükler (Ollama belgesi, docs/api.md
 // "Load a model" / "Unload a model": boş istem ve `keep_alive: 0` modeli bellekten boşaltır; GET /api/ps yüklü modeller).
@@ -302,7 +121,7 @@ export function ollamaModelName(modelId: string): string {
 }
 
 let activeOllamaUrl = OLLAMA_DEFAULT_URL;
-/** Etkin Ollama adresi: ayarlardaki `phase8_writer.ollama_url` (tek kaynak); config yüklenirken ayarlanır. */
+/** Etkin Ollama adresi: ayarlardaki `ollama_url` (tek kaynak); config yüklenirken ayarlanır. */
 export function setActiveOllamaUrl(url: string | undefined | null): void {
   const u = typeof url === "string" ? url.trim().replace(/\/+$/, "") : "";
   activeOllamaUrl = /^https?:\/\/\S+$/.test(u) ? u : OLLAMA_DEFAULT_URL;

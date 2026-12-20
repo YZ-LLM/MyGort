@@ -149,5 +149,5 @@ export function advisorStatusMessage(config: MyGortConfig): string | null {
     const v = claudeVersion();
     return `🧭 Advisor açık ama uygulanmıyor: \`claude\` sürümü ${v ?? "bilinmiyor"} < ${ADVISOR_MIN_VERSION}. \`claude update\` sonrası aktif olur.`;
   }
-  return `🧭 Advisor açık: strong-altı CLI akıl-yürütme ajanları (tasarım fan-out) kritik karar anlarında **${strong}** danışmanına danışır (executor tier'i değişmez). Mahkeme/müfettiş çapraz-aile bağımsızlığı için dışarıda tutulur.`;
+  return `🧭 Advisor açık: strong-altı CLI akıl-yürütme ajanları (tasarım fan-out) kritik karar anlarında **${strong}** danışmanına danışır (executor tier'i değişmez).`;
 }

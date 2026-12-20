@@ -306,7 +306,7 @@ describe("(f) kaydetme ve okuma", () => {
 
   it("kablolama: kaydetme sınıf eforunu modellerden ayırır ve kuralla yazar; okuma olayı taşır; arayüz gönderir", () => {
     const idx = src("../src/index.ts");
-    expect(idx).toContain("const { effort, backends, design_workflow, agent_teams_optin, cache_ttl, tier_effort, ...rest } = payload;");
+    expect(idx).toContain("const { effort, backends, design_workflow, cache_ttl, tier_effort, ...rest } = payload;");
     expect(idx).toContain("flagsPatch.effort_by_tier = mergeTierEffort((await readClaudeCodeFlags()).effort_by_tier, tier_effort);");
     expect(idx).toContain("tier_effort: flags.effort_by_tier ?? {},");
     const app = src("../../src/App.tsx");

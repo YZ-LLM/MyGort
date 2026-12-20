@@ -73,7 +73,7 @@ export type OrchestratorEvent =
   | TaskQueueLoadedEvent
   | TaskQueueChangedEvent
   | FeaturesValueEvent
-  | Phase8WriterValueEvent
+  | OllamaUrlValueEvent
   | OllamaModelsEvent
   | LlmAdviceProgressEvent
   | LlmAdviceResultEvent
@@ -196,31 +196,18 @@ export interface FeaturesValueEvent {
   };
 }
 
-/** Prompt 233: Faz 8 kod yazarı ayarı (orkestratördeki `Phase8WriterConfig` ile aynı alanlar). */
-export interface Phase8WriterConfig {
-  kind: "remote" | "ollama" | "magnitude";
-  ollama_url: string;
-  ollama_model: string;
-  num_ctx: number;
-  num_predict: number;
-  temperature: number;
-  input_limit: number;
-  /** Ümit 2026-12-19: Magnitude seçeneği (eski kayıtlarda yoksa arayüz varsayılanı kullanır). */
-  magnitude_url?: string;
-  magnitude_model?: string;
+/** Ollama adresi (tek kaynak: ayarlardaki `ollama_url`). */
+export interface OllamaUrlValueEvent {
+  kind: "ollama_url_value";
+  data: { url: string };
 }
 
-/** Prompt 234: ısı bekçisinin durumu (yalnız yerel yazar seçiliyken okunur; orkestratördeki `HeatGuardStatus`). */
-export interface HeatGuardStatus {
-  supported: boolean;
-  running: boolean;
-  command: string | null;
-  error: string | null;
-}
-
-export interface Phase8WriterValueEvent {
-  kind: "phase8_writer_value";
-  data: { writer: Phase8WriterConfig; heat_guard?: HeatGuardStatus };
+/** Ollama model listesinin arayüzdeki durumu (son `list_ollama_models` cevabı). */
+export interface OllamaModelsState {
+  url: string;
+  ok: boolean;
+  models: OllamaModelInfo[];
+  error?: string;
 }
 
 /** Prompt 233: Ollama'nın kendi model listesi (GET /api/tags); model adı hiçbir yere sabit yazılmaz. */
@@ -408,8 +395,6 @@ export interface SelectedModelsEvent {
     tier_ultracode?: TierUltracodeMap;
     /** v15.13: çok-ajanlı tasarım fan-out kapsamı. */
     design_workflow?: DesignWorkflowMode;
-    /** v15.13: çatışma → gerçek Agent Teams müzakeresi opt-in. */
-    agent_teams_optin?: boolean;
     /** v15.14 (F2): prompt cache ömrü (5m/1h). */
     cache_ttl?: "5m" | "1h";
     /** Faz bazlı model seçimi ("0".."5", "7".."17"). */
@@ -795,8 +780,6 @@ export type OrchestratorCommand =
         tier_ultracode?: TierUltracodeMap;
         /** v15.13: çok-ajanlı tasarım fan-out kapsamı. */
         design_workflow?: DesignWorkflowMode;
-        /** v15.13: çatışma → gerçek Agent Teams müzakeresi opt-in. */
-        agent_teams_optin?: boolean;
         /** v15.14 (F2): prompt cache ömrü (5m/1h). */
         cache_ttl?: "5m" | "1h";
         /** Faz bazlı model seçimi. */
@@ -832,8 +815,8 @@ export type OrchestratorCommand =
       };
     }
   | { kind: "read_features" }
-  | { kind: "read_phase8_writer" }
-  | { kind: "save_phase8_writer"; data: Partial<Phase8WriterConfig> }
+  | { kind: "read_ollama_url" }
+  | { kind: "save_ollama_url"; data: { url: string } }
   | { kind: "list_ollama_models"; data: { url: string } }
   | { kind: "run_llm_advisor" }
   | { kind: "list_magnitude_models"; data?: { url?: string } }

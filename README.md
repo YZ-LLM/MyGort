@@ -76,7 +76,7 @@ On first launch the "Ayarlar" (Settings) window opens and asks you to choose the
 
 ## Local models (Ollama and Magnitude)
 
-MyGort can run phases on models on your own computer as well as on Claude. In Settings → Models, every phase, role, tier and the plan model can be set to a Magnitude model, an Ollama model or a Claude model; the Ollama list comes live from the Ollama server.
+MyGort can run phases on models on your own computer as well as on Claude. In Settings → Models, every phase, role, tier and the plan model can be set to a Magnitude model, an Ollama model or a Claude model; the Ollama list comes live from the Ollama server. The Ollama server address is set in the Ollama card on the same tab. Settings that only affect Claude models (provider per role, effort, ultracode, prompt cache lifetime) sit in a collapsible "Claude ayarları" (Claude settings) group.
 
 - **One model at a time.** Both local runtimes share a single slot, because a 16 GB machine cannot hold two models. Before an Ollama model is loaded, the Magnitude model and any other Ollama model are unloaded; before a Magnitude model is loaded, the Ollama models are unloaded. The slot is also emptied on phase change (when "unload on phase change" is on), on abort and on exit.
 - **Ollama starts with MyGort.** If Ollama is not running, MyGort starts it at launch with the context length from Settings (`OLLAMA_CONTEXT_LENGTH`, 16384 by default), one loaded model at most and no automatic unload. An Ollama server that is already running is left alone.

@@ -76,7 +76,7 @@ npm run tauri dev
 
 ## Yerel modeller (Ollama ve Magnitude)
 
-MyGort fazları Claude'un yanında kendi bilgisayarındaki modellerle de koşabilir. Ayarlar → Modeller'de her faz, rol, katman ve plan modeli için Magnitude, Ollama ya da Claude modeli seçilebilir; Ollama listesi canlı olarak Ollama sunucusundan gelir.
+MyGort fazları Claude'un yanında kendi bilgisayarındaki modellerle de koşabilir. Ayarlar → Modeller'de her faz, rol, katman ve plan modeli için Magnitude, Ollama ya da Claude modeli seçilebilir; Ollama listesi canlı olarak Ollama sunucusundan gelir. Ollama sunucusunun adresi aynı sekmedeki Ollama kartında ayarlanır. Yalnız Claude modellerini etkileyen ayarlar (rol başına sağlayıcı, efor, ultracode, istem önbelleği ömrü) katlanır "Claude ayarları" grubundadır.
 
 - **Aynı anda tek model.** 16 GB'lık makine iki modeli birden tutamadığı için iki yerel ortam tek yuvayı paylaşır. Ollama modeli yüklenmeden önce Magnitude'daki model ve Ollama'daki öteki model boşaltılır; Magnitude modeli yüklenmeden önce Ollama'daki modeller boşaltılır. Yuva faz geçişinde ("faz geçişinde boşalt" açıksa), iptalde ve kapanışta da boşaltılır.
 - **Ollama MyGort'la başlar.** Ollama çalışmıyorsa MyGort açılışta onu Ayarlar'daki bağlam uzunluğuyla (`OLLAMA_CONTEXT_LENGTH`, varsayılan 16384), en çok bir yüklü modelle ve kendiliğinden boşaltma olmadan başlatır. Zaten çalışan Ollama sunucusuna dokunulmaz.

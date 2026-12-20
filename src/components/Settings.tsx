@@ -11,22 +11,19 @@ import type {
   DesignWorkflowMode,
   TierEffortMap,
   TierUltracodeMap,
+  OllamaModelsState,
 } from "../types/events";
 import { isAutoUpdateOnBootEnabled } from "./UpdateButton";
-import { Phase8WriterSettings, type OllamaModelsState } from "./Phase8WriterSettings";
 import type { LlmAdviceState } from "./LlmAdvisorPanel";
 import {
-  buildMagnitudeTeamDefaults,
   MAGNITUDE_TEAM,
   LocalOptGroups,
   MagnitudeSettings,
   useMagnitudeDraft,
 } from "./MagnitudeSettings";
 import type {
-  HeatGuardStatus,
   MagnitudeConfig,
   MagnitudeModelsState,
-  Phase8WriterConfig,
   PhaseModels,
 } from "../types/events";
 
@@ -84,7 +81,6 @@ interface Props {
     backends?: AgentBackends,
     modelTiers?: ModelTiers,
     designWorkflow?: DesignWorkflowMode,
-    agentTeamsOptIn?: boolean,
     cacheTtl?: "5m" | "1h",
     opts?: {
       planModel?: string;
@@ -126,15 +122,13 @@ interface Props {
   }) => void;
   /** Bağlam sadeleştirme doktoru: enjekte-bağlamı ölç + kesim öner (non-destructive; chat + .mygort raporu). */
   onRunContextTrim?: () => void;
-  /** Prompt 233: Faz 8 kod yazarı ayarı ve Ollama'nın model listesi. */
-  phase8Writer?: Phase8WriterConfig | null;
-  /** Prompt 234: ısı bekçisinin durumu (yalnız yerel yazar seçiliyken gelir). */
-  heatGuard?: HeatGuardStatus | null;
+  /** Ollama adresi ve Ollama'nın model listesi. */
+  ollamaUrl?: string | null;
   ollamaModels?: OllamaModelsState | null;
   /** Ümit 2026-12-20: LLM önerisinin durumu ve düğmesi. */
   llmAdvice?: LlmAdviceState;
   onRunLlmAdvisor?: () => void;
-  onSavePhase8Writer?: (writer: Phase8WriterConfig) => void;
+  onSaveOllamaUrl?: (url: string) => void;
   onListOllamaModels?: (url: string) => void;
   /** v15.8 (2026-05-30): Main model efor seçimi (CLI backend için). */
   effort?: string;
@@ -149,7 +143,6 @@ interface Props {
   /** v15.13: mevcut çok-ajanlı tasarım fan-out kapsamı. */
   currentDesignWorkflow?: DesignWorkflowMode;
   /** v15.13: mevcut Agent Teams müzakere opt-in. */
-  currentAgentTeamsOptIn?: boolean;
   /** v15.14 (F2): mevcut prompt cache ömrü (5m/1h). */
   currentCacheTtl?: "5m" | "1h";
   /** Faz bazlı model seçimi. */
@@ -256,10 +249,9 @@ export function Settings({
   features,
   onSaveFeatures,
   onRunContextTrim,
-  phase8Writer,
-  heatGuard,
+  ollamaUrl,
   ollamaModels, llmAdvice, onRunLlmAdvisor,
-  onSavePhase8Writer,
+  onSaveOllamaUrl,
   onListOllamaModels,
   effort,
   currentModelTiers,
@@ -267,7 +259,7 @@ export function Settings({
   currentTierEffort,
   currentTierUltracode,
   currentBackends,
-  currentDesignWorkflow, currentAgentTeamsOptIn, currentCacheTtl,
+  currentDesignWorkflow, currentCacheTtl,
   currentPhaseModels, currentMagnitude, magnitudeModels, onListMagnitudeModels,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -308,10 +300,9 @@ export function Settings({
   // SABİT (YZLLM 2026-06-22): bu 2 ayar kullanıcı-değiştirilemez (config read-force ezer). Setter YOK +
   // interaktif kontroller UI'dan kaldırıldı; değer yalnız onSaveModels'a (no-op) geçer. Default'lar = sabit değer.
   const [designWorkflowSel] = useState<DesignWorkflowMode>(currentDesignWorkflow ?? "create-only");
-  const [agentTeamsOptInSel] = useState<boolean>(currentAgentTeamsOptIn ?? false);
   // v15.14 (F2): prompt cache ömrü (5m/1h).
   const [cacheTtlSel, setCacheTtlSel] = useState<"5m" | "1h">(currentCacheTtl ?? "5m");
-  const { phaseModelsSel, setPhaseModelsSel, magnitudeSel, setMagnitudeSel, setPhaseModel } = useMagnitudeDraft(currentPhaseModels, currentMagnitude);
+  const { phaseModelsSel, magnitudeSel, setMagnitudeSel, setPhaseModel } = useMagnitudeDraft(currentPhaseModels, currentMagnitude);
 
   // API Keys form state
   const [apiKeyTranslator, setApiKeyTranslator] = useState("");
@@ -465,10 +456,10 @@ export function Settings({
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>
                 Tercüman (Translator): yalnız seninle konuşurken senin dilin ile İngilizce arasında
-                çevirir; bunun dışında sistem İngilizce ilerler. Main: Phase 4/9 (production, codegen)
-                için kullanılır. Listelerde Magnitude lokal modelleri ve Claude modelleri birlikte
-                gösterilir; Claude listesi Anthropic API'den çekilir, API anahtarı yoksa MyGort'in
-                yerleşik model kataloğu gösterilir.
+                çevirir; bunun dışında sistem İngilizce ilerler. Main: faz ya da katman ayarı olmayan
+                işlerin varsayılan modeli. Listelerde bilgisayardaki Magnitude ve Ollama modelleri ile
+                Claude modelleri birlikte gösterilir; Claude listesi Anthropic API'den çekilir, API
+                anahtarı yoksa MyGort'in yerleşik model kataloğu gösterilir.
               </p>
               <div>
                 {/* Ümit 2026-12-19: Tercüman modeli seçilebilir; varsayılan gemma 4 E4B (Magnitude lokal). */}
@@ -483,39 +474,9 @@ export function Settings({
                   />
                   <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
                     Yalnız seninle konuşurken senin dilin ile İngilizce arasında çevirir; onun dışında
-                    sistem İngilizce ilerler. Varsayılan: gemma 4 E4B (Magnitude lokal).
+                    sistem İngilizce ilerler. Seçilmezse gemma 4 E4B (Magnitude) kullanılır.
                   </p>
                 </div>
-              </div>
-              {/* Rol-başına SAĞLAYICI combobox'ı.
-                  Otomatik = claude CLI↔API yönetir. */}
-              <div style={{ marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-                <span style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: 6 }}>
-                  Sağlayıcı (rol-başına)
-                </span>
-                {(["translator", "main", "orchestrator"] as const).map((role) => (
-                  <div key={role} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
-                    <span style={{ fontSize: 11, width: 96, color: "var(--fg-dim)", textTransform: "capitalize" }}>
-                      {role === "orchestrator" ? "Orkestratör" : role === "translator" ? "Translator" : "Main"}
-                    </span>
-                    <select
-                      value={backends[role]}
-                      onChange={(e) => setBackend(role, e.target.value as AgentBackend)}
-                      style={{ flex: 1, fontSize: 12 }}
-                    >
-                      <option value="auto">Otomatik (Claude CLI↔API · önerilen)</option>
-                      <option value="api">Claude API</option>
-                      <option value="cli">Claude Abonelik</option>
-                    </select>
-                  </div>
-                ))}
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "2px 0 0" }}>
-                  Default Otomatik: abonelik (CLI) ile başlar, limit dolunca API'ye geçer, limit açılınca CLI'ye döner.
-                  API anahtarı yoksa API'ye geçilmez: MyGort bekler ve limit açılınca kaldığı yerden devam eder.
-                  <br />
-                  Bu seçim yalnız Claude modelleri içindir. Bir rol (Tercüman, Main, Orkestratör) için Magnitude lokal
-                  modeli seçilirse o rol bu ayardan bağımsız olarak Magnitude üzerinden yerelde çalışır.
-                </p>
               </div>
               {/* YZLLM 2026-06-16 ("merdiven kullanmıcaz"): Main + Orkestrator model seçimi AÇIK (kilit kaldırıldı).
                   Model iş-türüne göre seçilen tier'dan çözülür (config kral); kullanıcı tier modellerini buradan belirler. */}
@@ -550,6 +511,109 @@ export function Settings({
                 Claude Code Aboneliği = `claude` CLI ile çalışır, API faturası yok
                 (abonelik kullanılır). Her ajan ayrı ayarlanır.
               </p>
+              {/* Çok-ajanlı tasarım ayarları SABİTLENDİ (YZLLM 2026-06-22) — UI'dan kaldırıldı. Bu div
+                  iş-seviyesi model katmanlarını da sarar (aşağıda korunur). */}
+              <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+                <p
+                  style={{
+                    fontSize: 11,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.06em",
+                    color: "var(--fg-dim)",
+                    margin: "8px 0 4px",
+                  }}
+                >
+                  İş-seviyesi modelleri (boş = main)
+                </p>
+                {/* Prompt 214: iş sınıfı yalnız strong ve balanced (MyGort hiçbir işi düşük modelle koşturmaz). */}
+                {(["strong", "balanced"] as const).map((tier) => (
+                  <div key={tier} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                    <span style={{ fontSize: 11, width: 72, color: "var(--fg-dim)" }}>{tier}</span>
+                    <select
+                      value={modelTiersSel[tier] ?? ""}
+                      onChange={(e) => setTier(tier, e.target.value)}
+                      style={{ flex: 1 }}
+                    >
+                      <option value="">(main)</option>
+                      <LocalOptGroups magnitude={magnitudeModels ?? null} ollama={ollamaModels} selected={modelTiersSel[tier]} />
+                      <optgroup label="Claude (Anthropic)">
+                        {modelsMain.models.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.display_name || m.id}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                ))}
+                <p
+                  style={{
+                    fontSize: 11,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.06em",
+                    color: "var(--fg-dim)",
+                    margin: "8px 0 4px",
+                  }}
+                >
+                  Plan modeli
+                </p>
+                <select
+                  value={planModelSel}
+                  onChange={(e) => setPlanModelSel(e.target.value)}
+                  style={{ width: "100%" }}
+                  data-testid="settings-plan-model"
+                >
+                  <option value="">— varsayılan —</option>
+                  <LocalOptGroups magnitude={magnitudeModels ?? null} ollama={ollamaModels} selected={planModelSel} />
+                  <optgroup label="Claude (Anthropic)">
+                    {modelsMain.models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name || m.id}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
+                  🗺️ Plan modunda planı bu model yazar. Boş bırakırsan bugünkü davranış sürer (dengeli
+                  katman). Onaylanan planı UYGULAYAN fazlar bundan etkilenmez — onlar her zamanki gibi
+                  iş türlerinin katmanını kullanır.
+                </p>
+              </div>
+              {/* Ümit 2026-12-20: yalnız Claude modellerini etkileyen ayarlar tek katlanır grupta. */}
+              <details style={{ marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--border)" }} data-testid="settings-claude-group">
+                <summary style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase", letterSpacing: "0.06em", cursor: "pointer" }}>
+                  Claude ayarları (yalnız Claude modellerini etkiler)
+                </summary>
+              {/* Rol-başına SAĞLAYICI combobox'ı.
+                  Otomatik = claude CLI↔API yönetir. */}
+              <div style={{ marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+                <span style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: 6 }}>
+                  Sağlayıcı (rol-başına)
+                </span>
+                {(["translator", "main", "orchestrator"] as const).map((role) => (
+                  <div key={role} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
+                    <span style={{ fontSize: 11, width: 96, color: "var(--fg-dim)", textTransform: "capitalize" }}>
+                      {role === "orchestrator" ? "Orkestratör" : role === "translator" ? "Translator" : "Main"}
+                    </span>
+                    <select
+                      value={backends[role]}
+                      onChange={(e) => setBackend(role, e.target.value as AgentBackend)}
+                      style={{ flex: 1, fontSize: 12 }}
+                    >
+                      <option value="auto">Otomatik (Claude CLI↔API · önerilen)</option>
+                      <option value="api">Claude API</option>
+                      <option value="cli">Claude Abonelik</option>
+                    </select>
+                  </div>
+                ))}
+                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "2px 0 0" }}>
+                  Default Otomatik: abonelik (CLI) ile başlar, limit dolunca API'ye geçer, limit açılınca CLI'ye döner.
+                  API anahtarı yoksa API'ye geçilmez: MyGort bekler ve limit açılınca kaldığı yerden devam eder.
+                  <br />
+                  Bu seçim yalnız Claude modelleri içindir. Bir rol (Tercüman, Main, Orkestratör) için bilgisayardaki
+                  bir model (Magnitude ya da Ollama) seçilirse o rol bu ayardan bağımsız olarak yerelde çalışır.
+                </p>
+              </div>
               {/* v15.8 (2026-05-30): Main model efor seçimi — Claude Code CLI
                   backend aktifse `--effort` olarak kullanılır. */}
               <div style={{ marginTop: 4 }}>
@@ -586,43 +650,12 @@ export function Settings({
                   yerine o sınıfın eforu geçerli olur.
                 </p>
               </div>
-              {/* Çok-ajanlı tasarım ayarları SABİTLENDİ (YZLLM 2026-06-22) — UI'dan kaldırıldı. Bu div
-                  iş-seviyesi model katmanlarını da sarar (aşağıda korunur). */}
-              <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "0 0 8px" }}>
-                  ℹ️ Çok-ajanlı tasarım sabitlendi: tasarım paneli <strong>create-only</strong> (yeni proje +
-                  kompleks işler) · Agent Teams kapalı.
+                <p style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--fg-dim)", margin: "8px 0 4px" }}>
+                  Sınıf başına efor ve ultracode
                 </p>
-                <p
-                  style={{
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--fg-dim)",
-                    margin: "8px 0 4px",
-                  }}
-                >
-                  İş-seviyesi modelleri (boş = main)
-                </p>
-                {/* Prompt 214: iş sınıfı yalnız strong ve balanced (MyGort hiçbir işi düşük modelle koşturmaz). */}
                 {(["strong", "balanced"] as const).map((tier) => (
                   <div key={tier} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                     <span style={{ fontSize: 11, width: 72, color: "var(--fg-dim)" }}>{tier}</span>
-                    <select
-                      value={modelTiersSel[tier] ?? ""}
-                      onChange={(e) => setTier(tier, e.target.value)}
-                      style={{ flex: 1 }}
-                    >
-                      <option value="">(main)</option>
-                      <LocalOptGroups magnitude={magnitudeModels ?? null} ollama={ollamaModels} selected={modelTiersSel[tier]} />
-                      <optgroup label="Claude (Anthropic)">
-                        {modelsMain.models.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.display_name || m.id}
-                          </option>
-                        ))}
-                      </optgroup>
-                    </select>
                     {/* Prompt 213: sınıf başına efor. */}
                     <select
                       value={tierEffortSel[tier] ?? ""}
@@ -657,42 +690,6 @@ export function Settings({
                   ultracode kutusu yalnız abonelikte geçerlidir ve eforu değiştirmez. Bugün yalnız Faz 3, Faz 4 ve
                   Faz 7 ajanına verilir; öteki çağrılara neden verilmediği sohbete bir kez yazılır.
                 </p>
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "2px 0 0" }}>
-                  Fan-out rolleri işe göre OTOMATİK dağıtılır: architect/synthesizer/verifier→strong,
-                  ux/security/data→balanced.
-                </p>
-                <p
-                  style={{
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--fg-dim)",
-                    margin: "8px 0 4px",
-                  }}
-                >
-                  Plan modeli
-                </p>
-                <select
-                  value={planModelSel}
-                  onChange={(e) => setPlanModelSel(e.target.value)}
-                  style={{ width: "100%" }}
-                  data-testid="settings-plan-model"
-                >
-                  <option value="">— varsayılan —</option>
-                  <LocalOptGroups magnitude={magnitudeModels ?? null} ollama={ollamaModels} selected={planModelSel} />
-                  <optgroup label="Claude (Anthropic)">
-                    {modelsMain.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.display_name || m.id}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
-                  🗺️ Plan modunda planı bu model yazar. Boş bırakırsan bugünkü davranış sürer (dengeli
-                  katman). Onaylanan planı UYGULAYAN fazlar bundan etkilenmez — onlar her zamanki gibi
-                  iş türlerinin katmanını kullanır.
-                </p>
                 <p
                   style={{
                     fontSize: 11,
@@ -715,8 +712,8 @@ export function Settings({
                 <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
                   1 saat: tekrar eden istem önekleri daha uzun cache'te kalır (cache-write 2x, cache-read 0.1x).
                 </p>
-              </div>
-              <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onRefreshOllama={() => onListOllamaModels?.(phase8Writer?.ollama_url ?? "http://127.0.0.1:11434")} onApplyTeamDefaults={() => { const d = buildMagnitudeTeamDefaults(magnitudeModels ?? null); if (!d.available) return; setPhaseModelsSel((prev) => ({ ...prev, ...d.phaseModels })); if (d.translator) setTranslatorSel(d.translator); if (d.main) setMainSel(d.main); if (d.orchestrator) setOrchestratorSel(d.orchestrator); if (d.planModel) setPlanModelSel(d.planModel); setModelTiersSel((prev) => ({ ...prev, ...(d.tiers.strong ? { strong: d.tiers.strong } : {}), ...(d.tiers.balanced ? { balanced: d.tiers.balanced } : {}) })); setMagnitudeSel((p) => ({ ...p, enabled: true, n_ctx: 16384, unload_on_phase_change: true })); }} />
+              </details>
+              <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} />
               <button
                 type="button"
                 className="primary"
@@ -725,7 +722,7 @@ export function Settings({
                   onSaveModels(
                     translatorSel, mainSel, orchestratorSel.trim() || undefined,
                     effortSel, backends, modelTiersSel,
-                    designWorkflowSel, agentTeamsOptInSel, cacheTtlSel,
+                    designWorkflowSel, cacheTtlSel,
                     {
                       planModel: planModelSel,
                       tierEffort: { strong: tierEffortSel.strong ?? "", balanced: tierEffortSel.balanced ?? "" },
@@ -794,9 +791,8 @@ export function Settings({
                   style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}
                 />
                 <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
-                  Ayarlanırsa agent her mesajı main model ile yorumlar — daha
-                  akıllı niyet anlama, askq atlama, Phase 6'da "onayla" direkt
-                  approve. Latency +3-6sn her mesaj için.
+                  Yalnız orkestratör rolünün API çağrılarında kullanılır: sohbet özeti, hata analizi ve
+                  plan modu. Boş bırakılırsa ana anahtar kullanılır.
                 </span>
               </label>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--fg-dim)" }}>
@@ -1010,24 +1006,14 @@ export function Settings({
                       marginTop: 2,
                     }}
                   >
-                    Açık: strong-altı CLI akıl-yürütme ajanları (tasarım fan-out
-                    gibi) kritik karar anlarında güçlü (Opus) bir danışmana danışır
-                    — model seviyesi düşmeden karar kalitesi artar (küçük ek
-                    maliyet). Yalnız Claude Code aboneliği (CLI) + güncel `claude`
-                    ile çalışır; API modunda ve mahkeme/müfettiş’te
-                    (çapraz-aile bağımsızlığı korunur) uygulanmaz. Kapalı:
-                    davranış değişmez.
+                    Açık: Faz 5 tasarım panelinin güçlü katmanın altındaki ajanları
+                    kritik karar anlarında güçlü katmanın Claude modeline danışır;
+                    ajanın kendi modeli değişmez (küçük ek maliyet). Yalnız Claude
+                    Code aboneliği (CLI) ve güncel `claude` ile çalışır; API modunda
+                    uygulanmaz. Kapalı: davranış değişmez.
                   </div>
                 </div>
               </label>
-
-              <Phase8WriterSettings
-                value={phase8Writer ?? null}
-                heatGuard={heatGuard ?? null}
-                models={ollamaModels ?? null} magnitudeModels={magnitudeModels ?? null} onListMagnitudeModels={onListMagnitudeModels}
-                onSave={(w) => onSavePhase8Writer?.(w)}
-                onListModels={(url) => onListOllamaModels?.(url)}
-              />
 
               <div
                 style={{

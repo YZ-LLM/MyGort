@@ -439,7 +439,6 @@ describe("Faz 8 şablonu — uygulama bütün hâlinde çalışır maddesi", () 
       // Prompt 231: şablonun yeni yer tutucusu; substitute bilinmeyen değişkende durur.
       NO_WALL_CLOCK_TEST_RULE,
       // Prompt 233: yerel yazarın koşullu talimatı; yerel yazım kapalıyken boş (şablon bugünkü metin).
-      LOCAL_WRITER_RULE: "",
       // Prompt 238: susturma yasağı tek kaynaktan.
       RULE_SUPPRESSION_BAN,
     });

@@ -11,7 +11,7 @@ import { appendAudit, readAuditLog } from "./audit.js";
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
 import { READ_ONLY_DISALLOWED_TOOLS } from "./tool-policy.js";
-import { backendForRole, isLocalWriterSelected, type MyGortConfig } from "./config.js";
+import { backendForRole, type MyGortConfig } from "./config.js";
 import { emitChatMessage, emitClaudeStream, emitPhaseRunning, emitPhaseIdle } from "./ipc.js";
 import { log } from "./logger.js";
 import { templatePath } from "./phase-registry.js";
@@ -25,8 +25,7 @@ import { detectStack } from "./intent-router/handlers/command.js";
 import { impactContextForAgent, workPacketForAgent } from "./phase-3.js";
 import { looksLikeTestFile, parseAcIds } from "./phase-8.js";
 import { buildReverseImportGraph, getAffected, type DependencyGraph } from "./fix/dep-graph/index.js";
-import { ensureProjectRules, offerNewLibraries } from "./project-rules.js";
-import { defaultStackForLanguage, type RequestedLanguage, type StackId, type State } from "./types.js";
+import { type State } from "./types.js";
 
 export const STRUCTURE_PLAN_REL = ".mygort/structure-plan.json";
 export const STRUCTURE_PLAN_MAX_FILES = 40;
@@ -45,18 +44,6 @@ export interface StructurePlanFile {
   acs: string[];
   purpose: string;
   adds: string[];
-  // Prompt 233: iş tanımı alanları — yalnız Faz 8 yerel yazarı seçiliyken ve yalnız test olmayan dosyada (yoksa alan hiç yok,
-  // mühür ve şema bugünkü gibi).
-  /** Dosyanın içereceği ya da değiştireceği fonksiyonların tam imzaları. */
-  signatures?: string[];
-  /** Dosyanın kullandığı öteki proje dosyaları ve onlardan kullandığı imzalar (boş dizi: kullanmıyor). */
-  uses?: StructurePlanUse[];
-  /** Dosyanın uyacağı proje kuralları. */
-  rules?: string[];
-}
-export interface StructurePlanUse {
-  path: string;
-  signatures: string[];
 }
 export interface StructurePlanDependency {
   name: string;
@@ -142,8 +129,6 @@ export function validateStructurePlan(
   ctx: {
     acIds: readonly string[];
     onDisk: (rel: string) => boolean;
-    /** Prompt 233: verilirse (yerel yazar seçili) test olmayan dosyanın iş tanımı alanları zorunlu; `diskText` kullanılan dosyanın içeriği. */
-    job?: { diskText: (rel: string) => string | null };
     /** Prompt 239: bu yinelemenin kapılarının dondurduğu dosyalar (`file_immutable`); plan onları değiştiremez. */
     frozen?: ReadonlySet<string>;
     /** Prompt 281: silinecek dosyayı doğrudan içe aktaran proje dosyaları (grafik kurulamadıysa boş: denetim koşmaz). */
@@ -199,10 +184,8 @@ export function validateStructurePlan(
       acs: Array.isArray(acs) ? acs.filter(isStr) : [],
       purpose: isStr(purpose) ? purpose.trim() : "",
       adds: Array.isArray(adds) ? adds.filter(nonEmptyStr).map((s) => s.trim()) : [],
-      ...(ctx.job && action !== "delete" && needsJobFields(path) ? jobFields(f, at, errors) : {}),
     });
   });
-  if (ctx.job) errors.push(...usesErrors(files, ctx.job.diskText));
   if (ctx.importersOf) errors.push(...deletedImporterErrors(files, ctx.importersOf));
   // (e) her ölçüt en az bir dosyada; (f) her ölçüt en az bir test dosyasında
   for (const id of ctx.acIds) {
@@ -223,81 +206,6 @@ export function validateStructurePlan(
       else dependencies.push({ name: name.trim(), purpose: why.trim() });
     });
   return errors.length > 0 ? { ok: false, errors } : { ok: true, plan: { files, dependencies } };
-}
-
-const nonEmptyStrs = (x: unknown): x is string[] => Array.isArray(x) && x.length > 0 && x.every(nonEmptyStr);
-const trimmed = (xs: unknown): string[] => (Array.isArray(xs) ? xs.filter(nonEmptyStr).map((s) => s.trim()) : []);
-
-/** SAF (prompt 233): test olmayan dosyanın iş tanımı alanları; biçim hatası `errors`'a (İngilizce, onarım çağrısına gider). */
-function jobFields(f: Record<string, unknown>, at: string, errors: string[]): Pick<StructurePlanFile, "signatures" | "uses" | "rules"> {
-  if (!nonEmptyStrs(f.signatures)) errors.push(`${at}: signatures must be a non-empty array of the full signatures this file will contain`);
-  const uses = f.uses;
-  const usesOk =
-    Array.isArray(uses) &&
-    uses.every((u) => u && typeof u === "object" && isStr((u as Record<string, unknown>).path) && nonEmptyStrs((u as Record<string, unknown>).signatures));
-  if (!usesOk)
-    errors.push(`${at}: uses must be an array of {"path":"...","signatures":["..."]} entries (an empty array when the file uses no other project file)`);
-  if (!nonEmptyStrs(f.rules)) errors.push(`${at}: rules must be a non-empty array of the project rules this file follows`);
-  return {
-    signatures: trimmed(f.signatures),
-    uses: usesOk ? (uses as Array<Record<string, unknown>>).map((u) => ({ path: (u.path as string).trim(), signatures: trimmed(u.signatures) })) : [],
-    rules: trimmed(f.rules),
-  };
-}
-
-/** SAF: imzaları metin olarak, boşlukları yok sayarak karşılaştırmak için (dil bağımsız; ayrıştırma yok). */
-const squash = (s: string) => s.replace(/\s+/g, "");
-
-/**
- * SAF (prompt 233): `uses` kayıtlarının kesin denetimi. Yol başka bir dosya olmalı, diskte ya da planda olmalı. İmza: dosya
- * diskteyse içeriğinde geçmeli, plandaysa o dosyanın kendi `signatures` listesinde olmalı (değişecek dosyada ikisinden biri
- * yeter). Karşılaştırma boşluk yok sayılarak düz metindir.
- */
-function usesErrors(files: readonly StructurePlanFile[], diskText: (rel: string) => string | null): string[] {
-  const errors: string[] = [];
-  const byPath = new Map(files.map((f) => [f.path, f] as const));
-  const disk = new Map<string, string | null>();
-  const squashedDisk = (p: string): string | null => {
-    const hit = disk.get(p);
-    if (hit !== undefined) return hit;
-    const t = diskText(p);
-    const v = t === null ? null : squash(t);
-    disk.set(p, v);
-    return v;
-  };
-  for (const f of files) {
-    for (const u of f.uses ?? []) {
-      const at = `${f.path} uses ${u.path}`;
-      if (u.path === f.path) {
-        errors.push(`${at}: uses must list other files, not the file itself`);
-        continue;
-      }
-      const pe = planPathError(u.path);
-      if (pe) {
-        errors.push(`${at}: ${pe}`);
-        continue;
-      }
-      const planned = byPath.get(u.path);
-      const text = squashedDisk(u.path);
-      if (!planned && text === null) {
-        errors.push(`${at}: that file is neither in the project nor in this plan`);
-        continue;
-      }
-      const plannedSigs = new Set((planned?.signatures ?? []).map(squash));
-      for (const sig of u.signatures) {
-        const sq = squash(sig);
-        if (plannedSigs.has(sq) || (text !== null && text.includes(sq))) continue;
-        errors.push(
-          !planned
-            ? `${at}: signature "${sig}" does not appear in that file — copy it exactly as it is written there`
-            : text === null
-              ? `${at}: signature "${sig}" is not one of that file's signatures in this plan — use the same string`
-              : `${at}: signature "${sig}" is neither in that file on disk nor among its signatures in this plan`,
-        );
-      }
-    }
-  }
-  return errors;
 }
 
 // ───────────── Onarım döngüsü (çağrı dışarıdan verilir) ─────────────
@@ -575,71 +483,6 @@ export function phase8Slices(plan: StructurePlan, acOrder: readonly string[]): P
   return slices;
 }
 
-// ───────────── İş tanımı (saf, prompt 233) ─────────────
-
-/** İş tanımının sabit başlıkları, sırasıyla (Ümit'in sözleri). Hangi uzak model planı yazarsa yazsın aynı kalıp. */
-export const JOB_DEFINITION_HEADINGS = [
-  "Dosyanın amacı",
-  "Yazılacak fonksiyonların imzaları",
-  "Kullandığı öteki dosyaların fonksiyon imzaları",
-  "Uyulacak proje kuralları",
-  "Geçmesi gereken testler",
-] as const;
-
-/**
- * SAF: dosyanın "geçmesi gereken testleri" — planın, dosyayla en az bir kabul ölçütünü paylaşan test dosyaları (planın
- * sırasıyla). Uzak model bu başlığı yazmaz; MyGort türetir. Her ölçüt en az bir test dosyasında olduğundan (kural f) ve her dosya
- * en az bir ölçüte bağlı olduğundan (kural e) geçerli planda liste hiç boş kalmaz.
- */
-export function testsForFile(plan: StructurePlan, file: StructurePlanFile): StructurePlanFile[] {
-  return plan.files.filter((t) => t.action !== "delete" && t.path !== file.path && looksLikeTestFile(t.path) && t.acs.some((a) => file.acs.includes(a)));
-}
-
-/** SAF: içeriği kapatan çit (içerikteki en uzun ters tırnak dizisinden uzun). */
-function fenceFor(body: string): string {
-  const longest = Math.max(2, ...(body.match(/`+/g) ?? []).map((m) => m.length));
-  return "`".repeat(longest + 1);
-}
-
-/**
- * SAF: bir dosyanın iş tanımı — her zaman aynı beş başlık, aynı sıra. `testText` verilirse test dosyalarının içeriği
- * "Geçmesi gereken testler" başlığının altına eklenir (null dönerse yalnız yolu).
- */
-export function jobDefinitionText(plan: StructurePlan, file: StructurePlanFile, testText?: (path: string) => string | null): string {
-  const [purpose, sigs, uses, rules, tests] = JOB_DEFINITION_HEADINGS;
-  const list = (xs: readonly string[] | undefined) => (xs ?? []).map((x) => `- ${x}`).join("\n");
-  const used = file.uses ?? [];
-  const testLines = testsForFile(plan, file).map((t) => {
-    const body = testText?.(t.path) ?? null;
-    if (body === null) return `- ${t.path} [${t.acs.join(", ")}]`;
-    const fence = fenceFor(body);
-    return `- ${t.path} [${t.acs.join(", ")}]\n${fence}\n${body.replace(/\n$/, "")}\n${fence}`;
-  });
-  return (
-    `# İş tanımı: ${file.path} (${file.action === "create" ? "yeni dosya" : "var olan dosya değişecek"})\n\n` +
-    `## ${purpose}\n${file.purpose}\nKabul ölçütleri: ${file.acs.join(", ")}\n\n` +
-    `## ${sigs}\n${list(file.signatures)}\n\n` +
-    `## ${uses}\n${used.length > 0 ? used.map((u) => `${u.path}:\n${list(u.signatures)}`).join("\n") : "Yok (dosya projenin başka dosyasını kullanmıyor)."}\n\n` +
-    `## ${rules}\n${list(file.rules)}\n\n` +
-    `## ${tests}\n${testLines.join("\n")}\n`
-  );
-}
-
-/** SAF: planın yerel yazarın yazacağı her dosyası iş tanımı alanlarını taşıyor mu (yerel yazar seçiliyken mühürlenmiş plan). */
-export function planHasJobFields(plan: StructurePlan): boolean {
-  return plan.files.every((f) => f.action === "delete" || !needsJobFields(f.path) || (Array.isArray(f.signatures) && Array.isArray(f.uses) && Array.isArray(f.rules)));
-}
-
-/** SAF (prompt 236): bağımlılık bildirim dosyası mı (var olan liste `DEPENDENCY_MANIFEST_FILES`; iskele, uzak ajan yazar). */
-export function isDependencyManifest(path: string): boolean {
-  return DEPENDENCY_MANIFEST_FILES.includes(basename(path));
-}
-
-/** SAF (prompt 236): yerel yazarın yazacağı dosya mı, yani iş tanımı alanı gerekir mi: test dosyası ve bağımlılık bildirimi değil. */
-export function needsJobFields(path: string): boolean {
-  return !looksLikeTestFile(path) && !isDependencyManifest(path);
-}
-
 // ───────────── Olaylar ve iletiler (saf) ─────────────
 
 function pathsWithMore(paths: readonly string[], max: number): string {
@@ -781,23 +624,6 @@ export function structurePlanPrecondition(
   return null;
 }
 
-/**
- * SAF (prompt 236): planın kullandığı stack. Boş projede (stack bilinmiyor) yerel yazar seçiliyse istenen dilin varsayılan
- * stack'inin sözleşmesi kullanılır (prompt 100'ün eşlemesi, Faz 8 ilk adımla aynı); dil belirtilmediyse "unknown" kalır ve
- * neden bunu söyler. Yerel yazar seçili değilken ya da stack biliniyorsa bugünkü gibi algılanan stack.
- */
-export function structurePlanStack(
-  detected: StackId,
-  localWriter: boolean,
-  requested: RequestedLanguage | undefined,
-): { stack: StackId; reason: string | null } {
-  if (detected !== "unknown" || !localWriter) return { stack: detected, reason: null };
-  const def = defaultStackForLanguage(requested);
-  return def === null
-    ? { stack: "unknown", reason: "stack bilinmiyor ve istekte dil belirtilmedi (boş projede plan istenen dilin varsayılan stack'iyle çıkar)" }
-    : { stack: def, reason: null };
-}
-
 async function noteNone(root: string, reason: string): Promise<void> {
   emitChatMessage("system", `ℹ️ Yapı planı çıkarılmadı (${reason}) — ajan bugünkü gibi iş paketiyle sürüyor.`);
   await appendAudit(root, {
@@ -832,8 +658,6 @@ export async function runStructurePlanStep(
   deps: {
     aborted?: () => boolean;
     call?: (systemPrompt: string) => StructurePlanCall;
-    /** Prompt 233: kurallar dosyasını yazan çağrı (testler için). */
-    rulesCall?: (systemPrompt: string) => StructurePlanCall;
   } = {},
 ): Promise<StructurePlanPatch | null> {
   const root = state.project_root;
@@ -847,28 +671,20 @@ export async function runStructurePlanStep(
     return { structure_plan_checked: checked };
   };
   // Prompt 236: boş projede yerel yazar seçiliyse istenen dilin varsayılan stack'i (değilse bugünkü algılanan stack).
-  const planStack = structurePlanStack(detectStack(root), isLocalWriterSelected(config), state.requested_language);
-  const stack = planStack.stack;
-  const pre = planStack.reason ?? structurePlanPrecondition(state, config, stack);
+  const stack = detectStack(root);
+  const pre = structurePlanPrecondition(state, config, stack);
   if (pre) return none(pre);
   const spec = await readApprovedSpec(state).catch(() => null);
   const acIds = spec === null ? [] : [...new Set(parseAcIds(spec))];
   // Prompt 253: istek başlangıcı yokken neden ayrı yazılır (deneme 274'te "kabul ölçütü adı okunamadı" diye yanlış görünüyordu).
   if (state.iteration_started_at === undefined) return none("istek başlangıcı yok");
   if (spec === null || acIds.length === 0) return none("kabul ölçütü adı okunamadı");
-  // Prompt 233: Faz 8 yerel yazarı seçiliyse proje kuralları (dosya yoksa bir kez yazılır) ve planda iş tanımı alanları.
-  // Kurallar yoksa (yazılamadı, kaydedilmedi) plan bugünkü gibi çıkar; Faz 8 görünür iletiyle uzak yazara düşer.
-  const rules = isLocalWriterSelected(config)
-    ? await ensureProjectRules(state, config, { spec, stack, aborted: deps.aborted, call: deps.rulesCall })
-    : null;
   const tmpl = await fs.readFile(templatePath("structure-plan.md"), "utf-8");
   const systemPrompt = substitute(tmpl, {
     SPEC: spec.trim(),
     AC_IDS: acIds.join(", "),
     WORK_PACKET: workPacketForPlanner(state),
     IMPACT_CONTEXT: impactContextForAgent(state).trimStart(),
-    JOB_DEFINITION:
-      rules === null ? "" : substitute(await fs.readFile(templatePath("structure-plan-job.md"), "utf-8"), { PROJECT_RULES: rules.trim() }),
   });
   const me = escalatedModelEffort(state, config, "spec");
   const call: StructurePlanCall =
@@ -893,7 +709,6 @@ export async function runStructurePlanStep(
   const onDisk = new Set<string>();
   // Prompt 239: bu yinelemenin kaplamasının dondurduğu dosyalar (etkin kaplama yoksa boş).
   const frozen = frozenFilesOfIteration();
-  const usedText = new Map<string, string>();
   // Prompt 281: silinecek dosyaları içe aktaranlar; grafik yalnız plan silme bildirirse ve bir kez kurulur.
   const importers = new Map<string, string[]>();
   let graph: Promise<DependencyGraph | null> | null = null;
@@ -926,32 +741,12 @@ export async function runStructurePlanStep(
         if (g?.available)
           for (const d of dels.filter((x) => !planPathError(x)))
             importers.set(d, getAffected(g, [join(root, d)], 1, root).map((a) => a.module.split("\\").join("/")).filter((m) => m !== d));
-        // Prompt 233: iş tanımındaki kullanılan dosyaların içeriği (imza denetimi için; doğrulama saf kalsın diye önceden).
-        usedText.clear();
-        if (rules !== null && Array.isArray(rawFiles)) {
-          const used = new Set<string>();
-          for (const f of rawFiles as unknown[]) {
-            const uses = f && typeof f === "object" ? (f as { uses?: unknown }).uses : undefined;
-            if (!Array.isArray(uses)) continue;
-            for (const u of uses) {
-              const up = u && typeof u === "object" ? (u as { path?: unknown }).path : undefined;
-              if (isStr(up) && !planPathError(up)) used.add(up);
-            }
-          }
-          await Promise.all(
-            [...used].map(async (p) => {
-              const t = await fs.readFile(join(root, p), "utf-8").catch(() => null);
-              if (t !== null) usedText.set(p, t);
-            }),
-          );
-        }
         return res;
       },
       validate: (raw) =>
         validateStructurePlan(raw, {
           acIds,
           onDisk: (p) => onDisk.has(p),
-          ...(rules !== null ? { job: { diskText: (p: string) => usedText.get(p) ?? null } } : {}),
           importersOf: (p) => importers.get(p) ?? [],
           frozen,
         }),
@@ -972,7 +767,5 @@ export async function runStructurePlanStep(
     caller: "mygort-orchestrator",
     detail: structurePlanEventDetail(outcome.plan, outcome.repairs, Date.now() - started),
   }).catch((e) => log.warn("structure-plan", "plan kaydı yazılamadı", e));
-  // Prompt 233: planın getirdiği, kurallarda olmayan kütüphane → "kurallara eklensin mi" (tek kendiliğinden güncelleme önerisi).
-  if (rules !== null) await offerNewLibraries(root, outcome.plan.dependencies);
   return { structure_plan: seal, structure_plan_checked: checked };
 }

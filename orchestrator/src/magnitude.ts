@@ -619,12 +619,17 @@ export async function runMagnitudeSingleShot(
         maxRetries: 0,
         manager,
       });
-      const resp = await client.messages.create({
-        model: opts.modelId,
-        max_tokens: 4096,
-        ...(opts.systemPrompt ? { system: opts.systemPrompt } : {}),
-        messages: [{ role: "user", content: opts.userMessage }],
-      });
+      // Akışlı: yerel model uzun düşünürken de bağlantıya parça gelir. Akışsız istekte cevap bitene kadar hiç bayt gelmez ve
+      // Node'un ağ katmanı (undici başlık süresi, 5 dk) isteği keser: canlı bulgu 2026-12-20, LLM önerisinin seçici modeli
+      // 5 dakikayı geçince "Request timed out".
+      const resp = await client.messages
+        .stream({
+          model: opts.modelId,
+          max_tokens: 4096,
+          ...(opts.systemPrompt ? { system: opts.systemPrompt } : {}),
+          messages: [{ role: "user", content: opts.userMessage }],
+        })
+        .finalMessage();
       const text = resp.content
         .filter((b): b is Anthropic.TextBlock => b.type === "text")
         .map((b) => b.text)

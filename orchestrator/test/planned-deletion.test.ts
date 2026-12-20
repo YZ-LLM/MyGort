@@ -30,11 +30,9 @@ import {
   structurePlanCoverage,
   structurePlanCoverageDetail,
   structurePlanForAgent,
-  testsForFile,
   validateStructurePlan,
   type StructurePlan,
 } from "../src/structure-plan.js";
-import { productionFiles } from "../src/phase-8-local-writer.js";
 import { isWriteAllowedRel } from "../src/tool-handlers.js";
 
 const src = (rel: string) => oneLine(codeText(readFileSync(new URL(`../src/${rel}`, import.meta.url), "utf-8")));
@@ -181,11 +179,8 @@ describe("yapı planında delete eylemi", () => {
     const notDone = structurePlanCoverage(plan, [{ path: "src/Layout.jsx", status: "M" }], () => null);
     expect(notDone.untouched).toContain("src/HelpButton.jsx");
   });
-  it("ileti, yerel yazar ve test listesi silinecek dosyayı yazılacak dosya saymaz", () => {
+  it("ileti silinecek dosyayı yazılacak dosya saymaz", () => {
     expect(structurePlanChatLine(plan)).toContain("1 dosya değişecek, 1 yeni dosya, 1 dosya silinecek");
-    expect(productionFiles(plan).map((f) => f.path)).toEqual(["src/Layout.jsx"]);
-    const withDeletedTest: StructurePlan = { ...plan, files: [...plan.files, { path: "tests/old.test.js", action: "delete", acs: ["AC1"], purpose: "x", adds: [] }] };
-    expect(testsForFile(withDeletedTest, plan.files[0]!).map((f) => f.path)).toEqual(["tests/help.test.js"]);
   });
 });
 

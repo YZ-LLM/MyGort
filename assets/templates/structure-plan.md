@@ -33,7 +33,6 @@ JSON block and MyGort validates and seals it. The code-writing agent then receiv
 8. Paths are relative to the project root, use `/`, never start with `/`, never contain `..`, and never point into
    `.mygort/`, `devs/` or `.git/`.
 9. Do not assume a framework or language: follow what the project actually uses.
-{{JOB_DEFINITION}}
 ## Output
 End your reply with exactly one JSON block of this shape (no other JSON block):
 

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import type { OllamaModelsState } from "./Phase8WriterSettings";
 import { LlmAdvisorPanel, type LlmAdviceState } from "./LlmAdvisorPanel";
 // MagnitudeSettings — Magnitude lokal sunucu ayarları + Faz Bazlı Model Seçimi (Modeller sekmesi).
 
@@ -8,6 +7,7 @@ import type {
   MagnitudeConfig,
   MagnitudeModelsState,
   ModelInfo,
+  OllamaModelsState,
   PhaseModels,
 } from "../types/events";
 
@@ -18,34 +18,6 @@ export const MAGNITUDE_TEAM = {
   QWEN_KIMI: "hf:mradermacher/Qwen3.5-9B-Kimi-k3-Distilled-GGUF/Qwen3.5-9B-Kimi-k3-Distilled.Q6_K.gguf",
   QWOPUS_4B: "hf:shuhulx/Qwopus3.5-4B-Coder-Fable5-v1-GGUF/Qwopus3.5-4B-Coder-Fable5-v1-Q5_K_M.gguf",
 } as const;
-
-export const MAGNITUDE_TEAM_CATALOG: ReadonlyArray<{ id: string; label: string }> = [
-  { id: MAGNITUDE_TEAM.E4B, label: "gemma 4 E4B (5.34 GB · Keşif/Plan/Routing)" },
-  { id: MAGNITUDE_TEAM.CODER_V1, label: "gemma 4 12B coder v1 (7.38 GB · Kod/Implement)" },
-  { id: MAGNITUDE_TEAM.AGENTIC_V2, label: "gemma 4 12B agentic v2 (9.79 GB · Ağır Kod/Mimari)" },
-  { id: MAGNITUDE_TEAM.QWEN_KIMI, label: "Qwen3.5 9B Kimi (8.18 GB · Review/Güvenlik)" },
-  { id: MAGNITUDE_TEAM.QWOPUS_4B, label: "Qwopus3.5 4B (3.84 GB · Hızlı Test/Diff/Lint)" },
-];
-
-export const DEFAULT_PHASE_MODELS: PhaseModels = {
-  "0": MAGNITUDE_TEAM.AGENTIC_V2,
-  "1": MAGNITUDE_TEAM.E4B,
-  "2": MAGNITUDE_TEAM.E4B,
-  "3": MAGNITUDE_TEAM.E4B,
-  "4": MAGNITUDE_TEAM.E4B,
-  "5": MAGNITUDE_TEAM.CODER_V1,
-  "7": MAGNITUDE_TEAM.CODER_V1,
-  "8": MAGNITUDE_TEAM.CODER_V1,
-  "9": MAGNITUDE_TEAM.QWEN_KIMI,
-  "10": MAGNITUDE_TEAM.QWOPUS_4B,
-  "11": MAGNITUDE_TEAM.QWOPUS_4B,
-  "12": MAGNITUDE_TEAM.QWOPUS_4B,
-  "13": MAGNITUDE_TEAM.QWEN_KIMI,
-  "14": MAGNITUDE_TEAM.QWOPUS_4B,
-  "15": MAGNITUDE_TEAM.QWOPUS_4B,
-  "16": MAGNITUDE_TEAM.QWOPUS_4B,
-  "17": MAGNITUDE_TEAM.QWEN_KIMI,
-};
 
 const PHASE_ROWS: ReadonlyArray<{ key: keyof PhaseModels; label: string; note: string }> = [
   { key: "0", label: "Faz 0 · Hata Ayıklama", note: "kök neden" },
@@ -114,7 +86,6 @@ interface MagnitudeServerCardProps {
   liveState: MagnitudeModelsState | null;
   onChange: (next: MagnitudeConfig) => void;
   onRefresh: (url: string) => void;
-  onApplyTeamDefaults: () => void;
 }
 
 function MagnitudeServerCard({
@@ -122,10 +93,8 @@ function MagnitudeServerCard({
   liveState,
   onChange,
   onRefresh,
-  onApplyTeamDefaults,
 }: MagnitudeServerCardProps) {
   const connected = liveState?.ok === true;
-  const teamReady = connected && liveState.models.length > 0;
   const activeModel = liveState?.status?.activeModel;
   return (
     <div style={boxStyle}>
@@ -179,25 +148,9 @@ function MagnitudeServerCard({
         />
         <span>Faz geçişinde modeli bellekten boşalt (tek slot)</span>
       </label>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
-          {!teamReady && (
-            <>
-              Takım varsayılanları için önce Magnitude'a ulaşılmalı (canlı model listesi gerekli).{" "}
-            </>
-          )}
-          Tek slot kuralı: aynı anda yalnız bir lokal model yüklenir; geçişlerde otomatik unload yapılır.
-        </span>
-        <button
-          type="button"
-          style={{ ...btnStyle, opacity: teamReady ? 1 : 0.5, cursor: teamReady ? "pointer" : "not-allowed" }}
-          onClick={onApplyTeamDefaults}
-          disabled={!teamReady}
-          title={teamReady ? undefined : "Önce Magnitude'a ulaşılmalı ve canlı model listesi gelmeli"}
-        >
-          Magnitude Lokal Takım Varsayılanlarını Uygula
-        </button>
-      </div>
+      <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
+        Tek yuva kuralı: Magnitude ve Ollama'da aynı anda yalnız bir yerel model yüklenir; geçişlerde öteki boşaltılır.
+      </span>
     </div>
   );
 }
@@ -210,10 +163,12 @@ interface Props {
   onChangeConfig: (next: MagnitudeConfig) => void;
   onChangePhaseModel: (phaseKey: keyof PhaseModels, modelId: string) => void;
   onRefresh: (url: string) => void;
-  onApplyTeamDefaults: () => void;
   /** Ümit 2026-12-20: canlı Ollama listesi ve yenileme (faz seçicilerinde Ollama grubu). */
   ollamaLive?: OllamaModelsState | null;
-  onRefreshOllama?: () => void;
+  onRefreshOllama?: (url: string) => void;
+  /** Ollama adresi (tek kaynak: ayarlardaki `ollama_url`) ve kaydı. */
+  ollamaUrl?: string | null;
+  onSaveOllamaUrl?: (url: string) => void;
   llmAdvice?: LlmAdviceState;
   onRunLlmAdvisor?: () => void;
 }
@@ -226,17 +181,18 @@ export function MagnitudeSettings({
   onChangeConfig,
   onChangePhaseModel,
   onRefresh,
-  onApplyTeamDefaults,
   ollamaLive,
   onRefreshOllama,
+  ollamaUrl,
+  onSaveOllamaUrl,
   llmAdvice,
   onRunLlmAdvisor,
 }: Props) {
   useEffect(() => {
-    onRefreshOllama?.();
-    // yalnız açılışta bir kez
+    // Adres gelince (açılışta ve her kayıttan sonra) Ollama listesi bir kez istenir.
+    if (ollamaUrl) onRefreshOllama?.(ollamaUrl);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ollamaUrl]);
   const claudeOnly = claudeModels.filter((m) => !m.id.startsWith("hf:") && !m.id.startsWith("local:"));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -246,8 +202,10 @@ export function MagnitudeSettings({
         liveState={liveState}
         onChange={onChangeConfig}
         onRefresh={onRefresh}
-        onApplyTeamDefaults={onApplyTeamDefaults}
       />
+      {ollamaUrl && onSaveOllamaUrl && (
+        <OllamaServerCard url={ollamaUrl} live={ollamaLive ?? null} onSave={onSaveOllamaUrl} onRefresh={(u) => onRefreshOllama?.(u)} />
+      )}
       <div style={boxStyle}>
         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)" }}>
           Faz Bazlı Model Seçimi (Faz 0–17)
@@ -272,6 +230,41 @@ export function MagnitudeSettings({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Ollama sunucusu: adres (kaydedilir), bağlantı durumu ve yenileme. MyGort açılışta Ollama'yı bu adresle başlatır. */
+function OllamaServerCard({
+  url,
+  live,
+  onSave,
+  onRefresh,
+}: {
+  url: string;
+  live: OllamaModelsState | null;
+  onSave: (url: string) => void;
+  onRefresh: (url: string) => void;
+}) {
+  const [draft, setDraft] = useState(url);
+  useEffect(() => setDraft(url), [url]);
+  const status = live === null ? "denetleniyor…" : live.ok ? `Bağlı (${live.models.length} model)` : `Bağlanamadı: ${live.error ?? "bilinmeyen hata"}`;
+  return (
+    <div style={boxStyle}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)" }}>Ollama</span>
+        <span style={{ fontSize: 11, color: live?.ok ? "var(--success, #3fb950)" : "var(--fg-dim)" }}>{status}</span>
+      </div>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11 }}>
+        <span style={{ width: 96, color: "var(--fg-dim)" }}>Sunucu adresi</span>
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} style={{ flex: 1, fontFamily: "var(--font-mono)", fontSize: 12 }} />
+        <button type="button" style={btnStyle} disabled={draft.trim() === url} onClick={() => onSave(draft.trim())}>
+          Kaydet
+        </button>
+        <button type="button" style={btnStyle} onClick={() => onRefresh(url)}>
+          Yenile
+        </button>
+      </label>
     </div>
   );
 }
@@ -429,36 +422,6 @@ export function useMagnitudeDraft(
   const setPhaseModel = (k: keyof PhaseModels, v: string) =>
     setPhaseModelsSel((prev) => ({ ...prev, [k]: v || undefined }));
   return { phaseModelsSel, setPhaseModelsSel, magnitudeSel, setMagnitudeSel, setPhaseModel };
-}
-
-/**
- * "Magnitude Lokal Takım Varsayılanlarını Uygula": takım eşlemesi yalnız canlı listede gerçekten bulunan modellerle
- * uygulanır (kimlik ya da ad eşleşmesi). Canlı listede olmayan model için null döner; çağıran o alanı değiştirmez.
- */
-export function buildMagnitudeTeamDefaults(live: MagnitudeModelsState | null) {
-  const models = live?.ok ? live.models : [];
-  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const resolve = (teamId: string): string | null => {
-    const exact = models.find((m) => m.id === teamId);
-    if (exact) return exact.id;
-    const file = norm((teamId.split("/").filter(Boolean).pop() ?? teamId).replace(/\.gguf$/i, ""));
-    const byName = models.find((m) => norm(m.id) === norm(teamId) || (file !== "" && norm(m.name ?? "").includes(file)));
-    return byName?.id ?? null;
-  };
-  const phaseModels: PhaseModels = {};
-  for (const [k, v] of Object.entries(DEFAULT_PHASE_MODELS) as Array<[keyof PhaseModels, string]>) {
-    const hit = v ? resolve(v) : null;
-    if (hit) phaseModels[k] = hit;
-  }
-  return {
-    available: models.length > 0,
-    phaseModels,
-    translator: resolve(MAGNITUDE_TEAM.E4B),
-    main: resolve(MAGNITUDE_TEAM.CODER_V1),
-    orchestrator: resolve(MAGNITUDE_TEAM.E4B),
-    planModel: resolve(MAGNITUDE_TEAM.E4B),
-    tiers: { strong: resolve(MAGNITUDE_TEAM.AGENTIC_V2), balanced: resolve(MAGNITUDE_TEAM.CODER_V1) },
-  };
 }
 
 export function useAppMagnitudeState() {

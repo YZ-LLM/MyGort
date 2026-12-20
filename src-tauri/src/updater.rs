@@ -182,6 +182,10 @@ fn apply_orchestrator_update(
 fn apply_full_update(app: AppHandle) -> Result<(), String> {
     let app_path = current_app_bundle_path()?;
     let parent_pid = std::process::id();
+    // Finder'dan açılan uygulamanın PATH'i minimal: npm, uygulamanın kendi aramasıyla (kullanıcı bin dizinleri,
+    // nvm/volta/fnm, login shell) bulunur ve betiğe tam yoluyla geçer. Bulunamazsa uygulama kapanmadan görünür hata.
+    // (Canlı 2026-12-20: npm ~/.local/bin altındaydı, betik "npm: command not found" ile durdu.)
+    let npm = crate::sys_path::find_executable("npm")?;
     let script_path = write_helper_script()?;
 
     // Detached spawn: stdio null + parent ölünce launchd reparent.
@@ -191,6 +195,8 @@ fn apply_full_update(app: AppHandle) -> Result<(), String> {
         .arg(app_path.to_string_lossy().to_string())
         .arg(parent_pid.to_string())
         .arg(SOURCE_ROOT)
+        .env("MYGORT_NPM", &npm)
+        .env("PATH", crate::sys_path::extended_path())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

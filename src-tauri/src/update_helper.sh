@@ -35,9 +35,19 @@ echo "APP_PATH=$APP_PATH" >>"$LOG"
 echo "PARENT_PID=$PARENT_PID" >>"$LOG"
 echo "SRC=$SRC" >>"$LOG"
 
-# Build (set -e if-bloğu içinde tetiklenmez → açık fail dalı)
-if ! ( cd "$SRC" && npm run tauri -- build ) >>"$LOG" 2>&1; then
-  rc=$?
+# npm'in tam yolu uygulamadan gelir (MYGORT_NPM, sys_path::find_executable). Yoksa PATH'te aranır; o da yoksa görünür hata.
+NPM="${MYGORT_NPM:-$(command -v npm || true)}"
+if [ -z "$NPM" ] || [ ! -x "$NPM" ]; then
+  echo "ERROR: npm bulunamadı (MYGORT_NPM='${MYGORT_NPM:-}', PATH=$PATH)" >>"$LOG"
+  open -a Console "$LOG" || true
+  exit 1
+fi
+echo "NPM=$NPM" >>"$LOG"
+
+# Build. `if ! (...)` içinde $? olumsuzlanmış durumu verir (hep 0); gerçek çıkış kodu ayrıca yakalanır.
+rc=0
+( cd "$SRC" && "$NPM" run tauri -- build ) >>"$LOG" 2>&1 || rc=$?
+if [ "$rc" -ne 0 ]; then
   echo "ERROR: tauri build başarısız (exit $rc)" >>"$LOG"
   open -a Console "$LOG" || true
   exit 1

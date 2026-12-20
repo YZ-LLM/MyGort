@@ -1,5 +1,11 @@
 ## 2026-12-20
 
+- **Düzeltme: paketli uygulamanın kendini güncellemesi "npm: command not found" ile duruyordu.**
+  - Neden: güncelleme betiği npm'i yalnız Homebrew klasörlerinde arıyordu; npm `~/.local/bin` ya da nvm/volta gibi bir yerdeyse bulunamıyordu. Ayrıca hata satırı çıkış kodunu hep "exit 0" yazıyordu (`if ! (...)` sonrası `$?` olumsuzlanmış durumdur).
+  - Şimdi: uygulama npm'i kendi aramasıyla bulur (orkestratör derlemesinin kullandığı `sys_path::find_executable`) ve tam yolunu ile genişletilmiş PATH'i betiğe geçirir. npm bulunamazsa uygulama kapanmadan görünür hata verir. Betik gerçek çıkış kodunu yazar.
+  - Kural 15: yeni mekanizma yok; var olan npm araması güncelleme yoluna da bağlandı. Kural 14: Homebrew'daki npm eskisi gibi bulunur; betiğin öteki adımları (paket denetimi, eski uygulamayı değiştirme, açma) değişmedi.
+  - Doğrulama: `cargo check` ve `bash -n` temiz. Gerçek güncelleme denenmedi; testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Ayarlar penceresi yeniden tasarlandı; sorun olmayan bilgi artık sarı uyarı değil (Ümit: "bu sarı yazılar çıkınca sorun var sanıyor kullanıcı. onları sorun yoksa yazma"; "bu ekran çok düz yazı oldu. görünümü güzelleştir tüm ekranda ve diğer sekmelerde").**
   - Pencere ekranın çoğunu kaplar; sekmeler solda menü, sağda başlık ve tek cümlelik açıklama. Her sekme başlıklı kartlar, etiket ve denetim satırları, rozetler ve açma kapama anahtarları kullanır. Ortak parçalar yeni `SettingsUi.tsx` dosyasında; API Keys, Özellikler ve Hakkında sekmeleri `SettingsTabs.tsx` dosyasına taşındı (Settings işlevi 730 satırdan 271 satıra indi, tavan 271).
   - LLM önerisi: bilgisayar özeti kutucuklar, faz adımları rozetler, model seçenekleri puan çubuklu kartlar, sonuç her model için bir kart. Splash modeli sonuçta "ilk kullanıldığı fazda iner, X GB" rozetiyle normal satır olarak görünür; önceden sarı uyarıydı ve yanlış boyut yazabiliyordu (canlı: Inkling Q2_K_XL için "Qwen4 IQ4_XS ~30 GB"). Taramada aday olmayan modeller ve araç çağıramadığı için gizlenen modeller sarı uyarı yerine katlanmış "Ayrıntılar" altında (`AdvisorScan.notes`). Splash'ın bu bilgisayarda çalışmaması (Linux) sönük rozet olarak yazılır.

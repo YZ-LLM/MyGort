@@ -1,5 +1,11 @@
 ## 2026-12-20
 
+- **Düzeltme: LLM önerisi araç çağıramayan modelin başka kopyasını yine öneriyordu ve hız oranı %193 kaydedildi.**
+  - Canlı: unsloth Inkling-2-Mini gizlendi, ama lmstudio-community Inkling-2-Mini Q6_K önerildi; seçildi ve yine araç çağıramadı (Faz 13–17 atanamadı). Kayıt artık modelin kimliğiyle karşılaştırılır, depo ve nicemleme yok sayılır (`modelKey`): aynı modelin her kopyası gizlenir.
+  - Canlı: bu kopyanın çalışan payı bilinmediği için tahmin 1 token/sn, ölçülen 6 çıktı; oran %193 kaydedildi ve sonraki bütün tahminler iki katına çıkacaktı. Oran 1'i geçemez (model bellek hızından hızlı okunamaz): böyle bir ölçüm orana katılmaz ve sonuçta katlanmış "Ayrıntılar" altında yazılır (`AdvisorResult.notes`). 1'i geçen kayıtlı oran kullanılmaz; tarama "başlangıç değeri" gösterir.
+  - Kural 15: yeni mekanizma yok; var olan araç kaydı ve oran hesabı sıkılaştırıldı. Kural 14: tek kopyalı modelde gizleme eskisi gibi; 1'in altındaki ölçümler eskisi gibi orana girer; kayıt biçimi değişmedi.
+  - Doğrulama: `tsc` iki tarafta temiz. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Düzeltme: paketli uygulamanın kendini güncellemesi "npm: command not found" ile duruyordu.**
   - Neden: güncelleme betiği npm'i yalnız Homebrew klasörlerinde arıyordu; npm `~/.local/bin` ya da nvm/volta gibi bir yerdeyse bulunamıyordu. Ayrıca hata satırı çıkış kodunu hep "exit 0" yazıyordu (`if ! (...)` sonrası `$?` olumsuzlanmış durumdur).
   - Şimdi: uygulama npm'i kendi aramasıyla bulur (orkestratör derlemesinin kullandığı `sys_path::find_executable`) ve tam yolunu ile genişletilmiş PATH'i betiğe geçirir. npm bulunamazsa uygulama kapanmadan görünür hata verir. Betik gerçek çıkış kodunu yazar.

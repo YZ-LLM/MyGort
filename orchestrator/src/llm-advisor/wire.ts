@@ -87,7 +87,9 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
     fetchRanking: () => fetchRanking(),
     speedFactor: async (machine) => {
       const f = (await readLlmAdvisorState()).speed_factor;
-      return f && f.machine === machine && f.factor > 0 ? f.factor : null;
+      // 1'i geçen kayıt bozuk bir ölçümden kalmıştır (bellek hızını aşamaz): kullanılmaz, başlangıç değerine dönülür
+      // ve taramada "başlangıç değeri" görünür (canlı 2026-12-20: %193 kaydedilmişti).
+      return f && f.machine === machine && f.factor > 0 && f.factor <= 1 ? f.factor : null;
     },
     phaseOutputTokens: async () => phaseOutputTokensFrom(await readSharedPhaseDurations()),
     noToolModels: async (machine) => {

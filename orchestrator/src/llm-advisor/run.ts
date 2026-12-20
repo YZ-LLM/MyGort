@@ -114,8 +114,19 @@ export interface AdvisorResult {
   assignments: Record<string, string>;
   models: AdvisorModelReport[];
   warnings: string[];
+  /** Sorun olmayan bilgiler (sarı uyarı değil; arayüzde katlanmış "Ayrıntılar"). */
+  notes: string[];
   /** Bu koşunun ölçümünden çıkan yeni hız düzeltme oranı (ölçüm yoksa null). */
   speedFactor: number | null;
+}
+
+/**
+ * SAF: modelin kimliği, depodan ve nicemlemeden bağımsız (`hf.co/unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M` ve
+ * `hf.co/lmstudio-community/Inkling-2-Mini-GGUF:Q6_K` → `inkling-2-mini`).
+ */
+export function modelKey(id: string): string {
+  const last = (id.split("/").pop() ?? id).split(":")[0] ?? "";
+  return last.toLowerCase().replace(/[-_.]?gguf$/, "");
 }
 
 const GB = 1073741824;
@@ -191,9 +202,11 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
   if (rankingEmpty) warnings.push("Hiçbir sıralama kaynağı okunamadı; puanı olmayan model önerilmediği için yerel seçenek yok (kapalı kaynak seçilebilir)");
   const gathered = await gatherCandidates(d, r, context, rankedNamesOf(ranking));
   const { dropped } = gathered;
-  const noTools = new Set(d.noToolModels ? await d.noToolModels(r.machine) : []);
-  const candidates = gathered.candidates.filter((c) => !noTools.has(c.id));
-  const hidden = gathered.candidates.filter((c) => noTools.has(c.id)).map((c) => c.id);
+  // Araç çağıramama modelin yapısından gelir, nicemlemeden ya da depodan değil: aynı modelin başka kopyası da gizlenir
+  // (canlı 2026-12-20: unsloth Inkling-2-Mini gizlendi, lmstudio-community Inkling-2-Mini Q6_K önerildi ve yine başarısız oldu).
+  const noTools = new Set((d.noToolModels ? await d.noToolModels(r.machine) : []).map(modelKey));
+  const candidates = gathered.candidates.filter((c) => !noTools.has(modelKey(c.id)));
+  const hidden = gathered.candidates.filter((c) => noTools.has(modelKey(c.id))).map((c) => c.id);
   if (hidden.length > 0) {
     notes.push(`Listede yok, çünkü bu bilgisayarda araç çağıramadılar (fazlar araçla çalışır): ${hidden.join(", ")}. Ollama güncellenince yeniden denenir.`);
   }
@@ -272,6 +285,7 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
   const workingLocal = new Set<string>();
   const unassigned: AdvisorResult["unassigned"] = [];
   const noTools: string[] = [];
+  const notes: string[] = [];
   for (const c of chosen) {
     const phases = MODEL_USING_PHASE_KEYS.filter((k) => picks[k] === OLLAMA_MODEL_PREFIX + c.id);
     const caps = await d.capabilities(c.id);
@@ -307,7 +321,14 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
     const kept = m.ok && tools !== false ? phases : [];
     for (const k of kept) assignments[`phase:${k}`] = OLLAMA_MODEL_PREFIX + c.id;
     if (kept.length > 0) workingLocal.add(c.id);
-    if (m.ok && scan.bandwidth && m.speed.tokensPerSecond > 0) ratios.push(m.speed.tokensPerSecond / (scan.bandwidth / bytesPerToken(c)));
+    if (m.ok && scan.bandwidth && m.speed.tokensPerSecond > 0) {
+      // Oran 1'i geçemez: model bellek hızının izin verdiğinden hızlı okunamaz. Geçiyorsa token başına bayt yanlıştır
+      // (uzman karışımı modelin çalışan payı bilinmiyor); bu ölçüm oranı bozmasın (canlı 2026-12-20: Inkling tahmin 1, ölçülen 6,
+      // oran %193 kaydedildi).
+      const ratio = m.speed.tokensPerSecond / (scan.bandwidth / bytesPerToken(c));
+      if (ratio <= 1) ratios.push(ratio);
+      else notes.push(`${c.id}: ölçülen hız (${Math.round(m.speed.tokensPerSecond)} token/sn) tahminden çok yüksek; modelin çalışan payı bilinmediği için bu ölçüm hız oranına katılmadı.`);
+    }
     models.push({
       id: c.id,
       phases: kept.map((k) => `Faz ${k}`),
@@ -346,5 +367,5 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
   const smallest = chosen.filter((c) => workingLocal.has(c.id)).sort((a, b) => a.fileBytes - b.fileBytes)[0];
   if (smallest) assignments.translator = OLLAMA_MODEL_PREFIX + smallest.id;
   const factor = median(ratios);
-  return { machine: scan.machine, assignments, models, warnings, speedFactor: factor, unassigned, noTools };
+  return { machine: scan.machine, assignments, models, warnings, notes, speedFactor: factor, unassigned, noTools };
 }

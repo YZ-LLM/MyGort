@@ -268,7 +268,7 @@ function ResultView({ result, scan, onRepick }: { result: LlmAdviceResult; scan?
           {`Bu fazlar için başka model seç (${[...new Set(unassigned.flatMap((u) => u.phases))].map((k) => `Faz ${k}`).join(", ")})`}
         </button>
       )}
-      <Notes notes={scan?.notes} />
+      <Notes notes={[...(result.notes ?? []), ...(scan?.notes ?? [])]} />
     </div>
   );
 }

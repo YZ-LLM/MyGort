@@ -253,6 +253,8 @@ export interface LlmAdviceResult {
   assignments: Record<string, string>;
   models: LlmAdviceModel[];
   warnings: string[];
+  /** Sorun olmayan bilgiler (katlanmış "Ayrıntılar"). */
+  notes?: string[];
   speedFactor: number | null;
   /** Atanamayan fazlar (model yüklenemedi ya da araç çağıramadı); kullanıcı bu fazlar için yeniden seçer. */
   unassigned?: Array<{ model: string; phases: string[]; reason: string }>;

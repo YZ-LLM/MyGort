@@ -16,7 +16,7 @@ import { installedCandidates, type Candidate, type CandidateList, type Installed
 import type { ContextSpec } from "./memory.js";
 import { contextForModels, fitContextTokens, type MaximizeResult } from "./maximize.js";
 import type { RankingData } from "./ranking.js";
-import { LOAD_BAND, loadBandBytes, type SystemResources } from "./resources.js";
+import { loadBandBytes, type SystemResources } from "./resources.js";
 import { bytesPerToken, median, pairViolations, PHASE_OUTPUT_TOKENS_START, START_SPEED_FACTOR, suggestPhases, type PhaseSuggestion } from "./select.js";
 
 export type AdvisorStage = "resources" | "ranking" | "search" | "select" | "download" | "verify" | "save";
@@ -77,6 +77,8 @@ export interface AdvisorScan {
   context: ContextSpec;
   applyContext?: MaximizeResult["applyContext"];
   modelMemoryBytes: number;
+  /** Tek modelin bağlamıyla kullanabileceği en çok bayt (loadBandBytes). */
+  bandMaxBytes: number;
 }
 
 export interface AdvisorModelReport {
@@ -177,7 +179,7 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
   const factor = stored ?? START_SPEED_FACTOR;
   const recorded = await d.phaseOutputTokens();
   const outputTokens: Partial<Record<ModelUsingPhaseKey, number>> = { ...PHASE_OUTPUT_TOKENS_START, ...recorded };
-  const bandMax = Math.floor(r.modelMemoryBytes * LOAD_BAND.max);
+  const bandMax = loadBandBytes(r).max;
   const contextOf = (c: Candidate) => fitContextTokens(c, bandMax, context.kvBytes, context.tokens);
   const phases = suggestPhases({ candidates, ranking, bandwidth, factor, outputTokens, contextOf });
   d.progress({ stage: "select", message: `${candidates.length} aday, ${MODEL_USING_PHASE_KEYS.length} faz için öneriler hazır; seçimi sen yapacaksın` });
@@ -194,6 +196,7 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
     context,
     ...(applyContext ? { applyContext } : {}),
     modelMemoryBytes: r.modelMemoryBytes,
+    bandMaxBytes: bandMax,
   };
 }
 
@@ -229,7 +232,7 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
   const chosen = localIds.map((id) => byId.get(id)!);
   // Bağlam: seçilen modellerin hepsine sığan en uzun (ölçüm ve doğrulama bu bağlamla yapılsın diye indirmeden önce).
   if (scan.applyContext && chosen.length > 0) {
-    await scan.applyContext(contextForModels(chosen, Math.floor(scan.modelMemoryBytes * LOAD_BAND.max), scan.context.kvBytes, scan.context.tokens));
+    await scan.applyContext(contextForModels(chosen, scan.bandMaxBytes, scan.context.kvBytes, scan.context.tokens));
   }
   const toDownload = chosen.filter((c) => c.source === "huggingface");
   await ensureDisk(d, toDownload);

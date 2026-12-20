@@ -253,3 +253,18 @@ describe("uzak Ollama: disk kontrolü modellerin indiği makinede", () => {
     await expect(remoteFreeDiskBytes({ ollamaUrl: "http://10.0.0.9:11434", readSshConfig: async () => "", ssh: async () => Promise.reject(new Error("timeout")) })).rejects.toThrow(/10\.0\.0\.9 diskinin boş yeri/);
   });
 });
+
+describe("uzak yapay zekâ sunucusu: model belleği boş bellekten", () => {
+  it("MemAvailable okunursa model belleği odur ve tek model %88'ini kullanır; okunamazsa toplamın %80'i", async () => {
+    const { remoteResourcesOf, parseRemoteProbe } = await import("../src/llm-advisor/remote-resources.js");
+    const { loadBandBytes } = await import("../src/llm-advisor/resources.js");
+    const GB = 1073741824;
+    const lines = ["os=Linux", "host=h", "ncpu=20", `mem=${31 * GB}`, "cpu=i7",
+      "drm=0x8086|i915||00:02.0 VGA compatible controller: Intel Corporation Raptor Lake-P [Iris Xe Graphics] (rev 04)"];
+    const r = remoteResourcesOf(parseRemoteProbe([...lines, `memavail=${28 * GB}`].join("\n")), "linux-ev");
+    expect(r.modelMemoryBytes).toBe(28 * GB);
+    expect(loadBandBytes(r).max).toBe(Math.floor(28 * GB * 0.88));
+    const old = remoteResourcesOf(parseRemoteProbe(lines.join("\n")), "linux-ev");
+    expect(old.modelMemoryBytes).toBe(Math.floor(31 * GB * 0.8));
+  });
+});

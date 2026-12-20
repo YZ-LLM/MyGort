@@ -27,6 +27,9 @@ export interface SystemResources {
   accelerator: "apple-gpu" | "nvidia-gpu" | "cpu";
   /** Pay ölçülmedi, kuralla tahmin edildi. */
   estimated: boolean;
+  /** Tek modelin (bağlamıyla) kullanabileceği en çok pay; yoksa LOAD_BAND.max. Uzak yapay zekâ sunucusunda model belleği zaten
+   *  o an boş bellektir, %75 orada 6 GB'ı boşa bırakıyordu (Ümit 2026-12-20: "arada bir sürü bellek kayboluyor"). */
+  loadMax?: number;
 }
 
 /** LLM önerisinin yük aralığı: model, model belleğinin %60–75'ini kullanır (Ümit'in kararı 2026-12-20). */
@@ -100,7 +103,7 @@ export async function readSystemResources(
 
 /** SAF: yük aralığına göre model için en çok ve en az bayt. */
 export function loadBandBytes(r: SystemResources): { min: number; max: number } {
-  return { min: Math.floor(r.modelMemoryBytes * LOAD_BAND.min), max: Math.floor(r.modelMemoryBytes * LOAD_BAND.max) };
+  return { min: Math.floor(r.modelMemoryBytes * LOAD_BAND.min), max: Math.floor(r.modelMemoryBytes * (r.loadMax ?? LOAD_BAND.max)) };
 }
 
 // ───────── Bellek hızı (Ümit 2026-12-20: saniyede token indirmeden tahmin edilsin) ─────────

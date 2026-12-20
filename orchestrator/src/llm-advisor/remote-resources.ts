@@ -15,9 +15,18 @@ import { APPLE_GPU_SHARE, parseNvidiaSmi, readSystemResources, type SystemResour
 
 const execFileAsync = promisify(execFile);
 
-/** Uzak Linux'ta (ayrı ekran belleği yoksa) modele ayrılan bellek payı. Uzak makine yapay zekâ sunucusudur, belleği masaüstüyle
- *  paylaşmaz; yerel bilgisayardaki %60 yerine %80 (Ümit 2026-12-20: "%80'e çıkar"). */
+/** Uzak Linux'ta (ayrı ekran belleği yoksa) boş bellek okunamazsa modele ayrılan pay. Uzak makine yapay zekâ sunucusudur,
+ *  belleği masaüstüyle paylaşmaz; yerel bilgisayardaki %60 yerine %80 (Ümit 2026-12-20: "%80'e çıkar"). */
 export const REMOTE_SERVER_SHARE = 0.8;
+
+/** SAF: uzak Linux sunucuda modele ayrılan bellek = o an boş bellek (MemAvailable); okunamazsa toplamın %80'i. Ümit
+ *  2026-12-20: "Bellek 28 GB'tı" (toplamın %80'i 24.7 GB'ta kalıyordu). */
+/** Uzak yapay zekâ sunucusunda tek modelin boş belleğin en çok ne kadarını kullanacağı (kalan pay işletim sistemi ve anlık artış için). */
+export const REMOTE_SERVER_LOAD_MAX = 0.88;
+
+export function remoteServerModelMemory(p: Pick<RemoteProbe, "mem" | "memAvail">): number {
+  return p.memAvail > 0 ? Math.min(p.memAvail, p.mem) : Math.floor(p.mem * REMOTE_SERVER_SHARE);
+}
 
 export type SshRunner = (target: string, script: string) => Promise<string>;
 
@@ -37,6 +46,7 @@ export const REMOTE_PROBE_SCRIPT = [
   '  echo "wired=$(sysctl -n iogpu.wired_limit_mb 2>/dev/null)"',
   "else",
   '  echo "mem=$(awk \'/^MemTotal:/ {print $2 * 1024}\' /proc/meminfo)"',
+  '  echo "memavail=$(awk \'/^MemAvailable:/ {print $2 * 1024}\' /proc/meminfo)"',
   '  echo "cpu=$(awk -F: \'/^model name/ {sub(/^[ \\t]+/, "", $2); print $2; exit}\' /proc/cpuinfo)"',
   '  nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null | sed "s/^/gpu=/"',
   "  # NVIDIA dışı ekran kartları (Intel Iris Xe, AMD): DRM kartları, üretici, sürücü, ayrı bellek ve lspci adı.",
@@ -108,6 +118,8 @@ export interface RemoteProbe {
   host: string;
   ncpu: number;
   mem: number;
+  /** Linux: o an boş bellek (MemAvailable, bayt); okunamazsa 0. */
+  memAvail: number;
   cpu: string;
   wired: number;
   gpu: string;
@@ -138,6 +150,7 @@ export function parseRemoteProbe(text: string): RemoteProbe {
     host: f.host ?? "",
     ncpu: Number(f.ncpu) || 0,
     mem: Number(f.mem) || 0,
+    memAvail: Number(f.memavail) || 0,
     cpu: f.cpu ?? "",
     wired: Number(f.wired) || 0,
     gpu: gpus.join("\n"),
@@ -207,7 +220,8 @@ export function remoteResourcesOf(p: RemoteProbe, target: string): SystemResourc
           os: "linux",
           machine: where + " (Linux): " + cpu + cores + ", yalnız işlemci, " + gb + " GB bellek",
           totalMemoryBytes: p.mem,
-          modelMemoryBytes: Math.floor(p.mem * REMOTE_SERVER_SHARE),
+          modelMemoryBytes: remoteServerModelMemory(p),
+          loadMax: REMOTE_SERVER_LOAD_MAX,
           accelerator: "cpu",
           estimated: true,
         };
@@ -254,7 +268,8 @@ function drmResources(p: RemoteProbe, g: DrmGpu, where: string, cpu: string, cor
     os: "linux",
     machine: where + " (Linux): " + cpu + cores + ", " + how + ", " + gb + " GB bellek",
     totalMemoryBytes: p.mem,
-    modelMemoryBytes: Math.floor(p.mem * REMOTE_SERVER_SHARE),
+    modelMemoryBytes: remoteServerModelMemory(p),
+          loadMax: REMOTE_SERVER_LOAD_MAX,
     accelerator: "cpu",
     estimated: true,
   };

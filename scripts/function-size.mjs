@@ -57,7 +57,7 @@ const FROZEN = [
   [210, "orchestrator/src/codegen/cli-backend.ts", "CliCodegenBackend.run"],
   [202, "orchestrator/src/base/qa-askq-cli-backend.ts", "CliQaAskqBackend.run"],
   [825, "src/App.tsx", "App"],
-  [790, "src/components/Settings.tsx", "Settings"],
+  [776, "src/components/Settings.tsx", "Settings"],
   [521, "src/components/ChatPanel.tsx", "ChatPanel"],
   [401, "src/App.tsx", "reduce"],
   [236, "src/components/LogsPanel.tsx", "LogsPanel"],

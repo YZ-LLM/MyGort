@@ -506,10 +506,6 @@ export function Settings({
                 yardımcı orkestratör işlerinde kullanılır (modül stoğu, yaşayan
                 dökümantasyon, kalite denetimi, spec tazeleme); boş bırakırsan
                 main model kullanılır.
-                <br />
-                <strong>Backend</strong>: API = Anthropic (çağrı başına faturalı);
-                Claude Code Aboneliği = `claude` CLI ile çalışır, API faturası yok
-                (abonelik kullanılır). Her ajan ayrı ayarlanır.
               </p>
               {/* Çok-ajanlı tasarım ayarları SABİTLENDİ (YZLLM 2026-06-22) — UI'dan kaldırıldı. Bu div
                   iş-seviyesi model katmanlarını da sarar (aşağıda korunur). */}
@@ -642,12 +638,8 @@ export function Settings({
                 </select>
                 <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
                   Sadece Main backend "Claude Code Aboneliği" seçiliyken etkili.
-                  Yüksek efor = daha derin akıl yürütme, daha çok token.
-                  <strong> ultracode</strong> = dinamik iş akışları; efor seviyesi değil, ayrı bir Claude Code ayarı.
-                  Burada seçilirse bütün abonelik çağrılarına gider ve efor bayrağı verilmez; modelin xhigh eforu
-                  desteklemesi gerekir. Sınıf başına ultracode için aşağıdaki kutuları kullan.
-                  Aşağıda strong ya da balanced için efor seçilirse, o sınıfın modeliyle koşan işlerde bu efor
-                  yerine o sınıfın eforu geçerli olur.
+                  Yüksek efor = daha derin akıl yürütme, daha çok token. Sınıf başına efor ve ultracode için
+                  aşağıdaki satırları kullan.
                 </p>
               </div>
                 <p style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--fg-dim)", margin: "8px 0 4px" }}>
@@ -710,7 +702,7 @@ export function Settings({
                   <option value="1h">1 saat (uzun koşularda maliyet ↓)</option>
                 </select>
                 <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
-                  1 saat: tekrar eden istem önekleri daha uzun cache'te kalır (cache-write 2x, cache-read 0.1x).
+                  1 saat: Claude'a tekrar gönderilen ortak metin daha uzun saklanır; uzun koşularda daha ucuzdur.
                 </p>
               </details>
               <MagnitudeSettings config={magnitudeSel} phaseModels={phaseModelsSel} liveState={magnitudeModels ?? null} claudeModels={modelsMain.models} onChangeConfig={setMagnitudeSel} onChangePhaseModel={setPhaseModel} onRefresh={(url) => onListMagnitudeModels?.(url)} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} />
@@ -1049,13 +1041,6 @@ export function Settings({
                 </div>
               </div>
 
-              {/* v15.8: Claude Code CLI backend artık Modeller sekmesinde rol
-                  başına seçilir (her ajan için API / Claude Code Aboneliği).
-                  Eski tek-checkbox kaldırıldı — main backend seçici devraldı. */}
-              <p style={{ fontSize: 11, color: "var(--fg-dim)", margin: 0 }}>
-                🤖 Backend seçimi (API / Claude Code Aboneliği) artık her ajan için
-                ayrı ayrı <strong>Modeller</strong> sekmesinde yapılır.
-              </p>
             </div>
           )}
 

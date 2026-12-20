@@ -469,6 +469,17 @@ describe("akış", () => {
     expect(r.assignments.main).toBeUndefined();
     expect(log.some((l) => l.startsWith("pull:"))).toBe(false);
   });
+  it("Splash kurulamazsa neden uyarıda görünür, tarama Ollama seçenekleriyle sürer; Splash seçimi indirilmez, uyarı yazılır", async () => {
+    const { deps, log } = fakeDeps({ hf: [gemma()] });
+    deps.splashModels = async () => ({ models: [], warning: "Splash kurulamadı: brew install çıkış kodu 1" });
+    const scan = await runAdvisorScan(deps);
+    expect(scan.warnings).toContain("Splash kurulamadı: brew install çıkış kodu 1");
+    const r = await applyAdvisorPicks(deps, scan, { "8": "splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS" });
+    expect(r.assignments["phase:8"]).toBe("splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS");
+    expect(r.assignments.main).toBe("splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS");
+    expect(r.warnings.some((w) => w.includes("ilk kullanıldığı fazda iner"))).toBe(true);
+    expect(log.some((l) => l.startsWith("pull:"))).toBe(false);
+  });
   it("taramada olmayan model görünür hata (yeniden tarama istenir)", async () => {
     const { deps } = fakeDeps({ hf: [gemma()] });
     const scan = await runAdvisorScan(deps);

@@ -170,17 +170,25 @@ export function readSuggestedModels(binary: string): { ok: true; models: SplashM
   }
 }
 
-/** I/O: LLM önerisine giren Splash modelleri: bu Mac Splash'ı çalıştırabiliyor ve kuruluysa uyan liste, yoksa boş. */
-export async function splashAdvisorModels(): Promise<SplashModelOption[]> {
-  if (!(await splashSupport()).ok) return [];
-  const bin = findSplashBinary();
-  if (!bin) return [];
-  const list = readSuggestedModels(bin);
-  if (!list.ok) {
-    log.warn("splash", "suggested models unreadable", { error: list.error });
-    return [];
+/**
+ * I/O: LLM önerisine giren Splash modelleri. Bu Mac Splash'ı çalıştıramıyorsa boş liste (Splash'ın işi yok, uyarı da yok).
+ * `install` verilirse ve Splash kurulu değilse önce kurulur (Ümit 2026-12-20: "LLM önerisine basınca … kursun"); kurulum ya da
+ * liste okunamazsa neden `warning` ile döner, tarama Ollama seçenekleriyle sürer.
+ */
+export async function splashAdvisorModels(install?: (line: string) => void): Promise<{ models: SplashModelOption[]; warning?: string }> {
+  if (!(await splashSupport()).ok) return { models: [] };
+  let bin = findSplashBinary();
+  if (!bin && install) {
+    install("Splash bu Mac'te kurulu değil; Homebrew ile kuruluyor");
+    const err = await installSplash(install);
+    if (err) return { models: [], warning: `Splash kurulamadı: ${err}` };
+    bin = findSplashBinary();
+    if (!bin) return { models: [], warning: "Splash kuruldu ama splash komutu bulunamadı" };
   }
-  return splashOptionsFor(list.models, Math.round(os.totalmem() / 1024 ** 3));
+  if (!bin) return { models: [] };
+  const list = readSuggestedModels(bin);
+  if (!list.ok) return { models: [], warning: list.error };
+  return { models: splashOptionsFor(list.models, Math.round(os.totalmem() / 1024 ** 3)) };
 }
 
 /** Arayüzün gördüğü Splash durumu (Ollama listesiyle aynı olayda gider). */

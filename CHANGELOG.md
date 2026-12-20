@@ -6,6 +6,7 @@
   - Tek yuva yöneticisi (`local-models.ts`) Splash'ı da yönetir: Splash'a geçişte Ollama'daki model boşaltılır, Ollama'ya dönüşte Splash durur. İstekler aynı Anthropic uyumlu istemciyle Splash'ın adresine gider.
   - LLM önerisi kurulu Splash'ın modellerini aynı puan kuralıyla listeler (hız tahmini yok); üreten ve denetleyen kuralı Splash ile Ollama'daki aynı aileyi de yakalar. Splash seçimi uygulamada indirilmez, ilk kullanımda iner (uyarı yazılır).
   - Doğrulama: birim testleri (sahte süreç işlemleri). Gerçek Splash bu değişiklikte kurulup çalıştırılmadı.
+  - "LLM önerisi"ne basınca Splash bu Mac'te çalışabiliyor ama kurulu değilse önce kurulur (Ümit: "llm önerilerine basınca … kursun"). Kurulamazsa neden uyarıda yazar, tarama Ollama seçenekleriyle sürer. İlk açılıştaki kendiliğinden tarama hiçbir şey kurmaz (önceki davranış korunur). Linux'ta kurulmaz: Splash yalnız Apple silicon Mac'te çalışır.
   - Kural 15: geliştiricinin bu konuşmada açıkça istediği mekanizma. Yeni modül `splash.ts` hiçbir modülün yerine geçmez: Ollama modülü (`ollama.ts`) Ollama'nın HTTP API'sine bağlı, Splash ise ayrı bir süreç ve ayrı kurulum.
   - Davranış regresyonu kontrolü (kural 14): Ollama yolu aynı (yükleme, bağlam denetimi, boşaltma; `ollama-slot` testleri değişmeden geçer). Yerel istemcinin anahtar metni "ollama-local" yerine "mygort-local" (Ollama anahtar istemez). Splash kurulu değilse hiçbir seçicide Splash grubu görünmez, LLM önerisi eskisi gibidir.
 

@@ -4,7 +4,7 @@
 // stdout'a NDJSON event'ler yazılır. Bu modül komut yönlendiricisi ve
 // session sahibi.
 
-import { applyAdvisorAndSave, maybeAutoRunAdvisor, runAdvisorScanAndEmit } from "./llm-advisor/wire.js";
+import { applyAdvisorAndSave, maybeAutoRunAdvisor, runAdvisorScanFromButton } from "./llm-advisor/wire.js";
 import { pairViolations } from "./llm-advisor/select.js";
 import { App, type IncomingCommand } from "./app.js";
 import { IpcRouter } from "./ipc-router.js";
@@ -14930,7 +14930,7 @@ ipcRouter.register("read_selected_models", async () => {
 // Ümit 2026-12-20: Ayarlar → Modeller → "LLM önerisi" düğmesi.
 // LLM önerisi iki adım (Ümit 2026-12-20): tarama hiçbir şey indirmez; kullanıcı faz faz seçip onaylayınca yalnız seçilenler iner.
 ipcRouter.register("run_llm_advisor", async () => {
-  await runAdvisorScanAndEmit(emit);
+  await runAdvisorScanFromButton(emit);
 });
 ipcRouter.register("apply_llm_advice", async (data: unknown) => {
   const picks = (data as { picks?: unknown } | null)?.picks;

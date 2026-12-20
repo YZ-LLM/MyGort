@@ -58,7 +58,7 @@ export interface AdvisorDeps {
   freeDiskBytes: () => Promise<number>;
   progress: (p: AdvisorProgress) => void;
   /** Bu Mac'te kurulu Splash'ın modelleri (Splash yoksa boş). Seçilirse indirme Splash'ın ilk açılışında olur. */
-  splashModels?: () => Promise<SplashAdvisorModel[]>;
+  splashModels?: () => Promise<{ models: SplashAdvisorModel[]; warning?: string }>;
 }
 
 /** Taramanın sonucu: ekranda faz faz gösterilir; uygulama adımı aynı adayları kullanır. */
@@ -184,7 +184,9 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
   const outputTokens: Partial<Record<ModelUsingPhaseKey, number>> = { ...PHASE_OUTPUT_TOKENS_START, ...recorded };
   const bandMax = loadBandBytes(r).max;
   const contextOf = (c: Candidate) => fitContextTokens(c, bandMax, context.kvBytes, context.tokens);
-  const splash = d.splashModels ? await d.splashModels() : [];
+  const splashRes = d.splashModels ? await d.splashModels() : { models: [] };
+  if (splashRes.warning) warnings.push(splashRes.warning);
+  const splash = splashRes.models;
   const phases = suggestPhases({ candidates, ranking, bandwidth, factor, outputTokens, contextOf, splash, contextTokens: context.tokens });
   d.progress({ stage: "select", message: `${candidates.length} aday, ${MODEL_USING_PHASE_KEYS.length} faz için öneriler hazır; seçimi sen yapacaksın` });
   return {

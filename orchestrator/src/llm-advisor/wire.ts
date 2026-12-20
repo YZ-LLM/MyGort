@@ -60,7 +60,7 @@ export function checkToolProbe(content: ReadonlyArray<{ type: string; name?: str
 }
 
 /** I/O: gerçek bağımlılıklar. Ölçümden önce tek yuva hazırlanır (öteki model boşaltılır, bağlam denetlenir). */
-export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, requestOllamaRestart: () => void = () => {}): AdvisorDeps {
+export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, requestOllamaRestart: () => void = () => {}, opts: { installSplash?: boolean } = {}): AdvisorDeps {
   const url = () => getActiveOllamaUrl();
   // Ollama başka bilgisayardaysa donanım SSH ile oradan okunur (SSH yoksa bu bilgisayar); yerel ayarlar en yükseğe çekilmez.
   const remote = () => remoteOllamaHost(url()) !== null;
@@ -105,7 +105,16 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
     },
     pull: (model, onProgress) => ollamaPull(url(), model, onProgress),
     capabilities: (model) => ollamaCapabilities(url(), model),
-    splashModels: splashAdvisorModels,
+    splashModels: () => {
+      // Kullanıcı butona bastıysa Splash yoksa kurulur; ilk açılıştaki kendiliğinden tarama hiçbir şey kurmaz.
+      if (!opts.installSplash) return splashAdvisorModels();
+      let last = 0;
+      return splashAdvisorModels((line) => {
+        if (Date.now() - last < 5000) return;
+        last = Date.now();
+        progress({ stage: "resources", message: `Splash: ${line}` });
+      });
+    },
     probeTools: async (model) => {
       try {
         const client = makeLocalAnthropicClient(OLLAMA_MODEL_PREFIX + model, undefined, { timeoutMs: 300_000, maxRetries: 0 });
@@ -211,9 +220,9 @@ const chatProgress = (emit: (kind: string, data: unknown) => void) => (p: Adviso
   if (p.percent === undefined && (p.stage !== "download" || p.message.endsWith(": success"))) emitChatMessage("system", `🧭 LLM önerisi: ${p.message}`);
 };
 
-const depsFor = (emit: (kind: string, data: unknown) => void): AdvisorDeps =>
+const depsFor = (emit: (kind: string, data: unknown) => void, opts: { installSplash?: boolean } = {}): AdvisorDeps =>
   // Ollama'yı Rust kabuğu başlattığı için yeniden başlatmayı arayüz ister (Tauri `restart_ollama`).
-  defaultAdvisorDeps(chatProgress(emit), () => emit("ollama_restart", {}));
+  defaultAdvisorDeps(chatProgress(emit), () => emit("ollama_restart", {}), opts);
 
 async function withLock<T>(emit: (kind: string, data: unknown) => void, resultKind: string, run: () => Promise<T>): Promise<T | null> {
   await fs.mkdir(globalConfigDir(), { recursive: true });
@@ -228,8 +237,16 @@ async function withLock<T>(emit: (kind: string, data: unknown) => void, resultKi
   }
 }
 
+/** I/O: kullanıcının bastığı tarama: Splash bu Mac'te çalışabiliyor ama kurulu değilse önce kurulur (model indirilmez). */
+export function runAdvisorScanFromButton(emit: (kind: string, data: unknown) => void): Promise<AdvisorScan | null> {
+  return runAdvisorScanAndEmit(emit, depsFor(emit, { installSplash: true }));
+}
+
 /** I/O: tarama (hiçbir şey indirmez) ve faz faz önerilerin arayüze gönderilmesi. */
-export async function runAdvisorScanAndEmit(emit: (kind: string, data: unknown) => void, deps: AdvisorDeps = depsFor(emit)): Promise<AdvisorScan | null> {
+export async function runAdvisorScanAndEmit(
+  emit: (kind: string, data: unknown) => void,
+  deps: AdvisorDeps = depsFor(emit),
+): Promise<AdvisorScan | null> {
   return withLock(emit, "llm_advice_scan", async () => {
     try {
       const scan = await runAdvisorScan(deps);

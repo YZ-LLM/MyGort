@@ -201,6 +201,14 @@ export async function getRecentCommits(
   if (!Number.isInteger(limit) || limit <= 0) {
     throw new GitError(`invalid limit: ${limit}`);
   }
+  // Yeni projede depo var ama henüz hiç commit yok: geçmiş gerçekten boştur, hata değil (canlı 2026-12-21: todo projesinde
+  // Faz 1 "git log failed (exit 128): … does not have any commits yet" ile çöktü). Yalnız HEAD doğmamış dal ise boş döner;
+  // depo değilse ya da başka bir git hatasında aşağıdaki `git log` görünür hata verir.
+  const head = await runGit(projectRoot, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  if (head.code !== 0) {
+    const unborn = await runGit(projectRoot, ["symbolic-ref", "--quiet", "HEAD"]);
+    if (unborn.code === 0) return [];
+  }
   const r = await runGit(projectRoot, [
     "log",
     `-${limit}`,

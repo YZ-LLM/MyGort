@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **Düzeltme: hiç commit olmayan yeni projede Faz 1 çöküyordu.**
+  - Canlı: todo projesinde depo yeni açılmıştı, Faz 1'in bağlam toplayıcısı son commit'leri okurken `git log` "your current branch 'main' does not have any commits yet" ile 128 döndü; iş "Bir işlem beklenmedik şekilde durdu" ile kesildi.
+  - Şimdi `getRecentCommits` önce HEAD'e bakar: dal henüz doğmamışsa (depo var, commit yok) boş liste döner. Depo değilse ya da başka bir git hatasında eskisi gibi görünür hata verir (sessiz geçiş yok).
+  - Kural 15: yeni mekanizma yok. Kural 14: commit'i olan depoda davranış aynı.
+  - Doğrulama: `tsc` temiz; boş depoda `[]`, depo olmayan klasörde hata döndüğü denendi. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Splash bellek bütçesini gerçek boş bellekten alır (Ümit: "sığdığı kadar rame koysun. gerisini diske koysun ve sadece okuma yapsın ssd den").**
   - Splash uzmanları ve PLE tablosunu zaten SSD'den okuyordu (canlı kayıt: tablonun 10.7 GB'ı ve uzmanların %71'i SSD'de). Ama RAM planını kendi bütçesiyle (16 GB Mac'te 12 GB) yapıyor ve o kadar boş bellek varsayıyordu; canlıda öteki uygulamalar yüzünden geri alınabilir bellek 0.8 GB'tı, plan açığı göstermediği hâlde "not enough free memory to start" ile çıktı.
   - Şimdi MyGort başlatmadan önce `vm_stat` ile geri alınabilir belleği okur; bu Splash'ın bütçesinden (belleğin %75'i) azsa `--max-memory` boş belleğin 1 GB eksiği olur (`splashMaxMemoryMb`). Boş bellek yetiyorsa bayrak yok, Splash eskisi gibi kendi planlar.

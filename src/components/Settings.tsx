@@ -13,43 +13,48 @@ import type {
   TierUltracodeMap,
   OllamaModelsState,
 } from "../types/events";
-import { isAutoUpdateOnBootEnabled } from "./UpdateButton";
 import type { LlmAdviceState } from "./LlmAdvisorPanel";
 import { LocalOptGroups, LocalModelsSettings, useLocalModelsDraft } from "./LocalModelsSettings";
+import { Field, Hint, Notice, Section } from "./SettingsUi";
+import { AboutTab, ApiKeysTab, FeaturesTab, useApiKeysDraft } from "./SettingsTabs";
 import type { LocalModelsConfig, PhaseModels } from "../types/events";
-
-/**
- * Hakkında tab'ında auto-update toggle — localStorage flag (L8).
- * Default true; user kapatabilir.
- */
-function AutoUpdateToggle() {
-  const [enabled, setEnabled] = useState(isAutoUpdateOnBootEnabled());
-  const onToggle = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = e.target.checked;
-    setEnabled(v);
-    try {
-      localStorage.setItem("mygort.auto_update_on_boot", v ? "true" : "false");
-    } catch {
-      // localStorage erişimi başarısızsa sessizce yut
-    }
-  };
-  return (
-    <p style={{ marginTop: 12 }}>
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-        <input type="checkbox" checked={enabled} onChange={onToggle} />
-        <span>Açılışta otomatik güncelle</span>
-      </label>
-      <span style={{ display: "block", fontSize: 10, color: "var(--fg-dim)", marginTop: 4 }}>
-        Kaynak değiştiğinde uygulama açılırken 1.5 sn sonra rebuild + restart başlar.
-        Kapatırsan sağ üst ↻ butonuyla manuel yaparsın.
-      </span>
-    </p>
-  );
-}
 
 type Tab = "models" | "claude" | "local" | "phases" | "advisor" | "api_keys" | "features" | "about";
 /** Model ayarı taşıyan sekmeler: hepsi aynı seçimleri paylaşır ve aynı "Modelleri Kaydet" düğmesini gösterir. */
 const MODEL_TABS: readonly Tab[] = ["models", "claude", "local", "phases", "advisor"];
+
+/** Sekme simgesi, grubu ve başlığın altındaki tek cümlelik açıklama. */
+const TAB_INFO: Record<Tab, { icon: string; group: "models" | "general"; desc: string }> = {
+  models: { icon: "🧠", group: "models", desc: "Rollerin, iş katmanlarının ve plan modelinin hangi modelle çalışacağı." },
+  claude: { icon: "☁️", group: "models", desc: "Yalnız Claude modellerini etkileyen ayarlar: sağlayıcı, efor ve önbellek." },
+  local: { icon: "💻", group: "models", desc: "Kendi bilgisayarındaki modeller: Ollama sunucusu, bağlam uzunluğu ve Mac'te Splash." },
+  phases: { icon: "🧩", group: "models", desc: "Her fazın hangi modelle çalışacağı. Boş bırakılan faz katmanının modelini kullanır." },
+  advisor: { icon: "🧭", group: "models", desc: "Bilgisayarını tarar ve her faz için ona sığan en iyi açık modelleri önerir." },
+  api_keys: { icon: "🔑", group: "general", desc: "Anthropic API anahtarları. Zorunlu değil: anahtar yoksa abonelik kullanılır." },
+  features: { icon: "⚙️", group: "general", desc: "Akıştaki isteğe bağlı özellikleri aç ya da kapat." },
+  about: { icon: "ℹ️", group: "general", desc: "Sürüm, güncelleme ve kayıt dosyalarının yeri." },
+};
+
+/** Soldaki sekme menüsü: iki grup (modeller, genel). */
+function SettingsNav({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
+  const tabs = Object.keys(TAB_INFO) as Tab[];
+  return (
+    <nav className="mg-settings-nav" aria-label={i18nT("settings.title")}>
+      <h2>{i18nT("settings.title")}</h2>
+      {(["models", "general"] as const).map((g) => (
+        <div key={g} style={{ display: "contents" }}>
+          <div className="mg-nav-group">{g === "models" ? "Modeller" : "Genel"}</div>
+          {tabs.filter((t) => TAB_INFO[t].group === g).map((t) => (
+            <button key={t} type="button" className={`mg-nav-item${tab === t ? " is-active" : ""}`} onClick={() => onTab(t)}>
+              <span className="mg-nav-icon">{TAB_INFO[t].icon}</span>
+              {i18nT(`settings.tab.${t}`)}
+            </button>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
 
 interface ModelsList {
   models: ModelInfo[];
@@ -156,8 +161,10 @@ function ModelDropdown({
   onChange,
   onRefresh,
   ollamaLive = null,
+  hint,
 }: {
   label: string;
+  hint?: string;
   selected: string | undefined;
   models: ModelInfo[];
   loading: boolean;
@@ -168,25 +175,11 @@ function ModelDropdown({
 }) {
   // YZLLM 2026-06-16 ("merdiven kullanmıcaz"): model seçimi artık kullanıcıya AÇIK — picker kilidi kaldırıldı.
   // İş-türü hangi tier'ı kullanacağına karar verir (TASK_RELEVANCE), tier'ın modeli buradan seçilir (config kral).
+  const count = loading ? "Modeller yükleniyor..." : models.length === 0 ? "Liste boş: ↻ butonuna bas" : `${models.length} Claude modeli · en yeni başta`;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span
-        style={{
-          fontSize: 11,
-          color: "var(--fg-dim)",
-          textTransform: "uppercase",
-          letterSpacing: "0.08em",
-        }}
-      >
-        {label}
-      </span>
-      <div style={{ display: "flex", gap: 6 }}>
-        <select
-          value={selected ?? ""}
-          onChange={(e) => onChange(e.target.value)}
-          disabled={loading}
-          style={{ flex: 1, fontFamily: "var(--font-mono)", fontSize: 12 }}
-        >
+    <Field label={label} hint={hint ? <>{hint} <span style={{ opacity: 0.7 }}>({count})</span></> : count}>
+      <div style={{ display: "flex", gap: 8 }}>
+        <select className="mg-mono" value={selected ?? ""} onChange={(e) => onChange(e.target.value)} disabled={loading} style={{ flex: 1, minWidth: 0 }}>
           {!selected && <option value="">— seçin —</option>}
           <LocalOptGroups ollama={ollamaLive} selected={selected} />
           <optgroup label="Claude (Anthropic)">
@@ -197,24 +190,11 @@ function ModelDropdown({
             ))}
           </optgroup>
         </select>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          style={{ fontSize: 11 }}
-          title="Modelleri yeniden çek"
-        >
+        <button type="button" onClick={onRefresh} disabled={loading} title="Modelleri yeniden çek">
           {loading ? "..." : "↻"}
         </button>
       </div>
-      <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
-        {loading
-          ? "Modeller yükleniyor..."
-          : models.length === 0
-            ? "Liste boş — 'Yenile' butonuna basın"
-            : `${models.length} model · en yeni başta`}
-      </span>
-    </div>
+    </Field>
   );
 }
 
@@ -295,13 +275,7 @@ export function Settings({
   const [cacheTtlSel, setCacheTtlSel] = useState<"5m" | "1h">(currentCacheTtl ?? "5m");
   const { phaseModelsSel, localModelsSel, setLocalModelsSel, setPhaseModel } = useLocalModelsDraft(currentPhaseModels, currentLocalModels);
 
-  // API Keys form state
-  const [apiKeyTranslator, setApiKeyTranslator] = useState("");
-  const [apiKeyMain, setApiKeyMain] = useState("");
-  // v15.5 Orkestrator agent API key — opsiyonel; boş bırakılırsa main key
-  // kullanılır (orchestratorApiKey), agent yine çalışır.
-  const [apiKeyOrchestrator, setApiKeyOrchestrator] = useState("");
-  const [showSecret, setShowSecret] = useState(false);
+  const keys = useApiKeysDraft();
 
   // Modeller tabı ilk açılıştaysa auto-fetch.
   useEffect(() => {
@@ -357,12 +331,6 @@ export function Settings({
   // Çevirmen modeli sabittir (aşağıda kilitli gösterilir) ve kullanıcı seçemez → kayıt için yalnız ana model gerekir;
   // boş çevirmen alanını orkestratör sabit modelle doldurur.
   const modelsValid = !!mainSel;
-  // Kayıt bir PATCH (merge): en az bir alan doluysa kaydet aktif (kısmi güncelleme mümkün).
-  // Yetkili merge-validasyon orkestratörde (hasUsableKeysAfterMerge); yetersizse görünür hata döner.
-  const apiKeysValid = [apiKeyTranslator, apiKeyMain, apiKeyOrchestrator].some(
-    (k) => k.trim().length > 0,
-  );
-
   const overlayStyle = useMemo(
     () => ({
       position: "fixed" as const,
@@ -383,322 +351,134 @@ export function Settings({
 
   return (
     <div style={overlayStyle} onClick={forceModelSetup ? undefined : onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "var(--bg-panel)",
-          border: "1px solid var(--border)",
-          borderRadius: 8,
-          padding: 24,
-          width: 920,
-          maxWidth: "95vw",
-          maxHeight: "85vh",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-          <h2 id="settings-title" style={{ margin: 0, fontSize: 18, color: "var(--fg-bright)" }}>
-            {i18nT("settings.title")}
-          </h2>
-          {!forceModelSetup && (
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                marginLeft: "auto",
-                fontSize: 12,
-                background: "transparent",
-                border: "1px solid var(--border)",
-              }}
-            >
-              {i18nT("settings.close")}
-            </button>
-          )}
+      <div role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()} className="mg-settings">
+        <SettingsNav tab={tab} onTab={setTab} />
+        <div className="mg-settings-main">
+        <div className="mg-settings-head">
+          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+            <h1 id="settings-title">{i18nT(`settings.tab.${tab}`)}</h1>
+            <p className="mg-hint" style={{ fontSize: 14 }}>{TAB_INFO[tab].desc}</p>
+          </div>
+          {!forceModelSetup && <button type="button" onClick={onClose}>{i18nT("settings.close")}</button>}
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 16, borderBottom: "1px solid var(--border)" }}>
-          {(["models", "claude", "local", "phases", "advisor", "api_keys", "features", "about"] as Tab[]).map((tabId) => (
-            <button
-              key={tabId}
-              type="button"
-              onClick={() => setTab(tabId)}
-              style={{
-                background: tab === tabId ? "var(--bg-elev)" : "transparent",
-                borderBottom: tab === tabId ? "2px solid var(--accent)" : "2px solid transparent",
-                border: "none",
-                padding: "8px 10px",
-                fontSize: 13, whiteSpace: "nowrap",
-                color: tab === tabId ? "var(--fg-bright)" : "var(--fg-dim)",
-                cursor: "pointer",
-              }}
-            >
-              {i18nT(`settings.tab.${tabId}`)}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ overflowY: "auto", flex: 1 }}>
+        <div className="mg-settings-body">
           {MODEL_TABS.includes(tab) && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
               {tab === "models" && (<>
-              <p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>
-                Tercüman (Translator): yalnız seninle konuşurken senin dilin ile İngilizce arasında
-                çevirir; bunun dışında sistem İngilizce ilerler. Main: faz ya da katman ayarı olmayan
-                işlerin varsayılan modeli. Listelerde bilgisayardaki Ollama modelleri ile
-                Claude modelleri birlikte gösterilir; Claude listesi Anthropic API'den çekilir, API
-                anahtarı yoksa MyGort'in yerleşik model kataloğu gösterilir.
-              </p>
-              <div>
-                {/* Ümit 2026-12-19: Tercüman modeli seçilebilir; seçilmezse ana model (Magnitude 2026-12-20'de kaldırıldı). */}
-                <div>
-                  <ModelDropdown
-                    label="Tercüman (Translator) Modeli"
-                    selected={translatorSel || undefined}
-                    models={modelsTranslator.models.length ? modelsTranslator.models : modelsMain.models}
-                    loading={modelsTranslator.loading}
-                    onChange={setTranslatorSel}
-                    onRefresh={() => onFetchModels("translator", true)} ollamaLive={ollamaModels ?? null}
-                  />
-                  <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
-                    Yalnız seninle konuşurken senin dilin ile İngilizce arasında çevirir; onun dışında
-                    sistem İngilizce ilerler. Seçilmezse Main modeli kullanılır.
-                  </p>
-                </div>
-              </div>
-              {/* YZLLM 2026-06-16 ("merdiven kullanmıcaz"): Main + Orkestrator model seçimi AÇIK (kilit kaldırıldı).
-                  Model iş-türüne göre seçilen tier'dan çözülür (config kral); kullanıcı tier modellerini buradan belirler. */}
-              <div>
+              {/* Ümit 2026-12-19: Tercüman modeli seçilebilir; seçilmezse ana model. YZLLM 2026-06-16: Main ve Orkestratör seçimi açık. */}
+              <Section icon="🎭" title="Roller" desc="Listelerde bilgisayardaki yerel modeller ile Claude modelleri birlikte gösterilir. Claude listesi Anthropic API'den çekilir; API anahtarı yoksa MyGort'in yerleşik model kataloğu gösterilir.">
                 <ModelDropdown
-                  label="Main Modeli"
-                  selected={mainSel}
-                  models={modelsMain.models}
-                  loading={modelsMain.loading}
-                  onChange={setMainSel}
-                  onRefresh={() => onFetchModels("main", true)} ollamaLive={ollamaModels ?? null}
+                  label="Tercüman (Translator)"
+                  hint="Yalnız seninle konuşurken senin dilin ile İngilizce arasında çevirir; onun dışında sistem İngilizce ilerler. Seçilmezse Main modeli kullanılır."
+                  selected={translatorSel || undefined}
+                  models={modelsTranslator.models.length ? modelsTranslator.models : modelsMain.models}
+                  loading={modelsTranslator.loading}
+                  onChange={setTranslatorSel}
+                  onRefresh={() => onFetchModels("translator", true)} ollamaLive={ollamaModels ?? null}
                 />
-              </div>
-              <div>
+                <ModelDropdown label="Main" hint="Faz ya da katman ayarı olmayan işlerin varsayılan modeli." selected={mainSel} models={modelsMain.models} loading={modelsMain.loading} onChange={setMainSel} onRefresh={() => onFetchModels("main", true)} ollamaLive={ollamaModels ?? null} />
                 <ModelDropdown
-                  label="Orkestrator Ajan Model"
+                  label="Orkestratör ajanı"
+                  hint="Orkestratörün KARAR modeli her zaman en güçlü katmandan gelir; bu seçim onu değiştirmez. Bu model yardımcı orkestratör işlerinde kullanılır (modül stoğu, yaşayan dökümantasyon, kalite denetimi, spec tazeleme). Boş bırakırsan Main kullanılır."
                   selected={orchestratorSel || undefined}
                   models={modelsMain.models}
                   loading={modelsMain.loading}
                   onChange={setOrchestratorSel}
                   onRefresh={() => onFetchModels("main", true)} ollamaLive={ollamaModels ?? null}
                 />
-              </div>
-              <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: 0 }}>
-                Orkestratör ajanının KARAR modeli her zaman en güçlü katmandan
-                (strong tier) gelir — bu seçim onu değiştirmez. Buradaki model
-                yardımcı orkestratör işlerinde kullanılır (modül stoğu, yaşayan
-                dökümantasyon, kalite denetimi, spec tazeleme); boş bırakırsan
-                main model kullanılır.
-              </p>
-              {/* Çok-ajanlı tasarım ayarları SABİTLENDİ (YZLLM 2026-06-22) — UI'dan kaldırıldı. Bu div
-                  iş-seviyesi model katmanlarını da sarar (aşağıda korunur). */}
-              <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-                <p
-                  style={{
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--fg-dim)",
-                    margin: "8px 0 4px",
-                  }}
-                >
-                  İş-seviyesi modelleri (boş = main)
-                </p>
-                {/* Prompt 214: iş sınıfı yalnız strong ve balanced (MyGort hiçbir işi düşük modelle koşturmaz). */}
+              </Section>
+              {/* Prompt 214: iş sınıfı yalnız strong ve balanced (MyGort hiçbir işi düşük modelle koşturmaz). */}
+              <Section icon="🏗️" title="İş seviyesi modelleri" desc="İş türü hangi katmanı kullanacağına karar verir; katmanın modeli buradan seçilir. Boş bırakılan katman Main modelini kullanır.">
                 {(["strong", "balanced"] as const).map((tier) => (
-                  <div key={tier} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                    <span style={{ fontSize: 11, width: 72, color: "var(--fg-dim)" }}>{tier}</span>
-                    <select
-                      value={modelTiersSel[tier] ?? ""}
-                      onChange={(e) => setTier(tier, e.target.value)}
-                      style={{ flex: 1 }}
-                    >
-                      <option value="">(main)</option>
-                      <LocalOptGroups ollama={ollamaModels} selected={modelTiersSel[tier]} />
-                      <optgroup label="Claude (Anthropic)">
-                        {modelsMain.models.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.display_name || m.id}
-                          </option>
-                        ))}
-                      </optgroup>
-                    </select>
-                  </div>
+                  <Field key={tier} label={tier === "strong" ? "Güçlü (strong)" : "Dengeli (balanced)"}>
+                  <select className="mg-mono" value={modelTiersSel[tier] ?? ""} onChange={(e) => setTier(tier, e.target.value)}>
+                    <option value="">(main)</option>
+                    <LocalOptGroups ollama={ollamaModels} selected={modelTiersSel[tier]} />
+                    <optgroup label="Claude (Anthropic)">
+                      {modelsMain.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name || m.id}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                  </Field>
                 ))}
-                <p
-                  style={{
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--fg-dim)",
-                    margin: "8px 0 4px",
-                  }}
-                >
-                  Plan modeli
-                </p>
-                <select
-                  value={planModelSel}
-                  onChange={(e) => setPlanModelSel(e.target.value)}
-                  style={{ width: "100%" }}
-                  data-testid="settings-plan-model"
-                >
-                  <option value="">— varsayılan —</option>
-                  <LocalOptGroups ollama={ollamaModels} selected={planModelSel} />
-                  <optgroup label="Claude (Anthropic)">
-                    {modelsMain.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.display_name || m.id}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
-                  🗺️ Plan modunda planı bu model yazar. Boş bırakırsan bugünkü davranış sürer (dengeli
-                  katman). Onaylanan planı UYGULAYAN fazlar bundan etkilenmez — onlar her zamanki gibi
-                  iş türlerinin katmanını kullanır.
-                </p>
-              </div>
+                <Field label="🗺️ Plan modeli" hint="Plan modunda planı bu model yazar. Boş bırakırsan dengeli katman kullanılır. Onaylanan planı uygulayan fazlar bundan etkilenmez; onlar iş türlerinin katmanını kullanır.">
+                  <select className="mg-mono" value={planModelSel} onChange={(e) => setPlanModelSel(e.target.value)} data-testid="settings-plan-model">
+                    <option value="">— varsayılan —</option>
+                    <LocalOptGroups ollama={ollamaModels} selected={planModelSel} />
+                    <optgroup label="Claude (Anthropic)">
+                      {modelsMain.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name || m.id}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </Field>
+              </Section>
               </>)}
               {/* Ümit 2026-12-20: yalnız Claude modellerini etkileyen ayarlar kendi sekmesinde. */}
-              {tab === "claude" && (<div data-testid="settings-claude-group"><p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>Bu sekmedeki ayarlar yalnız Claude modellerini etkiler.</p>
-              {/* Rol-başına SAĞLAYICI combobox'ı.
-                  Otomatik = claude CLI↔API yönetir. */}
-              <div style={{ marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-                <span style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: 6 }}>
-                  Sağlayıcı (rol-başına)
-                </span>
+              {tab === "claude" && (<div data-testid="settings-claude-group" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+              <Section icon="🔌" title="Sağlayıcı (rol başına)" desc="Otomatik: abonelik (CLI) ile başlar, limit dolunca API'ye geçer, limit açılınca CLI'ye döner. API anahtarı yoksa API'ye geçilmez: MyGort bekler ve limit açılınca kaldığı yerden devam eder. Bir rol için yerel model seçilirse o rol bu ayardan bağımsız olarak yerelde çalışır.">
                 {(["translator", "main", "orchestrator"] as const).map((role) => (
-                  <div key={role} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
-                    <span style={{ fontSize: 11, width: 96, color: "var(--fg-dim)", textTransform: "capitalize" }}>
-                      {role === "orchestrator" ? "Orkestratör" : role === "translator" ? "Translator" : "Main"}
-                    </span>
-                    <select
-                      value={backends[role]}
-                      onChange={(e) => setBackend(role, e.target.value as AgentBackend)}
-                      style={{ flex: 1, fontSize: 12 }}
-                    >
+                  <Field key={role} label={role === "orchestrator" ? "Orkestratör" : role === "translator" ? "Tercüman" : "Main"}>
+                    <select value={backends[role]} onChange={(e) => setBackend(role, e.target.value as AgentBackend)}>
                       <option value="auto">Otomatik (Claude CLI↔API · önerilen)</option>
                       <option value="api">Claude API</option>
                       <option value="cli">Claude Abonelik</option>
                     </select>
-                  </div>
+                  </Field>
                 ))}
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "2px 0 0" }}>
-                  Default Otomatik: abonelik (CLI) ile başlar, limit dolunca API'ye geçer, limit açılınca CLI'ye döner.
-                  API anahtarı yoksa API'ye geçilmez: MyGort bekler ve limit açılınca kaldığı yerden devam eder.
-                  <br />
-                  Bu seçim yalnız Claude modelleri içindir. Bir rol (Tercüman, Main, Orkestratör) için bilgisayardaki
-                  bir Ollama modeli seçilirse o rol bu ayardan bağımsız olarak yerelde çalışır.
-                </p>
-              </div>
-              {/* v15.8 (2026-05-30): Main model efor seçimi — Claude Code CLI
-                  backend aktifse `--effort` olarak kullanılır. */}
-              <div style={{ marginTop: 4 }}>
-                <label
-                  style={{
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--fg-dim)",
-                    display: "block",
-                    marginBottom: 4,
-                  }}
-                >
-                  Main Model Eforu (CLI aktifse)
-                </label>
-                <select
-                  value={effortSel}
-                  onChange={(e) => setEffortSel(e.target.value)}
-                  style={{ width: "100%" }}
-                >
-                  {(["low", "medium", "high", "xhigh", "max", "ultracode"] as const).map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      {lvl}
-                    </option>
-                  ))}
-                </select>
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
-                  Sadece Main backend "Claude Code Aboneliği" seçiliyken etkili.
-                  Yüksek efor = daha derin akıl yürütme, daha çok token. Sınıf başına efor ve ultracode için
-                  aşağıdaki satırları kullan.
-                </p>
-              </div>
-                <p style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--fg-dim)", margin: "8px 0 4px" }}>
-                  Sınıf başına efor ve ultracode
-                </p>
+              </Section>
+              {/* v15.8: Main model eforu, CLI aktifse `--effort`. Prompt 213/219: sınıf başına efor ve ultracode. */}
+              <Section icon="🧠" title="Efor" desc="Yüksek efor daha derin akıl yürütme ve daha çok token demektir. Yalnız abonelik (CLI) kullanılırken etkilidir.">
+                <Field label="Main model eforu">
+                  <select value={effortSel} onChange={(e) => setEffortSel(e.target.value)}>
+                    {(["low", "medium", "high", "xhigh", "max", "ultracode"] as const).map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
                 {(["strong", "balanced"] as const).map((tier) => (
-                  <div key={tier} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                    <span style={{ fontSize: 11, width: 72, color: "var(--fg-dim)" }}>{tier}</span>
-                    {/* Prompt 213: sınıf başına efor. */}
-                    <select
-                      value={tierEffortSel[tier] ?? ""}
-                      onChange={(e) => setTierEffort(tier, e.target.value)}
-                      style={{ flex: 1 }}
-                      title={`${tier} sınıfının modeliyle koşan işlerin eforu`}
-                      data-testid={`settings-tier-effort-${tier}`}
-                    >
-                      <option value="">(genel efor)</option>
-                      {(["low", "medium", "high", "xhigh", "max"] as const).map((lvl) => (
-                        <option key={lvl} value={lvl}>
-                          {lvl}
-                        </option>
-                      ))}
-                    </select>
-                    {/* Prompt 219: sınıf başına ultracode anahtarı (yalnız abonelik; efor aynen kalır). */}
-                    <label
-                      style={{ fontSize: 11, display: "flex", alignItems: "center", gap: 3, color: "var(--fg-dim)" }}
-                      title={`${tier} sınıfının modeliyle koşan uygun abonelik çağrılarına ultracode; efor aynen kalır`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={tierUltracodeSel[tier] === true}
-                        onChange={(e) => setTierUltracode(tier, e.target.checked)}
-                        data-testid={`settings-tier-ultracode-${tier}`}
-                      />
-                      ultracode
-                    </label>
-                  </div>
+                  <Field key={tier} label={`${tier === "strong" ? "Güçlü" : "Dengeli"} katman eforu`}>
+                    <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+                      <select value={tierEffortSel[tier] ?? ""} onChange={(e) => setTierEffort(tier, e.target.value)} style={{ flex: 1 }} title={`${tier} sınıfının modeliyle koşan işlerin eforu`} data-testid={`settings-tier-effort-${tier}`}>
+                        <option value="">(genel efor)</option>
+                        {(["low", "medium", "high", "xhigh", "max"] as const).map((lvl) => (
+                          <option key={lvl} value={lvl}>
+                            {lvl}
+                          </option>
+                        ))}
+                      </select>
+                      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, whiteSpace: "nowrap" }} title={`${tier} sınıfının modeliyle koşan uygun abonelik çağrılarına ultracode; efor aynen kalır`}>
+                        <input type="checkbox" checked={tierUltracodeSel[tier] === true} onChange={(e) => setTierUltracode(tier, e.target.checked)} data-testid={`settings-tier-ultracode-${tier}`} />
+                        ultracode
+                      </label>
+                    </div>
+                  </Field>
                 ))}
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "2px 0 0" }}>
-                  ultracode kutusu yalnız abonelikte geçerlidir ve eforu değiştirmez. Bugün yalnız Faz 3, Faz 4 ve
-                  Faz 7 ajanına verilir; öteki çağrılara neden verilmediği sohbete bir kez yazılır.
-                </p>
-                <p
-                  style={{
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--fg-dim)",
-                    margin: "8px 0 4px",
-                  }}
-                >
-                  Prompt cache ömrü
-                </p>
-                <select
-                  value={cacheTtlSel}
-                  onChange={(e) => setCacheTtlSel(e.target.value as "5m" | "1h")}
-                  style={{ width: "100%" }}
-                >
-                  <option value="5m">5 dakika (varsayılan)</option>
-                  <option value="1h">1 saat (uzun koşularda maliyet ↓)</option>
-                </select>
-                <p style={{ fontSize: 10, color: "var(--fg-dim)", margin: "4px 0 0" }}>
-                  1 saat: Claude'a tekrar gönderilen ortak metin daha uzun saklanır; uzun koşularda daha ucuzdur.
-                </p>
+                <Hint>ultracode kutusu yalnız abonelikte geçerlidir ve eforu değiştirmez. Bugün yalnız Faz 3, Faz 4 ve Faz 7 ajanına verilir; öteki çağrılara neden verilmediği sohbete bir kez yazılır.</Hint>
+              </Section>
+              <Section icon="⏱️" title="Prompt cache ömrü">
+                <Field label="Ömür" hint="1 saat: Claude'a tekrar gönderilen ortak metin daha uzun saklanır; uzun koşularda daha ucuzdur.">
+                  <select value={cacheTtlSel} onChange={(e) => setCacheTtlSel(e.target.value as "5m" | "1h")}>
+                    <option value="5m">5 dakika (varsayılan)</option>
+                    <option value="1h">1 saat (uzun koşularda maliyet ↓)</option>
+                  </select>
+                </Field>
+              </Section>
               </div>)}
               {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onPickLlmAdvice={onPickLlmAdvice} onApplyLlmAdvice={onApplyLlmAdvice} onRepickLlmAdvice={onRepickLlmAdvice} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} onInstallSplash={onInstallSplash} />}
               {/* LLM önerisi ayarları kendisi yazar; o sekmede kaydet düğmesi eski seçimi geri yazmasın. */}
               {tab !== "advisor" && <button
                 type="button"
                 className="primary"
+                style={{ alignSelf: "flex-start", padding: "9px 20px" }}
                 disabled={!modelsValid || savingModels}
                 onClick={() =>
                   onSaveModels(
@@ -721,333 +501,15 @@ export function Settings({
                 {savingModels ? "Kaydediliyor..." : "Modelleri Kaydet"}
               </button>}
               {errorDetail && (
-                <p style={{ fontSize: 12, color: "var(--error)", margin: 0 }}>
-                  {errorDetail}
-                </p>
+                <Notice tone="error" icon="❌">{errorDetail}</Notice>
               )}
             </div>
           )}
 
-          {tab === "api_keys" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>
-                API anahtarı zorunlu değildir: anahtar yoksa bütün roller Claude Code aboneliğiyle
-                (<strong>claude</strong> komutu) çalışır. Anahtar girilirse çevirmen ve ana anahtarın ikisi
-                de gerekir; <strong>secrets.json</strong> dosyasına chmod 600 olarak kaydedilir.
-              </p>
-              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase" }}>
-                  Translator API Key
-                </span>
-                <input
-                  type={showSecret ? "text" : "password"}
-                  placeholder="sk-ant-..."
-                  value={apiKeyTranslator}
-                  onChange={(e) => setApiKeyTranslator(e.target.value)}
-                  style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}
-                />
-              </label>
-              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase" }}>
-                  Main API Key
-                </span>
-                <input
-                  type={showSecret ? "text" : "password"}
-                  placeholder="sk-ant-..."
-                  value={apiKeyMain}
-                  onChange={(e) => setApiKeyMain(e.target.value)}
-                  style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}
-                />
-              </label>
-              {/* v15.5 Orkestrator Agent API Key — opsiyonel. Boş bırakılırsa
-                  main key kullanılır, agent yine çalışır. */}
-              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 11, color: "var(--fg-dim)", textTransform: "uppercase" }}>
-                  Orkestrator Ajan API Key (opsiyonel)
-                </span>
-                <input
-                  type={showSecret ? "text" : "password"}
-                  placeholder="sk-ant-... (boş bırak → main key kullanılır, agent yine çalışır)"
-                  value={apiKeyOrchestrator}
-                  onChange={(e) => setApiKeyOrchestrator(e.target.value)}
-                  style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}
-                />
-                <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
-                  Yalnız orkestratör rolünün API çağrılarında kullanılır: sohbet özeti, hata analizi ve
-                  plan modu. Boş bırakılırsa ana anahtar kullanılır.
-                </span>
-              </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--fg-dim)" }}>
-                <input
-                  type="checkbox"
-                  checked={showSecret}
-                  onChange={(e) => setShowSecret(e.target.checked)}
-                />
-                Key'leri göster
-              </label>
-              <button
-                type="button"
-                className="primary"
-                disabled={!apiKeysValid || savingKeys}
-                onClick={() =>
-                  onSaveApiKeys(
-                    apiKeyTranslator.trim(),
-                    apiKeyMain.trim(),
-                    apiKeyOrchestrator.trim() || undefined,
-                  )
-                }
-              >
-                {savingKeys ? "Kaydediliyor..." : "API Key'leri Kaydet"}
-              </button>
-              <p style={{ fontSize: 11, color: "var(--fg-dim)", margin: 0 }}>
-                Key'leri <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>console.anthropic.com</a>'dan alabilirsiniz.
-              </p>
-            </div>
-          )}
-
-          {tab === "features" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <p style={{ fontSize: 12, color: "var(--fg-dim)", margin: 0 }}>
-                Pipeline özellikleri açıp kapatabilirsin. Kapalı özellikler
-                ilgili fazlarda atlanır.
-              </p>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={features?.turkish ?? true}
-                  onChange={(e) => onSaveFeatures?.({ turkish: e.target.checked })}
-                  style={{ width: 18, height: 18 }}
-                  data-testid="settings-turkish"
-                />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, color: "var(--fg-bright)" }}>🇹🇷 Türkçe</div>
-                  <div style={{ fontSize: 11, color: "var(--fg-dim)", marginTop: 2 }}>
-                    Açıkken çevirmen atlanır, MyGort modellerle Türkçe konuşur. Kapalı: modeller İngilizce çalışır,
-                    araya çevirmen girer.
-                  </div>
-                </div>
-              </label>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={features?.playwright_enabled ?? true}
-                  onChange={(e) =>
-                    onSaveFeatures?.({ playwright_enabled: e.target.checked })
-                  }
-                  style={{ width: 18, height: 18 }}
-                />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, color: "var(--fg-bright)" }}>
-                    🎭 Playwright (E2E Testler)
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: "var(--fg-dim)",
-                      marginTop: 2,
-                    }}
-                  >
-                    Açık: Faz 16 E2E testleri Playwright ile çalışır, Faz 5
-                    codegen `@playwright/test` install eder. Kapalı: Faz 16
-                    atlanır, install yapılmaz.
-                  </div>
-                </div>
-              </label>
-
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={features?.over_engineering_control ?? false}
-                  onChange={(e) =>
-                    onSaveFeatures?.({ over_engineering_control: e.target.checked })
-                  }
-                  style={{ width: 18, height: 18 }}
-                />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, color: "var(--fg-bright)" }}>
-                    🧮 Over Engineering Kontrolü
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: "var(--fg-dim)",
-                      marginTop: 2,
-                    }}
-                  >
-                    Açık: kod-yazan fazlar (Faz 5/8) işe başlamadan önce sessizce
-                    “gerçekten ne gerekiyor?” diye düşünür; gereksiz mühendisliği
-                    (gold-plating, erken soyutlama, istenmeyen özellik) atlar.
-                    Gerekli işi, testleri veya güvenliği ASLA kesmez. Kapalı:
-                    davranış değişmez.
-                  </div>
-                </div>
-              </label>
-
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={features?.parallel_task_batching ?? false}
-                  onChange={(e) =>
-                    onSaveFeatures?.({ parallel_task_batching: e.target.checked })
-                  }
-                  style={{ width: 18, height: 18 }}
-                />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, color: "var(--fg-bright)" }}>
-                    ⚡ İş parçaları ve paralel iş kümeleme
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: "var(--fg-dim)",
-                      marginTop: 2,
-                    }}
-                  >
-                    Açık: bir mesajdaki ve Faz 2 sonucundaki ayrı işler iş parçası olur
-                    (parçalar Faz 7'ye kadar sırayla koşar; kapsamı ayrık parçaların
-                    kodu sonra ayrı çalışma kopyalarında aynı anda yazılır). Ayrıca iş kuyruğunda
-                    birbirinden bağımsız 2-3 iş beklerken kod
-                    yazma kısımları ayrı çalışma kopyalarında AYNI ANDA yapılır,
-                    birleştirme sonrası kalite fazları (risk incelemesi + tüm
-                    mekanik kapılar + E2E) birleşik sonuçta koşar; UI incelemesi
-                    (Faz 6) bu birleşik koşuda otomatik açılmaz — sonunda
-                    çalıştırıp bakabilirsin. Bağımsızlık kanıtlanamazsa veya git
-                    deposu temiz değilse görünür şekilde SIRALI akışa dönülür — iş
-                    kaybolmaz. Kapalı: işler her zaman tek tek işlenir.
-                  </div>
-                </div>
-              </label>
-
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={features?.advisor_enabled ?? false}
-                  onChange={(e) =>
-                    onSaveFeatures?.({ advisor_enabled: e.target.checked })
-                  }
-                  style={{ width: 18, height: 18 }}
-                />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, color: "var(--fg-bright)" }}>
-                    🧭 Advisor (danışman)
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: "var(--fg-dim)",
-                      marginTop: 2,
-                    }}
-                  >
-                    Açık: Faz 5 tasarım panelinin güçlü katmanın altındaki ajanları
-                    kritik karar anlarında güçlü katmanın Claude modeline danışır;
-                    ajanın kendi modeli değişmez (küçük ek maliyet). Yalnız Claude
-                    Code aboneliği (CLI) ve güncel `claude` ile çalışır; API modunda
-                    uygulanmaz. Kapalı: davranış değişmez.
-                  </div>
-                </div>
-              </label>
-
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => onRunContextTrim?.()}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: 6,
-                    border: "1px solid var(--border)",
-                    background: "var(--bg-elevated)",
-                    color: "var(--fg-bright)",
-                    cursor: "pointer",
-                    fontSize: 12,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  🩺 Bağlamı sadeleştir
-                </button>
-                <div style={{ flex: 1, fontSize: 11, color: "var(--fg-dim)" }}>
-                  Ajana her turda enjekte edilen bağlamı (sistem-prompt + yönergeler)
-                  ölçer ve “koddan türetilebilir / tekrar eden” bölümler için kesim
-                  ÖNERİR — hiçbir şey otomatik silinmez; öneri chat’e + bir rapor
-                  dosyasına yazılır, kararı sen verirsin.
-                </div>
-              </div>
-
-            </div>
-          )}
-
-          {tab === "about" && (
-            <div style={{ fontSize: 12, color: "var(--fg-dim)", lineHeight: 1.7 }}>
-              <p><strong style={{ color: "var(--fg-bright)" }}>MyGort Studio v14</strong> · 0.1.0-e1</p>
-              <AutoUpdateToggle />
-              <p style={{ marginTop: 12 }}>Log dosyaları:</p>
-              <ul style={{ fontFamily: "var(--font-mono)", fontSize: 11, paddingLeft: 18 }}>
-                <li>~/.mygort/trace.log (boot)</li>
-                <li>&lt;project&gt;/.mygort/trace.log (per-proje)</li>
-                <li>~/.mygort/tauri-stderr.log (Tauri Rust stderr)</li>
-              </ul>
-              <p>Ayarlar: ~/.mygort/config.json (chmod 600)</p>
-              <p>Secrets: ~/.mygort/secrets.json (chmod 600)</p>
-            </div>
-          )}
+          {tab === "api_keys" && <ApiKeysTab draft={keys} saving={savingKeys} onSave={onSaveApiKeys} />}
+          {tab === "features" && <FeaturesTab features={features} onSave={onSaveFeatures} onRunContextTrim={onRunContextTrim} />}
+          {tab === "about" && <AboutTab />}
+        </div>
         </div>
       </div>
     </div>

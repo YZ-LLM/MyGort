@@ -217,7 +217,7 @@ describe("(f) kablolama: Ayarlar iki sınıf satırı ve seçilebilir çevirmen 
     // Ümit 2026-12-19: kilitli kutu kalktı; Tercüman gerçek bir ModelDropdown.
     expect(jsxTexts).not.toContain("🔒 Sabit — dengeli sınıfın modeli (otomatik, değiştirilemez)");
     expect(strings).not.toContain("Çeviri dengeli sınıfın modeliyle yapılır. Değiştirilemez.");
-    expect(strings).toContain("Tercüman (Translator) Modeli");
+    expect(strings).toContain("Tercüman (Translator)");
     expect(codeText(readFileSync(settingsPath, "utf-8"))).toContain("onChange={setTranslatorSel}");
     expect(strings.filter((s) => s.includes("hızlı/ucuz"))).toEqual([]);
 

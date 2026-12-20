@@ -245,6 +245,8 @@ export interface LlmAdviceModel {
   residentBytes: number | null;
   tools: boolean | null;
   digest?: string | null;
+  runner?: "splash";
+  downloadBytes?: number;
 }
 export interface LlmAdviceResult {
   machine: string;
@@ -291,6 +293,8 @@ export interface LlmAdviceScan {
   rankingErrors: Record<string, string>;
   rankingEmpty: boolean;
   warnings: string[];
+  /** Bilgi notları (sorun değil). */
+  notes?: string[];
 }
 /** LLM önerisi bağlamı değiştirdi; arayüz Tauri `restart_ollama` komutunu çağırır. */
 export interface OllamaRestartEvent {

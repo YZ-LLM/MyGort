@@ -477,7 +477,8 @@ describe("akış", () => {
     const r = await applyAdvisorPicks(deps, scan, { "8": "splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS" });
     expect(r.assignments["phase:8"]).toBe("splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS");
     expect(r.assignments.main).toBe("splash:unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS");
-    expect(r.warnings.some((w) => w.includes("ilk kullanıldığı fazda iner"))).toBe(true);
+    expect(r.warnings.some((w) => w.includes("Splash"))).toBe(false);
+    expect(r.models.find((m) => m.runner === "splash")).toMatchObject({ phases: ["Faz 8"] });
     expect(log.some((l) => l.startsWith("pull:"))).toBe(false);
   });
   it("taramada olmayan model görünür hata (yeniden tarama istenir)", async () => {
@@ -522,7 +523,7 @@ describe("akış", () => {
     deps.noToolModels = async () => [GEMMA];
     const scan = await runAdvisorScan(deps);
     expect(scan.candidates.some((c) => c.id === GEMMA)).toBe(false);
-    expect(scan.warnings.join(";")).toMatch(/araç çağıramadılar.*Gemma-4-12B-GGUF:Q4_K_M/);
+    expect(scan.notes.join(";")).toMatch(/araç çağıramadılar.*Gemma-4-12B-GGUF:Q4_K_M/);
   });
   it("araç kaydı Ollama sürümü ya da model dosyası değişince geçersizdir", () => {
     const rec = { ollama: "0.30.1", models: { a: "d1", b: null, gone: "d9" } };

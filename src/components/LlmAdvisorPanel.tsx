@@ -6,7 +6,7 @@
 // Kural (Ümit): üreten fazın modeli onu denetleyen fazın modeli olamaz (iki yerel modelde aynı aile de olamaz). Çakışan seçenek
 // gri görünür ve nedeni yazar; asıl denetim kayıttan önce arka uçtadır (llm-advisor/select.ts `pairViolations`).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   LlmAdviceProgress,
   LlmAdviceResult,
@@ -15,7 +15,8 @@ import type {
   OrchestratorEvent,
   PhaseModels,
 } from "../types/events";
-import { bestForAll, card, conflicts, effectivePicks, familyMap, GB, gb, PhaseCard, shortName } from "./LlmAdvicePhaseCard";
+import { bestForAll, conflicts, effectivePicks, familyMap, GB, gb, PhaseCard, shortName } from "./LlmAdvicePhaseCard";
+import { Chip, Hint, Notice, ScoreBar, Section, Stat } from "./SettingsUi";
 
 type Running = { status: "running"; progress: LlmAdviceProgress | null; startedAt: number; stepAt: number; steps: string[]; scan?: LlmAdviceScan; picks?: PhaseModels };
 
@@ -26,14 +27,76 @@ export type LlmAdviceState =
   | { status: "done"; result: LlmAdviceResult; scan?: LlmAdviceScan }
   | { status: "failed"; error: string };
 
-const box: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-  padding: 12,
-  border: "1px solid var(--border)",
-  borderRadius: 6,
-};
+/** Tarama özeti: bilgisayar, bellek hızı, hız oranı kutucukları; ek ayrıntılar katlanır (sorun değil, sarı yazılmaz). */
+function MachineSummary({ scan }: { scan: LlmAdviceScan }) {
+  const [host, ...rest] = scan.machine.split(": ");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="mg-grid">
+        <Stat label="Bilgisayar" value={host} />
+        {rest.length > 0 && <Stat label="Donanım" value={rest.join(": ")} />}
+        {scan.bandwidth ? <Stat label="Bellek hızı" value={`${Math.round(scan.bandwidth / 1e9)} GB/sn`} /> : null}
+        <Stat
+          label="Hız tahmini"
+          value={
+            <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              formülün %{Math.round(scan.speedFactor * 100)}'i
+              <Chip tone={scan.speedFactorMeasured ? "success" : "neutral"}>{scan.speedFactorMeasured ? "ölçüldü" : "başlangıç değeri"}</Chip>
+            </span>
+          }
+        />
+      </div>
+      <Hint>Süreler yalnız yazma süresidir; girdiyi okuma süresi dahil değil.</Hint>
+      {scan.warnings.map((w) => (
+        <Notice key={w} tone="warn" icon="⚠️">
+          {w}
+        </Notice>
+      ))}
+      <Notes notes={scan.notes} />
+    </div>
+  );
+}
+
+/** Sorun olmayan bilgiler: katlanır, sönük. */
+function Notes({ notes }: { notes?: string[] }) {
+  if (!notes || notes.length === 0) return null;
+  return (
+    <details>
+      <summary className="mg-hint" style={{ cursor: "pointer" }}>
+        Ayrıntılar ({notes.length})
+      </summary>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+        {notes.map((n) => (
+          <Hint key={n}>{n}</Hint>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+/** Faz adımları: her faz bir rozet; seçilmiş olan yeşil, şu anki mavi. Tıklayınca o faza gider. */
+function PhaseSteps({ scan, picks, step, onStep }: { scan: LlmAdviceScan; picks: PhaseModels; step: number; onStep: (i: number) => void }) {
+  return (
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {scan.phases.map((p, i) => (
+        <button
+          key={p.phase}
+          type="button"
+          onClick={() => onStep(i)}
+          title={`Faz ${p.phase} · ${p.name}`}
+          style={{ padding: 0, border: "none", background: "transparent" }}
+        >
+          <Chip tone={i === step ? "accent" : picks[p.phase] ? "success" : "neutral"}>
+            {picks[p.phase] ? "✓ " : ""}Faz {p.phase}
+          </Chip>
+        </button>
+      ))}
+      <button type="button" onClick={() => onStep(scan.phases.length)} style={{ padding: 0, border: "none", background: "transparent" }}>
+        <Chip tone={step >= scan.phases.length ? "accent" : "neutral"}>Özet</Chip>
+      </button>
+    </div>
+  );
+}
 
 function PickingView({
   state,
@@ -64,72 +127,76 @@ function PickingView({
   const toDownload = new Map<string, number>();
   for (const p of scan.phases) {
     const o = p.options.find((x) => x.id === state.picks[p.phase]);
-    if (o && !o.installed) toDownload.set(o.id, o.fileBytes);
+    if (o && !o.installed && o.runner !== "splash") toDownload.set(o.id, o.fileBytes);
   }
   const total = [...toDownload.values()].reduce((a, b) => a + b, 0);
   const picked = Object.values(state.picks).filter(Boolean).length;
-  const factorPct = Math.round(scan.speedFactor * 100);
+  const summary = step >= scan.phases.length;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13 }}>
-      <span style={{ color: "var(--fg-dim)" }}>
-        {scan.machine}
-        {scan.bandwidth ? ` · bellek hızı ${Math.round(scan.bandwidth / 1e9)} GB/sn` : ""} · hız tahmini formülün %{factorPct}'i (
-        {scan.speedFactorMeasured ? "bu bilgisayarda ölçülen oran" : "başlangıç değeri; ilk model inince ölçülen oran kullanılır"}). Süre yalnız
-        yazma süresidir; girdiyi okuma süresi dahil değil.
-      </span>
-      {scan.warnings.map((w) => (
-        <span key={w} style={{ color: "var(--warn, #d9a400)" }}>
-          ⚠️ {w}
-        </span>
-      ))}
-      <button
-        type="button"
-        className="primary"
-        style={{ alignSelf: "flex-start" }}
-        onClick={() => {
-          const best = bestForAll(scan.phases, {}, fam, closedModels);
-          for (const p of scan.phases) onPick(p.phase, best[p.phase]);
-          setStep(scan.phases.length);
-        }}
-      >
-        Her faz için en iyisini seç
-      </button>
-      {step < scan.phases.length ? (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <MachineSummary scan={scan} />
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            const best = bestForAll(scan.phases, {}, fam, closedModels);
+            for (const p of scan.phases) onPick(p.phase, best[p.phase]);
+            setStep(scan.phases.length);
+          }}
+        >
+          ✨ Her faz için en iyisini seç
+        </button>
+        <Hint>ya da fazları tek tek seç: seçince sonraki faza geçer.</Hint>
+      </div>
+      <PhaseSteps scan={scan} picks={state.picks} step={step} onStep={setStep} />
+      {!summary ? (
         <>
+          <PhaseCard key={scan.phases[step]!.phase} phase={scan.phases[step]!} picks={picks} fam={fam} closedModels={closedModels} onPick={pickAndNext} />
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <span style={{ color: "var(--fg-dim)", flex: 1 }}>
-              {step + 1} / {scan.phases.length} · seçince sonraki faza geçer
-            </span>
             <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)}>
               ← Önceki faz
             </button>
+            <span className="mg-hint" style={{ flex: 1, textAlign: "center" }}>
+              {step + 1} / {scan.phases.length}
+            </span>
             <button type="button" onClick={() => setStep(step + 1)}>
               {state.picks[scan.phases[step]!.phase] ? "Sonraki faz →" : "Atla (eski ayar kalsın) →"}
             </button>
           </div>
-          <PhaseCard key={scan.phases[step]!.phase} phase={scan.phases[step]!} picks={picks} fam={fam} closedModels={closedModels} onPick={pickAndNext} />
         </>
       ) : (
-        <div style={card}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: "var(--fg-bright)" }}>Seçimin</span>
-          {scan.phases.map((p, i) => (
-            <span key={p.phase} style={{ cursor: "pointer" }} onClick={() => setStep(i)} title="Değiştirmek için tıkla">
-              Faz {p.phase} · {p.name}: <span style={{ fontFamily: "var(--font-mono)" }}>{state.picks[p.phase] ? shortName(state.picks[p.phase]!) : picks[p.phase] ? `${shortName(picks[p.phase]!)} (eski ayar kalır)` : "seçilmedi"}</span>
-            </span>
-          ))}
-          <button type="button" style={{ alignSelf: "flex-start" }} onClick={() => setStep(scan.phases.length - 1)}>
-            ← Son faza dön
-          </button>
+        <div className="mg-section" style={{ gap: 10 }}>
+          <h3 className="mg-section-title">📋 Seçimin</h3>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 8 }}>
+            {scan.phases.map((p, i) => {
+              const now = state.picks[p.phase];
+              const old = !now ? picks[p.phase] : undefined;
+              return (
+                <button key={p.phase} type="button" className="mg-option" onClick={() => setStep(i)} title="Değiştirmek için tıkla" style={{ flexDirection: "column", gap: 4, textAlign: "left" }}>
+                  <span style={{ color: "var(--fg-bright)", fontSize: 14 }}>
+                    Faz {p.phase} · {p.name}
+                  </span>
+                  <span className="mg-mono" style={{ fontSize: 13, color: now ? "var(--fg)" : "var(--fg-dim)" }}>
+                    {now ? shortName(now) : old ? shortName(old) : "seçilmedi"}
+                  </span>
+                  {old && <Chip>eski ayar kalır</Chip>}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
-      {violations.length > 0 && <span style={{ color: "var(--error, #e5484d)" }}>❌ Kuralı çiğneyen seçim: {violations.join(", ")}</span>}
-      {state.error && <span style={{ color: "var(--error, #e5484d)" }}>❌ {state.error}</span>}
-      <div style={{ display: step < scan.phases.length ? "none" : "flex", gap: 8, alignItems: "center" }}>
-        <button type="button" className="primary" disabled={violations.length > 0 || picked === 0} onClick={onApply}>
-          {toDownload.size > 0 ? `Seçilenleri indir (${toDownload.size} model, ${gb(total)}) ve kaydet` : "Seçilenleri kaydet"}
-        </button>
-        <span style={{ color: "var(--fg-dim)" }}>Seçilmeyen fazın eski ayarı kalır.</span>
-      </div>
+      {violations.length > 0 && <Notice tone="error" icon="❌">Kuralı çiğneyen seçim: {violations.join(", ")}</Notice>}
+      {state.error && <Notice tone="error" icon="❌">{state.error}</Notice>}
+      {summary && (
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <button type="button" className="primary" disabled={violations.length > 0 || picked === 0} onClick={onApply}>
+            {toDownload.size > 0 ? `⬇️ Seçilenleri indir (${toDownload.size} model, ${gb(total)}) ve kaydet` : "💾 Seçilenleri kaydet"}
+          </button>
+          <Hint>Seçilmeyen fazın eski ayarı kalır.</Hint>
+        </div>
+      )}
     </div>
   );
 }
@@ -146,35 +213,62 @@ export function repickState(scan: LlmAdviceScan, result: LlmAdviceResult): Extra
   return { status: "picking", scan: next, picks: {}, startStep: first < 0 ? 0 : first };
 }
 
-function ResultView({ result, onRepick }: { result: LlmAdviceResult; onRepick?: () => void }) {
+/** Kaydedilen bir modelin kartı. Splash modeli ilk kullanıldığı fazda iner; hızı orada ölçülür (sorun değil). */
+function ModelResultCard({ m }: { m: LlmAdviceResult["models"][number] }) {
+  const splash = m.runner === "splash";
+  return (
+    <div className="mg-option" style={{ cursor: "default", flexDirection: "column", gap: 8 }}>
+      <span className="mg-mono" style={{ color: "var(--fg-bright)", fontSize: 14 }}>
+        {shortName(m.id)}
+      </span>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {splash ? (
+          <>
+            <Chip tone="info">Splash</Chip>
+            <Chip>{m.downloadBytes ? `ilk kullanıldığı fazda iner · ${gb(m.downloadBytes)}` : "ilk kullanıldığı fazda iner"}</Chip>
+          </>
+        ) : (
+          <>
+            {m.tokensPerSecond !== null && (
+              <Chip tone="success">
+                {Math.round(m.tokensPerSecond)} token/sn{m.estimatedTokensPerSecond !== null ? ` (tahmin ${Math.round(m.estimatedTokensPerSecond)})` : ""}
+              </Chip>
+            )}
+            {m.residentBytes !== null && <Chip>{(m.residentBytes / GB).toFixed(1)} GB bellekte</Chip>}
+          </>
+        )}
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {m.phases.length > 0 ? m.phases.map((ph) => <Chip key={ph} tone="accent">{ph}</Chip>) : <Hint>hiçbir faza atanmadı</Hint>}
+      </div>
+    </div>
+  );
+}
+
+function ResultView({ result, scan, onRepick }: { result: LlmAdviceResult; scan?: LlmAdviceScan; onRepick?: () => void }) {
   const unassigned = result.unassigned ?? [];
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-      <span style={{ color: "var(--fg-dim)" }}>{result.machine} · seçimin kaydedildi</span>
-      {result.models.map((m) => (
-        <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg-bright)" }}>
-            {m.id}
-            {m.tokensPerSecond !== null ? ` · ölçülen ${Math.round(m.tokensPerSecond)} token/sn` : " · hız ölçülemedi"}
-            {m.estimatedTokensPerSecond !== null ? ` (tahmin ${Math.round(m.estimatedTokensPerSecond)})` : ""}
-            {m.residentBytes !== null ? ` · ${(m.residentBytes / GB).toFixed(1)} GB bellekte` : ""}
-          </span>
-          <span>{m.phases.join(", ") || "hiçbir faza atanmadı"}</span>
-        </div>
-      ))}
-      {result.speedFactor !== null && (
-        <span style={{ color: "var(--fg-dim)" }}>Bu bilgisayarın hız oranı ölçüldü: %{Math.round(result.speedFactor * 100)}. Sonraki tahminler bununla yapılır.</span>
-      )}
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Notice tone="success" icon="✅">
+        Seçimin kaydedildi · {result.machine}
+      </Notice>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))", gap: 10 }}>
+        {result.models.map((m) => (
+          <ModelResultCard key={m.id} m={m} />
+        ))}
+      </div>
+      {result.speedFactor !== null && <Hint>Bu bilgisayarın hız oranı ölçüldü: %{Math.round(result.speedFactor * 100)}. Sonraki tahminler bununla yapılır.</Hint>}
       {result.warnings.map((w) => (
-        <span key={w} style={{ color: "var(--warn, #d9a400)" }}>
-          ⚠️ {w}
-        </span>
+        <Notice key={w} tone="warn" icon="⚠️">
+          {w}
+        </Notice>
       ))}
       {unassigned.length > 0 && onRepick && (
         <button type="button" className="primary" style={{ alignSelf: "flex-start" }} onClick={onRepick}>
           {`Bu fazlar için başka model seç (${[...new Set(unassigned.flatMap((u) => u.phases))].map((k) => `Faz ${k}`).join(", ")})`}
         </button>
       )}
+      <Notes notes={scan?.notes} />
     </div>
   );
 }
@@ -193,17 +287,18 @@ function RunningView({ state }: { state: Running }) {
   }, []);
   const p = state.progress;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 13 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {state.steps.map((m, i) => (
-        <span key={i} style={{ color: "var(--fg-dim)" }}>
-          ✓ {m}
+        <span key={i} className="mg-hint" style={{ fontSize: 14 }}>
+          <span style={{ color: "var(--success)" }}>✓</span> {m}
         </span>
       ))}
-      <span style={{ color: "var(--fg-bright)" }}>
-        ⏳ {p ? p.message : "İstek gönderildi, başlıyor…"}
+      <Notice tone="info" icon="⏳">
+        {p ? p.message : "İstek gönderildi, başlıyor…"}
         {p?.percent !== undefined ? ` (%${p.percent})` : ""} · {clock(now - state.stepAt)}
-      </span>
-      <span style={{ color: "var(--fg-dim)" }}>Toplam: {clock(now - state.startedAt)}</span>
+      </Notice>
+      {p?.percent !== undefined && <ScoreBar value={p.percent / 100} />}
+      <Hint>Toplam: {clock(now - state.startedAt)}</Hint>
     </div>
   );
 }
@@ -227,22 +322,21 @@ export function LlmAdvisorPanel({
 }) {
   const running = state.status === "running";
   return (
-    <div style={box}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: "var(--fg-bright)", flex: 1 }}>LLM önerisi</span>
+    <Section
+      icon="🔍"
+      title="Tarama ve seçim"
+      desc="Bilgisayarı tarar, açık modellerin güncel sıralamasını bağımsız sitelerden çeker ve bu bilgisayara sığanları her faz için önerir. Tarama hiçbir şey indirmez; yalnız senin seçtiğin modeller iner. Üreten fazın modeli onu denetleyen fazda kullanılamaz."
+      actions={
         <button type="button" className="primary" disabled={running} onClick={onRun}>
-          {running ? "Çalışıyor…" : state.status === "picking" ? "Yeniden tara" : "LLM önerisi"}
+          {running ? "Çalışıyor…" : state.status === "idle" || state.status === "failed" ? "🔍 Taramayı başlat" : "🔄 Yeniden tara"}
         </button>
-      </div>
-      <span style={{ fontSize: 13, color: "var(--fg-dim)" }}>
-        Bilgisayarı tarar, açık modellerin güncel sıralamasını bağımsız sitelerden çeker ve bu bilgisayara sığanları her faz için önerir.
-        Tarama hiçbir şey indirmez; yalnız senin seçtiğin modeller iner. Üreten fazın modeli onu denetleyen fazda kullanılamaz.
-      </span>
+      }
+    >
       {state.status === "running" && <RunningView state={state} />}
-      {state.status === "failed" && <span style={{ fontSize: 13, color: "var(--error, #e5484d)" }}>❌ {state.error}</span>}
+      {state.status === "failed" && <Notice tone="error" icon="❌">{state.error}</Notice>}
       {state.status === "picking" && <PickingView state={state} saved={saved} closedModels={closedModels} onPick={onPick} onApply={onApply} />}
-      {state.status === "done" && <ResultView result={state.result} onRepick={state.scan && onRepick ? onRepick : undefined} />}
-    </div>
+      {state.status === "done" && <ResultView result={state.result} scan={state.scan} onRepick={state.scan && onRepick ? onRepick : undefined} />}
+    </Section>
   );
 }
 

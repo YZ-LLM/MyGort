@@ -1,18 +1,9 @@
 // LLM önerisi ekranında tek fazın kartı (LlmAdvisorPanel.tsx'ten ayrıldı: dosya başına tek büyük birim).
 // Kural (Ümit): üreten fazın modeli onu denetleyen fazın modeli olamaz; çakışan seçenek gri görünür ve nedeni yazar.
 
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
+import { Chip, Hint, Notice, ScoreBar } from "./SettingsUi";
 import type { LlmAdvicePhase, LlmAdviceScan, ModelInfo, PhaseModels } from "../types/events";
-
-export const card: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 6,
-  padding: 10,
-  border: "1px solid var(--border)",
-  borderRadius: 6,
-  background: "var(--bg-elev)",
-};
 
 export const GB = 1073741824;
 export const gb = (b: number) => `${(b / GB).toFixed(1)} GB`;
@@ -105,80 +96,94 @@ export function PhaseCard({
   ].filter(Boolean);
   const anyFree = phase.options.some((o) => clashes(phase, o.id, picks, fam).length === 0);
   return (
-    <div style={card}>
-      <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: "var(--fg-bright)" }}>
-          Faz {phase.phase} · {phase.name}
-        </span>
-        <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>{phase.roleLabel}</span>
+    <div className="mg-section" style={{ background: "var(--bg)" }}>
+      <div className="mg-section-head">
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 0 }}>
+          <h3 className="mg-section-title" style={{ fontSize: 18 }}>
+            Faz {phase.phase} · {phase.name}
+            <Chip tone="info">{phase.roleLabel}</Chip>
+          </h3>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{phase.description}</p>
+          {relation.length > 0 && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {relation.map((r) => (
+                <Chip key={r}>{r}</Chip>
+              ))}
+            </div>
+          )}
+        </div>
+        {(anyFree || closedModels.length > 0) && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              const others = { ...picks, [phase.phase]: undefined };
+              onPick(phase.phase, bestFor(phase, others, fam) ?? bestClosedFor(phase, others, fam, closedModels));
+            }}
+          >
+            ✨ En iyisini seç
+          </button>
+        )}
       </div>
-      {(anyFree || closedModels.length > 0) && (
-        <button
-          type="button"
-          className="primary"
-          style={{ alignSelf: "flex-start" }}
-          onClick={() => {
-            const others = { ...picks, [phase.phase]: undefined };
-            onPick(phase.phase, bestFor(phase, others, fam) ?? bestClosedFor(phase, others, fam, closedModels));
-          }}
-        >
-          En iyisini seç
-        </button>
-      )}
-      <span style={{ fontSize: 13 }}>{phase.description}</span>
-      {relation.length > 0 && <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>{relation.join(" · ")}</span>}
-      <span style={{ fontSize: 12, color: "var(--fg-dim)" }}>
+      <Hint>
         Bu faz için önerdiğim modeller{phase.outputTokens ? ` (bir işte ortalama ${phase.outputTokens.toLocaleString("tr-TR")} token yazar)` : ""}:
-      </span>
-      {phase.options.length === 0 && (
-        <span style={{ fontSize: 13, color: "var(--warn, #d9a400)" }}>Bu bilgisayara sığan ve bağımsız sıralamalarda puanı olan yerel model yok.</span>
-      )}
-      {phase.options.map((o) => {
-        const clash = clashes(phase, o.id, picks, fam);
-        const disabled = clash.length > 0 && current !== o.id;
-        return (
-          <label key={o.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, opacity: disabled ? 0.45 : 1 }}>
-            <input type="radio" name={`phase-${phase.phase}`} checked={current === o.id} disabled={disabled} onChange={() => onPick(phase.phase, o.id)} />
-            <span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg-bright)" }}>{shortName(o.id)}</span>
-              {o.runner === "splash" ? (
-                <span>
-                  Splash ile çalışır (videodaki ayarlar) · hız ilk açılışta ölçülür ·{" "}
-                  {o.fileBytes > 0 ? `ilk kullanımda iner, ${gb(o.fileBytes)}` : "ilk kullanımda iner"} · bağlam: yerel bağlam ayarı
+      </Hint>
+      {phase.options.length === 0 && <Notice tone="warn" icon="⚠️">Bu bilgisayara sığan ve bağımsız sıralamalarda puanı olan yerel model yok.</Notice>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))", gap: 10 }}>
+        {phase.options.map((o) => {
+          const clash = clashes(phase, o.id, picks, fam);
+          const disabled = clash.length > 0 && current !== o.id;
+          return (
+            <label key={o.id} className={`mg-option${current === o.id ? " is-picked" : ""}${disabled ? " is-disabled" : ""}`}>
+              <input type="radio" name={`phase-${phase.phase}`} checked={current === o.id} disabled={disabled} onChange={() => onPick(phase.phase, o.id)} style={{ marginTop: 4 }} />
+              <span style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1 }}>
+                <span className="mg-mono" style={{ color: "var(--fg-bright)", fontSize: 14 }}>
+                  {shortName(o.id)}
                 </span>
-              ) : (
-              <>
-              <span>
-                {o.tokensPerSecond !== null ? `${Math.round(o.tokensPerSecond)} token/sn (tahmini)` : "hız tahmini yok"} · {minutes(o.minutes)} ·{" "}
-                {o.installed ? "kurulu" : `indirilecek, ${gb(o.fileBytes)}`}
-              </span>
-              <span>
-                {`en büyük bağlam ${o.maxContextTokens.toLocaleString("tr-TR")} token · bir yanıtta en çok ${o.maxContextTokens.toLocaleString("tr-TR")} token yazar (girdi kadar azalır)`}
-                {o.tokensPerSecond ? `; bunu yazması ~${Math.round(o.maxContextTokens / o.tokensPerSecond / 60)} dk` : ""}
-              </span>
-              </>
-              )}
-              <span style={{ color: "var(--fg-dim)" }}>
-                {`puan ${Math.round((o.score ?? 0) * 100)}/100 · ${o.scoreSources.map((s) => s.label).join(", ")}`}
-              </span>
-              {clash.length > 0 && (
-                <span style={{ color: "var(--warn, #d9a400)" }}>
-                  {clash.map((k) => `Faz ${k}`).join(", ")} bu modeli ya da ailesini kullanıyor: üreten model kendi işini denetleyemez
+                <span style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                  <ScoreBar value={o.score ?? 0} />
+                  <span>puan {Math.round((o.score ?? 0) * 100)}/100</span>
                 </span>
-              )}
-            </span>
-          </label>
-        );
-      })}
+                <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {o.runner === "splash" ? (
+                    <>
+                      <Chip tone="info">Splash</Chip>
+                      <Chip>{o.fileBytes > 0 ? `ilk kullanımda iner · ${gb(o.fileBytes)}` : "ilk kullanımda iner"}</Chip>
+                      <Chip>hız ilk açılışta ölçülür</Chip>
+                    </>
+                  ) : (
+                    <>
+                      <Chip tone={o.tokensPerSecond !== null ? "success" : "neutral"}>
+                        {o.tokensPerSecond !== null ? `~${Math.round(o.tokensPerSecond)} token/sn` : "hız tahmini yok"}
+                      </Chip>
+                      <Chip>{minutes(o.minutes)}</Chip>
+                      <Chip tone={o.installed ? "success" : "neutral"}>{o.installed ? "kurulu" : `indirilecek · ${gb(o.fileBytes)}`}</Chip>
+                      <Chip title="Tek yanıtın en çok yazabileceği token da budur (girdi kadar azalır)">bağlam {o.maxContextTokens.toLocaleString("tr-TR")}</Chip>
+                    </>
+                  )}
+                </span>
+                <span className="mg-hint" style={{ fontSize: 12 }}>
+                  {o.scoreSources.map((x) => x.label).join(" · ")}
+                </span>
+                {clash.length > 0 && (
+                  <span className="mg-hint" style={{ fontSize: 12 }}>
+                    🔒 {clash.map((k) => `Faz ${k}`).join(", ")} bu modeli ya da ailesini kullanıyor: üreten model kendi işini denetleyemez
+                  </span>
+                )}
+              </span>
+            </label>
+          );
+        })}
+      </div>
       {!anyFree && phase.options.length > 0 && !current && (
-        <span style={{ fontSize: 13, color: "var(--warn, #d9a400)" }}>Kurala uyan yerel seçenek kalmadı; başka fazda başka model seç ya da kapalı kaynak kullan.</span>
+        <Notice tone="warn" icon="⚠️">Kurala uyan yerel seçenek kalmadı; başka fazda başka model seç ya da kapalı kaynak kullan.</Notice>
       )}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" onClick={() => setClosedOpen((v) => !v)}>
-          Bu faz için kapalı kaynak kullan
+          ☁️ Bu faz için kapalı kaynak kullan
         </button>
         {closedOpen && (
-          <select value={current && !isLocal(current) ? current : ""} onChange={(e) => onPick(phase.phase, e.target.value || undefined)} style={{ fontSize: 13 }}>
+          <select value={current && !isLocal(current) ? current : ""} onChange={(e) => onPick(phase.phase, e.target.value || undefined)}>
             <option value="">— kapalı model seç —</option>
             {closedModels.map((m) => {
               const clash = clashes(phase, m.id, picks, fam);

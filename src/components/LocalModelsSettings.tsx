@@ -4,7 +4,7 @@ import { LlmAdvisorPanel, type LlmAdviceState } from "./LlmAdvisorPanel";
 // LocalModelsSettings — yerel model (Ollama) ayarları + Faz Bazlı Model Seçimi + LLM önerisi.
 // Ümit 2026-12-20: Magnitude kaldırıldı; bu dosya MagnitudeSettings.tsx'in yerine geçer.
 
-import type { CSSProperties } from "react";
+import { Chip, Field, Hint, Section, ToggleCard } from "./SettingsUi";
 import type {
   LocalModelsConfig,
   ModelInfo,
@@ -31,37 +31,6 @@ const PHASE_ROWS: ReadonlyArray<{ key: keyof PhaseModels; label: string; note: s
   { key: "16", label: "Faz 16 · E2E Testler", note: "kapı onarım" },
   { key: "17", label: "Faz 17 · Sızma Testi", note: "güvenlik onarım" },
 ];
-
-const boxStyle: CSSProperties = {
-  padding: "12px 14px",
-  background: "var(--bg-elev)",
-  border: "1px solid var(--border)",
-  borderRadius: 6,
-  display: "flex",
-  flexDirection: "column",
-  gap: 10,
-};
-
-const selectStyle: CSSProperties = {
-  flex: 1,
-  background: "var(--bg)",
-  border: "1px solid var(--border)",
-  borderRadius: 4,
-  padding: "5px 8px",
-  color: "var(--fg-bright)",
-  fontFamily: "var(--font-mono)",
-  fontSize: 11,
-};
-
-const btnStyle: CSSProperties = {
-  background: "var(--bg)",
-  border: "1px solid var(--border)",
-  borderRadius: 4,
-  padding: "5px 10px",
-  color: "var(--fg-bright)",
-  fontSize: 11,
-  cursor: "pointer",
-};
 
 interface Props {
   config: LocalModelsConfig;
@@ -110,7 +79,7 @@ export function LocalModelsSettings({
   }, [ollamaUrl]);
   const claudeOnly = claudeModels.filter((m) => !m.id.startsWith("hf:") && !m.id.startsWith("local:"));
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       {section === "advisor" && onRunLlmAdvisor && onPickLlmAdvice && onApplyLlmAdvice && (
         <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} onRepick={onRepickLlmAdvice} closedModels={claudeOnly} saved={phaseModels} />
       )}
@@ -125,29 +94,23 @@ export function LocalModelsSettings({
         />
       )}
       {section === "local" && <SplashCard splash={ollamaLive?.splash} onInstall={onInstallSplash} />}
-      {section === "phases" && <div style={boxStyle}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)" }}>
-          Faz Bazlı Model Seçimi (Faz 0–17)
-        </span>
-        <span style={{ fontSize: 11, color: "var(--fg-dim)" }}>
-          Her faz için Ollama ya da (Mac'te) Splash yerel modeli veya Claude modeli seçilebilir. Faz 6 (UI İnceleme) doğrudan model çağırmaz.
-        </span>
-        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-          {PHASE_ROWS.map((row) => (
-            <PhaseModelRow
-              key={row.key}
-              row={row}
-              value={phaseModels[row.key] ?? ""}
-              ollamaLive={ollamaLive}
-              claudeOnly={claudeOnly}
-              onChange={(id) => onChangePhaseModel(row.key, id)}
-            />
-          ))}
-          <div style={{ fontSize: 10, color: "var(--fg-dim)", paddingTop: 4 }}>
-            Faz 6 · UI İnceleme — doğrudan model çağırmaz (kullanıcı kararını bekler).
+      {section === "phases" && (
+        <Section icon="🧩" title="Faz bazlı model seçimi (Faz 0–17)" desc="Her faz için Ollama ya da (Mac'te) Splash yerel modeli veya Claude modeli seçilebilir. Boş bırakılan faz katmanının modelini kullanır.">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(520px, 1fr))", gap: "10px 24px" }}>
+            {PHASE_ROWS.map((row) => (
+              <PhaseModelRow
+                key={row.key}
+                row={row}
+                value={phaseModels[row.key] ?? ""}
+                ollamaLive={ollamaLive}
+                claudeOnly={claudeOnly}
+                onChange={(id) => onChangePhaseModel(row.key, id)}
+              />
+            ))}
           </div>
-        </div>
-      </div>}
+          <Hint>Faz 6 · UI İnceleme doğrudan model çağırmaz (kullanıcı kararını bekler).</Hint>
+        </Section>
+      )}
     </div>
   );
 }
@@ -173,32 +136,32 @@ function OllamaServerCard({
 }) {
   const [draft, setDraft] = useState(url);
   useEffect(() => setDraft(url), [url]);
-  const status = live === null ? "denetleniyor…" : live.ok ? `Bağlı (${live.models.length} model)` : `Bağlanamadı: ${live.error ?? "bilinmeyen hata"}`;
   return (
-    <div style={boxStyle}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)" }}>Ollama</span>
-        <span style={{ fontSize: 11, color: live?.ok ? "var(--success, #3fb950)" : "var(--fg-dim)" }}>{status}</span>
-      </div>
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11 }}>
-        <span style={{ width: 96, color: "var(--fg-dim)" }}>Sunucu adresi</span>
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} style={{ flex: 1, fontFamily: "var(--font-mono)", fontSize: 12 }} />
-        <button type="button" style={btnStyle} disabled={draft.trim() === url} onClick={() => onSave(draft.trim())}>
-          Kaydet
-        </button>
-        <button type="button" style={btnStyle} onClick={() => onRefresh(url)}>
-          Yenile
-        </button>
-      </label>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <span style={{ fontSize: 11, width: 96, color: "var(--fg-dim)" }}>Bağlam (token)</span>
+    <Section
+      icon="🦙"
+      title="Ollama"
+      desc="MyGort açılışta Ollama'yı bu adresle ve bu bağlamla başlatır. Aynı anda yalnız bir yerel model yüklenir; başka modele geçerken öncekisi boşaltılır."
+      actions={<Chip tone={live === null ? "neutral" : live.ok ? "success" : "error"}>{live === null ? "denetleniyor…" : live.ok ? `● Bağlı · ${live.models.length} model` : "● Bağlanamadı"}</Chip>}
+    >
+      {live && !live.ok && <Hint style={{ color: "var(--error)" }}>Bağlanamadı: {live.error ?? "bilinmeyen hata"}</Hint>}
+      <Field label="Sunucu adresi">
+        <div style={{ display: "flex", gap: 8 }}>
+          <input className="mg-mono" value={draft} onChange={(e) => setDraft(e.target.value)} style={{ flex: 1 }} />
+          <button type="button" disabled={draft.trim() === url} onClick={() => onSave(draft.trim())}>
+            Kaydet
+          </button>
+          <button type="button" onClick={() => onRefresh(url)}>
+            ↻ Yenile
+          </button>
+        </div>
+      </Field>
+      <Field label="Bağlam (token)" hint="Bağlam değişikliği MyGort yeniden açılınca geçerli olur.">
         <select
           value={String(config.n_ctx)}
           onChange={(e) => {
             const v = e.target.value;
             onChangeConfig({ ...config, n_ctx: v === "auto" ? "auto" : (Number(v) as LocalModelsConfig["n_ctx"]) });
           }}
-          style={selectStyle}
         >
           <option value="8192">8192 (en düşük bellek)</option>
           <option value="16384">16384 (önerilen · 16 GB Mac)</option>
@@ -206,19 +169,15 @@ function OllamaServerCard({
           <option value="65536">65536</option>
           <option value="auto">auto (16384)</option>
         </select>
-      </div>
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--fg-bright)", cursor: "pointer" }}>
-        <input
-          type="checkbox"
-          checked={config.unload_on_phase_change}
-          onChange={(e) => onChangeConfig({ ...config, unload_on_phase_change: e.target.checked })}
-        />
-        <span>Faz geçişinde modeli bellekten boşalt</span>
-      </label>
-      <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
-        Aynı anda yalnız bir yerel model yüklenir; başka modele geçerken öncekisi boşaltılır. Bağlam değişikliği MyGort yeniden açılınca geçerli olur.
-      </span>
-    </div>
+      </Field>
+      <ToggleCard
+        icon="🧹"
+        title="Faz geçişinde modeli bellekten boşalt"
+        desc="Faz bitince yerel model bellekten çıkarılır; bellek öteki işlere kalır."
+        checked={config.unload_on_phase_change}
+        onChange={(v) => onChangeConfig({ ...config, unload_on_phase_change: v })}
+      />
+    </Section>
   );
 }
 
@@ -241,11 +200,12 @@ function PhaseModelRow({
     val.startsWith(OLLAMA_ID_PREFIX) ||
     claudeOnly.some((m) => m.id === val);
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <span style={{ fontSize: 11, width: 196, color: "var(--fg-bright)", flexShrink: 0 }} title={row.note}>
-        {row.label} <span style={{ color: "var(--fg-dim)", fontSize: 10 }}>({row.note})</span>
+    <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 12, alignItems: "center" }}>
+      <span style={{ display: "flex", flexDirection: "column", gap: 2 }} title={row.note}>
+        <span style={{ fontSize: 14, color: "var(--fg-bright)" }}>{row.label}</span>
+        <span className="mg-hint" style={{ fontSize: 12 }}>{row.note}</span>
       </span>
-      <select value={val} onChange={(e) => onChange(e.target.value)} style={selectStyle}>
+      <select className="mg-mono" value={val} onChange={(e) => onChange(e.target.value)} style={{ minWidth: 0, color: val ? "var(--fg-bright)" : "var(--fg-dim)" }}>
         <option value="">— Varsayılan (katman) —</option>
         <LocalOptGroups ollama={ollamaLive} selected={val} />
         <optgroup label="Claude (Uzak)">

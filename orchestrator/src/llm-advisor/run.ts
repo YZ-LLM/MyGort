@@ -77,6 +77,8 @@ export interface AdvisorScan {
   /** Sıralama kaynağı hiç okunamadıysa seçenekler yalnız boyuta göredir. */
   rankingEmpty: boolean;
   warnings: string[];
+  /** Bilgi notları: sorun değil (ör. aday olmayan modeller); arayüz sarı değil, "Ayrıntılar" altında gösterir. */
+  notes: string[];
   /** Uygulama adımı için; arayüze gönderilmez. */
   candidates: Candidate[];
   context: ContextSpec;
@@ -96,6 +98,10 @@ export interface AdvisorModelReport {
   tools: boolean | null;
   /** İndirilen sürüm (Ollama dosya özeti); okunamazsa null. */
   digest: string | null;
+  /** Splash modeli: burada inmez, ilk kullanıldığı fazda iner (bilgi; sorun değil). */
+  runner?: "splash";
+  /** Splash modelinin indirme boyutu (bayt; bilinmiyorsa yok). */
+  downloadBytes?: number;
 }
 
 export interface AdvisorResult {
@@ -158,6 +164,7 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
     ? await d.maximize(r0)
     : { resources: r0, context: { tokens: d.contextTokens(), kvBytes: 2 } };
   const warnings: string[] = [];
+  const notes: string[] = [];
   // Uzak Ollama: SSH ile okunan makine ya da SSH olmayınca bu bilgisayara dönüş notu (görünür).
   const note = (r0 as { note?: string }).note;
   if (note) {
@@ -188,9 +195,9 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
   const candidates = gathered.candidates.filter((c) => !noTools.has(c.id));
   const hidden = gathered.candidates.filter((c) => noTools.has(c.id)).map((c) => c.id);
   if (hidden.length > 0) {
-    warnings.push(`Listede yok, çünkü bu bilgisayarda araç çağıramadılar (fazlar araçla çalışır): ${hidden.join(", ")}. Ollama güncellenince yeniden denenir.`);
+    notes.push(`Listede yok, çünkü bu bilgisayarda araç çağıramadılar (fazlar araçla çalışır): ${hidden.join(", ")}. Ollama güncellenince yeniden denenir.`);
   }
-  if (dropped.length > 0) warnings.push(`Aday olmayan modeller: ${dropped.join("; ")}`);
+  if (dropped.length > 0) notes.push(`Aday olmayan modeller: ${dropped.join("; ")}`);
   const stored = await d.speedFactor(r.machine);
   const factor = stored ?? START_SPEED_FACTOR;
   const recorded = await d.phaseOutputTokens();
@@ -211,6 +218,7 @@ export async function runAdvisorScan(d: AdvisorDeps): Promise<AdvisorScan> {
     rankingErrors,
     rankingEmpty,
     warnings,
+    notes,
     candidates,
     context,
     ...(applyContext ? { applyContext } : {}),
@@ -311,13 +319,25 @@ export async function applyAdvisorPicks(d: AdvisorDeps, scan: AdvisorScan, picks
     });
   }
   // Kapalı modeller (Ümit: "bu faz için kapalı kaynak kullan") ve Splash modelleri olduğu gibi yazılır. Splash modeli
-  // burada inmez: Splash ilk açılışta modeli ve taslağını kendisi indirir; bu görünür yazılır.
+  // burada inmez: Splash ilk açılışta modeli ve taslağını kendisi indirir. Bu sorun değil, bilgidir: uyarı olarak değil, sonuçta
+  // model satırı olarak yazılır (Ümit 2026-12-20: "sarı yazılar çıkınca sorun var sanıyor kullanıcı").
   for (const k of MODEL_USING_PHASE_KEYS) {
     const id = picks[k];
     if (id && !isOllamaModel(id)) assignments[`phase:${k}`] = id;
   }
   for (const id of new Set(Object.values(picks).filter((id): id is string => isSplashModel(id)))) {
-    warnings.push(`${id}: Splash modeli ilk kullanıldığı fazda iner (Qwen4 IQ4_XS ~30 GB); o faz indirme bitene kadar bekler`);
+    const bytes = scan.phases.flatMap((p) => p.options).find((o) => o.id === id)?.fileBytes ?? 0;
+    models.push({
+      id,
+      phases: MODEL_USING_PHASE_KEYS.filter((k) => picks[k] === id).map((k) => `Faz ${k}`),
+      tokensPerSecond: null,
+      estimatedTokensPerSecond: null,
+      residentBytes: null,
+      tools: null,
+      digest: null,
+      runner: "splash",
+      ...(bytes > 0 ? { downloadBytes: bytes } : {}),
+    });
   }
   // Fazların dışındaki roller: ana model, orkestratör, plan ve katmanlar Faz 8'in yerel modeli (önceki davranış: yazan model);
   // tercüman seçilen ve çalışan yerel modellerin en küçüğü (ayrıca model indirilmez). Faz 8 kapalıysa bunlara dokunulmaz.

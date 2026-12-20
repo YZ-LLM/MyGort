@@ -156,7 +156,8 @@ export async function runAdvisorAndSave(
     (p) => {
       emit("llm_advice_progress", p);
       // Ayarlar kapalıyken de görünsün (ilk açılış): yüzdesiz adım satırları sohbete de yazılır.
-      if (p.percent === undefined) emitChatMessage("system", `🧭 LLM önerisi: ${p.message}`);
+      // İndirme satırları (katman katman) sohbete yazılmaz; yalnız bitince bir satır.
+      if (p.percent === undefined && (p.stage !== "download" || p.message.endsWith(": success"))) emitChatMessage("system", `🧭 LLM önerisi: ${p.message}`);
     },
     // Ollama'yı Rust kabuğu başlattığı için yeniden başlatmayı arayüz ister (Tauri `restart_ollama`).
     () => emit("ollama_restart", {}),

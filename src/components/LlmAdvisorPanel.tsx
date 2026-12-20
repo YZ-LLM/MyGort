@@ -28,7 +28,7 @@ function roleLabel(role: string): string {
 
 function ResultView({ result }: { result: LlmAdviceResult }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 11 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
       <span style={{ color: "var(--fg-dim)" }}>
         {result.machine} · roller sabit kurallarla seçildi
       </span>
@@ -68,7 +68,7 @@ function RunningView({ state }: { state: Extract<LlmAdviceState, { status: "runn
   }, []);
   const p = state.progress;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 13 }}>
       {state.steps.map((m, i) => (
         <span key={i} style={{ color: "var(--fg-dim)" }}>
           ✓ {m}
@@ -88,17 +88,17 @@ export function LlmAdvisorPanel({ state, onRun }: { state: LlmAdviceState; onRun
   return (
     <div style={box}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-bright)", flex: 1 }}>LLM önerisi</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: "var(--fg-bright)", flex: 1 }}>LLM önerisi</span>
         <button type="button" className="primary" disabled={running} onClick={onRun}>
           {running ? "Çalışıyor…" : "LLM önerisi"}
         </button>
       </div>
-      <span style={{ fontSize: 11, color: "var(--fg-dim)" }}>
+      <span style={{ fontSize: 13, color: "var(--fg-dim)" }}>
         Bilgisayarın kaynaklarına uyan, akıllı ve hızlı açık modelleri Hugging Face'ten bulur, kurulu en iyi yerel modelle her faz için
         seçim yapar, modelleri hemen indirir ve ayarları doldurur. API anahtarı gerekmez.
       </span>
       {state.status === "running" && <RunningView state={state} />}
-      {state.status === "failed" && <span style={{ fontSize: 11, color: "var(--error, #e5484d)" }}>❌ {state.error}</span>}
+      {state.status === "failed" && <span style={{ fontSize: 13, color: "var(--error, #e5484d)" }}>❌ {state.error}</span>}
       {state.status === "done" && <ResultView result={state.result} />}
     </div>
   );
@@ -117,7 +117,12 @@ export function useLlmAdvice(
         const now = Date.now();
         if (cur.status !== "running") return { status: "running", progress: p, startedAt: now, stepAt: now, steps: [] };
         // Aynı adımın yüzde güncellemesi adımı yenilemez; yeni adım öncekini "tamamlandı" listesine taşır.
-        const sameStep = cur.progress !== null && cur.progress.percent !== undefined && p.percent !== undefined && cur.progress.stage === p.stage;
+        // Aynı modelin indirme satırları (katman katman "pulling …", yüzde) tek satırda güncellenir; adım listesi tekrarla dolmasın.
+        const modelOf = (q: LlmAdviceProgress) => (q.stage === "download" ? q.message.split(": ")[0] : null);
+        const sameStep =
+          cur.progress !== null &&
+          cur.progress.stage === p.stage &&
+          ((cur.progress.percent !== undefined && p.percent !== undefined) || (modelOf(p) !== null && modelOf(cur.progress) === modelOf(p)));
         if (sameStep) return { ...cur, progress: p };
         const steps = cur.progress ? [...cur.steps, cur.progress.message] : cur.steps;
         return { ...cur, progress: p, stepAt: now, steps };

@@ -1,5 +1,7 @@
 ## 2026-12-20
 
+- **LLM önerisi paneli: aynı modelin indirme satırları tek satırda güncellenir, yazılar büyüdü (Ümit: "aynı şeyi sürekli yazmasın. puntoları büyüt").** Katman katman "pulling …" satırları artık adım listesine tek tek eklenmez; sohbete yalnız indirme bitince bir satır yazılır. Panel yazıları 11/12 pikselden 13/14 piksele çıktı. Davranış regresyonu kontrolü (kural 14): başka adımların satırları eskisi gibi listelenir; indirme yüzdesi aynı satırda görünür. Kural 15: yeni mekanizma yok.
+
 - **LLM önerisi: roller sabit kurallarla atanır; seçici model kaldırıldı (Ümit: "rol seçimi çok uzun sürdü", "model seçiminde daha kolay yol bulmalıyız", "Kurallara bağla").** Canlı: 16 GB Mac'te seçici Gemma 4 12B rolleri 5 dakikada bitiremedi; kurulu model yoksa önce seçicinin indirilmesi de gerekiyordu.
   - Kurallar (`select.ts` `selectByRules`): yazan yük aralığındaki en büyük model; inceleyenler (Faz 9, 13, 17) yazandan farklı aileden en büyük model; tercüman en az 3 milyar parametreli en küçük model.
   - Kural 15: silme. Silinen: `selector.ts`, `speed.ts` (yalnız seçici istemine hız tahmini veriyordu), seçici istemi, cevap ayrıştırma, takma adlar, kural doğrulaması ve bir kez geri verme, aramadan önceki hız ölçümü, `ask` bağımlılığı, sonuçtaki `selector` alanı.

@@ -108,7 +108,7 @@ Uygulama (seçtiğin modellerle):
 
 5. **Kuralı denetler**, henüz hiçbir şey inmeden.
 6. **Bağlamı ayarlar:** seçilen yerel modellerin hepsine sığan en uzun seçenek (dosya, 8 bitle bağlam belleği ve çalışma payı model payına sığmalı, bağlam modelin desteklediğini aşmamalı). Ollama'da bağlam tek ayar olduğu için en dar model belirler. Ollama indirmelerden önce yeni bağlamla yeniden başlatılır ve bu bağlamla geri geldiği denetlenir.
-7. **Yalnız seçtiklerini indirir.** Önce boş disk alanına bakar.
+7. **Yalnız seçtiklerini indirir.** Önce modellerin ineceği bilgisayarın boş disk alanına bakar (Ollama başka bilgisayardaysa SSH ile).
 8. **Denetler ve ölçer.** Her modelin araç desteği yalnız Ollama'nın etiketine bakılarak değil, gerçek bir araç çağrısıyla denetlenir. Araç çağıramayan ya da yüklenemeyen model hiçbir faza atanmaz; o fazlar eski ayarını korur, panel nedenini yazar. Gerçek hız ve bellek kullanımı ölçülür; ölçülen hız bu bilgisayarın hız oranını günceller. İndirilen sürüm (Ollama dosya özeti) kaydedilir; sonraki bir koşu aynı adda başka bir sürüm bulursa modelin farklı davranabileceğini uyarı olarak yazar.
 9. **Kaydeder.** Ana model, orkestratör, plan modeli ve katmanlar Faz 8'in yerel modelini alır; tercüman seçilen yerel modellerin en küçüğünü alır. Faz 8 kapalı modelse bunlara dokunulmaz. Kural, ayarların son hâline (eski ayar ve senin seçimin) bir kez daha uygulanır; çiğneniyorsa hiçbir şey kaydedilmez. İlerleme ve sonuç panelde ve sohbette görünür.
 

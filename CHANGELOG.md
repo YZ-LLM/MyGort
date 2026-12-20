@@ -15,6 +15,7 @@
   - Adı çalışan payı söylemeyen uzman karışımı modelin hızı, Artificial Analysis'in parametre sayısıyla hesaplanır (canlı: Inkling-2-Mini 26B, çalışan 5.4B, dosyanın tamamıyla hesaplanıp 2 token/sn görünüyordu; doğrusu ~8).
   - En üstte "Her faz için en iyisini seç", her kartın başında "En iyisini seç": kuralı çiğnemeyen en yüksek puanlı model, yalnız kullanıcı basınca (Ümit: "en üste koy").
   - Q4 ile sığmayan model Q3 ile denenir (31 GB Linux'ta Qwen4 35B-A3B Q4 ~20 GB sığmıyordu). Fazın kendi ölçüsünde olmayan model kod puanıyla girer ("kod puanından"); tasarım fazları 1.7B modele kalmıyordu, Faz 13 ve 17 boş kalmaz. "Her faz için en iyisini seç" yerel seçeneği olmayan fazda en yeni kapalı modeli seçer (Ümit: "kullanıcının buradaki seçimleri düşünmemesi lazım").
+  - Önceki hata: indirme öncesi disk kontrolü Ollama uzaktayken de Mac'in diskine bakıyordu; artık modellerin indiği makinenin diskini SSH ile okur (okunamazsa görünür hata, indirme yok).
   - Kapalı kaynak butonu güncel Claude listesinden seçtirir. Anahtarsız listeye web keşfinin bulduğu modeller eklendi (`mergeModelLists`); eskiden yalnız yerleşik katalog görünüyordu.
   - Ortak süre kaydı (`phase-durations.jsonl`) fazın ürettiği tokeni de yazar (`output_tokens`).
   - Önceden var olan hata düzeltildi: kayıt faz modellerini bütünüyle değiştirdiği için, yüklenemeyen modelin fazındaki eski ayar "eski ayar kalır" yazılmasına rağmen siliniyordu; artık korunur.

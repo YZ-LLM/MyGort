@@ -108,7 +108,7 @@ Apply (the models you picked):
 
 5. **Checks the rule** before anything is downloaded.
 6. **Sets the context** to the longest option that fits every picked local model (file, context memory at 8 bits and overhead within the model budget, and no longer than the model supports). Ollama has one context setting, so the tightest model decides. Ollama is restarted with the new context before the downloads, and the run checks that it came back with it.
-7. **Downloads only what you picked.** Free disk space is checked first.
+7. **Downloads only what you picked.** Free disk space is checked first, on the computer the models go to (over SSH when Ollama runs elsewhere).
 8. **Checks and measures.** Each model's tool support is checked with a real tool call, not only Ollama's label. A model that cannot call tools, or cannot be loaded, is assigned to no phase; those phases keep their current setting, and the panel says why. Real speed and memory use are measured; the measured speed updates this computer's speed ratio. The downloaded version (Ollama digest) is recorded; if a later run finds a different version under the same name, it warns that the model may behave differently.
 9. **Saves.** Main, orchestrator, plan model and tiers get phase 8's local model; the translator gets the smallest picked local model. If phase 8 uses a closed model, these are left as they are. The rule is checked once more on the final settings (current settings plus your choice); if it breaks, nothing is saved. Progress and the result show in the panel and in the chat.
 

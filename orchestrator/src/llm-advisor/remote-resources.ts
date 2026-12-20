@@ -370,3 +370,31 @@ export async function measureRemoteBandwidth(opts: Pick<AdvisorResourceOpts, "ol
     throw new Error(`SSH (${target}) ile ölçülemedi: ${shortError(e)}`);
   }
 }
+
+/** Karşı makinede Ollama'nın model klasörünün bulunduğu diskteki boş yer (KB). Klasör: servis ortamındaki OLLAMA_MODELS, yoksa
+ *  Linux servisinin varsayılanı /usr/share/ollama/.ollama/models, o da yoksa ~/.ollama/models; var olan en yakın üst klasör ölçülür. */
+export const REMOTE_DISK_SCRIPT = [
+  'd=$(systemctl show ollama --property=Environment 2>/dev/null | tr " " "\\n" | sed -n "s/^OLLAMA_MODELS=//p" | tail -1)',
+  '[ -z "$d" ] && { [ -d /usr/share/ollama/.ollama ] && d=/usr/share/ollama/.ollama/models || d="$HOME/.ollama/models"; }',
+  'while [ ! -e "$d" ] && [ "$d" != "/" ]; do d=$(dirname "$d"); done',
+  'echo "free_kb=$(df -Pk "$d" | awk \'NR==2{print $4}\')"',
+].join("\n");
+
+/** SAF: betik çıktısı → boş bayt. */
+export function parseRemoteDisk(out: string): number {
+  const m = /free_kb=(\d+)/.exec(out);
+  if (!m) throw new Error(`uzak disk alanı okunamadı: ${out.trim().slice(0, 120)}`);
+  return Number(m[1]) * 1024;
+}
+
+/** I/O: Ollama uzaktaysa onun diskindeki boş yer (modeller oraya iner); yerelse null. */
+export async function remoteFreeDiskBytes(opts: Pick<AdvisorResourceOpts, "ollamaUrl" | "ssh" | "readSshConfig"> = {}): Promise<number | null> {
+  const host = remoteOllamaHost(opts.ollamaUrl);
+  if (!host) return null;
+  const target = sshTargetFor(host, await (opts.readSshConfig ?? readSshConfigDefault)());
+  try {
+    return parseRemoteDisk(await (opts.ssh ?? defaultSsh)(target, REMOTE_DISK_SCRIPT));
+  } catch (e) {
+    throw new Error(`Modellerin ineceği ${host} diskinin boş yeri SSH (${target}) ile okunamadı: ${shortError(e)}`);
+  }
+}

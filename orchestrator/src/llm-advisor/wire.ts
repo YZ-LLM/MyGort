@@ -34,7 +34,7 @@ import { defaultMaximizeDeps, maximizeMachine } from "./maximize.js";
 import { shapeFromMetadata } from "./memory.js";
 import { fetchRanking } from "./ranking.js";
 import { measureMemoryBandwidth } from "./resources.js";
-import { measureRemoteBandwidth, readAdvisorResources, remoteOllamaHost, type AdvisorResources } from "./remote-resources.js";
+import { measureRemoteBandwidth, readAdvisorResources, remoteFreeDiskBytes, remoteOllamaHost, type AdvisorResources } from "./remote-resources.js";
 import { applyAdvisorPicks, runAdvisorScan, type AdvisorDeps, type AdvisorProgress, type AdvisorResult, type AdvisorScan } from "./run.js";
 import { median, pairViolations } from "./select.js";
 
@@ -117,6 +117,9 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
       }
     },
     freeDiskBytes: async () => {
+      // Modeller Ollama'nın bulunduğu bilgisayara iner: uzaktaysa onun diski (SSH), değilse bu bilgisayar.
+      const remoteFree = await remoteFreeDiskBytes({ ollamaUrl: url() });
+      if (remoteFree !== null) return remoteFree;
       const st = await fs.statfs(homedir());
       return st.bavail * st.bsize;
     },

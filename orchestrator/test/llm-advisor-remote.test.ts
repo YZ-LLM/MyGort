@@ -233,3 +233,23 @@ describe("uzak Ollama: bağlam belleği ayarı (Flash Attention, KV türü)", ()
     expect(calls.every((c) => c.includes("16 bit hesaplanıyor"))).toBe(true);
   });
 });
+
+describe("uzak Ollama: disk kontrolü modellerin indiği makinede", () => {
+  it("uzaktaysa SSH ile oradaki boş yer; yerelse null; okunamazsa görünür hata", async () => {
+    const { remoteFreeDiskBytes, parseRemoteDisk, REMOTE_DISK_SCRIPT } = await import("../src/llm-advisor/remote-resources.js");
+    expect(parseRemoteDisk("free_kb=1048576\n")).toBe(1073741824);
+    expect(() => parseRemoteDisk("")).toThrow(/okunamadı/);
+    expect(await remoteFreeDiskBytes({ ollamaUrl: "http://localhost:11434" })).toBeNull();
+    const free = await remoteFreeDiskBytes({
+      ollamaUrl: "http://192.168.1.172:11434",
+      readSshConfig: async () => "Host linux-ev\n  HostName 192.168.1.172\n",
+      ssh: async (target, script) => {
+        expect(target).toBe("linux-ev");
+        expect(script).toBe(REMOTE_DISK_SCRIPT);
+        return "free_kb=20971520";
+      },
+    });
+    expect(free).toBe(20 * 1073741824);
+    await expect(remoteFreeDiskBytes({ ollamaUrl: "http://10.0.0.9:11434", readSshConfig: async () => "", ssh: async () => Promise.reject(new Error("timeout")) })).rejects.toThrow(/10\.0\.0\.9 diskinin boş yeri/);
+  });
+});

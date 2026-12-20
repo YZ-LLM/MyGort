@@ -391,6 +391,15 @@ describe("akış", () => {
     expect(r.assignments["phase:9"]).toBeUndefined();
     expect(r.warnings.join(";")).toMatch(/qwen:q6: etiketi araç destekliyor ama deneme çağrısı başarısız \(araç çağırmadı\)/);
   });
+  it("yüklenemeyen model hiçbir role atanmaz (tercüman dahil); neden uyarıda", async () => {
+    const { deps } = fakeDeps({ installed: [{ name: "qwen:q6", size: 6 * GB }], hf: [v2()] });
+    deps.measureSpeed = async (m) => (m === "qwen:q6" ? { ok: false, error: "HTTP 500" } : { ok: true, speed: { tokensPerSecond: 14, residentBytes: 7 * GB, contextLength: 16384 } });
+    const r = await runLlmAdvisor(deps);
+    expect(r.assignments.translator).toBeUndefined();
+    expect(r.assignments["phase:9"]).toBeUndefined();
+    expect(r.assignments["phase:8"]).toBe("ollama:" + V2);
+    expect(r.warnings.join(";")).toMatch(/qwen:q6: yüklenemedi ya da ölçülemedi, hiçbir role atanmadı \(HTTP 500\)/);
+  });
   it("Ollama'ya ulaşılamazsa görünür hata", async () => {
     const { deps } = fakeDeps({ listInstalled: async () => ({ ok: false, error: "ECONNREFUSED" }) });
     await expect(runLlmAdvisor(deps)).rejects.toThrow(/Ollama'ya ulaşılamadı/);

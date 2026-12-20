@@ -126,9 +126,11 @@ async function verifyModels(d: AdvisorDeps, sel: Selection): Promise<{ assignmen
     }
     d.progress({ stage: "verify", message: `${id}: hız ölçülüyor` });
     const m = await d.measureSpeed(id);
-    if (!m.ok) warnings.push(`${id}: hız ölçülemedi (${m.error})`);
-    const kept = tools === false ? roles.filter((r) => r === "translator") : roles;
-    if (kept.length < roles.length) warnings.push(`${id} araç çağıramıyor; şu rollere atanmadı (eski ayar kalır): ${roles.filter((r) => !kept.includes(r)).join(", ")}`);
+    // Ölçüm modeli yükleyerek yapılır: yüklenemeyen model (canlı 2026-12-20: Ternary Bonsai, Ollama HTTP 500) hiçbir role atanmaz;
+    // atanan rolün eski ayarı kalır (boşsa ana model).
+    if (!m.ok) warnings.push(`${id}: yüklenemedi ya da ölçülemedi, hiçbir role atanmadı (${m.error})`);
+    const kept = !m.ok ? [] : tools === false ? roles.filter((r) => r === "translator") : roles;
+    if (m.ok && kept.length < roles.length) warnings.push(`${id} araç çağıramıyor; şu rollere atanmadı (eski ayar kalır): ${roles.filter((r) => !kept.includes(r)).join(", ")}`);
     for (const r of kept) assignments[r] = OLLAMA_MODEL_PREFIX + id;
     models.push({ id, roles: kept, tokensPerSecond: m.ok ? m.speed.tokensPerSecond : null, residentBytes: m.ok ? m.speed.residentBytes : null, tools, digest: null });
   }

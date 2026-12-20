@@ -1,5 +1,7 @@
 ## 2026-12-20
 
+- **LLM önerisi: yüklenemeyen model hiçbir role atanmaz (canlı: tercümana seçilen Ternary Bonsai 9B Ollama'da HTTP 500 verdi, yine de tercüman olarak yazıldı).** Hız ölçümü modeli yükler; yüklenemezse ya da ölçülemezse model tercüman dahil hiçbir role atanmaz, nedeni uyarıda yazar; o rolün eski ayarı kalır (tercüman boşsa ana model çevirir). Kural 15: var olan ölçüm adımı sıkılaştırıldı. Davranış regresyonu kontrolü (kural 14): eskiden ölçülemeyen model rollerini korurdu, yalnız uyarı yazılırdı.
+
 - **LLM önerisi paneli: aynı modelin indirme satırları tek satırda güncellenir, yazılar büyüdü (Ümit: "aynı şeyi sürekli yazmasın. puntoları büyüt").** Katman katman "pulling …" satırları artık adım listesine tek tek eklenmez; sohbete yalnız indirme bitince bir satır yazılır. Panel yazıları 11/12 pikselden 13/14 piksele çıktı. Davranış regresyonu kontrolü (kural 14): başka adımların satırları eskisi gibi listelenir; indirme yüzdesi aynı satırda görünür. Kural 15: yeni mekanizma yok.
 
 - **LLM önerisi: roller sabit kurallarla atanır; seçici model kaldırıldı (Ümit: "rol seçimi çok uzun sürdü", "model seçiminde daha kolay yol bulmalıyız", "Kurallara bağla").** Canlı: 16 GB Mac'te seçici Gemma 4 12B rolleri 5 dakikada bitiremedi; kurulu model yoksa önce seçicinin indirilmesi de gerekiyordu.

@@ -27,7 +27,9 @@ export const MAX_REPOS_TO_INSPECT = 40;
 
 const EXCLUDED = /uncensored|abliterat|heretic|nsfw|erotic|roleplay|\brp\b|lewd/i;
 const SPLIT = /-\d{5}-of-\d{5}\.gguf$/i;
-const QUANT_RE = /[._-](IQ\d_[A-Z]+|Q\d_K_[SML]|Q\d_K|Q\d_0|MXFP4(?:_MOE)?|BF16|F16)\.gguf$/i;
+// Grup 1: Ollama etiketi (dosya adındaki gibi, ör. unsloth'un "UD-Q4_K_M"'i); grup 2: kuant. Ollama `depo:ETİKET`'i dosya adıyla
+// eşler: "UD-Q4_K_M.gguf" için ":Q4_K_M" "file does not exist" verir (canlı 2026-12-20, unsloth/Inkling-2-Mini-GGUF).
+const QUANT_RE = /[._-]((?:UD-)?(IQ\d_[A-Z]+|Q\d_K_[SML]|Q\d_K|Q\d_0|MXFP4(?:_MOE)?|BF16|F16))\.gguf$/i;
 /** Kaliteye göre sıra (önce gelen tercih). */
 // Q3 en sonda: daha büyük bir model ancak öyle sığıyorsa (Ümit 2026-12-20: Qwen4 35B-A3B Q4'te ~20 GB, Q3'te ~16 GB).
 export const QUANT_PREFERENCE = ["Q6_K", "Q5_K_M", "Q4_K_M", "Q8_0", "Q5_K_S", "Q4_K_S", "IQ4_XS", "MXFP4_MOE", "MXFP4", "Q3_K_L", "Q3_K_M", "IQ3_M"] as const;
@@ -118,10 +120,10 @@ const SIDECAR = /mmproj|dspark|draft|\bmtp\b|[-_.]mtp[-_.]|imatrix|eagle/i;
 export function quantOf(path: string): string | null {
   if (SPLIT.test(path) || SIDECAR.test(path)) return null;
   const m = QUANT_RE.exec(path);
-  return m ? m[1]!.toUpperCase() : null;
+  return m ? m[2]!.toUpperCase() : null;
 }
 
-/** SAF: depodaki dosyalardan üst sınıra sığan en kaliteli kuant. */
+/** SAF: depodaki dosyalardan üst sınıra sığan en kaliteli kuant; `quant` Ollama etiketidir (dosya adındaki gibi, ör. UD-Q4_K_M). */
 export function pickQuant(
   files: ReadonlyArray<{ path: string; size: number }>,
   maxBytes: number,
@@ -131,17 +133,21 @@ export function pickQuant(
   const splitQuants = new Set<string>();
   for (const f of files) {
     const m = SPLIT.test(f.path) ? QUANT_RE.exec(f.path.replace(SPLIT, ".gguf")) : null;
-    if (m) splitQuants.add(m[1]!.toUpperCase());
+    if (m) splitQuants.add(m[2]!.toUpperCase());
   }
-  const byQuant = new Map<string, number>();
+  // Kuant → etiket ve boyut; aynı kuantın hem düz hem "UD-" dosyası varsa düz olan (Ollama etiketi kısa ve tek anlamlı).
+  const byQuant = new Map<string, { tag: string; bytes: number }>();
   for (const f of files) {
     const q = quantOf(f.path);
-    if (q && !byQuant.has(q)) byQuant.set(q, f.size);
+    const tag = QUANT_RE.exec(f.path)?.[1];
+    if (!q || !tag) continue;
+    const had = byQuant.get(q);
+    if (!had || (had.tag.toUpperCase() !== q && tag.toUpperCase() === q)) byQuant.set(q, { tag: tag.toUpperCase(), bytes: f.size });
   }
   for (const q of QUANT_PREFERENCE) {
     if (splitQuants.has(q)) continue;
-    const bytes = byQuant.get(q);
-    if (bytes !== undefined && bytes + extraBytes <= maxBytes) return { quant: q, bytes };
+    const hit = byQuant.get(q);
+    if (hit && hit.bytes + extraBytes <= maxBytes) return { quant: hit.tag, bytes: hit.bytes };
   }
   return null;
 }

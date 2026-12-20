@@ -264,3 +264,14 @@ describe("büyük model sığsın, tasarım fazı küçük modele kalmasın (202
     expect(phases.find((p) => p.phase === "13")!.options.length).toBeGreaterThan(0);
   });
 });
+
+describe("Ollama etiketi dosya adındaki gibi (unsloth UD-)", () => {
+  it("yalnız UD-Q4_K_M varsa etiket UD-Q4_K_M; düz Q4_K_M de varsa düz olan", async () => {
+    const { pickQuant } = await import("../src/llm-advisor/candidates.js");
+    const GB = 1073741824;
+    const ud = [{ path: "Inkling-2-Mini-UD-Q4_K_M.gguf", size: 15.5 * GB }, { path: "Mainline_Support/Inkling-2-Mini-UD-Q4_K_M.gguf_file", size: 15.5 * GB }];
+    expect(pickQuant(ud, 18.6 * GB, 1 * GB)).toEqual({ quant: "UD-Q4_K_M", bytes: 15.5 * GB });
+    const both = [{ path: "M-UD-Q4_K_M.gguf", size: 5 * GB }, { path: "M-Q4_K_M.gguf", size: 5 * GB }];
+    expect(pickQuant(both, 18.6 * GB, 1 * GB)?.quant).toBe("Q4_K_M");
+  });
+});

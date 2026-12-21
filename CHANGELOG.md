@@ -1,5 +1,13 @@
 ## 2026-12-22
 
+- **perf(yerel model): llama-server ağırlıkları işlemcide tutar, uzun istemi ekran kartında okur; Fable'ın yazma hızı 8,8'den 15,9 token/sn'ye çıktı.**
+  - Ölçüm (linux-ev, MyGort'un ürettiği başlatma komutuyla): eski plan Fable'da 18 katmanı Vulkan'a koyuyordu, yazma 8,8 token/sn. Yeni plan 6931 tokenlik istemde 79,6 okuma ve 15,9 yazma verdi.
+  - `llamaLaunchPlan`: her modelde `-ngl 0 -t 6 -ub 2048` ve `GGML_OP_OFFLOAD_MIN_BATCH=256`. "Yalnız işlemci" sınırı 26 GiB'tan 32 GiB'a çıktı: Qwen4 (29,8 GiB) artık Vulkan ile okur ve bağlamı 8192 yerine 16384 olur. Qwen3-Coder-Next (35,8 GiB) yalnız işlemcide kalır.
+  - Çekince: bellek dar. Fable açıkken yaklaşık 1,9 GB boş kaldı ve 6 GB takas kullanıldı. Değerler tümleşik ekran kartı içindir; güçlü ayrı ekran kartında yavaş kalır.
+  - Kural 14: otomatik katman (19 GiB altı) ve `-ngl 18` (19-26 GiB) planları bilerek kaldırıldı, yerlerini tek plan aldı. Tek yuva, `--ple` ve `-dev none` davranışı aynı.
+  - Kural 15: yeni mekanizma yok; var olan başlatma planı sadeleşti.
+  - Test ve `npm run check` koşulmadı; `tsc --noEmit` temiz, Fable Linux'ta canlı açılıp cevap verdi. Qwen4, Gemma 4 ve Xing4.0 yeni komutla ayrıca açılmadı; aynı bayraklarla 21 Aralık testinde çalışmışlardı.
+
 - **feat(yerel model): llama.cpp (llama-server) üçüncü yerel çalıştırıcı; MyGort onu SSH ile kendisi başlatıp durdurur, Ollama ile tek yuvayı paylaşır.**
   - Kullanıcı kararı: "mygort sırası gelen modeli ve runtime ını çalıştırmalı. işi bitince de sıradaki model aynı runtime a sahip değilse modeli ramden temizlemeli ve runtime ı kapatmalı." Canlı neden: elle açılan llama-server belleği tutarken Ollama ikinci modeli yüklemeye çalıştı ve `oom-kill` yedi.
   - `llama.ts`: `llama:` öneki, `GET /v1/models` ile liste, istekler Anthropic uyumlu `/v1/messages` ucuna. `local-runtime-manager.ts`: her yerel çağrıdan önce sıralı `prepareLocalRuntime` (Ollama `keep_alive: 0` boşaltma, SSH ile llama-server durdur/başlat, `/health` bekleme), `~/models` GGUF taraması (sembolik bağlantı ve parçalı model dahil), boyuta göre başlatma planı.

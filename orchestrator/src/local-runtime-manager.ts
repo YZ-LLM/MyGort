@@ -22,11 +22,16 @@ import { remoteOllamaHost, sshTargetFor } from "./llm-advisor/remote-resources.j
 const execFileAsync = promisify(execFile);
 
 export const GIB = 1024 ** 3;
-/** Bu boyuta kadar olan model Vulkan derlemesiyle varsayılan (otomatik) katman dağılımıyla yüklenir. */
-export const LLAMA_FULL_OFFLOAD_MAX_BYTES = 19 * GIB;
-/** Bundan büyük model 30 GB RAM'e Vulkan ile sığmaz: CPU derlemesi ve kısa bağlam. */
-export const LLAMA_CPU_MIN_BYTES = 26 * GIB;
-export const LLAMA_PARTIAL_NGL = 18;
+/**
+ * Bundan büyük model Vulkan açıkken yüklenemez (30 GB RAM, 38 GB Qwen3-Coder-Next: Vulkan tamponu ayrılamıyor): yalnız işlemci, kısa
+ * bağlam. 29,8 GiB'lık Qwen4 Vulkan açıkken sorunsuz çalıştı.
+ */
+export const LLAMA_CPU_MIN_BYTES = 32 * GIB;
+/** linux-ev'de ölçülen en iyi iş parçacığı sayısı (i7-13700H'nin 6 performans çekirdeği; 20 iş parçacığı yazmayı yavaşlattı). */
+export const LLAMA_THREADS = 6;
+export const LLAMA_UBATCH = 2048;
+/** Bu boydan büyük okuma yığını, ağırlıklar işlemcideyken de Vulkan'da hesaplanır. */
+export const LLAMA_OFFLOAD_MIN_BATCH = 256;
 export const LLAMA_MAX_CTX = 16384;
 export const LLAMA_BIG_CTX = 8192;
 export const LLAMA_START_TIMEOUT_MS = 180_000;
@@ -137,19 +142,18 @@ export function findGguf(catalog: readonly GgufEntry[], name: string): GgufEntry
 export interface LlamaLaunchPlan {
   binary: "vk" | "cpu";
   ctx: number;
-  ngl: number | null;
 }
 
 /**
  * SAF: model boyutuna ve ayardaki bağlama göre llama-server başlatma seçimi.
- * ≤19 GiB: Vulkan, otomatik katman; 19–26 GiB: Vulkan, -ngl 18; >26 GiB: CPU derlemesi, -ngl 0, bağlam ≤8192.
- * Bağlam her durumda en çok 16384 (ayardaki 32768 + 16–24 GB model 20,8 GiB Vulkan belleğinde taşabilir).
+ * Ağırlıklar her zaman işlemcide (-ngl 0). ≤32 GiB: Vulkan derlemesi, istem okuma ekran kartında; >32 GiB: yalnız işlemci, bağlam ≤8192.
+ * Değerler linux-ev (paylaşımlı bellekli Iris Xe) ölçümüdür: katmanları ekran kartına koymak yazmayı yarıya indirdi (Qwen4 15 → 8,
+ * Fable 15 → 8,8 token/sn). Kendi belleği olan güçlü bir ekran kartında bu ayar yavaş kalır.
  */
 export function llamaLaunchPlan(sizeBytes: number, nCtx: unknown): LlamaLaunchPlan {
   const want = typeof nCtx === "number" && nCtx > 0 ? nCtx : LLAMA_MAX_CTX;
-  if (sizeBytes > LLAMA_CPU_MIN_BYTES) return { binary: "cpu", ctx: Math.min(want, LLAMA_BIG_CTX), ngl: 0 };
-  if (sizeBytes > LLAMA_FULL_OFFLOAD_MAX_BYTES) return { binary: "vk", ctx: Math.min(want, LLAMA_MAX_CTX), ngl: LLAMA_PARTIAL_NGL };
-  return { binary: "vk", ctx: Math.min(want, LLAMA_MAX_CTX), ngl: null };
+  if (sizeBytes > LLAMA_CPU_MIN_BYTES) return { binary: "cpu", ctx: Math.min(want, LLAMA_BIG_CTX) };
+  return { binary: "vk", ctx: Math.min(want, LLAMA_MAX_CTX) };
 }
 
 /** SAF: kabuk için tek tırnaklı güvenli metin. */
@@ -166,17 +170,16 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
       ? "if [ -x " + cpu + " ]; then BIN=" + cpu + "; else BIN=" + vk + "; fi"
       : "if [ -x " + vk + " ]; then BIN=" + vk + "; else BIN=" + cpu + "; fi";
   const model = '"$HOME/models"/' + shQuote(entry.path.replace(/^\.\//, ""));
-  const ngl = plan.ngl === null ? "" : " -ngl " + plan.ngl;
   // CPU planı: build/ derlemesi de Vulkan kütüphanesini yükler; -ngl 0 ağırlıkları işlemcide tutar ama okuma tamponlarını
-  // yine Vulkan'da ayırır ve 26 GiB üstü modelde "failed to allocate Vulkan0 buffer" ile çöker. -dev none Vulkan'ı tamamen kapatır.
+  // yine Vulkan'da ayırır ve belleğe sığmayan modelde "failed to allocate Vulkan0 buffer" ile çöker. -dev none Vulkan'ı tamamen kapatır.
   const dev = plan.binary === "cpu" ? " -dev none" : "";
   // Bazı ince ayar GGUF'larında (Qwen4 Fable distill) per_layer_token_embd yok; llama-server onu --ple ile verilen dosyadan okur.
   const ple = entry.ple ? ' --ple "$HOME/models"/' + shQuote(entry.ple.replace(/^\.\//, "")) : "";
   return [
     pick,
     '[ -x "$BIN" ] || { echo "llama-server bulunamadı" >&2; exit 3; }',
-    'nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
-      " -fa on --cache-type-k q8_0 --cache-type-v q8_0" + ngl + dev + " >" + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
+    "GGML_OP_OFFLOAD_MIN_BATCH=" + LLAMA_OFFLOAD_MIN_BATCH + ' nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
+      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + dev + " >" + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
     'echo "started $! $BIN"',
   ].join("\n");
 }

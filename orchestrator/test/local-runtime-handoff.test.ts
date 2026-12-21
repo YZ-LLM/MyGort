@@ -153,9 +153,10 @@ describe("GGUF kataloğu", () => {
   });
 
   it("boyuta göre başlatma planı", () => {
-    expect(llamaLaunchPlan(16 * GIB, 32768)).toEqual({ binary: "vk", ctx: 16384, ngl: null });
-    expect(llamaLaunchPlan(20 * GIB, 32768)).toEqual({ binary: "vk", ctx: 16384, ngl: 18 });
-    expect(llamaLaunchPlan(32 * GIB, 32768)).toEqual({ binary: "cpu", ctx: 8192, ngl: 0 });
+    expect(llamaLaunchPlan(16 * GIB, 32768)).toEqual({ binary: "vk", ctx: 16384 });
+    expect(llamaLaunchPlan(30 * GIB, 32768)).toEqual({ binary: "vk", ctx: 16384 });
+    expect(llamaLaunchPlan(30 * GIB, 4096)).toEqual({ binary: "vk", ctx: 4096 });
+    expect(llamaLaunchPlan(35 * GIB, 32768)).toEqual({ binary: "cpu", ctx: 8192 });
   });
 
   it("sunucu kapalıyken diskteki modeller listelenir", async () => {
@@ -207,7 +208,9 @@ describe("çalıştırıcı geçişi", () => {
     expect(s).toContain("gemma4-26b/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf");
     expect(s).toContain("--alias 'gemma4-26b'");
     expect(s).toContain("-c 16384");
-    expect(s).not.toContain("-ngl");
+    expect(s).toContain("GGML_OP_OFFLOAD_MIN_BATCH=256 nohup");
+    expect(s).toContain("-ngl 0 -t 6 -ub 2048");
+    expect(s).not.toContain("-dev none");
     expect(s).toContain("build-vk");
     expect(sim.http.filter((h) => h === "GET /health").length).toBeGreaterThanOrEqual(2);
     expect(sim.llama.state).toBe("ready");
@@ -215,11 +218,20 @@ describe("çalıştırıcı geçişi", () => {
     expect(sim.http.indexOf("POST /api/generate")).toBeLessThan(sim.http.indexOf("GET /health"));
   });
 
-  it("büyük çok parçalı model: CPU derlemesi, -ngl 0, -c 8192", async () => {
+  it("çok parçalı Qwen4 (29,8 GiB): ağırlıklar işlemcide, okuma Vulkan'da", async () => {
     const sim = simOf();
     await prepareLocalRuntime("llama:qwen4-35b-a3b", deps(sim));
     const s = starts(sim)[0]!.script;
     expect(s).toContain("00001-of-00002.gguf");
+    expect(s).toContain("-ngl 0");
+    expect(s).toContain("-c 16384");
+    expect(s).not.toContain("-dev none");
+  });
+
+  it("Vulkan'a sığmayan model: yalnız işlemci, -c 8192", async () => {
+    const sim = simOf();
+    await prepareLocalRuntime("llama:qwen3-coder-next", deps(sim));
+    const s = starts(sim)[0]!.script;
     expect(s).toContain("-ngl 0");
     expect(s).toContain("-c 8192");
     expect(s).toContain("-dev none");

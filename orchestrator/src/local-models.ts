@@ -1,3 +1,4 @@
+import { Agent, fetch as undiciFetch } from "undici";
 // local-models — yerel model (Ollama) tek yuva yöneticisi, yerel ayarlar ve Anthropic uyumlu istemci köprüsü.
 // Ümit 2026-12-20: Magnitude kaldırıldı; bu dosya `magnitude.ts`'in yerine geçer (yerel ortam yalnız Ollama).
 //
@@ -274,9 +275,14 @@ export function makeLocalFetch(
       h.delete("anthropic-beta");
       nextInit.headers = h;
     }
-    return globalThis.fetch(input, nextInit);
+    // Uzun sessizlik sınırı yok: Node'un yerleşik fetch'i 5 dk veri gelmezse akışı keser ("terminated"). Canlı 2026-12-21:
+    // Linux'taki küçük model uzun istemi işleyip cevabı tek parça gönderirken Faz 2 iki kez tam 7.5 dk'da koptu. Üst sınır
+    // SDK'nın kendi süresi ve faz bütçesidir.
+    return (await undiciFetch(input as string | URL, { ...(nextInit as object), dispatcher: LOCAL_DISPATCHER })) as unknown as Response;
   };
 }
+
+const LOCAL_DISPATCHER = new Agent({ bodyTimeout: 0, headersTimeout: 0 });
 
 export function makeLocalAnthropicClient(
   modelId: string,

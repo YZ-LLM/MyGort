@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **Düzeltme: yerel model cevabı 5 dakika sessiz kalınca bağlantı "terminated" ile kopuyordu.**
+  - Canlı (todo): Faz 2, Linux'taki Nanbeige 3B'de (≈5 token/sn) iki kez tam 7.5 dakikada "Error: terminated" ile düştü; Ollama isteği 200 ile kapatıp görevi iptal etti. Bu sürede akışta hiç parça gelmemişti: model uzun istemi işleyip cevabı tek seferde gönderiyor, Node'un yerleşik `fetch`'i (undici) 5 dakika veri gelmeyince akışı kesiyor.
+  - Şimdi yerel model çağrıları (Ollama, Splash) `undici`'nin kendi `fetch`'iyle ve sessizlik sınırı kapalı bir bağlantı havuzuyla gider (`bodyTimeout: 0`, `headersTimeout: 0`). Üst sınır SDK'nın istek süresi ve faz bütçesi olarak kalır.
+  - Yeni bağımlılık: `undici` (Node'un yerleşik `fetch`'inin kendisi; yerleşik olanın bağlantı ayarı dışarıya açık değil). Kural 15: yeni mekanizma yok; var olan yerel `fetch` sarmalayıcısında bağlantı ayarı değişti. Kural 14: bulut modelin yolu değişmedi.
+  - Doğrulama: `tsc` temiz; `undici` ile Linux Ollama'ya istek denendi. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Düzeltme: koşan iş kuyruktan kaldırılınca akışı sürüyor ve niyeti kalıyordu.**
   - Canlı (todo, köprü koşusu): Linux'a ulaşılamadığı için eklenen anlamsız "Faz 2 hatası" işi koşarken kuyruktan kaldırıldı. Akış Faz 1'i bitirip Faz 2'ye geçti; durdurulunca o işin niyeti durumda kaldı. Sonraki "todo web sitesi yap" iletisine model bu niyeti todo sandı ve Faz 2'yi yabancı niyetle sürdürdü.
   - Şimdi koşan iş kaldırılırsa süren faz durdurulur, akış ilk faz sınırında durur ve iş kuyruğa geri konmadan iterasyon durumu (niyet, spec onayı) temizlenir; var olan "yarıda kalan iterasyonun durumu temizlendi" yolu kullanılır ve görünür yazılır.

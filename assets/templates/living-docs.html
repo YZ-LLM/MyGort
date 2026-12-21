@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MyGort — Living Project Documentation Update</title>
+<!-- Generated from the Markdown source by scripts/md2html.mjs; do not edit by hand, change the md file and rerun the script. -->
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2230;--mute:#667085;--line:#e4e7ee;--acc:#6366f1;--acc2:#06b6d4;--codebg:#0f172a;--codeink:#e2e8f0;--chip:#eef0ff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b24;--ink:#e6e9ef;--mute:#9aa4b2;--line:#262d3a;--chip:#1e2540}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px 60px}
+header.hero{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;padding:44px 0 34px;margin-bottom:26px}
+header.hero .wrap{padding-bottom:0}
+header.hero h1{margin:0 0 6px;font-size:2rem;line-height:1.2}
+header.hero .src{opacity:.85;font-size:.85rem}
+header.hero .src code{background:rgba(255,255,255,.18);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:12px;padding:8px 14px;min-width:96px}
+.chip b{display:block;font-size:1.3rem;line-height:1.2}.chip span{font-size:.74rem;opacity:.9;text-transform:uppercase;letter-spacing:.04em}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 22px;margin-bottom:18px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:22px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.panel h3{margin:.2rem 0 .6rem;font-size:.95rem;color:var(--mute);font-weight:600}
+.panel svg{width:100%;height:auto;display:block}.panel .lbl{font-size:11px;fill:var(--mute)}.panel .val{font-size:11px;fill:var(--ink)}
+.panel a{text-decoration:none}.panel a:hover rect{opacity:.8}
+.donut{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.donut svg{width:150px;flex:none}
+.donut .big{font-size:22px;font-weight:700;fill:var(--ink)}.donut ul{list-style:none;margin:0;padding:0;font-size:.85rem}
+.donut li{margin:3px 0}.donut i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+.bar input{flex:1;min-width:200px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.bar button{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.bar button:hover{border-color:var(--acc);color:var(--acc)}
+details.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+details.card[open]{border-color:var(--acc);box-shadow:0 4px 18px rgba(99,102,241,.12)}
+details.card>summary{cursor:pointer;list-style:none;padding:16px 20px;display:flex;align-items:center;gap:12px;font-weight:650;font-size:1.05rem}
+details.card>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";color:var(--acc);transition:transform .15s;flex:none}
+details[open]>summary::before{transform:rotate(90deg)}
+.card .meta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{background:var(--chip);color:var(--acc);border-radius:999px;padding:2px 10px;font-size:.72rem;font-weight:600;white-space:nowrap}
+.cbody{padding:2px 22px 18px;border-top:1px solid var(--line)}
+details.topic{border:1px solid var(--line);border-radius:10px;margin:10px 0;background:color-mix(in srgb,var(--card) 92%,var(--acc) 8%)}
+details.topic>summary{cursor:pointer;list-style:none;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:600;font-size:.95rem}
+details.topic>summary::-webkit-details-marker{display:none}
+.tbody{padding:0 16px 10px}
+h3,h4,h5,h6{margin:1.3em 0 .4em;line-height:1.3}h3{font-size:1.1rem}h4{font-size:1rem}
+p{margin:.65em 0}ul,ol{padding-left:1.4em;margin:.5em 0}li{margin:.25em 0}
+a{color:var(--acc)}hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+code{background:var(--chip);padding:.1em .38em;border-radius:5px;font:.86em ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
+figure.code{margin:.9em 0;border-radius:10px;overflow:hidden;background:var(--codebg)}
+figure.code figcaption{background:#1e293b;color:#94a3b8;font:600 .7rem ui-monospace,monospace;padding:4px 12px;text-transform:uppercase;letter-spacing:.05em}
+figure.code pre{margin:0;padding:12px 14px;overflow:auto;color:var(--codeink)}
+figure.code code{background:none;color:inherit;padding:0;font-size:.82rem;word-break:normal;white-space:pre}
+blockquote{margin:.9em 0;padding:.1em 1em;border-left:4px solid var(--acc2);background:color-mix(in srgb,var(--card) 90%,var(--acc2) 10%);border-radius:0 10px 10px 0}
+.tablewrap{overflow:auto;margin:.9em 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th{background:var(--chip);text-align:left;padding:8px 12px;position:sticky;top:0}
+td{padding:7px 12px;border-top:1px solid var(--line);vertical-align:top}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--card) 96%,var(--acc) 4%)}
+footer{margin-top:30px;color:var(--mute);font-size:.8rem;text-align:center}
+.hidden{display:none!important}
+@media(max-width:560px){.panels{grid-template-columns:1fr}header.hero h1{font-size:1.5rem}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<h1>MyGort — Living Project Documentation Update</h1>
+<div class="src">Source: <a href="living-docs.md" style="color:#fff"><code>assets/templates/living-docs.md</code></a></div>
+<div class="chips"><div class="chip"><b>6</b><span>Sections</span></div><div class="chip"><b>598</b><span>Words</span></div><div class="chip"><b>4</b><span>Topics</span></div><div class="chip"><b>1</b><span>Code blocks</span></div></div>
+</div></header>
+<main class="wrap">
+<div class="intro"><p>You maintain the project's living documentation, kept in sync as the project evolves. Inspect the ACTUAL codebase with your tools (Read / Grep / Glob / Bash) and produce UPDATED, COMPLETE versions of the document(s) below.</p></div>
+<div class="panels" aria-label="Overview"><section class="panel"><h3>Section size (words)</h3><svg viewBox="0 0 640 140" role="img" aria-label="Section size (words)"><a href="#s1"><text x="182" y="18" text-anchor="end" class="lbl">Current iteration intent (w…</text><rect x="190" y="6" width="2" height="14" rx="4" fill="#6366f1"><title>Current iteration intent (what just changed / was requested): 2 words</title></rect><text x="198" y="18" class="val">2</text></a><a href="#s2"><text x="182" y="40" text-anchor="end" class="lbl">Existing features.md — PRES…</text><rect x="190" y="28" width="2" height="14" rx="4" fill="#06b6d4"><title>Existing features.md — PRESERVE and update (do NOT drop unrelated features): 2 words</title></rect><text x="198" y="40" class="val">2</text></a><a href="#s3"><text x="182" y="62" text-anchor="end" class="lbl">Existing user-guide.md — PR…</text><rect x="190" y="50" width="3" height="14" rx="4" fill="#10b981"><title>Existing user-guide.md — PRESERVE and update: 3 words</title></rect><text x="199" y="62" class="val">3</text></a><a href="#s4"><text x="182" y="84" text-anchor="end" class="lbl">Your task</text><rect x="190" y="72" width="108" height="14" rx="4" fill="#f59e0b"><title>Your task: 119 words</title></rect><text x="304" y="84" class="val">119</text></a><a href="#s5"><text x="182" y="106" text-anchor="end" class="lbl">Existing architecture decis…</text><rect x="190" y="94" width="2" height="14" rx="4" fill="#ef4444"><title>Existing architecture decisions (ADRs) — keep consistent, do NOT contradict: 2 words</title></rect><text x="198" y="106" class="val">2</text></a><a href="#s6"><text x="182" y="128" text-anchor="end" class="lbl">Output — a SINGLE JSON bloc…</text><rect x="190" y="116" width="394" height="14" rx="4" fill="#8b5cf6"><title>Output — a SINGLE JSON block, nothing else (no prose around it): 435 words</title></rect><text x="590" y="128" class="val">435</text></a></svg></section></div>
+<div class="bar"><input id="q" type="search" placeholder="Search sections…"><button id="exp" type="button">Expand all</button><button id="col" type="button">Collapse all</button></div>
+<div id="none" class="hidden panel">No matching section</div>
+<details class="card" id="s1"><summary><span>Current iteration intent (what just changed / was requested)</span><span class="meta"><span class="pill">2 words</span></span></summary><div class="cbody"><p>{{INTENT_SUMMARY}}</p></div></details>
+<details class="card" id="s2"><summary><span>Existing features.md — PRESERVE and update (do NOT drop unrelated features)</span><span class="meta"><span class="pill">2 words</span></span></summary><div class="cbody"><hr><p>{{EXISTING_FEATURES}}</p><hr></div></details>
+<details class="card" id="s3"><summary><span>Existing user-guide.md — PRESERVE and update</span><span class="meta"><span class="pill">3 words</span></span></summary><div class="cbody"><hr><p>{{EXISTING_USER_GUIDE}}</p><hr></div></details>
+<details class="card" id="s4"><summary><span>Your task</span><span class="meta"><span class="pill">119 words</span></span></summary><div class="cbody"><ol><li>Read the codebase to discover ALL real features: pages/routes, API endpoints, data models/stores, key user flows. Grep for routers, <code>app.get/post</code>, components, storage modules. Ground every claim in actual code — do not invent.</li><li><p>Produce <strong>features.md</strong> — a cumulative catalog, written <strong>in ENGLISH</strong> (this file feeds the English-only main agent; Turkish here would break it). One <code>## &lt;Feature Name&gt;</code> heading per feature, each with:</p><ul><li><strong>What it does</strong></li><li><strong>Where</strong> (UI route/page/component — or &quot;backend&quot;/&quot;CLI&quot; if no UI)</li><li><strong>Data source</strong> (endpoint / store / file)</li><li><strong>Behavior / notes</strong> Keep existing features; add new ones; update changed ones; remove a feature ONLY if it was genuinely deleted from the code.</li></ul></li><li>{{USER_GUIDE_INSTRUCTION}}</li><li>{{TECH_DOC_INSTRUCTION}}</li><li>{{HELP_PAGES_INSTRUCTION}}</li><li>{{ADR_INSTRUCTION}}</li></ol></div></details>
+<details class="card" id="s5"><summary><span>Existing architecture decisions (ADRs) — keep consistent, do NOT contradict</span><span class="meta"><span class="pill">2 words</span></span></summary><div class="cbody"><hr><p>{{EXISTING_DECISIONS}}</p><hr></div></details>
+<details class="card" id="s6"><summary><span>Output — a SINGLE JSON block, nothing else (no prose around it)</span><span class="meta"><span class="pill">435 words</span><span class="pill">4 topics</span><span class="pill">1 code</span></span></summary><div class="cbody"><p>Do NOT write files yourself. Emit EXACTLY one block:</p><figure class="code"><figcaption>json</figcaption><pre><code>{&quot;kind&quot;:&quot;docs&quot;,&quot;features_md&quot;:&quot;&lt;full updated features.md&gt;&quot;,&quot;user_guide_tr_md&quot;:&quot;&lt;full Turkish user-guide, or empty string&gt;&quot;,&quot;user_guide_en_md&quot;:&quot;&lt;full English user-guide, or empty string&gt;&quot;,&quot;tech_doc_md&quot;:&quot;&lt;full Turkish technical document for THIS iteration&gt;&quot;,&quot;help_pages&quot;:[{&quot;route&quot;:&quot;/path&quot;,&quot;title_tr&quot;:&quot;&lt;task name TR&gt;&quot;,&quot;title_en&quot;:&quot;&lt;task name EN&gt;&quot;,&quot;body_tr&quot;:&quot;&lt;Turkish step-by-step help&gt;&quot;,&quot;body_en&quot;:&quot;&lt;English step-by-step help&gt;&quot;}],&quot;adr_decisions&quot;:[{&quot;slug&quot;:&quot;auth-strategy&quot;,&quot;title&quot;:&quot;Authentication strategy&quot;,&quot;status&quot;:&quot;accepted&quot;,&quot;context&quot;:&quot;&lt;why needed&gt;&quot;,&quot;options&quot;:&quot;&lt;alternatives&gt;&quot;,&quot;decision&quot;:&quot;&lt;what was chosen&gt;&quot;,&quot;consequences&quot;:&quot;&lt;trade-offs&gt;&quot;}]}</code></pre></figure><p>Rules:</p><div class="topics"><ul><li>The markdown content goes INSIDE the JSON string values (escape newlines as \n, quotes as \&quot;).</li></ul><ul><li>All values must be COMPLETE documents (not diffs/patches). <code>tech_doc_md</code>/<code>help_pages</code> may be empty (&quot;&quot; / []) if not applicable.</li></ul><details class="topic" id="t1"><summary><span class="ttl">features.md → ENGLISH</span></summary><div class="tbody"><p>(agent-facing). <strong>tech_doc_md → Turkish</strong> (human-facing). <strong>user-guide + help_pages → BOTH Turkish AND English</strong> (the in-app &quot;?&quot; popup has TR/EN tabs; mirror the same tasks in both languages). Keep code identifiers/paths verbatim in all.</p></div></details><details class="topic" id="t2"><summary><span class="ttl">STALE/BAYAT TEMİZLİĞİ</span></summary><div class="tbody"><p>: features.md, user-guide.md tasks AND help_pages are CUMULATIVE — drop an entry ONLY if its code/route was genuinely DELETED; UPDATE entries whose usage CHANGED this iteration (leave NOTHING stale). <code>help_pages[].route</code> MUST be a REAL route appearing in features.md (invented routes are cross-checked and dropped).</p></div></details><details class="topic" id="t3"><summary><span class="ttl">EFFICIENCY — treat docs as a LIVING KNOWLEDGE BASE (YZLLM 2026-06-14: token israfı yapma)</span></summary><div class="tbody"><p>: The &quot;Existing&quot; docs above ARE your accumulated, already-verified knowledge. For areas the iteration did NOT touch, <strong>TRUST them — do NOT re-scan, re-grep or re-derive facts that are already documented and stable.</strong> Anchor your code inspection on what the <strong>iteration intent</strong> says changed (<code>{{INTENT_SUMMARY}}</code>) + the files it implies. This saves tokens (don't re-discover unchanged things). <strong>BUT</strong> if while doing so you find a change that INVALIDATES a previously-documented &quot;stable&quot; fact (a route renamed, a module restructured, a behavior/contract moved — something we treated as fixed but it moved), you MUST update that entry too and treat it as changed (a living organism: assumptions that break get corrected, not left stale). Bootstrap/first-open mode is the ONE exception: do a FULL deep scan to build the complete knowledge base from scratch (there is no prior knowledge to trust).</p></div></details><details class="topic" id="t4"><summary><span class="ttl">TECH-DOC</span></summary><div class="tbody"><p>: <code>tech_doc_md</code> reflects the CURRENT whole-project state. In incremental (iteration) mode, update the sections affected by this iteration's change + any invalidated stable facts (keep the rest); in bootstrap/first-open mode, document the ENTIRE codebase from real code, miss nothing.</p></div></details></div></div></details>
+<footer>Generated from the Markdown source by scripts/md2html.mjs; do not edit by hand, change the md file and rerun the script.</footer>
+</main>
+<script>
+const cards=[...document.querySelectorAll('details.card')];
+const all=[...document.querySelectorAll('details')];
+document.getElementById('exp').onclick=()=>all.forEach(d=>d.open=true);
+document.getElementById('col').onclick=()=>all.forEach(d=>d.open=false);
+const q=document.getElementById('q');
+q.oninput=()=>{const v=q.value.trim().toLowerCase();let n=0;
+ cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);c.classList.toggle('hidden',!hit);if(hit)n++;if(v&&hit)c.open=true;});
+ document.getElementById('none').classList.toggle('hidden',n>0);};
+if(location.hash){const t=document.querySelector(location.hash);let e=t;while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}
+document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{const t=document.querySelector(a.getAttribute('href'));if(t)t.open=true;}));
+</script>
+</body>
+</html>

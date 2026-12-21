@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shipment Tracking REST API with SQLite Persistence</title>
+<!-- Generated from the Markdown source by scripts/md2html.mjs; do not edit by hand, change the md file and rerun the script. -->
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2230;--mute:#667085;--line:#e4e7ee;--acc:#6366f1;--acc2:#06b6d4;--codebg:#0f172a;--codeink:#e2e8f0;--chip:#eef0ff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b24;--ink:#e6e9ef;--mute:#9aa4b2;--line:#262d3a;--chip:#1e2540}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px 60px}
+header.hero{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;padding:44px 0 34px;margin-bottom:26px}
+header.hero .wrap{padding-bottom:0}
+header.hero h1{margin:0 0 6px;font-size:2rem;line-height:1.2}
+header.hero .src{opacity:.85;font-size:.85rem}
+header.hero .src code{background:rgba(255,255,255,.18);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:12px;padding:8px 14px;min-width:96px}
+.chip b{display:block;font-size:1.3rem;line-height:1.2}.chip span{font-size:.74rem;opacity:.9;text-transform:uppercase;letter-spacing:.04em}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 22px;margin-bottom:18px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:22px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.panel h3{margin:.2rem 0 .6rem;font-size:.95rem;color:var(--mute);font-weight:600}
+.panel svg{width:100%;height:auto;display:block}.panel .lbl{font-size:11px;fill:var(--mute)}.panel .val{font-size:11px;fill:var(--ink)}
+.panel a{text-decoration:none}.panel a:hover rect{opacity:.8}
+.donut{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.donut svg{width:150px;flex:none}
+.donut .big{font-size:22px;font-weight:700;fill:var(--ink)}.donut ul{list-style:none;margin:0;padding:0;font-size:.85rem}
+.donut li{margin:3px 0}.donut i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+.bar input{flex:1;min-width:200px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.bar button{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.bar button:hover{border-color:var(--acc);color:var(--acc)}
+details.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+details.card[open]{border-color:var(--acc);box-shadow:0 4px 18px rgba(99,102,241,.12)}
+details.card>summary{cursor:pointer;list-style:none;padding:16px 20px;display:flex;align-items:center;gap:12px;font-weight:650;font-size:1.05rem}
+details.card>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";color:var(--acc);transition:transform .15s;flex:none}
+details[open]>summary::before{transform:rotate(90deg)}
+.card .meta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{background:var(--chip);color:var(--acc);border-radius:999px;padding:2px 10px;font-size:.72rem;font-weight:600;white-space:nowrap}
+.cbody{padding:2px 22px 18px;border-top:1px solid var(--line)}
+details.topic{border:1px solid var(--line);border-radius:10px;margin:10px 0;background:color-mix(in srgb,var(--card) 92%,var(--acc) 8%)}
+details.topic>summary{cursor:pointer;list-style:none;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:600;font-size:.95rem}
+details.topic>summary::-webkit-details-marker{display:none}
+.tbody{padding:0 16px 10px}
+h3,h4,h5,h6{margin:1.3em 0 .4em;line-height:1.3}h3{font-size:1.1rem}h4{font-size:1rem}
+p{margin:.65em 0}ul,ol{padding-left:1.4em;margin:.5em 0}li{margin:.25em 0}
+a{color:var(--acc)}hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+code{background:var(--chip);padding:.1em .38em;border-radius:5px;font:.86em ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
+figure.code{margin:.9em 0;border-radius:10px;overflow:hidden;background:var(--codebg)}
+figure.code figcaption{background:#1e293b;color:#94a3b8;font:600 .7rem ui-monospace,monospace;padding:4px 12px;text-transform:uppercase;letter-spacing:.05em}
+figure.code pre{margin:0;padding:12px 14px;overflow:auto;color:var(--codeink)}
+figure.code code{background:none;color:inherit;padding:0;font-size:.82rem;word-break:normal;white-space:pre}
+blockquote{margin:.9em 0;padding:.1em 1em;border-left:4px solid var(--acc2);background:color-mix(in srgb,var(--card) 90%,var(--acc2) 10%);border-radius:0 10px 10px 0}
+.tablewrap{overflow:auto;margin:.9em 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th{background:var(--chip);text-align:left;padding:8px 12px;position:sticky;top:0}
+td{padding:7px 12px;border-top:1px solid var(--line);vertical-align:top}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--card) 96%,var(--acc) 4%)}
+footer{margin-top:30px;color:var(--mute);font-size:.8rem;text-align:center}
+.hidden{display:none!important}
+@media(max-width:560px){.panels{grid-template-columns:1fr}header.hero h1{font-size:1.5rem}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<h1>Shipment Tracking REST API with SQLite Persistence</h1>
+<div class="src">Source: <a href="iter-spec.md" style="color:#fff"><code>prototypes/python-pip_flask/devs/2026-12-01-14-40-08/iter-spec.md</code></a></div>
+<div class="chips"><div class="chip"><b>5</b><span>Sections</span></div><div class="chip"><b>709</b><span>Words</span></div><div class="chip"><b>8</b><span>Topics</span></div></div>
+</div></header>
+<main class="wrap">
+
+<div class="panels" aria-label="Overview"><section class="panel"><h3>Section size (words)</h3><svg viewBox="0 0 640 118" role="img" aria-label="Section size (words)"><a href="#s1"><text x="182" y="18" text-anchor="end" class="lbl">Scope</text><rect x="190" y="6" width="127" height="14" rx="4" fill="#6366f1"><title>Scope: 116 words</title></rect><text x="323" y="18" class="val">116</text></a><a href="#s2"><text x="182" y="40" text-anchor="end" class="lbl">Acceptance Criteria</text><rect x="190" y="28" width="394" height="14" rx="4" fill="#06b6d4"><title>Acceptance Criteria: 361 words</title></rect><text x="590" y="40" class="val">361</text></a><a href="#s3"><text x="182" y="62" text-anchor="end" class="lbl">Out of Scope</text><rect x="190" y="50" width="39" height="14" rx="4" fill="#10b981"><title>Out of Scope: 36 words</title></rect><text x="235" y="62" class="val">36</text></a><a href="#s4"><text x="182" y="84" text-anchor="end" class="lbl">Risks</text><rect x="190" y="72" width="97" height="14" rx="4" fill="#f59e0b"><title>Risks: 89 words</title></rect><text x="293" y="84" class="val">89</text></a><a href="#s5"><text x="182" y="106" text-anchor="end" class="lbl">Assumptions (kullanıcı açık…</text><rect x="190" y="94" width="117" height="14" rx="4" fill="#ef4444"><title>Assumptions (kullanıcı açıkça belirtmedi — yanlışsa itiraz et): 107 words</title></rect><text x="313" y="106" class="val">107</text></a></svg></section><section class="panel"><h3>Topics per section</h3><svg viewBox="0 0 640 52" role="img" aria-label="Topics per section"><a href="#s2"><text x="182" y="18" text-anchor="end" class="lbl">Acceptance Criteria</text><rect x="190" y="6" width="394" height="14" rx="4" fill="#6366f1"><title>Acceptance Criteria: 6 topics</title></rect><text x="590" y="18" class="val">6</text></a><a href="#s5"><text x="182" y="40" text-anchor="end" class="lbl">Assumptions (kullanıcı açık…</text><rect x="190" y="28" width="131" height="14" rx="4" fill="#06b6d4"><title>Assumptions (kullanıcı açıkça belirtmedi — yanlışsa itiraz et): 2 topics</title></rect><text x="327" y="40" class="val">2</text></a></svg></section></div>
+<div class="bar"><input id="q" type="search" placeholder="Search sections…"><button id="exp" type="button">Expand all</button><button id="col" type="button">Collapse all</button></div>
+<div id="none" class="hidden panel">No matching section</div>
+<details class="card" id="s1"><summary><span>Scope</span><span class="meta"><span class="pill">116 words</span></span></summary><div class="cbody"><p>Build a Flask REST API, unauthenticated and single-user, for tracking shipments and their status history, persisted in SQLite. Includes: creating a shipment (recipient name, address, weight as a plain number), adding a status update (preparing, in transit, delivered) with the rule that a delivered shipment cannot receive further status updates, listing a shipment's full status history in chronological order with timestamps, listing all shipments not yet delivered, and deleting a shipment with cascade deletion of its status history. Standard REST error handling: 404 for unknown shipment IDs, 400 for invalid status values or malformed input. Excludes any UI, authentication, pagination, filtering beyond what's listed, and any performance/scale/security hardening beyond basic correctness.</p></div></details>
+<details class="card" id="s2"><summary><span>Acceptance Criteria</span><span class="meta"><span class="pill">361 words</span><span class="pill">6 topics</span></span></summary><div class="cbody"><div class="topics"><details class="topic" id="t1"><summary><span class="ttl">AC1</span></summary><div class="tbody"><p>: Creating a shipment persists it with recipient name, address, and weight.</p><ul><li><em>Given:</em> a POST request with valid recipient name, address, and numeric weight</li><li><em>When:</em> the create-shipment endpoint is called</li><li><em>Then:</em> a new shipment record is persisted in SQLite with an initial status and the response returns the created shipment with a 201 status and its assigned ID</li></ul></div></details><details class="topic" id="t2"><summary><span class="ttl">AC2</span></summary><div class="tbody"><p>: Adding a status update is restricted to valid status values and blocked once delivered.</p><ul><li><em>Given:</em> an existing shipment whose current status is not 'delivered'</li><li><em>When:</em> a status update request is sent with one of preparing, in transit, or delivered</li><li><em>Then:</em> the new status is appended to the shipment's status history with a timestamp and returned as the current status; if the shipment's current status is already 'delivered', the request is rejected with 400 and no new status row is added; if the status value is not one of the three allowed values, the request is rejected with 400</li></ul></div></details><details class="topic" id="t3"><summary><span class="ttl">AC3</span></summary><div class="tbody"><p>: Status history is returned in chronological order with timestamps.</p><ul><li><em>Given:</em> a shipment that has received multiple status updates over time</li><li><em>When:</em> the status history endpoint is called for that shipment ID</li><li><em>Then:</em> the response lists all status entries ordered from earliest to latest, each including its status value and timestamp</li></ul></div></details><details class="topic" id="t4"><summary><span class="ttl">AC4</span></summary><div class="tbody"><p>: Listing non-delivered shipments excludes delivered ones.</p><ul><li><em>Given:</em> a mix of shipments where some have a current status of 'delivered' and others do not</li><li><em>When:</em> the list-non-delivered-shipments endpoint is called</li><li><em>Then:</em> the response includes only shipments whose current status is not 'delivered', excluding any delivered shipment</li></ul></div></details><details class="topic" id="t5"><summary><span class="ttl">AC5</span></summary><div class="tbody"><p>: Deleting a shipment removes it and its status history.</p><ul><li><em>Given:</em> an existing shipment with at least one status history entry</li><li><em>When:</em> the delete-shipment endpoint is called with that shipment's ID</li><li><em>Then:</em> the shipment record and all of its associated status history rows are removed from SQLite, and a subsequent lookup of that shipment ID returns 404</li></ul></div></details><details class="topic" id="t6"><summary><span class="ttl">AC6</span></summary><div class="tbody"><p>: Unknown shipment IDs return 404 across relevant endpoints.</p><ul><li><em>Given:</em> a shipment ID that does not exist in the database</li><li><em>When:</em> a status-update, status-history, or delete request is made using that ID</li><li><em>Then:</em> the response status code is 404</li></ul></div></details></div></div></details>
+<details class="card" id="s3"><summary><span>Out of Scope</span><span class="meta"><span class="pill">36 words</span></span></summary><div class="cbody"><ul><li>Any UI or frontend component</li><li>Authentication or multi-user access control</li><li>Pagination or filtering beyond listing non-delivered shipments</li><li>Editing or deleting individual status history entries</li><li>Performance, scale, or security hardening beyond standard REST error codes</li></ul></div></details>
+<details class="card" id="s4"><summary><span>Risks</span><span class="meta"><span class="pill">89 words</span></span></summary><div class="cbody"><div class="topics"><details class="topic" id="t7"><summary><span class="ttl">Current-status derivation</span></summary><div class="tbody"><p>The API needs a way to determine a shipment's 'current status' (e.g., most recent history entry vs. a stored field) to enforce the delivered-immutability rule and the non-delivered list; this detail is left to implementation but must be consistent across endpoints.</p></div></details><details class="topic" id="t8"><summary><span class="ttl">Initial status on creation</span></summary><div class="tbody"><p>The intent does not state whether a newly created shipment starts with a status entry (e.g., 'preparing') or with no history until the first status update; this affects AC1 and AC4 behavior for brand-new shipments.</p></div></details></div></div></details>
+<details class="card" id="s5"><summary><span>Assumptions (kullanıcı açıkça belirtmedi — yanlışsa itiraz et)</span><span class="meta"><span class="pill">107 words</span><span class="pill">2 topics</span></span></summary><div class="cbody"><div class="topics"><details class="topic" id="t9"><summary><span class="ttl">A newly created shipment is assigned an initial status of 'preparing' (recorded as the first status history entry) rather than having no status until the first explicit status update</span></summary><div class="tbody"><p>— The intent doesn't specify a starting state, but the non-delivered list and status-history endpoints need a defined status immediately after creation to be testable.</p></div></details><details class="topic" id="t10"><summary><span class="ttl">'Current status' for immutability and the non-delivered list is the most recent entry in the status history (chronologically latest), not a separately maintained field</span></summary><div class="tbody"><p>— The intent describes status as a history log, so deriving current status from the latest history entry is the simplest interpretation consistent with the stated endpoints.</p></div></details></div></div></details>
+<footer>Generated from the Markdown source by scripts/md2html.mjs; do not edit by hand, change the md file and rerun the script.</footer>
+</main>
+<script>
+const cards=[...document.querySelectorAll('details.card')];
+const all=[...document.querySelectorAll('details')];
+document.getElementById('exp').onclick=()=>all.forEach(d=>d.open=true);
+document.getElementById('col').onclick=()=>all.forEach(d=>d.open=false);
+const q=document.getElementById('q');
+q.oninput=()=>{const v=q.value.trim().toLowerCase();let n=0;
+ cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);c.classList.toggle('hidden',!hit);if(hit)n++;if(v&&hit)c.open=true;});
+ document.getElementById('none').classList.toggle('hidden',n>0);};
+if(location.hash){const t=document.querySelector(location.hash);let e=t;while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}
+document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{const t=document.querySelector(a.getAttribute('href'));if(t)t.open=true;}));
+</script>
+</body>
+</html>

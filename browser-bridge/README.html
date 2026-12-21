@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tarayıcı Köprüsü — MyGort Studio'yu düz tarayıcıda çalıştırma</title>
+<!-- Bu sayfa kaynak Markdown dosyasından scripts/md2html.mjs ile üretildi; elle düzenleme, md dosyasını değiştirip betiği yeniden çalıştır. -->
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2230;--mute:#667085;--line:#e4e7ee;--acc:#6366f1;--acc2:#06b6d4;--codebg:#0f172a;--codeink:#e2e8f0;--chip:#eef0ff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b24;--ink:#e6e9ef;--mute:#9aa4b2;--line:#262d3a;--chip:#1e2540}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px 60px}
+header.hero{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;padding:44px 0 34px;margin-bottom:26px}
+header.hero .wrap{padding-bottom:0}
+header.hero h1{margin:0 0 6px;font-size:2rem;line-height:1.2}
+header.hero .src{opacity:.85;font-size:.85rem}
+header.hero .src code{background:rgba(255,255,255,.18);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:12px;padding:8px 14px;min-width:96px}
+.chip b{display:block;font-size:1.3rem;line-height:1.2}.chip span{font-size:.74rem;opacity:.9;text-transform:uppercase;letter-spacing:.04em}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 22px;margin-bottom:18px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:22px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.panel h3{margin:.2rem 0 .6rem;font-size:.95rem;color:var(--mute);font-weight:600}
+.panel svg{width:100%;height:auto;display:block}.panel .lbl{font-size:11px;fill:var(--mute)}.panel .val{font-size:11px;fill:var(--ink)}
+.panel a{text-decoration:none}.panel a:hover rect{opacity:.8}
+.donut{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.donut svg{width:150px;flex:none}
+.donut .big{font-size:22px;font-weight:700;fill:var(--ink)}.donut ul{list-style:none;margin:0;padding:0;font-size:.85rem}
+.donut li{margin:3px 0}.donut i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+.bar input{flex:1;min-width:200px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.bar button{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.bar button:hover{border-color:var(--acc);color:var(--acc)}
+details.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+details.card[open]{border-color:var(--acc);box-shadow:0 4px 18px rgba(99,102,241,.12)}
+details.card>summary{cursor:pointer;list-style:none;padding:16px 20px;display:flex;align-items:center;gap:12px;font-weight:650;font-size:1.05rem}
+details.card>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";color:var(--acc);transition:transform .15s;flex:none}
+details[open]>summary::before{transform:rotate(90deg)}
+.card .meta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{background:var(--chip);color:var(--acc);border-radius:999px;padding:2px 10px;font-size:.72rem;font-weight:600;white-space:nowrap}
+.cbody{padding:2px 22px 18px;border-top:1px solid var(--line)}
+details.topic{border:1px solid var(--line);border-radius:10px;margin:10px 0;background:color-mix(in srgb,var(--card) 92%,var(--acc) 8%)}
+details.topic>summary{cursor:pointer;list-style:none;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:600;font-size:.95rem}
+details.topic>summary::-webkit-details-marker{display:none}
+.tbody{padding:0 16px 10px}
+h3,h4,h5,h6{margin:1.3em 0 .4em;line-height:1.3}h3{font-size:1.1rem}h4{font-size:1rem}
+p{margin:.65em 0}ul,ol{padding-left:1.4em;margin:.5em 0}li{margin:.25em 0}
+a{color:var(--acc)}hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+code{background:var(--chip);padding:.1em .38em;border-radius:5px;font:.86em ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
+figure.code{margin:.9em 0;border-radius:10px;overflow:hidden;background:var(--codebg)}
+figure.code figcaption{background:#1e293b;color:#94a3b8;font:600 .7rem ui-monospace,monospace;padding:4px 12px;text-transform:uppercase;letter-spacing:.05em}
+figure.code pre{margin:0;padding:12px 14px;overflow:auto;color:var(--codeink)}
+figure.code code{background:none;color:inherit;padding:0;font-size:.82rem;word-break:normal;white-space:pre}
+blockquote{margin:.9em 0;padding:.1em 1em;border-left:4px solid var(--acc2);background:color-mix(in srgb,var(--card) 90%,var(--acc2) 10%);border-radius:0 10px 10px 0}
+.tablewrap{overflow:auto;margin:.9em 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th{background:var(--chip);text-align:left;padding:8px 12px;position:sticky;top:0}
+td{padding:7px 12px;border-top:1px solid var(--line);vertical-align:top}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--card) 96%,var(--acc) 4%)}
+footer{margin-top:30px;color:var(--mute);font-size:.8rem;text-align:center}
+.hidden{display:none!important}
+@media(max-width:560px){.panels{grid-template-columns:1fr}header.hero h1{font-size:1.5rem}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<h1>Tarayıcı Köprüsü — MyGort Studio'yu düz tarayıcıda çalıştırma</h1>
+<div class="src">Kaynak: <a href="README.md" style="color:#fff"><code>browser-bridge/README.md</code></a></div>
+<div class="chips"><div class="chip"><b>3</b><span>Bölüm</span></div><div class="chip"><b>393</b><span>Kelime</span></div><div class="chip"><b>2</b><span>Kod bloğu</span></div></div>
+</div></header>
+<main class="wrap">
+<div class="intro"><p>MyGort Studio bir Tauri (Rust kabuk + sistem WebView) uygulaması. Tauri WebView'i (macOS WKWebView / Linux WebKitGTK) <strong>Playwright/CDP'ye bağlanamaz</strong> — uzak hata-ayıklama soketi yok. Bu yüzden tüm faz akışlarını otomatik test edebilmek için uygulamayı <strong>düz Chromium</strong>'da açan bir köprü kuruldu.</p></div>
+<div class="panels" aria-label="Genel bakış"><section class="panel"><h3>Bölüm boyutu (kelime)</h3><svg viewBox="0 0 640 74" role="img" aria-label="Bölüm boyutu (kelime)"><a href="#s1"><text x="182" y="18" text-anchor="end" class="lbl">Nasıl çalışır</text><rect x="190" y="6" width="391" height="14" rx="4" fill="#6366f1"><title>Nasıl çalışır: 142 kelime</title></rect><text x="587" y="18" class="val">142</text></a><a href="#s2"><text x="182" y="40" text-anchor="end" class="lbl">Komutlar</text><rect x="190" y="28" width="394" height="14" rx="4" fill="#06b6d4"><title>Komutlar: 143 kelime</title></rect><text x="590" y="40" class="val">143</text></a><a href="#s3"><text x="182" y="62" text-anchor="end" class="lbl">Sınırlar (bilinçli)</text><rect x="190" y="50" width="182" height="14" rx="4" fill="#10b981"><title>Sınırlar (bilinçli): 66 kelime</title></rect><text x="378" y="62" class="val">66</text></a></svg></section></div>
+<div class="bar"><input id="q" type="search" placeholder="Bölümlerde ara…"><button id="exp" type="button">Hepsini aç</button><button id="col" type="button">Hepsini kapat</button></div>
+<div id="none" class="hidden panel">Eşleşen bölüm yok</div>
+<details class="card" id="s1"><summary><span>Nasıl çalışır</span><span class="meta"><span class="pill">142 kelime</span><span class="pill">1 kod</span></span></summary><div class="cbody"><p>Asıl beyin zaten <strong>Node orchestrator</strong> (<code>orchestrator/dist/index.js</code>); Tauri'nin Rust katmanı onu spawn edip stdin/stdout NDJSON ile konuşur. Köprü, Rust'ın IPC katmanını <strong>birebir</strong> taklit eder:</p><figure class="code"><pre><code>tarayıcı (vite :1430 + tauri-shim alias)
+  │  POST /__bridge/invoke   →  invoke komutları (13 adet)
+  │  GET  /__bridge/events   ←  SSE: orchestrator olayları (orchestrator-event)
+  ▼
+browser-bridge/server.mjs (:1809)
+  │  stdin:  JSON.stringify(OrchestratorCommand) + &quot;\n&quot;
+  ▲  stdout: her satır = bir OrchestratorEvent
+Node orchestrator   (Tauri'dekiyle AYNI süreç, aynı sözleşme)</code></pre></figure><p>İki parça:</p><ol><li><strong><code>server.mjs</code></strong> — Node yerleşik <code>http</code> ile SSE + HTTP POST sunucusu. Sıfır yeni bağımlılık. <code>orchestrator/dist/index.js</code>'i Rust gibi spawn eder, stdout satırlarını olay olarak yayınlar, stdin'e komut yazar.</li><li><strong><code>src/browser-bridge/shim/*</code></strong> — <code>@tauri-apps/api/{core,event,window}</code> + <code>plugin-{dialog,notification,opener}</code> modüllerinin tarayıcı karşılıkları. <code>vite.config.ts</code> <strong>yalnız <code>MYGORT_BROWSER=1</code></strong> iken bunları alias'lar → <strong>bileşen kodu hiç değişmez</strong>, Tauri build'i etkilenmez.</li></ol></div></details>
+<details class="card" id="s2"><summary><span>Komutlar</span><span class="meta"><span class="pill">143 kelime</span><span class="pill">1 kod</span></span></summary><div class="cbody"><figure class="code"><figcaption>bash</figcaption><pre><code>npm run dev:browser     # köprü + vite (tarayıcı modu) → http://localhost:1430
+npm run e2e:smoke       # uçtan-uca duman testi (kendi yığınını kurar/yıkar)
+npm run e2e:tour        # geniş arayüz gezintisi: her panel açılıp kapanıyor mu (elle)
+npm run bridge          # yalnız köprü (:1809), ayrı vite ile kullanmak için</code></pre></figure><p><code>e2e:smoke</code> hiçbir faz/LLM tetiklemez, bu yüzden serbestçe koşulabilir (ölçüldü: fixture'ında <code>.mygort</code> bile oluşmadan biter).</p><p><code>e2e:tour</code> faz tetiklemez ama uzun sürer; proje açılışı bir süre sonra yaşayan doküman üretimini ve yabancı proje analizini başlattığı için küçük bir LLM maliyeti olabilir. Gezinti her paneli açıp kapatır, dar pencereyi (1024x768, <code>tauri.conf.json</code> minimumu) ve erişilebilirliği ölçer.</p><p>Denemeler elle sürülür; MyGort'in sorularını betik cevaplamaz.</p><p>Tarayıcıda proje açmak: <code>http://localhost:1430/?project=/mutlak/proje/yolu</code> (veya Splash'ta klasör yolunu gir). Native klasör seçici tarayıcıda gerçek yol döndüremez; Playwright <code>window.__MYGORT_PICK_PATH</code> enjekte eder.</p></div></details>
+<details class="card" id="s3"><summary><span>Sınırlar (bilinçli)</span><span class="meta"><span class="pill">66 kelime</span></span></summary><div class="cbody"><ul><li><strong>Çoklu pencere yok</strong>: <code>open_new_window</code> tarayıcıda no-op (tek orchestrator paylaşılır, cross-talk olurdu). Tek pencere = <code>main</code> (legacy IPC yolu).</li><li><strong>Güncelleme yok</strong>: <code>check_update_status</code> daima <code>none</code>, <code>apply_update</code> no-op.</li><li>Recent projeler <code>~/.mygort/browser-recent.json</code>'da (Tauri'nin app-data listesinden ayrı — test izolasyonu).</li><li>Bir <strong>faz çalıştırınca</strong> gerçek orchestrator çalışır → API keys varsa gerçek maliyet + dosya yazımı. Köprü, faz tetiklenene kadar boş durur.</li></ul></div></details>
+<footer>Bu sayfa kaynak Markdown dosyasından scripts/md2html.mjs ile üretildi; elle düzenleme, md dosyasını değiştirip betiği yeniden çalıştır.</footer>
+</main>
+<script>
+const cards=[...document.querySelectorAll('details.card')];
+const all=[...document.querySelectorAll('details')];
+document.getElementById('exp').onclick=()=>all.forEach(d=>d.open=true);
+document.getElementById('col').onclick=()=>all.forEach(d=>d.open=false);
+const q=document.getElementById('q');
+q.oninput=()=>{const v=q.value.trim().toLowerCase();let n=0;
+ cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);c.classList.toggle('hidden',!hit);if(hit)n++;if(v&&hit)c.open=true;});
+ document.getElementById('none').classList.toggle('hidden',n>0);};
+if(location.hash){const t=document.querySelector(location.hash);let e=t;while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}
+document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{const t=document.querySelector(a.getAttribute('href'));if(t)t.open=true;}));
+</script>
+</body>
+</html>

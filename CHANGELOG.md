@@ -1,5 +1,13 @@
 ## 2026-12-21
 
+- **Yeni: her `.md` dosyasının yanında aynı adla bir `.html` kopyası var.**
+  - Kullanıcı kararı: md dosyaları kaynak olarak kalır, silinmez; 30 dosyanın her biri için yanına HTML kopyası üretilir (README, README.tr, CHANGELOG, CLAUDE, model istem şablonları, `müfettiş.md` dahil).
+  - Sayfalar düz değil: üstte özet sayılar ve grafikler (bölüm boyutu, bölüm başına konu sayısı, konu türü dağılımı), her ana başlık kendi kartında, kartlar ve kartın içindeki konu başlıkları (kalın başlıklı maddeler, alt başlıklar) açılır kapanır ve varsayılan KAPALI; arama kutusu, "hepsini aç/kapat", açık/koyu tema.
+  - Üretim `node scripts/md2html.mjs` (tek dosya için `node scripts/md2html.mjs <dosya.md>`); bağımlılık yok, çıktı belirli (zaman damgası yok). md değişince betik yeniden koşulur ve HTML de commit'lenir: kural CLAUDE.md'de 16. madde.
+  - Bırakılan: HTML kopyası md'den bayatlayabilir (kullanıcı bunu istedi; betiği koşmak tek komut). `src-tauri/tauri.conf.json` `assets/templates/**` klasörünü uygulamaya paketliyor: şablonların HTML kopyaları da pakete girer (yaklaşık 0,4 MB); o dosyaya dokunulmadı.
+  - Kural 15: yeni modül `scripts/md2html.mjs`; var olan hiçbir modül md'yi HTML'e çevirmiyor, mekanizmayı kullanıcı bu konuşmada açıkça istedi. Kural 14: md dosyalarına ve onları okuyan koda dokunulmadı; yalnız yanlarına dosya eklendi (`assets` altında dizin listeleyen kod yok, `check.sh` yalnız `*.md` tarıyor).
+  - Doğrulama: 30 dosya üretildi; README ve CHANGELOG tarayıcıda açılıp kartlar, grafikler ve konu başlıkları görüldü. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Düzeltme: yerel modelde kod yazma fazının geçmişi bağlamı aşınca faz düşüyordu.**
   - Canlı (todo, Faz 5 Splash'ta): kod yazma döngüsü her turda geçmişi büyütüyordu; istem 32797 token ile modelin 32767 sınırını aştı ("prompt is too long") ve faz düştü. Bulut modelin bağlamı büyük olduğu için bu sorun görünmüyordu.
   - Şimdi `runTurn` yerel modelde geçmiş bağlam penceresini (cevap payı 8192 token düşülerek) aşacaksa en eski turların araç çıktılarını ve araç girdilerini (örneğin yazılan dosyanın içeriği) kısa bir notla değiştirir. İlk görev mesajı ve son 4 mesaj aynen kalır; yapı bozulmaz; kırpma uyarı olarak kayda yazılır. Kırpınca da sığmıyorsa sunucunun görünür hatası sürer.

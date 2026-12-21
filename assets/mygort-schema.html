@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>.mygort/ Veri Şeması — Dataset Kılavuzu</title>
+<!-- Bu sayfa kaynak Markdown dosyasından scripts/md2html.mjs ile üretildi; elle düzenleme, md dosyasını değiştirip betiği yeniden çalıştır. -->
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2230;--mute:#667085;--line:#e4e7ee;--acc:#6366f1;--acc2:#06b6d4;--codebg:#0f172a;--codeink:#e2e8f0;--chip:#eef0ff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b24;--ink:#e6e9ef;--mute:#9aa4b2;--line:#262d3a;--chip:#1e2540}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px 60px}
+header.hero{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;padding:44px 0 34px;margin-bottom:26px}
+header.hero .wrap{padding-bottom:0}
+header.hero h1{margin:0 0 6px;font-size:2rem;line-height:1.2}
+header.hero .src{opacity:.85;font-size:.85rem}
+header.hero .src code{background:rgba(255,255,255,.18);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:12px;padding:8px 14px;min-width:96px}
+.chip b{display:block;font-size:1.3rem;line-height:1.2}.chip span{font-size:.74rem;opacity:.9;text-transform:uppercase;letter-spacing:.04em}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 22px;margin-bottom:18px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:22px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.panel h3{margin:.2rem 0 .6rem;font-size:.95rem;color:var(--mute);font-weight:600}
+.panel svg{width:100%;height:auto;display:block}.panel .lbl{font-size:11px;fill:var(--mute)}.panel .val{font-size:11px;fill:var(--ink)}
+.panel a{text-decoration:none}.panel a:hover rect{opacity:.8}
+.donut{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.donut svg{width:150px;flex:none}
+.donut .big{font-size:22px;font-weight:700;fill:var(--ink)}.donut ul{list-style:none;margin:0;padding:0;font-size:.85rem}
+.donut li{margin:3px 0}.donut i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+.bar input{flex:1;min-width:200px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.bar button{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.bar button:hover{border-color:var(--acc);color:var(--acc)}
+details.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+details.card[open]{border-color:var(--acc);box-shadow:0 4px 18px rgba(99,102,241,.12)}
+details.card>summary{cursor:pointer;list-style:none;padding:16px 20px;display:flex;align-items:center;gap:12px;font-weight:650;font-size:1.05rem}
+details.card>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";color:var(--acc);transition:transform .15s;flex:none}
+details[open]>summary::before{transform:rotate(90deg)}
+.card .meta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{background:var(--chip);color:var(--acc);border-radius:999px;padding:2px 10px;font-size:.72rem;font-weight:600;white-space:nowrap}
+.cbody{padding:2px 22px 18px;border-top:1px solid var(--line)}
+details.topic{border:1px solid var(--line);border-radius:10px;margin:10px 0;background:color-mix(in srgb,var(--card) 92%,var(--acc) 8%)}
+details.topic>summary{cursor:pointer;list-style:none;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:600;font-size:.95rem}
+details.topic>summary::-webkit-details-marker{display:none}
+.tbody{padding:0 16px 10px}
+h3,h4,h5,h6{margin:1.3em 0 .4em;line-height:1.3}h3{font-size:1.1rem}h4{font-size:1rem}
+p{margin:.65em 0}ul,ol{padding-left:1.4em;margin:.5em 0}li{margin:.25em 0}
+a{color:var(--acc)}hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+code{background:var(--chip);padding:.1em .38em;border-radius:5px;font:.86em ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
+figure.code{margin:.9em 0;border-radius:10px;overflow:hidden;background:var(--codebg)}
+figure.code figcaption{background:#1e293b;color:#94a3b8;font:600 .7rem ui-monospace,monospace;padding:4px 12px;text-transform:uppercase;letter-spacing:.05em}
+figure.code pre{margin:0;padding:12px 14px;overflow:auto;color:var(--codeink)}
+figure.code code{background:none;color:inherit;padding:0;font-size:.82rem;word-break:normal;white-space:pre}
+blockquote{margin:.9em 0;padding:.1em 1em;border-left:4px solid var(--acc2);background:color-mix(in srgb,var(--card) 90%,var(--acc2) 10%);border-radius:0 10px 10px 0}
+.tablewrap{overflow:auto;margin:.9em 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th{background:var(--chip);text-align:left;padding:8px 12px;position:sticky;top:0}
+td{padding:7px 12px;border-top:1px solid var(--line);vertical-align:top}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--card) 96%,var(--acc) 4%)}
+footer{margin-top:30px;color:var(--mute);font-size:.8rem;text-align:center}
+.hidden{display:none!important}
+@media(max-width:560px){.panels{grid-template-columns:1fr}header.hero h1{font-size:1.5rem}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<h1>.mygort/ Veri Şeması — Dataset Kılavuzu</h1>
+<div class="src">Kaynak: <a href="mygort-schema.md" style="color:#fff"><code>assets/mygort-schema.md</code></a></div>
+<div class="chips"><div class="chip"><b>5</b><span>Bölüm</span></div><div class="chip"><b>719</b><span>Kelime</span></div><div class="chip"><b>1</b><span>Tablo</span></div><div class="chip"><b>3</b><span>Kod bloğu</span></div></div>
+</div></header>
+<main class="wrap">
+<div class="intro"><p>Bu dosya MyGort Studio'nun proje başına ürettiği NDJSON kayıtlarının şemasını dokümante eder. Amaç: ilerde bu dosyaları <strong>dataset</strong> olarak kullanabilmek (LLM fine-tune, replay, analiz, audit).</p><blockquote><p><strong>NOT</strong>: Bu dosya MyGort tarafından her boot'ta <code>&lt;project&gt;/.mygort/SCHEMA.md</code>'ye otomatik kopyalanır — el ile düzenleme yapma, kaybolur.</p></blockquote><hr></div>
+<div class="panels" aria-label="Genel bakış"><section class="panel"><h3>Bölüm boyutu (kelime)</h3><svg viewBox="0 0 640 118" role="img" aria-label="Bölüm boyutu (kelime)"><a href="#s1"><text x="182" y="18" text-anchor="end" class="lbl">Ortak metadata (her satırda)</text><rect x="190" y="6" width="111" height="14" rx="4" fill="#6366f1"><title>Ortak metadata (her satırda): 110 kelime</title></rect><text x="307" y="18" class="val">110</text></a><a href="#s2"><text x="182" y="40" text-anchor="end" class="lbl">Dosyalar</text><rect x="190" y="28" width="394" height="14" rx="4" fill="#06b6d4"><title>Dosyalar: 390 kelime</title></rect><text x="590" y="40" class="val">390</text></a><a href="#s3"><text x="182" y="62" text-anchor="end" class="lbl">Dataset üretimi için ipuçla…</text><rect x="190" y="50" width="85" height="14" rx="4" fill="#10b981"><title>Dataset üretimi için ipuçları: 84 kelime</title></rect><text x="281" y="62" class="val">84</text></a><a href="#s4"><text x="182" y="84" text-anchor="end" class="lbl">Schema versiyonlama kuralı</text><rect x="190" y="72" width="45" height="14" rx="4" fill="#f59e0b"><title>Schema versiyonlama kuralı: 45 kelime</title></rect><text x="241" y="84" class="val">45</text></a><a href="#s5"><text x="182" y="106" text-anchor="end" class="lbl">v15.6 değişiklik notu (2026…</text><rect x="190" y="94" width="44" height="14" rx="4" fill="#ef4444"><title>v15.6 değişiklik notu (2026-05-24): 44 kelime</title></rect><text x="240" y="106" class="val">44</text></a></svg></section></div>
+<div class="bar"><input id="q" type="search" placeholder="Bölümlerde ara…"><button id="exp" type="button">Hepsini aç</button><button id="col" type="button">Hepsini kapat</button></div>
+<div id="none" class="hidden panel">Eşleşen bölüm yok</div>
+<details class="card" id="s1"><summary><span>Ortak metadata (her satırda)</span><span class="meta"><span class="pill">110 kelime</span><span class="pill">1 tablo</span></span></summary><div class="cbody"><p><code>v15.6</code> (2026-05-24) itibariyle tüm NDJSON kayıtlarına şu <strong>anchor alanları</strong> otomatik enjekte edilir:</p><div class="tablewrap"><table><thead><tr><th>Alan</th><th>Tip</th><th>Açıklama</th></tr></thead><tbody><tr><td><code>_schema_v</code></td><td><code>int</code></td><td>Bu kayıt tipinin schema sürümü. Alan eklenir/kaldırılırsa bump edilir.</td></tr><tr><td><code>_session</code></td><td><code>string</code></td><td>MyGort session UUID — <code>state.session_id</code>. Process lifetime boyunca sabit.</td></tr><tr><td><code>_iter</code></td><td><code>int</code></td><td>İterasyon sayacı — <code>state.iteration_count</code>. Yeni iterasyonla artar.</td></tr><tr><td><code>_phase</code></td><td><code>int</code></td><td>Kayıt anındaki aktif faz — <code>state.current_phase</code>. 0-17 aralığı.</td></tr><tr><td><code>_record_ts</code></td><td><code>int</code></td><td>Kayıt zamanı (ms epoch). Domain <code>ts</code>'i bozmaz; sadece append anı.</td></tr></tbody></table></div><p><strong>Cross-file join</strong>: <code>_session</code> + <code>_iter</code> ile bir iterasyonun tüm event'leri (audit + history + memory + decisions) birlikte çekilebilir.</p><p><strong>Eski kayıtlar</strong>: v15.6 öncesi satırlarda bu alanlar yok — okuyan kod undefined fallback yapmalı.</p><hr></div></details>
+<details class="card" id="s2"><summary><span>Dosyalar</span><span class="meta"><span class="pill">390 kelime</span></span></summary><div class="cbody"><div class="topics"><details class="topic" id="t1"><summary><span class="ttl"><code>&lt;project&gt;/.mygort/state.json</code></span></summary><div class="tbody"><ul><li><strong>Format</strong>: JSON (NDJSON değil — tek snapshot, son durum)</li><li><strong>Schema versioning</strong>: <code>schema_version</code> alanı (1, 2, 3, ...). Migrations <code>state-migrations.ts</code> içinde.</li><li><strong>Atomic write</strong>: temp + fsync + rename pattern (yarım yazma yok).</li><li><strong>Kullanım</strong>: anlık durum sorgusu, boot restore.</li></ul></div></details><details class="topic" id="t2"><summary><span class="ttl"><code>&lt;project&gt;/.mygort/structure-plan.json</code></span></summary><div class="tbody"><ul><li><strong>Format</strong>: JSON (tek snapshot; her yinelemede Faz 4 → Faz 5 geçişinde yeniden yazılır).</li><li><strong>Alanlar</strong>: <code>{ version: 1, iteration_started_at, spec_hash, files: [{ path, action: &quot;modify&quot; | &quot;create&quot; | &quot;delete&quot;, acs: [&quot;AC1&quot;], purpose, adds: [&quot;name&quot;] }], dependencies: [{ name, purpose }], hash }</code>.</li><li><strong>Mühür</strong>: <code>hash</code> = <code>files</code> ve <code>dependencies</code>'in anahtarları sıralı JSON'unun sha256'sı; aynı özet <code>state.json</code> içinde <code>structure_plan: { iteration_started_at, spec_hash, hash }</code>; adımın bu yineleme ve spec için koştuğu (plan çıksa da çıkmasa da) <code>structure_plan_checked: { iteration_started_at, spec_hash }</code>. Yineleme, spec özeti ya da mühür tutmazsa plan okunmaz.</li><li><strong>Kullanım</strong>: Faz 5 / Faz 8 ajanının dosya listesi ve istek sonundaki <code>structure-plan-coverage</code> ölçümü.</li></ul></div></details><details class="topic" id="t3"><summary><span class="ttl"><code>&lt;project&gt;/.mygort/audit.log</code> (NDJSON)</span></summary><div class="tbody"><ul><li><strong>Tip</strong>: append-only.</li><li><strong>Domain alanları</strong>: <code>{ ts, phase, event, caller, detail? }</code></li><li><strong>Atomic append</strong>: POSIX O_APPEND + fsync (line-level race-free).</li><li><strong>Event isim kuralı</strong>: ASCII safe, kebab-case (örn. <code>phase-5-complete</code>, <code>tdd-red</code>, <code>iteration-3-start</code>).</li><li><strong>Caller</strong>: <code>user | mygort-orchestrator | claude-code | bridge</code>.</li><li><strong>Kullanım</strong>: pipeline ilerleme audit'i, replay, dataset için &quot;ne oldu&quot; iz dökümü.</li></ul></div></details><details class="topic" id="t4"><summary><span class="ttl"><code>&lt;project&gt;/.mygort/history.log</code> (NDJSON)</span></summary><div class="tbody"><ul><li><strong>Tip</strong>: append-only, en hızlı büyüyen dosya.</li><li><strong>Domain alanları</strong>: <code>{ ts, kind, data }</code> — <code>kind</code> = <code>chat_message | translation | claude_stream | askq | phase_changed | ...</code></li><li><strong>Atomic append</strong>: POSIX O_APPEND (fsync YOK — performance trade-off).</li><li><strong>Kullanım</strong>: UI replay (boot'ta panel restore), full-fidelity dataset.</li></ul></div></details><details class="topic" id="t5"><summary><span class="ttl"><code>&lt;project&gt;/.mygort/agent-decisions.jsonl</code> (NDJSON)</span></summary><div class="tbody"><ul><li><strong>Tip</strong>: append-only.</li><li><strong>Domain alanları</strong>: <code>{ ts, user_text, topic_slug, action, reason, confirmed }</code></li><li><strong>Kullanım</strong>: orchestrator agent'ın verdiği kararların kaydı (recurring topic detection için input, ilerde fine-tune kaynağı).</li></ul></div></details><details class="topic" id="t6"><summary><span class="ttl"><code>&lt;project&gt;/.mygort/agent-memory.jsonl</code> (NDJSON)</span></summary><div class="tbody"><ul><li><strong>Tip</strong>: append-only.</li><li><strong>Domain alanları</strong>: <code>{ ts, topic_slug, type, summary, user_text, decision_action, affected_files?, affected_db_tables?, affected_algorithms?, change_description?, confirmed_at }</code></li><li><strong>Kullanım</strong>: projeye özel hatırlanan kararlar/patternler.</li></ul></div></details><details class="topic" id="t7"><summary><span class="ttl"><code>&lt;project&gt;/.mygort/abandoned-intents.jsonl</code> (NDJSON)</span></summary><div class="tbody"><ul><li><strong>Tip</strong>: append-only.</li><li><strong>Domain alanları</strong>: <code>{ ts, iteration, phase, intent, concerns, reason }</code></li><li><strong>Kullanım</strong>: Faz 2 compliance check'inde vazgeçilen niyetlerin kalıcı kaydı (sonraki iterasyonlarda Claude'a context).</li></ul></div></details><details class="topic" id="t8"><summary><span class="ttl"><code>~/.mygort/agent-memory-general.jsonl</code> (NDJSON, global)</span></summary><div class="tbody"><ul><li><strong>Tip</strong>: append-only, <strong>proje-üstü</strong>.</li><li><strong>Domain alanları</strong>: agent-memory.jsonl ile aynı.</li><li><strong>Kullanım</strong>: birden fazla projede yararlı patternler (örn. JWT auth, form validation).</li></ul><hr></div></details></div></div></details>
+<details class="card" id="s3"><summary><span>Dataset üretimi için ipuçları</span><span class="meta"><span class="pill">84 kelime</span><span class="pill">3 kod</span></span></summary><div class="cbody"><div class="topics"><details class="topic" id="t9"><summary><span class="ttl">Bir iterasyonun komple izini çıkarmak</span></summary><div class="tbody"><figure class="code"><figcaption>bash</figcaption><pre><code>jq -c 'select(._session == &quot;&lt;UUID&gt;&quot; and ._iter == 5)' \
+  .mygort/audit.log .mygort/history.log .mygort/agent-decisions.jsonl</code></pre></figure></div></details><details class="topic" id="t10"><summary><span class="ttl">Belirli fazın tüm kayıtlarını çıkarmak</span></summary><div class="tbody"><figure class="code"><figcaption>bash</figcaption><pre><code>jq -c 'select(._phase == 8)' .mygort/audit.log .mygort/history.log</code></pre></figure></div></details><details class="topic" id="t11"><summary><span class="ttl">JSONL → Parquet</span></summary><div class="tbody"><figure class="code"><figcaption>python</figcaption><pre><code>import pandas as pd
+df = pd.read_json(&quot;.mygort/history.log&quot;, lines=True)
+df.to_parquet(&quot;history.parquet&quot;)  # `_*` kolonları metadata olarak kalır</code></pre></figure></div></details><details class="topic" id="t12"><summary><span class="ttl">LLM fine-tune dataset (örn.)</span></summary><div class="tbody"><p><code>agent-decisions.jsonl</code>'den <code>{ user_text, action, reason }</code> → instruction tuning örnekleri. <code>_session</code>/<code>_iter</code> ile pencereleme yapılabilir.</p><hr></div></details></div></div></details>
+<details class="card" id="s4"><summary><span>Schema versiyonlama kuralı</span><span class="meta"><span class="pill">45 kelime</span></span></summary><div class="cbody"><ul><li><strong><code>_schema_v</code> bump</strong>: bir kayıt tipine alan <strong>eklenir</strong> veya <strong>kaldırılır</strong>ya da <strong>anlamı değişir</strong>se bu sürümü artır.</li><li><strong>Migration</strong>: gerekirse <code>applyMigrations</code> benzeri bir helper ile eski satırlar runtime'da yeni şemaya çevrilir.</li><li><strong>Backward compat</strong>: okuyan kod her zaman optional field gibi tüketmeli (<code>record._iter ?? 0</code>).</li></ul><hr></div></details>
+<details class="card" id="s5"><summary><span>v15.6 değişiklik notu (2026-05-24)</span><span class="meta"><span class="pill">44 kelime</span></span></summary><div class="cbody"><ul><li>Tüm NDJSON writer'ları <code>enrichRecord()</code> ile sarıldı — yukarıdaki anchor metadata alanları otomatik enjekte ediliyor.</li><li>Eski kayıtlar (v15.5 öncesi) bu alanlara sahip değil; readers undefined fallback ile çalışıyor.</li><li><code>SCHEMA.md</code> (bu dosya) her boot'ta MyGort'den <code>.mygort/</code> altına otomatik kopyalanıyor (manual edit kaybolur).</li></ul></div></details>
+<footer>Bu sayfa kaynak Markdown dosyasından scripts/md2html.mjs ile üretildi; elle düzenleme, md dosyasını değiştirip betiği yeniden çalıştır.</footer>
+</main>
+<script>
+const cards=[...document.querySelectorAll('details.card')];
+const all=[...document.querySelectorAll('details')];
+document.getElementById('exp').onclick=()=>all.forEach(d=>d.open=true);
+document.getElementById('col').onclick=()=>all.forEach(d=>d.open=false);
+const q=document.getElementById('q');
+q.oninput=()=>{const v=q.value.trim().toLowerCase();let n=0;
+ cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);c.classList.toggle('hidden',!hit);if(hit)n++;if(v&&hit)c.open=true;});
+ document.getElementById('none').classList.toggle('hidden',n>0);};
+if(location.hash){const t=document.querySelector(location.hash);let e=t;while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}
+document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{const t=document.querySelector(a.getAttribute('href'));if(t)t.open=true;}));
+</script>
+</body>
+</html>

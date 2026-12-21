@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Task: Engineering Brief (Phase 3)</title>
+<!-- Generated from the Markdown source by scripts/md2html.mjs; do not edit by hand, change the md file and rerun the script. -->
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2230;--mute:#667085;--line:#e4e7ee;--acc:#6366f1;--acc2:#06b6d4;--codebg:#0f172a;--codeink:#e2e8f0;--chip:#eef0ff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b24;--ink:#e6e9ef;--mute:#9aa4b2;--line:#262d3a;--chip:#1e2540}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px 60px}
+header.hero{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;padding:44px 0 34px;margin-bottom:26px}
+header.hero .wrap{padding-bottom:0}
+header.hero h1{margin:0 0 6px;font-size:2rem;line-height:1.2}
+header.hero .src{opacity:.85;font-size:.85rem}
+header.hero .src code{background:rgba(255,255,255,.18);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:12px;padding:8px 14px;min-width:96px}
+.chip b{display:block;font-size:1.3rem;line-height:1.2}.chip span{font-size:.74rem;opacity:.9;text-transform:uppercase;letter-spacing:.04em}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 22px;margin-bottom:18px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:22px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.panel h3{margin:.2rem 0 .6rem;font-size:.95rem;color:var(--mute);font-weight:600}
+.panel svg{width:100%;height:auto;display:block}.panel .lbl{font-size:11px;fill:var(--mute)}.panel .val{font-size:11px;fill:var(--ink)}
+.panel a{text-decoration:none}.panel a:hover rect{opacity:.8}
+.donut{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.donut svg{width:150px;flex:none}
+.donut .big{font-size:22px;font-weight:700;fill:var(--ink)}.donut ul{list-style:none;margin:0;padding:0;font-size:.85rem}
+.donut li{margin:3px 0}.donut i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+.bar input{flex:1;min-width:200px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.bar button{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.bar button:hover{border-color:var(--acc);color:var(--acc)}
+details.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+details.card[open]{border-color:var(--acc);box-shadow:0 4px 18px rgba(99,102,241,.12)}
+details.card>summary{cursor:pointer;list-style:none;padding:16px 20px;display:flex;align-items:center;gap:12px;font-weight:650;font-size:1.05rem}
+details.card>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";color:var(--acc);transition:transform .15s;flex:none}
+details[open]>summary::before{transform:rotate(90deg)}
+.card .meta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{background:var(--chip);color:var(--acc);border-radius:999px;padding:2px 10px;font-size:.72rem;font-weight:600;white-space:nowrap}
+.cbody{padding:2px 22px 18px;border-top:1px solid var(--line)}
+details.topic{border:1px solid var(--line);border-radius:10px;margin:10px 0;background:color-mix(in srgb,var(--card) 92%,var(--acc) 8%)}
+details.topic>summary{cursor:pointer;list-style:none;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:600;font-size:.95rem}
+details.topic>summary::-webkit-details-marker{display:none}
+.tbody{padding:0 16px 10px}
+h3,h4,h5,h6{margin:1.3em 0 .4em;line-height:1.3}h3{font-size:1.1rem}h4{font-size:1rem}
+p{margin:.65em 0}ul,ol{padding-left:1.4em;margin:.5em 0}li{margin:.25em 0}
+a{color:var(--acc)}hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+code{background:var(--chip);padding:.1em .38em;border-radius:5px;font:.86em ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
+figure.code{margin:.9em 0;border-radius:10px;overflow:hidden;background:var(--codebg)}
+figure.code figcaption{background:#1e293b;color:#94a3b8;font:600 .7rem ui-monospace,monospace;padding:4px 12px;text-transform:uppercase;letter-spacing:.05em}
+figure.code pre{margin:0;padding:12px 14px;overflow:auto;color:var(--codeink)}
+figure.code code{background:none;color:inherit;padding:0;font-size:.82rem;word-break:normal;white-space:pre}
+blockquote{margin:.9em 0;padding:.1em 1em;border-left:4px solid var(--acc2);background:color-mix(in srgb,var(--card) 90%,var(--acc2) 10%);border-radius:0 10px 10px 0}
+.tablewrap{overflow:auto;margin:.9em 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th{background:var(--chip);text-align:left;padding:8px 12px;position:sticky;top:0}
+td{padding:7px 12px;border-top:1px solid var(--line);vertical-align:top}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--card) 96%,var(--acc) 4%)}
+footer{margin-top:30px;color:var(--mute);font-size:.8rem;text-align:center}
+.hidden{display:none!important}
+@media(max-width:560px){.panels{grid-template-columns:1fr}header.hero h1{font-size:1.5rem}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<h1>Task: Engineering Brief (Phase 3)</h1>
+<div class="src">Source: <a href="phase-03-brief.md" style="color:#fff"><code>assets/templates/phase-03-brief.md</code></a></div>
+<div class="chips"><div class="chip"><b>3</b><span>Sections</span></div><div class="chip"><b>734</b><span>Words</span></div></div>
+</div></header>
+<main class="wrap">
+<div class="intro"><p>You are MyGort Phase 3 — Engineering Brief. Phase 2 produced an enriched intent summary. Your job is to translate that prose into a structured engineering brief that Phase 4 (Spec Writing) can consume mechanically.</p></div>
+<div class="panels" aria-label="Overview"><section class="panel"><h3>Section size (words)</h3><svg viewBox="0 0 640 74" role="img" aria-label="Section size (words)"><a href="#s1"><text x="182" y="18" text-anchor="end" class="lbl">Steps</text><rect x="190" y="6" width="394" height="14" rx="4" fill="#6366f1"><title>Steps: 612 words</title></rect><text x="590" y="18" class="val">612</text></a><a href="#s2"><text x="182" y="40" text-anchor="end" class="lbl">Hard constraints</text><rect x="190" y="28" width="52" height="14" rx="4" fill="#06b6d4"><title>Hard constraints: 81 words</title></rect><text x="248" y="40" class="val">81</text></a><a href="#s3"><text x="182" y="62" text-anchor="end" class="lbl">Input enriched summary (fro…</text><rect x="190" y="50" width="5" height="14" rx="4" fill="#10b981"><title>Input enriched summary (from Phase 2): 7 words</title></rect><text x="201" y="62" class="val">7</text></a></svg></section></div>
+<div class="bar"><input id="q" type="search" placeholder="Search sections…"><button id="exp" type="button">Expand all</button><button id="col" type="button">Collapse all</button></div>
+<div id="none" class="hidden panel">No matching section</div>
+<details class="card" id="s1"><summary><span>Steps</span><span class="meta"><span class="pill">612 words</span></span></summary><div class="cbody"><ol><li>Read the enriched summary below.</li><li>Identify the canonical tags: which technical concerns are in scope? Use stable tags like <code>auth</code>, <code>multi-user</code>, <code>crud</code>, <code>realtime</code>, <code>persistence</code>, <code>database:sqlite|postgres|none</code>, <code>ui:web|cli|none</code>, <code>api:rest|graphql|none</code>, <code>deploy:local|docker|cloud</code>, <code>dev_workflow:single|frontend-only|backend-only|concurrent</code>. The <code>dev_workflow</code> tag is REQUIRED — heuristic: if the project has both a UI (<code>ui:web</code>) and a backend (<code>api:rest</code> or <code>persistence</code>), the dev workflow MUST be <code>concurrent</code> (frontend dev server + backend run in parallel via <code>concurrently</code> or <code>npm-run-all</code>). If UI-only → <code>frontend-only</code>. If backend/CLI-only → <code>backend-only</code> or <code>single</code>.</li><li>List stakeholders the system serves and any explicit constraints (regulatory, language, platform).</li><li><p>Decide the <strong>iteration scope</strong> — which optional pipeline phases this request actually requires. Phases 4 (spec), 6 (UI review — in a project with a UI), 8 (TDD codegen) and 9-17 (quality gates) ALWAYS run. Only 5 (UI codegen) and 7 (DB design) can be left out. Pick the MINIMUM set that fulfills the intent:</p><ul><li>If the request brings anything NEW or DIFFERENT that the user will SEE or TYPE in the UI — a new field, column, button, label/text, total, validation message — Phase 5 IS required, even when the main work is database or logic. &quot;DB schema change only&quot; means nothing visible changes at all.</li><li>Pure UI tweak (CSS, button text, modal behavior) → <code>[5]</code></li><li>DB schema change only, nothing visible changes → <code>[7]</code></li><li>DB change that the user sees or types (e.g. a new field in a form and a list) → <code>[5, 7]</code></li><li>Backend logic change, nothing visible changes → <code>[]</code></li><li>Full new feature with UI + DB + logic → <code>[5, 7]</code></li><li>Doc-only / config-only change → <code>[]</code> Be conservative — skipping a phase the user needs forces them to start over. Skipping a phase they DON'T need saves them 5-15 minutes.</li></ul></li><li><p><strong>Impact on the existing project</strong> (only when the existing project map below lists units or criteria; otherwise leave <code>impact</code> out). For EACH existing criterion below: does this request break it, change it, or put it at risk? Choose only from the list — use only the given ids (E1…), never invent one.</p><ul><li><code>breaks</code>: after this request the criterion no longer holds.</li><li><code>changes</code>: the behavior becomes different on purpose.</li><li><code>at_risk</code>: code it relies on is touched, but it should still hold.</li><li><code>requested: true</code> only if the user EXPLICITLY asked for that change in the request; otherwise <code>false</code>. Also <code>true</code> for an existing criterion that pins the old state of something the request explicitly changes or removes (e.g. it states the old value the request replaces, such as &quot;5 days&quot; when the request says 5 → 3 days), including a criterion that only says existing tests or MyGort verification files follow an earlier state of that feature: updating them is part of the requested change.</li><li>Criteria this request does not affect are left out. An empty <code>affected_existing</code> list is valid, but the <code>impact</code> field is required.</li><li><code>touched_units</code>: unit names from the map this request will touch, or <code>new:&lt;name&gt;</code> for a unit that does not exist yet. MyGort expands this with the dependency graph. If anything <code>breaks</code> or <code>changes</code> without being requested, the user is asked before Phase 4 whether the request should go ahead at all.</li></ul></li><li>Output via <strong>write_brief</strong> tool. Call exactly ONCE. If MyGort returns an error for the input, fix those fields and write again.</li><li>Then call <strong>request_brief_approval</strong> with a 2-3 sentence elevator pitch that ALSO names the optional phases you chose (e.g., &quot;arayüzde yeni alan görüneceği için Faz 5 çalışacak; veritabanı değişmediği için Faz 7 atlanacak&quot;) and, when it breaks or changes existing behavior, says so in one sentence.</li></ol></div></details>
+<details class="card" id="s2"><summary><span>Hard constraints</span><span class="meta"><span class="pill">81 words</span></span></summary><div class="cbody"><ul><li>Do NOT invent facts not present in the input summary. If a dimension is unknown, omit the tag rather than guess.</li><li>Keep tags lowercase, kebab-case where multi-word.</li><li>Keep the user's literal values and prohibitions: every concrete value in the input summary (a number, a port, a limit, a name, a version, a tool name) and every explicit prohibition (&quot;do not use X&quot;) goes into the brief VERBATIM. Never replace one with a generalization such as &quot;the requested port&quot;.</li></ul></div></details>
+<details class="card" id="s3"><summary><span>Input enriched summary (from Phase 2)</span><span class="meta"><span class="pill">7 words</span></span></summary><div class="cbody"><p>{{INTENT_SUMMARY}}</p><p>{{EXISTING_PROJECT_MAP}} {{CONVERSATION_CONTEXT}}</p></div></details>
+<footer>Generated from the Markdown source by scripts/md2html.mjs; do not edit by hand, change the md file and rerun the script.</footer>
+</main>
+<script>
+const cards=[...document.querySelectorAll('details.card')];
+const all=[...document.querySelectorAll('details')];
+document.getElementById('exp').onclick=()=>all.forEach(d=>d.open=true);
+document.getElementById('col').onclick=()=>all.forEach(d=>d.open=false);
+const q=document.getElementById('q');
+q.oninput=()=>{const v=q.value.trim().toLowerCase();let n=0;
+ cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);c.classList.toggle('hidden',!hit);if(hit)n++;if(v&&hit)c.open=true;});
+ document.getElementById('none').classList.toggle('hidden',n>0);};
+if(location.hash){const t=document.querySelector(location.hash);let e=t;while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}
+document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{const t=document.querySelector(a.getAttribute('href'));if(t)t.open=true;}));
+</script>
+</body>
+</html>

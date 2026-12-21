@@ -57,6 +57,12 @@ Yeni bir katı kural konuşulduğunda buraya ekle (tek doğruluk kaynağı budur
     in its CHANGELOG entry which existing module it replaces, or why no existing module can carry it.
     <!-- loc: TR: Mekanizma dondurması. MyGort'in kendi kaynağında çalışırken yeni mekanizma (yeni model tabanlı denetçi, yeni hafıza ya da öğrenme deposu, yeni kapı türü, öteki arka uçta zaten var olanın ikinci uygulaması, yeni stack profili) EKLEME; geliştirici o mekanizmayı o konuşmada açıkça isterse ekle. MyGort'de bir sorun çıkınca önce VAR OLAN kesin kapıyı düzelt ya da sıkılaştır; eklemek yerine silmeyi ve birleştirmeyi seç. Yine de yeni modül gerekiyorsa CHANGELOG girdisinde hangi modülün yerine geçtiğini ya da neden var olanın taşıyamadığını yaz. -->
 
+16. **Her `.md` dosyasının yanında `.html` kopyası durur (2026-12-21, kullanıcı kararı).** Markdown dosyaları kaynaktır ve
+    silinmez; HTML kopyası `node scripts/md2html.mjs` ile üretilir (kartlı, kapalı gelen açılır kapanır konular, grafikler).
+    Herhangi bir `.md` değiştiğinde AYNI değişiklikte betiği koş ve değişen `.html` dosyalarını da commit'le; HTML'e elle
+    dokunma. Betik belirlidir (zaman damgası yok): md değişmediyse HTML de değişmez. Tek dosya için `node scripts/md2html.mjs <dosya.md>`.
+    <!-- loc: TR: Her md'nin yanında html kopyası durur; md kaynaktır. md değişince aynı değişiklikte betiği koş, html'i de commit'le. -->
+
 ## Geliştirme sonrası gate (DEĞİŞMEZ KURAL)
 
 Bu projede her anlamlı kod/davranış değişikliğinden sonra **`npm run check`** koş.

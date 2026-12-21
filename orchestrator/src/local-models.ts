@@ -315,6 +315,61 @@ export function localTurnMaxTokens(requested: number): number {
   return Math.max(requested, Math.min(LOCAL_MAX_OUTPUT_TOKENS, contextTokensOf(activeLocalModelsConfig)));
 }
 
+/** Bağlamda cevaba bırakılan pay (token): istem en çok bağlam eksi bu kadar olur. */
+export const LOCAL_OUTPUT_RESERVE_TOKENS = 8192;
+const OMITTED_NOTE = "[older output removed to fit the local model's context window]";
+
+/** SAF: metnin yaklaşık token sayısı (karakter / 3: kod ve Türkçe için temkinli). */
+export function approxTokens(chars: number): number {
+  return Math.ceil(chars / 3);
+}
+
+/**
+ * SAF: yerel modelin bağlamına sığmayan ajan geçmişini kırpar. Canlı bulgu 2026-12-21 (todo, Faz 5 Splash'ta): kod yazma döngüsü
+ * her turda geçmişi büyütüyordu, istem 32797 token ile modelin 32767 sınırını aştı ve faz düştü (bulut modelin bağlamı büyük
+ * olduğu için bu sorun görünmüyordu). En eski turlardan başlayarak araç çıktıları (`tool_result`) ve araç girdileri (`tool_use`,
+ * örneğin yazılan dosyanın içeriği) kısa bir notla değiştirilir; ilk kullanıcı mesajı (görev) ve son 4 mesaj olduğu gibi kalır.
+ * Yapı bozulmaz (her tool_use'un tool_result'ı yerinde kalır). Kırpınca da sığmıyorsa geçmiş kırpılmış haliyle gider ve sunucunun
+ * görünür "prompt is too long" hatası sürer (sessiz kesme yok). Girdi değiştirilmez; kırpılmadıysa aynı dizi döner.
+ */
+export function fitLocalContext<M extends { role: string; content: unknown }>(
+  messages: M[],
+  fixedChars: number,
+  budgetTokens: number,
+): M[] {
+  const size = (ms: M[]) => fixedChars + ms.reduce((n, m) => n + JSON.stringify(m.content).length, 0);
+  if (approxTokens(size(messages)) <= budgetTokens) return messages;
+  const out = messages.map((m) => ({ ...m }));
+  const keepFrom = Math.max(1, out.length - 4);
+  for (let i = 1; i < keepFrom && approxTokens(size(out)) > budgetTokens; i++) {
+    const c = out[i].content;
+    if (!Array.isArray(c)) continue;
+    out[i] = {
+      ...out[i],
+      content: c.map((b: { type?: string; content?: unknown; input?: unknown }) => {
+        if (b?.type === "tool_result" && JSON.stringify(b.content ?? "").length > OMITTED_NOTE.length + 2) {
+          return { ...b, content: OMITTED_NOTE };
+        }
+        if (b?.type === "tool_use" && JSON.stringify(b.input ?? {}).length > 200) {
+          return { ...b, input: { omitted: OMITTED_NOTE } };
+        }
+        return b;
+      }),
+    };
+  }
+  log.warn("local-models", "ajan geçmişi yerel bağlama sığsın diye kırpıldı", {
+    before_tokens: approxTokens(size(messages)),
+    after_tokens: approxTokens(size(out)),
+    budget_tokens: budgetTokens,
+  });
+  return out;
+}
+
+/** Yerel modelin istem bütçesi (token): etkin bağlam penceresi eksi cevap payı. */
+export function localInputBudgetTokens(): number {
+  return contextTokensOf(activeLocalModelsConfig) - LOCAL_OUTPUT_RESERVE_TOKENS;
+}
+
 export async function runLocalSingleShot(
   opts: CliRunOpts,
   rawCfg?: Partial<LocalModelsConfig> | null,

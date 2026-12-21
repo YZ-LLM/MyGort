@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **Düzeltme: yerel modelde kod yazma fazının geçmişi bağlamı aşınca faz düşüyordu.**
+  - Canlı (todo, Faz 5 Splash'ta): kod yazma döngüsü her turda geçmişi büyütüyordu; istem 32797 token ile modelin 32767 sınırını aştı ("prompt is too long") ve faz düştü. Bulut modelin bağlamı büyük olduğu için bu sorun görünmüyordu.
+  - Şimdi `runTurn` yerel modelde geçmiş bağlam penceresini (cevap payı 8192 token düşülerek) aşacaksa en eski turların araç çıktılarını ve araç girdilerini (örneğin yazılan dosyanın içeriği) kısa bir notla değiştirir. İlk görev mesajı ve son 4 mesaj aynen kalır; yapı bozulmaz; kırpma uyarı olarak kayda yazılır. Kırpınca da sığmıyorsa sunucunun görünür hatası sürer.
+  - Kural 15: yeni mekanizma yok; var olan araç çıktısı sınırının (12 KB) yanında, aynı tek noktada (`runTurn`) yerel bağlama uyum. Kural 14: bulut modelde geçmiş eskisi gibi aynen gider; diske yazılan geçmiş değişmez.
+  - Doğrulama: `tsc` temiz, orkestratör derlendi, kırpma işlevi elle denendi. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Düzeltme: yerel model ajan fazında 4096 token sınırına takılıp aracı çağıramadan kesiliyordu.**
   - Canlı (todo): Faz 2, Linux'taki Nanbeige 3B'de iki turda da 4096 token yazıp `max_tokens` ile kesildi; düşünürken sınırı doldurduğu için aracı hiç çağırmadı ve faz "model stopped without tool_use" ile düştü. 2026-12-20'de sınır 16384'e çıkarılmıştı ama yalnız tek çağrılık yerel yolda; ajan turları (`runTurn`) çağıranın verdiği sabit tavanla (Faz 2'de 4096) gidiyordu.
   - Şimdi `runTurn` yerel modelde tavanı en az yerel sınıra (16384, bağlam penceresini aşmadan) çıkarır. Tek noktada olduğu için bütün ajan fazlarını ve ajan turu kullanan öteki çağrıları kapsar.

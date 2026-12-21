@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
-import { isLocalModel, localModels, localTurnMaxTokens, makeLocalAnthropicClient } from "./local-models.js";
+import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient } from "./local-models.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
 import { log } from "./logger.js";
 import { modelCallLog } from "./agent-trace.js";
@@ -578,6 +578,15 @@ async function runTurnOnce(
     user: lastUserText || undefined,
   });
 
+  // Yerel model: geçmiş bağlam penceresini aşacaksa en eski araç çıktıları ve girdileri kırpılır (bulut modelde geçmiş aynen gider).
+  const messagesToSend = isLocalRun
+    ? fitLocalContext(
+        opts.messages,
+        JSON.stringify(systemEffective).length + JSON.stringify(toolsParam ?? []).length,
+        localInputBudgetTokens(),
+      )
+    : opts.messages;
+
   // Retry loop: transient hatalar (overloaded, rate_limit, api_error, network)
   // exponential backoff ile yeniden denenir. Translator pattern'ı (translator.ts
   // attempts:1 log'da görünür) ile tutarlı. Relevance call'ları için kritik:
@@ -596,7 +605,7 @@ async function runTurnOnce(
         // Extended thinking aktifken temperature unset (API kuralı: 1/unset).
         temperature: thinkingPlan.dropTemperature ? undefined : opts.temperature,
         system: systemEffective,
-        messages: opts.messages,
+        messages: messagesToSend,
         tools: toolsParam,
         tool_choice: opts.tool_choice as
           | Anthropic.MessageCreateParams["tool_choice"]

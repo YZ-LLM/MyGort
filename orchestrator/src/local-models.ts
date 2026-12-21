@@ -306,6 +306,15 @@ export function makeLocalAnthropicClient(
  */
 export const LOCAL_MAX_OUTPUT_TOKENS = 16384;
 
+/**
+ * Yerel modelin ajan turunda yazabileceği en çok token: istenen tavan bunun altındaysa buna çıkar. Canlı bulgu 2026-12-21: Faz 2
+ * (qa-askq) 4096'yla çağrılıyordu; düşünen yerel model sınırı düşünerek doldurup aracı hiç çağıramadan kesildi
+ * ("model stopped without tool_use"). 2026-12-20 dersi yalnız tek çağrılık yola uygulanmıştı. Bağlam penceresinin içinde kalır.
+ */
+export function localTurnMaxTokens(requested: number): number {
+  return Math.max(requested, Math.min(LOCAL_MAX_OUTPUT_TOKENS, contextTokensOf(activeLocalModelsConfig)));
+}
+
 export async function runLocalSingleShot(
   opts: CliRunOpts,
   rawCfg?: Partial<LocalModelsConfig> | null,

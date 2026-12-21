@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
-import { isLocalModel, localModels, makeLocalAnthropicClient } from "./local-models.js";
+import { isLocalModel, localModels, localTurnMaxTokens, makeLocalAnthropicClient } from "./local-models.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
 import { log } from "./logger.js";
 import { modelCallLog } from "./agent-trace.js";
@@ -543,7 +543,8 @@ async function runTurnOnce(
   const thinkingPlan = thinkingConfigFor(
     effort,
     opts.tool_choice,
-    opts.max_tokens ?? 4096,
+    // Yerel model düşünürken 4096 gibi sabit tavanları doldurup araç çağıramadan kesilir: tavan yerel sınıra çıkar.
+    isLocalModel(opts.model) ? localTurnMaxTokens(opts.max_tokens ?? 4096) : (opts.max_tokens ?? 4096),
     modelSupportsAdaptive(opts.model),
   );
   const systemEffective: Array<Anthropic.TextBlockParam> =

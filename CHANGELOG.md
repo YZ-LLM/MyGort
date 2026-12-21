@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **Düzeltme: yerel model ajan fazında 4096 token sınırına takılıp aracı çağıramadan kesiliyordu.**
+  - Canlı (todo): Faz 2, Linux'taki Nanbeige 3B'de iki turda da 4096 token yazıp `max_tokens` ile kesildi; düşünürken sınırı doldurduğu için aracı hiç çağırmadı ve faz "model stopped without tool_use" ile düştü. 2026-12-20'de sınır 16384'e çıkarılmıştı ama yalnız tek çağrılık yerel yolda; ajan turları (`runTurn`) çağıranın verdiği sabit tavanla (Faz 2'de 4096) gidiyordu.
+  - Şimdi `runTurn` yerel modelde tavanı en az yerel sınıra (16384, bağlam penceresini aşmadan) çıkarır. Tek noktada olduğu için bütün ajan fazlarını ve ajan turu kullanan öteki çağrıları kapsar.
+  - Kural 15: yeni mekanizma yok; var olan yerel sınır ajan turuna da uygulandı. Kural 14: bulut modelin tavanı değişmedi; yerel modelde istenen tavan 16384'ten büyükse olduğu gibi kalır.
+  - Doğrulama: `tsc` temiz, orkestratör derlendi. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Düzeltme: yerel model cevabı 5 dakika sessiz kalınca bağlantı "terminated" ile kopuyordu.**
   - Canlı (todo): Faz 2, Linux'taki Nanbeige 3B'de (≈5 token/sn) iki kez tam 7.5 dakikada "Error: terminated" ile düştü; Ollama isteği 200 ile kapatıp görevi iptal etti. Bu sürede akışta hiç parça gelmemişti: model uzun istemi işleyip cevabı tek seferde gönderiyor, Node'un yerleşik `fetch`'i (undici) 5 dakika veri gelmeyince akışı kesiyor.
   - Şimdi yerel model çağrıları (Ollama, Splash) `undici`'nin kendi `fetch`'iyle ve sessizlik sınırı kapalı bir bağlantı havuzuyla gider (`bodyTimeout: 0`, `headersTimeout: 0`). Üst sınır SDK'nın istek süresi ve faz bütçesi olarak kalır.

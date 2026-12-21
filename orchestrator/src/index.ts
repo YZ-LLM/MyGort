@@ -4378,7 +4378,17 @@ async function handleTaskQueueRemove({ id }: { id: string }): Promise<void> {
   }
   try {
     const before = await readTasks(runtime.state.project_root);
+    const wasRunning = runtime.currentTaskId === id;
     await removeTask(runtime.state.project_root, id);
+    if (wasRunning) {
+      _removedRunningTaskId = id;
+      const c = runtime.controller;
+      if (c && "abort" in c && typeof c.abort === "function") {
+        markUserInitiatedAbort();
+        c.abort();
+      }
+      emitChatMessage("system", "⏹ Kaldırdığın iş koşuyordu: süren tur bitince akış duruyor, o işin niyeti ve spec onayı temizlenecek.");
+    }
     // Prompt 194: üst iş silindiyse bekleyen parçaları da düşer; parça silindiyse üst işi kapanabilir.
     await dropPendingPiecesOf(runtime.state.project_root, id, before);
     await settleSplitParents(runtime.state.project_root, await readTasks(runtime.state.project_root));
@@ -5107,6 +5117,12 @@ let _handlingUserMessage = false;
 // fazı EZER → çalışanı durdur (abort), yeni isteği lock boşalınca işle. Reddetme YOK.
 let _pendingRedirect: string | null = null;
 let _userInitiatedAbort = false;
+/**
+ * Koşan iş kuyruktan kaldırıldı (canlı 2026-12-21, todo): kaldırılan işin akışı sürüyor, durdurulunca niyeti durumda
+ * kalıyordu ve sonraki "todo web sitesi yap" iletisi o yabancı niyetle Faz 2'yi sürdürdü. Bu kimlik kurulu iken akış ilk
+ * faz sınırında durur ve iterasyon durumu (niyet, spec onayı) temizlenir; iş kuyruğa geri konmaz.
+ */
+let _removedRunningTaskId: string | null = null;
 
 // YZLLM 2026-06-12: pipeline-derinlik sayacı. advanceToNextPhase fazlar arasında kısa süre controller=null
 // bırakır (await appendCost gibi) + failPhase içinden ÖZYİNELEMELİ çağrılır → basit boolean drain'i fazlar
@@ -9322,7 +9338,9 @@ async function reconcileAndDrainTasks(): Promise<void> {
         _pendingStopReason = null;
         const noAutoRetry = _pendingNoAutoRetry; // prompt 146: süre bütçesi aşımı → otomatik yeniden deneme yok
         _pendingNoAutoRetry = false;
-        await returnTaskToPending(root, id, stopReason, { noAutoRetry });
+        const removed = _removedRunningTaskId === id;
+        if (removed) _removedRunningTaskId = null;
+        if (!removed) await returnTaskToPending(root, id, stopReason, { noAutoRetry });
         // KESİNTİ AYRIMI (YZLLM kararı 2026-07-30): sağlayıcı kapalı olduğu için duraklamışsak ortada
         // TERMİNAL HATA YOK — iterasyon durumunu (faz/niyet/spec) SİLMEK 23 kez spec'i baştan ürettirdi.
         // Kesintide durumu koru + işe "hangi fazda kaldı" yaz; erişim dönünce oradan sürer.
@@ -9333,7 +9351,7 @@ async function reconcileAndDrainTasks(): Promise<void> {
           hasIntent: Boolean(runtime.state.intent_summary),
           iterationStartedAt: runtime.state.iteration_started_at,
         });
-        if (keep.preserve) {
+        if (!removed && keep.preserve) {
           await patchTask(root, id, {
             resume_phase: keep.resumePhase,
             resume_iter_ts: keep.resumeIterTs,
@@ -10737,6 +10755,10 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
     // Faz sınırında bekleyen yönlendirme (deferPhaseRequestToBoundary): akışın KENDİ zincirinde hedef fazdan sür
     // (iç içe çağrı → tek akış kuralına takılmaz), bu döngü biter. Önceki fazın maliyet kaydını içteki döngü yazar.
     if (await takeBoundaryRedirect()) return;
+    if (_removedRunningTaskId !== null && runtime.currentTaskId === _removedRunningTaskId) {
+      log.info("orchestrator", "kaldırılan işin akışı faz sınırında durdu", { task: _removedRunningTaskId, after: cur });
+      return;
+    }
     // v15.8 (2026-05-31): Önceki fazın token kovasını yaz (LLM turn'ü olduysa). Prompt 208: kayda yazma tek işlevde
     // (`flushActivePhaseCost`); döngü dışında kova açan her yer de yenisini açmadan önce onu çağırır.
     await flushActivePhaseCost(state.project_root);

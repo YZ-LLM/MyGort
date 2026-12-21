@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **Düzeltme: koşan iş kuyruktan kaldırılınca akışı sürüyor ve niyeti kalıyordu.**
+  - Canlı (todo, köprü koşusu): Linux'a ulaşılamadığı için eklenen anlamsız "Faz 2 hatası" işi koşarken kuyruktan kaldırıldı. Akış Faz 1'i bitirip Faz 2'ye geçti; durdurulunca o işin niyeti durumda kaldı. Sonraki "todo web sitesi yap" iletisine model bu niyeti todo sandı ve Faz 2'yi yabancı niyetle sürdürdü.
+  - Şimdi koşan iş kaldırılırsa süren faz durdurulur, akış ilk faz sınırında durur ve iş kuyruğa geri konmadan iterasyon durumu (niyet, spec onayı) temizlenir; var olan "yarıda kalan iterasyonun durumu temizlendi" yolu kullanılır ve görünür yazılır.
+  - Kural 15: yeni mekanizma yok; var olan durdurma ve durum temizleme yolları kaldırma işlemine bağlandı. Kural 14: bekleyen bir işin kaldırılması eskisi gibi; koşan işin kesintide korunan ilerlemesi yalnız iş kaldırıldığında silinir.
+  - Doğrulama: `tsc` temiz. Testler ve `npm run check` koşulmadı (kullanıcı kararı); yeni yol canlı denenmedi.
+
 - **Düzeltme: niyet yokken gelen faz kapsamı kararı işi başlatmadan susuyordu.**
   - Canlı (todo, başsız koşu): yarıda kalan iş temizlenmişti (niyet yok, akış yok). "todo web sitesi yap" iletisine model eski denetim kaydına bakıp Faz 1'in bittiğini sandı ve yalnız `set_optional_phases` döndü; o dal kapsamı yazıp döner, MyGort 8 dakika sessiz kaldı.
   - Şimdi niyet yokken ve akış sürmüyorken bu karar yeni iş başlatmaya çevrilir ve görünür yazılır; `chat` kararı için var olan emniyet ağının aynısı. Aynı koşuda Faz 1 bu yolla başladı ve bitti.

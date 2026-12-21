@@ -1,5 +1,12 @@
 ## 2026-12-21
 
+- **feat(modeller): 4 bitin altındaki kuantlar yasak; ayardan temizlenir, önerilmez, listelenmez.**
+  - Kullanıcı kararı: "2 bitlik modeller yasaklanmalı", "4 bitin altına inmeyelim". Ayarda Faz 13-17'ye Splash `Inkling-2-Mini UD-Q2_K_XL` atanmıştı.
+  - Saf `quantBitsOf` / `isBelowMinQuantBits` (splash.ts) etiketten bit sayısını okur (`UD-Q2_K_XL` 2, `IQ4_XS` 4, `TQ1_0` 1; etiketsiz ad yasak sayılmaz). Var olan Magnitude temizliği (`withoutRefusedModelIds`, eski adı `withoutRemovedMagnitudeIds`) aynı geçişte 4 bit altını da atar; açılışta sohbet hangi alanların boşaltıldığını model adıyla yazar. LLM önerisi Q3 kuantlarını artık hiç seçmez (boyut ön elemesi IQ4_XS'e göre, parametre başına 0,53 bayt); Splash'ın önerdiği 4 bit altı modeller seçicide görünmez.
+  - Kural 14: 4 bit ve üstü ile etiketsiz modeller eskisi gibi; boşalan alan eskiden olduğu gibi katmana ya da ana modele düşer. Daha önce yalnız Q3'e sığan büyük modeller artık önerilmez (bilerek). Ana model (`main`) atılmaz.
+  - Kural 15: yeni mekanizma yok; var olan model temizliği ve öneri kuant listesi sıkılaştırıldı.
+  - Test ve `npm run check` koşulmadı; `tsc --noEmit` temiz, ayrıştırıcı on örnekle elle denendi.
+
 - **fix(yerel model): "süre sınırı yok" (0) yerel tek çağrıda 0 ms sayılmasın; hata analizi yerel modelde çalışsın.**
   - Canlı bulgu (todo, üç deneme): Faz 5'in `npm install` hatası her denemede hata analizine gitti; analiz yerel modelde başladığı anda "Request timed out" ile düştü ("Hata analizi yapılamadı (claude hatası)"). Neden: hata analizi, bağımsız mercek ve EDD `timeoutMs: 0` gönderir; CLI yolunda bu "sessizlik sınırı yok" demektir, yerel yol ise onu toplam süre sayıyordu.
   - Düzeltme: yeni saf `localSingleShotTimeoutMs` sırası: `wallClockMs` (>0), sonra pozitif `timeoutMs`, `0` ise CLI'ın 30 dk toplam tavanı (`WALL_CLOCK_MAX_MS`, artık dışa açık, tek kaynak), hiçbiri yoksa 5 dk.

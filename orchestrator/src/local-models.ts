@@ -22,6 +22,8 @@ import {
   type OllamaLoadedList,
 } from "./ollama.js";
 import { defaultSplashOps, isBelowMinQuantBits, isSplashModel, splashModelName, type SplashOps } from "./splash.js";
+import { getActiveLlamaUrl, isLlamaModel, llamaModelName } from "./llama.js";
+import { prepareLocalRuntime } from "./local-runtime-manager.js";
 
 export const LOCAL_DEFAULT_N_CTX = 16384;
 export const LOCAL_VALID_N_CTX = [8192, 16384, 32768, 65536, "auto"] as const;
@@ -39,11 +41,17 @@ export type PhaseModels = Partial<Record<ModelUsingPhaseKey, string>>;
 export interface LocalModelsConfig {
   n_ctx: LocalContextOption;
   unload_on_phase_change: boolean;
+  /**
+   * Ümit 2026-12-21: yerel modeller Aktif / Pasif. Pasifken (false) kayıtlı yerel seçimler silinmez ama çalışma anında
+   * kullanılmaz; o işler bulut (Claude) kataloğunun varsayılan modeline düşer. Alan yoksa Aktif (eski kurulumlar aynı kalır).
+   */
+  enabled: boolean;
 }
 
 export const DEFAULT_LOCAL_MODELS_CONFIG: LocalModelsConfig = {
   n_ctx: LOCAL_DEFAULT_N_CTX,
   unload_on_phase_change: true,
+  enabled: true,
 };
 
 export function resolveLocalModelsConfig(raw?: Partial<LocalModelsConfig> | null): LocalModelsConfig {
@@ -55,6 +63,7 @@ export function resolveLocalModelsConfig(raw?: Partial<LocalModelsConfig> | null
   return {
     n_ctx,
     unload_on_phase_change: typeof raw.unload_on_phase_change === "boolean" ? raw.unload_on_phase_change : d.unload_on_phase_change,
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : d.enabled,
   };
 }
 
@@ -75,18 +84,20 @@ export function refusedModelReason(modelId: string | undefined | null): "magnitu
   return null;
 }
 
-/** Yerel model mi: yerel SDK yolu ve tek yuva yöneticisi bunu kullanır. Yerel ortam Ollama ve (Mac'te) Splash. */
+/** Yerel model mi: yerel SDK yolu ve tek yuva yöneticisi bunu kullanır. Yerel ortam Ollama, (Mac'te) Splash ve llama.cpp. */
 export function isLocalModel(modelId: string | undefined | null): boolean {
-  return isOllamaModel(modelId) || isSplashModel(modelId);
+  return isOllamaModel(modelId) || isSplashModel(modelId) || isLlamaModel(modelId);
 }
 
 /** Yerel modelin çalıştırıcıya giden adı (önek atılır). */
 export function localModelName(modelId: string): string {
+  if (isLlamaModel(modelId)) return llamaModelName(modelId);
   return isSplashModel(modelId) ? splashModelName(modelId) : ollamaModelName(modelId);
 }
 
 /** Yerel modelin Anthropic uyumlu ucunun adresi. */
 export function localBaseUrl(modelId: string): string {
+  if (isLlamaModel(modelId)) return getActiveLlamaUrl();
   return isSplashModel(modelId) ? defaultSplashOps.url() : getActiveOllamaUrl();
 }
 
@@ -109,10 +120,22 @@ export class LocalSlotManager {
   private inSlotDepth = 0;
   private readonly ollama: OllamaSlotOps;
   private readonly splash: SplashOps;
+  private readonly prepareRuntime: (modelId: string) => Promise<void>;
 
-  constructor(opts?: { ollama?: OllamaSlotOps; splash?: SplashOps }) {
+  constructor(opts?: { ollama?: OllamaSlotOps; splash?: SplashOps; prepareRuntime?: (modelId: string) => Promise<void> }) {
     this.ollama = opts?.ollama ?? defaultOllamaOps;
     this.splash = opts?.splash ?? defaultSplashOps;
+    // Testlerde (VITEST) gerçek SSH / sunucu geçişi yapılmaz; sahte yönetici kendi kancasını verebilir.
+    this.prepareRuntime = opts?.prepareRuntime ?? (process.env.VITEST ? async () => undefined : (id) => prepareLocalRuntime(id));
+  }
+
+  /**
+   * Ollama ↔ llama.cpp çalıştırıcı geçişi (local-runtime-manager). Her yerel çağrıdan önce, istek zaman aşımı başlamadan
+   * çalışır: llama-server yüklemesi (≤180 sn) SDK süresinden sayılmaz.
+   */
+  async prepareRuntimeFor(modelId: string): Promise<void> {
+    if (!isOllamaModel(modelId) && !isLlamaModel(modelId)) return;
+    await this.prepareRuntime(modelId);
   }
 
   getActiveModelId(): string | null {
@@ -136,6 +159,11 @@ export class LocalSlotManager {
   private async stopActiveLocked(reason: string): Promise<void> {
     if (this.activeModelId === null) return;
     const prev = this.activeModelId;
+    if (isLlamaModel(prev)) {
+      // llama-server kullanıcı tarafından çalıştırılır: MyGort onu durdurmaz, yalnız yuva kaydını bırakır.
+      this.activeModelId = null;
+      return;
+    }
     if (isSplashModel(prev)) {
       await this.splash.stop();
       log.info("local-models", "stopped active splash model", { prev, reason });
@@ -164,9 +192,16 @@ export class LocalSlotManager {
   }
 
   private async ensureLoadedLocked(modelId: string, cfg: LocalModelsConfig): Promise<void> {
-    if (!isLocalModel(modelId)) throw new Error(`Yerel model değil: ${modelId} (yerel modeller \`ollama:<ad>\` ya da \`splash:<ad>\` biçimindedir)`);
+    if (!isLocalModel(modelId)) throw new Error(`Yerel model değil: ${modelId} (yerel modeller \`ollama:<ad>\`, \`splash:<ad>\` ya da \`llama:<ad>\` biçimindedir)`);
     if (this.activeModelId === modelId) return;
     if (this.activeModelId !== null) await this.stopActiveLocked("switch-to:" + modelId);
+    if (isLlamaModel(modelId)) {
+      // llama-server modeli kendi sunar (kullanıcı başlatır): yükleme yok. Mac'teki Ollama / Splash modelleri tek yuva için boşaltılır.
+      await this.unloadResidentsLocked("switch-to:" + modelId);
+      this.activeModelId = modelId;
+      log.info("local-models", "llama.cpp model selected (served by llama-server)", { modelId, url: getActiveLlamaUrl() });
+      return;
+    }
     if (isSplashModel(modelId)) {
       // Splash kendi belleğini planlar; Ollama'da kalan model o belleği yerdi (tek yuva).
       await this.unloadResidentsLocked("switch-to:" + modelId);
@@ -197,12 +232,14 @@ export class LocalSlotManager {
 
   async ensureLoaded(modelId: string, rawCfg?: Partial<LocalModelsConfig> | null): Promise<void> {
     const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
+    await this.prepareRuntimeFor(modelId);
     if (this.inSlotDepth > 0 && this.activeModelId === modelId) return;
     await this.enqueue(() => this.ensureLoadedLocked(modelId, cfg));
   }
 
   async withModel<T>(modelId: string, rawCfg: Partial<LocalModelsConfig> | null | undefined, fn: () => Promise<T>): Promise<T> {
     const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
+    await this.prepareRuntimeFor(modelId);
     if (this.inSlotDepth > 0 && this.activeModelId === modelId) return fn();
     return this.enqueue(async () => {
       await this.ensureLoadedLocked(modelId, cfg);
@@ -230,6 +267,16 @@ export function setActiveLocalModelsConfig(cfg?: Partial<LocalModelsConfig> | nu
 
 export function getActiveLocalModelsConfig(): LocalModelsConfig {
   return activeLocalModelsConfig;
+}
+
+/** Yüklü ayara göre yerel modeller Aktif mi (ayar yüklenmediyse Aktif). */
+export function localModelsActive(): boolean {
+  return activeLocalModelsConfig.enabled !== false;
+}
+
+/** Pasifken çalışma anında kullanılmayan yerel model kimliği mi (kayıtlı seçim dosyada kalır). */
+export function isPassiveLocalModel(modelId: string | undefined | null): boolean {
+  return !localModelsActive() && isLocalModel(modelId);
 }
 
 /** SAF: Anthropic'e özgü alanları (düşünme, önbellek işaretleri) yerel uca gitmeden siler. */
@@ -272,6 +319,7 @@ export function makeLocalFetch(
 ): typeof fetch {
   const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
   return async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    await manager.prepareRuntimeFor(modelId);
     await manager.ensureLoaded(modelId, cfg);
     const nextInit: RequestInit = init ? { ...init } : {};
     if (typeof nextInit.body === "string") {
@@ -291,6 +339,9 @@ export function makeLocalFetch(
 
 const LOCAL_DISPATCHER = new Agent({ bodyTimeout: 0, headersTimeout: 0 });
 
+/** Çalıştırıcı geçişinin istek süresine eklenen payı (llama-server başlatma sınırı 180 sn + boşaltma). */
+export const RUNTIME_HANDOFF_BUDGET_MS = 200_000;
+
 export function makeLocalAnthropicClient(
   modelId: string,
   rawCfg?: Partial<LocalModelsConfig> | null,
@@ -301,7 +352,8 @@ export function makeLocalAnthropicClient(
     // Ollama'nın ya da Splash'ın Anthropic uyumlu ucu: <adres>/v1/messages (SDK yolu ekler); anahtar istenmez ama boş olamaz.
     apiKey: "mygort-local",
     baseURL: localBaseUrl(modelId),
-    timeout: opts?.timeoutMs ?? 600_000,
+    // Çalıştırıcı geçişi (llama-server yüklemesi ≤180 sn) istek fetch'i içinde beklenebilir: süreye kendi payı eklenir.
+    timeout: (opts?.timeoutMs ?? 600_000) + (isOllamaModel(modelId) || isLlamaModel(modelId) ? RUNTIME_HANDOFF_BUDGET_MS : 0),
     maxRetries: opts?.maxRetries ?? 1,
     fetch: makeLocalFetch(modelId, cfg, opts?.manager ?? localModels),
   });

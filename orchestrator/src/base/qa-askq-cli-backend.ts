@@ -27,6 +27,7 @@ import { localizeOptionLabels, t } from "../i18n.js";
 import { emitAskq, emitChatMessage, emitClaudeStream, emitError, type ApprovalDocument } from "../ipc.js";
 import { log } from "../logger.js";
 import { isLocalModel } from "../local-models.js";
+import { cloudIfLocalPassive } from "../local-models-passive.js";
 import {
   ReviseRound,
   autoConcludeLine,
@@ -606,6 +607,8 @@ export function createQaAskqBackend(opts: QaAskqRunOpts): QaAskqBackend {
   // v15.11: main ajan yalnız İngilizce yazar (genel kural, CLI+SDK). Çevirmen hariç.
   opts = {
     ...opts,
+    // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
+    modelId: cloudIfLocalPassive(opts.modelId),
     systemPrompt: opts.systemPrompt + mainAgentLanguageRule(isTurkishMode(opts.config)) + USER_FACING_CLARITY_RULE,
   };
   if (isLocalModel(opts.modelId)) {

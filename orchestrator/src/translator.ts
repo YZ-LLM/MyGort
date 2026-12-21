@@ -14,6 +14,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "./claude-api.js";
 import { isLocalModel } from "./local-models.js";
+import { cloudIfLocalPassive } from "./local-models-passive.js";
 import type { MyGortConfig } from "./config.js";
 import { backendForRole, isAutoMode, cliMissingRemedy, isTurkishMode } from "./config.js";
 import { API_LABEL, CLI_LABEL } from "./cli-rate-limit.js";
@@ -297,10 +298,13 @@ export async function translate(
   const startTs = Date.now();
   // Ümit 2026-12-19: çevirmen modeli Ayarlar'daki seçim; yoksa ana model (Magnitude 2026-12-20'de kaldırıldı).
   const chosenTranslator = config.selected_models?.translator;
-  const translatorModel =
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel çevirmen (ya da ana model) yerine bulut varsayılanı (kayıt değişmez).
+  const translatorModel = cloudIfLocalPassive(
     typeof chosenTranslator === "string" && chosenTranslator.trim().length > 0
       ? chosenTranslator.trim()
-      : config.selected_models.main;
+      : config.selected_models.main,
+    "balanced",
+  );
   const localTranslator = isLocalModel(translatorModel);
   // YZLLM 2026-06-13: BOŞ girdi koruması — boş/whitespace metni modele GÖNDERME. Aksi halde Haiku
   // `<text_to_translate></text_to_translate>` görünce çeviri yerine "Çevrilecek metin boş. Lütfen ... yazınız."

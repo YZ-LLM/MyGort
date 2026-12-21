@@ -1,3 +1,14 @@
+## 2026-12-22
+
+- **feat(yerel model): llama.cpp (llama-server) üçüncü yerel çalıştırıcı; MyGort onu SSH ile kendisi başlatıp durdurur, Ollama ile tek yuvayı paylaşır.**
+  - Kullanıcı kararı: "mygort sırası gelen modeli ve runtime ını çalıştırmalı. işi bitince de sıradaki model aynı runtime a sahip değilse modeli ramden temizlemeli ve runtime ı kapatmalı." Canlı neden: elle açılan llama-server belleği tutarken Ollama ikinci modeli yüklemeye çalıştı ve `oom-kill` yedi.
+  - `llama.ts`: `llama:` öneki, `GET /v1/models` ile liste, istekler Anthropic uyumlu `/v1/messages` ucuna. `local-runtime-manager.ts`: her yerel çağrıdan önce sıralı `prepareLocalRuntime` (Ollama `keep_alive: 0` boşaltma, SSH ile llama-server durdur/başlat, `/health` bekleme), `~/models` GGUF taraması (sembolik bağlantı ve parçalı model dahil), boyuta göre başlatma planı.
+  - CPU planına `-dev none` eklendi: `build/` derlemesi de Vulkan'ı yüklüyor; `-ngl 0` ile bile okuma tamponlarını Vulkan'da ayırıp 26 GiB üstü modelde (Qwen3-Coder-Next 38 GB) "failed to allocate Vulkan0 buffer" ile çöküyordu. Aynı bayrakla elle ölçüm: 44,6 okuma, 11,0 yazma token/sn.
+  - Fable distill: GGUF'unda `per_layer_token_embd.weight` yok, MyGort'un başlattığı llama-server onu her seferinde bu hatayla kapatıyordu (`/tmp/mygort-llama-server.log`). Şimdi model klasöründeki `ple.gguf` (Linux'ta Qwen4'ün 2. parçasına bağlantı olarak kuruldu) varsa sunucu `--ple` ile başlar; `ple.gguf` model listesine girmez. Aynı bayrakla elle ölçüm: 77 okuma, 15 yazma token/sn.
+  - Kural 14: Ollama ve Splash yolları değişmedi; tek yuva kuralı llama-server'ı da kapsar. Vulkan planları (26 GiB altı) aynı komutla başlar.
+  - Kural 15: `llama.ts` ve `local-runtime-manager.ts` yeni modül; Ollama/Splash istemcisi llama-server'ın süreç yönetimini (SSH ile başlat/durdur, GGUF keşfi) taşımıyor, yerine geçtikleri modül yok.
+  - Test ve `npm run check` bu girdi için koşulmadı; `tsc --noEmit` temiz. llama.cpp kodu başka bir oturumda yazıldı, o oturum kendi 23 testinin geçtiğini bildirdi (doğrulanmadı).
+
 ## 2026-12-21
 
 - **feat(modeller): 4 bitin altındaki kuantlar yasak; ayardan temizlenir, önerilmez, listelenmez.**

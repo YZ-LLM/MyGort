@@ -10,7 +10,7 @@
 // Model SINIFLANDIRMASI üç değerlidir (cheap/balanced/strong): katalog girdileri, keşif ve Faz 9 denetçisinin alt sınırı bunu
 // kullanır. İŞ sınıfı (`WorkTier`) iki değerlidir: prompt 214 (Ümit'in kararı, 2026-12-09: "düşük model kullanmasın mygort. dengeli ve
 // güçlü yeter") — MyGort kendiliğinden hiçbir işi düşük sınıf modelle koşturmaz; `config.model_tiers` yalnız bu ikisini taşır.
-import { isLocalModel } from "./local-models.js";
+import { isLocalModel, isPassiveLocalModel } from "./local-models.js";
 export type ModelTier = "cheap" | "balanced" | "strong";
 /** İş sınıfı: iş tablosu, alt ajan rolleri ve `model_tiers` yalnız bunları kullanır (derleyici düşük sınıf isteyen çağrıyı reddeder). */
 export type WorkTier = "strong" | "balanced";
@@ -215,10 +215,11 @@ export function resolveKnownModel(
 ): ResolvedModel {
   // Ümit 2026-12-20: Ollama modelleri katalogda değil, canlı listeden seçilir; ana modele düşürülmez.
   const known = (id: string): boolean => !!findModel(id) || isLocalModel(id);
-  if (known(model)) return { model };
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
+  if (known(model)) return { model: isPassiveLocalModel(model) ? defaultModelForTier("strong").id : model };
   if (mainModel !== model && known(mainModel)) {
     return {
-      model: mainModel,
+      model: isPassiveLocalModel(mainModel) ? defaultModelForTier("strong").id : mainModel,
       note: `'${model}' modeli MyGort kataloğunda yok (${roleLabel}) — ana model '${mainModel}'e düşüldü. Kalıcıysa Ayarlar'dan modeli düzeltin.`,
     };
   }
@@ -343,7 +344,9 @@ export function selectModelForTask(
   // YZLLM 2026-08-04: katalogda BULUNAMAYAN config modeli artık varsayılana DÜŞMEZ (bkz. describeModel) —
   // sessiz ikame kullanıcının Opus 5 ayarını yok sayıyordu. Uyarı `fromCatalog` ile çağırana taşınır.
   const fromConfig = tierModels?.[rel.tier];
-  const resolved = fromConfig ? describeModel(fromConfig, rel.tier) : defaultModelForTier(rel.tier);
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel katman modeli o sınıfın bulut varsayılanına düşer (kayıt korunur).
+  const resolved =
+    fromConfig && !isPassiveLocalModel(fromConfig) ? describeModel(fromConfig, rel.tier) : defaultModelForTier(rel.tier);
   return {
     modelId: resolved.id,
     label: resolved.label,
@@ -363,7 +366,9 @@ export function modelForTier(
 ): { id: string; label: string; tier: WorkTier; fromCatalog: boolean } {
   const fromConfig = tierModels?.[tier];
   // selectModelForTask ile AYNI kural: katalog dışı config modeli sessizce değiştirilmez (YZLLM 2026-08-04).
-  const resolved = fromConfig ? describeModel(fromConfig, tier) : defaultModelForTier(tier);
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel katman modeli o sınıfın bulut varsayılanına düşer (kayıt korunur).
+  const resolved =
+    fromConfig && !isPassiveLocalModel(fromConfig) ? describeModel(fromConfig, tier) : defaultModelForTier(tier);
   return { id: resolved.id, label: resolved.label, tier, fromCatalog: !!findModel(resolved.id) };
 }
 

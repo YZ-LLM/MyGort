@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { LLAMA_ID_PREFIX, sendLlamaCommand, useLlamaLink } from "./llamaLink";
+import type { LlamaModelsState } from "../types/events";
 import { SplashCard } from "./SplashCard";
 import { LlmAdvisorPanel, type LlmAdviceState } from "./LlmAdvisorPanel";
 // LocalModelsSettings — yerel model (Ollama) ayarları + Faz Bazlı Model Seçimi + LLM önerisi.
 // Ümit 2026-12-20: Magnitude kaldırıldı; bu dosya MagnitudeSettings.tsx'in yerine geçer.
 
-import { Chip, Field, Hint, Section, ToggleCard } from "./SettingsUi";
+import { Chip, Field, Hint, Notice, Section, ToggleCard } from "./SettingsUi";
 import type {
   AdvicePicks,
   AdviceStepKey,
@@ -83,12 +85,15 @@ export function LocalModelsSettings({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ollamaUrl]);
   const claudeOnly = claudeModels.filter((m) => !m.id.startsWith("hf:") && !m.id.startsWith("local:"));
+  const passive = config.enabled === false;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      {section === "local" && <LocalModelsSwitch config={config} onChangeConfig={onChangeConfig} />}
       {section === "advisor" && onRunLlmAdvisor && onPickLlmAdvice && onApplyLlmAdvice && (
         <LlmAdvisorPanel state={llmAdvice ?? { status: "idle" }} onRun={onRunLlmAdvisor} onPick={onPickLlmAdvice} onApply={onApplyLlmAdvice} onRepick={onRepickLlmAdvice} closedModels={claudeOnly} saved={{ ...phaseModels, ...savedRoles }} />
       )}
       {section === "local" && ollamaUrl && onSaveOllamaUrl && (
+        <div style={passive ? { opacity: 0.55 } : undefined} aria-disabled={passive || undefined}>
         <OllamaServerCard
           url={ollamaUrl}
           live={ollamaLive ?? null}
@@ -97,8 +102,23 @@ export function LocalModelsSettings({
           config={config}
           onChangeConfig={onChangeConfig}
         />
+        </div>
       )}
-      {section === "local" && <SplashCard splash={ollamaLive?.splash} onInstall={onInstallSplash} />}
+      {section === "local" && (
+        <div style={passive ? { opacity: 0.55 } : undefined}>
+          <SplashCard splash={ollamaLive?.splash} onInstall={onInstallSplash} />
+        </div>
+      )}
+      {section === "local" && (
+        <div style={passive ? { opacity: 0.55 } : undefined} aria-disabled={passive || undefined}>
+          <LlamaServerCard />
+        </div>
+      )}
+      {section === "phases" && passive && (
+        <Notice tone="warn" icon="⏸️">
+          Yerel modeller Pasif: yerel (Ollama / Splash / llama.cpp) seçili fazlar şimdilik bulut (Claude) varsayılan modeliyle çalışır. Kayıtlı seçimler silinmez; Yerel modeller sekmesinden yeniden Aktif yapılınca geri gelir.
+        </Notice>
+      )}
       {section === "phases" && (
         <Section icon="🧩" title="Faz bazlı model seçimi (Faz 0–17)" desc="Her faz için Ollama ya da (Mac'te) Splash yerel modeli veya Claude modeli seçilebilir. Boş bırakılan faz katmanının modelini kullanır.">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(520px, 1fr))", gap: "10px 24px" }}>
@@ -117,6 +137,38 @@ export function LocalModelsSettings({
         </Section>
       )}
     </div>
+  );
+}
+
+/**
+ * Ümit 2026-12-21: Yerel modeller sekmesinin başındaki Aktif / Pasif anahtarı. Pasifken kayıtlı Ollama adresi ve faz
+ * seçimleri silinmez; yalnız çalışma anında yerel modeller kullanılmaz. Değişiklik "Modelleri Kaydet" ile yazılır.
+ */
+function LocalModelsSwitch({
+  config,
+  onChangeConfig,
+}: {
+  config: LocalModelsConfig;
+  onChangeConfig: (next: LocalModelsConfig) => void;
+}) {
+  const active = config.enabled !== false;
+  return (
+    <ToggleCard
+      icon="💻"
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          Yerel modeller <Chip tone={active ? "success" : "warn"}>{active ? "Aktif" : "Pasif"}</Chip>
+        </span>
+      }
+      desc={
+        active
+          ? "Yerel modeller (Ollama, Mac'te Splash ve llama.cpp) kullanılır. Pasif yaparsan yerel seçili işler bulut (Claude) varsayılan modeliyle çalışır; kayıtlı adres ve seçimler silinmez."
+          : "Yerel modeller kullanılmıyor: yerel seçili fazlar, roller ve çevirmen bulut (Claude) varsayılan modeliyle çalışır. Kayıtlı Ollama adresi ve model seçimleri korunur."
+      }
+      checked={active}
+      onChange={(v) => onChangeConfig({ ...config, enabled: v })}
+      testId="local-models-enabled"
+    />
   );
 }
 
@@ -186,6 +238,83 @@ function OllamaServerCard({
   );
 }
 
+/**
+ * Ümit 2026-12-21: llama.cpp (llama-server) sunucusu: adres (llama_url), bağlantı durumu, model listesi ve yenileme.
+ * llama-server'ı kullanıcı başlatır; MyGort yalnız bağlanır. Adres karttaki "Kaydet" ile ya da "Modelleri Kaydet" ile yazılır.
+ */
+function LlamaServerCard() {
+  const { url, live } = useLlamaLink();
+  const saved = url ?? "";
+  const [draft, setDraft] = useState(saved);
+  const draftRef = useRef(draft);
+  const savedRef = useRef(saved);
+  draftRef.current = draft;
+  savedRef.current = saved;
+  useEffect(() => setDraft(saved), [saved]);
+  const save = (u: string) => {
+    void sendLlamaCommand({ kind: "save_llama_url", data: { url: u } }).catch(() => undefined);
+  };
+  useEffect(() => {
+    // "Modelleri Kaydet" düğmesine basılınca değişmiş llama.cpp adresi de kaydedilir (düğme Settings'te).
+    const onClick = (e: MouseEvent) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.("button");
+      if (!btn || !(btn.textContent ?? "").includes("Modelleri Kaydet")) return;
+      const d = draftRef.current.trim().replace(/\/+$/, "");
+      if (d && d !== savedRef.current) save(d);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+  const trimmed = draft.trim().replace(/\/+$/, "");
+  const status =
+    live === null ? (
+      <Chip tone="neutral">denetleniyor…</Chip>
+    ) : live.ok && live.status ? (
+      <Chip tone="success">● {live.status}</Chip>
+    ) : live.ok ? (
+      <Chip tone="success">● Bağlı · {live.models.length} model</Chip>
+    ) : (
+      <Chip tone="error">● Bağlanamadı</Chip>
+    );
+  return (
+    <Section
+      icon="🦙"
+      title="llama.cpp (llama-server)"
+      desc="llama.cpp modelleri ~/models altındaki GGUF dosyalarından listelenir. Sırası gelen llama.cpp modeli için MyGort llama-server'ı SSH ile kendisi başlatır; Ollama modeline geçilince durdurur ve belleği boşaltır."
+      actions={status}
+    >
+      {live && !live.ok && <Hint style={{ color: "var(--error)" }}>Bağlanamadı ({live.url}): {live.error ?? "bilinmeyen hata"}</Hint>}
+      <Field label="Sunucu adresi" hint="Örnek: http://192.168.1.172:8080. &quot;Kaydet&quot; ya da &quot;Modelleri Kaydet&quot; ile yazılır.">
+        <div style={{ display: "flex", gap: 8 }}>
+          <input
+            className="mg-mono"
+            value={draft}
+            placeholder="http://192.168.1.172:8080"
+            onChange={(e) => setDraft(e.target.value)}
+            style={{ flex: 1 }}
+            data-testid="llama-url"
+          />
+          <button type="button" disabled={trimmed === "" || trimmed === saved} onClick={() => save(trimmed)}>
+            Kaydet
+          </button>
+          <button
+            type="button"
+            onClick={() => void sendLlamaCommand({ kind: "list_llama_models", data: trimmed ? { url: trimmed } : undefined }).catch(() => undefined)}
+          >
+            ↻ Modelleri yenile
+          </button>
+        </div>
+      </Field>
+      {live?.ok && live.models.length > 0 && (
+        <Hint>
+          Modeller: {live.models.map((m) => m.name).join(", ")}. Faz modelleri, Modeller ve Çevirmen seçicilerinde "llama.cpp (Lokal)" grubunda seçilir.
+        </Hint>
+      )}
+      {live?.ok && live.models.length === 0 && <Hint>llama-server bağlı ama model bildirmedi.</Hint>}
+    </Section>
+  );
+}
+
 /** Faz bazlı seçimin bir satırı: Ollama ve Claude grupları; kayıtlı değer listelerde yoksa korunur. */
 function PhaseModelRow({
   row,
@@ -203,6 +332,8 @@ function PhaseModelRow({
   const inList =
     val === "" ||
     val.startsWith(OLLAMA_ID_PREFIX) ||
+    val.startsWith(SPLASH_ID_PREFIX) ||
+    val.startsWith(LLAMA_ID_PREFIX) ||
     claudeOnly.some((m) => m.id === val);
   return (
     <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 12, alignItems: "center" }}>
@@ -282,17 +413,38 @@ export function SplashOptGroup({ live, selected }: { live: OllamaModelsState | n
 
 /** Ümit 2026-12-20: yerel gruplar (Ollama ve Mac'te Splash); rol, katman ve plan seçicileri kullanır. */
 export function LocalOptGroups({ ollama, selected }: { ollama: OllamaModelsState | null | undefined; selected?: string }) {
+  const llama = useLlamaLink();
   return (
     <>
       <OllamaOptGroup live={ollama} selected={selected} />
       <SplashOptGroup live={ollama} selected={selected} />
+      <LlamaOptGroup live={llama.live} selected={selected} />
     </>
+  );
+}
+
+/** Seçicilerdeki llama.cpp grubu. Kayıtlı llama.cpp değeri listede yoksa "(listede görülmedi)" ile korunur. */
+export function LlamaOptGroup({ live, selected }: { live: LlamaModelsState | null | undefined; selected?: string }) {
+  const options = live && live.ok ? live.models.map((m) => ({ id: LLAMA_ID_PREFIX + m.name, label: m.name })) : [];
+  const sel = selected ?? "";
+  const showSaved = sel.startsWith(LLAMA_ID_PREFIX) && !options.some((m) => m.id === sel);
+  if (options.length === 0 && !showSaved) return null;
+  return (
+    <optgroup label="llama.cpp (Lokal)">
+      {options.map((m) => (
+        <option key={m.id} value={m.id} title={m.label}>
+          {m.label}
+        </option>
+      ))}
+      {showSaved && <option value={sel}>{sel.slice(LLAMA_ID_PREFIX.length)} (listede görülmedi)</option>}
+    </optgroup>
   );
 }
 
 export const DEFAULT_LOCAL_MODELS_UI_CONFIG: LocalModelsConfig = {
   n_ctx: 16384,
   unload_on_phase_change: true,
+  enabled: true,
 };
 
 export function useLocalModelsDraft(

@@ -75,6 +75,8 @@ export type OrchestratorEvent =
   | FeaturesValueEvent
   | OllamaUrlValueEvent
   | OllamaModelsEvent
+  | LlamaUrlValueEvent
+  | LlamaModelsEvent
   | LlmAdviceProgressEvent
   | OllamaRestartEvent
   | LlmAdviceResultEvent
@@ -201,6 +203,28 @@ export interface FeaturesValueEvent {
 export interface OllamaUrlValueEvent {
   kind: "ollama_url_value";
   data: { url: string };
+}
+
+/** llama.cpp adresi (tek kaynak: ayarlardaki `llama_url`). */
+export interface LlamaUrlValueEvent {
+  kind: "llama_url_value";
+  data: { url: string };
+}
+
+/** llama-server model listesi (son `list_llama_models` cevabı; orkestratördeki `LlamaModelsResult`). */
+export interface LlamaModelsEvent {
+  kind: "llama_models";
+  data: LlamaModelsState;
+}
+
+export interface LlamaModelsState {
+  url: string;
+  ok: boolean;
+  models: Array<{ name: string }>;
+  error?: string;
+  /** Sunucu kapalıyken diskteki GGUF'lar gösteriliyorsa durum metni (ör. "Hazır (otomatik başlar · 4 GGUF)"). */
+  status?: string;
+  serverRunning?: boolean;
 }
 
 /** Ollama model listesinin arayüzdeki durumu (son `list_ollama_models` cevabı). */
@@ -333,6 +357,8 @@ export type LocalContextOption = 8192 | 16384 | 32768 | 65536 | "auto";
 export interface LocalModelsConfig {
   n_ctx: LocalContextOption;
   unload_on_phase_change: boolean;
+  /** Ümit 2026-12-21: yerel modeller Aktif / Pasif. Yoksa Aktif. */
+  enabled?: boolean;
 }
 
 export type ModelUsingPhaseKey =
@@ -864,6 +890,9 @@ export type OrchestratorCommand =
   | { kind: "save_ollama_url"; data: { url: string } }
   | { kind: "list_ollama_models"; data: { url: string } }
   | { kind: "install_splash" }
+  | { kind: "read_llama_url" }
+  | { kind: "save_llama_url"; data: { url: string } }
+  | { kind: "list_llama_models"; data?: { url?: string } }
   | { kind: "run_llm_advisor" }
   | { kind: "apply_llm_advice"; data: { picks: AdvicePicks } }
   | { kind: "run_context_trim_doctor" }

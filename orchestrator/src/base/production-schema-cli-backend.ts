@@ -23,6 +23,7 @@ import { backendForRole, effortBaseForModel, isAutoMode, cliMissingRemedy, tierU
 import { emitChatMessage, emitClaudeStream, emitError } from "../ipc.js";
 import { log } from "../logger.js";
 import { isLocalModel } from "../local-models.js";
+import { cloudIfLocalPassive } from "../local-models-passive.js";
 import { buildReviseMessage, type ApprovalDecision } from "../revise-notes.js";
 import { withReadOnlyProject } from "../tool-policy.js";
 import {
@@ -239,7 +240,12 @@ export class ProductionSchemaCliBackend extends ProductionSchemaSharedCore imple
  */
 export function createProductionSchemaBackend(opts: ProductionRunOpts): ProductionBackend {
   // v15.11: main ajan yalnız İngilizce yazar (genel kural, CLI+SDK). Çevirmen hariç.
-  opts = { ...opts, systemPrompt: opts.systemPrompt + mainAgentLanguageRule(isTurkishMode(opts.config)) };
+  opts = {
+    ...opts,
+    // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
+    modelId: cloudIfLocalPassive(opts.modelId),
+    systemPrompt: opts.systemPrompt + mainAgentLanguageRule(isTurkishMode(opts.config)),
+  };
   if (isLocalModel(opts.modelId)) {
     log.info(opts.tag, "using local (Ollama) SDK production-schema backend", { modelId: opts.modelId });
     return new ProductionSchemaBaseController(opts);

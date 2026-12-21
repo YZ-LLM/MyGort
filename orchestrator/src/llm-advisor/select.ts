@@ -14,6 +14,7 @@
 import { MODEL_USING_PHASE_KEYS, type ModelUsingPhaseKey, type PhaseModels } from "../local-models.js";
 import { isOllamaModel, ollamaModelName, OLLAMA_MODEL_PREFIX } from "../ollama.js";
 import { isSplashModel, splashModelName } from "../splash.js";
+import { isLlamaModel, llamaModelName } from "../llama.js";
 import type { Candidate } from "./candidates.js";
 import { roleScore, sameModel, type RankingData } from "./ranking.js";
 
@@ -119,16 +120,16 @@ export const PHASE_OUTPUT_TOKENS_START: Readonly<Partial<Record<ModelUsingPhaseK
 /** Başlangıç hız düzeltme oranı (Ümit 2026-12-20: "%70 göster"); ölçüm olunca makinenin kendi oranı geçer. */
 export const START_SPEED_FACTOR = 0.7;
 
-/** Yerel kimlik: Ollama ya da (Mac'te) Splash. */
+/** Yerel kimlik: Ollama, (Mac'te) Splash ya da llama.cpp. */
 function isLocalId(id: string): boolean {
-  return isOllamaModel(id) || isSplashModel(id);
+  return isOllamaModel(id) || isSplashModel(id) || isLlamaModel(id);
 }
 
 /** SAF: model kimliğinden aile. Yerel: ad parçasının ilk kelimesi ("ollama:hf.co/unsloth/Qwen4-35B-A3B-GGUF:Q4_K_M" → "qwen").
  *  Kapalı: kimliğin kendisi (kapalı modellerde farklı model yeter). */
 export function familyOfId(id: string): string {
   if (!isLocalId(id)) return id;
-  const name = isSplashModel(id) ? splashModelName(id) : ollamaModelName(id);
+  const name = isLlamaModel(id) ? llamaModelName(id) : isSplashModel(id) ? splashModelName(id) : ollamaModelName(id);
   const last = (name.split("/").pop() ?? "").split(":")[0] ?? "";
   return (/^[a-z]+/i.exec(last)?.[0] ?? last).toLowerCase();
 }

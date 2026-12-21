@@ -183,6 +183,19 @@ fn write_state(owned: bool, ctx: u64) {
     }
 }
 
+/// Ümit 2026-12-21: ayarlardaki "Yerel modeller" Aktif / Pasif (`local_models.enabled`). Alan yoksa Aktif.
+pub fn local_models_enabled(text: &str) -> bool {
+    let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
+    v.get("local_models").and_then(|m| m.get("enabled")).and_then(|e| e.as_bool()).unwrap_or(true)
+}
+
+fn local_models_passive() -> bool {
+    std::env::var_os("HOME")
+        .and_then(|h| std::fs::read_to_string(PathBuf::from(h).join(".mygort").join("config.json")).ok())
+        .map(|t| !local_models_enabled(&t))
+        .unwrap_or(false)
+}
+
 fn read_settings() -> (String, u64) {
     std::env::var_os("HOME")
         .and_then(|h| std::fs::read_to_string(PathBuf::from(h).join(".mygort").join("config.json")).ok())
@@ -192,6 +205,11 @@ fn read_settings() -> (String, u64) {
 
 /// Ayarı okur, gerekiyorsa sunucuyu başlatır, durum dosyasını yazar. Başlatılmadıysa nedeni döner.
 fn start_now() -> Result<(), String> {
+    if local_models_passive() {
+        let m = "Yerel modeller Pasif (Ayarlar → Yerel modeller); Ollama başlatılmadı".to_string();
+        log_line(&m);
+        return Err(m);
+    }
     let (url, ctx) = read_settings();
     let (host, port) = ollama_host_port(&url).unwrap_or(("127.0.0.1".to_string(), 11434));
     let local = is_local_host(&host);
@@ -294,6 +312,14 @@ mod tests {
         );
         // "auto" ya da geçersiz bağlam → varsayılan
         assert_eq!(settings_from_json(r#"{"magnitude":{"n_ctx":"auto"}}"#).1, DEFAULT_CONTEXT);
+    }
+
+    #[test]
+    fn local_models_enabled_defaults_to_active() {
+        assert!(local_models_enabled("{}"));
+        assert!(local_models_enabled(r#"{"local_models":{"n_ctx":8192}}"#));
+        assert!(local_models_enabled(r#"{"local_models":{"enabled":true}}"#));
+        assert!(!local_models_enabled(r#"{"local_models":{"enabled":false}}"#));
     }
 
     #[test]

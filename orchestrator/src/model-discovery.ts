@@ -15,6 +15,7 @@ import { PURE_REASONING_DISALLOWED_TOOLS } from "./tool-policy.js";
 import { makeAnthropicClient } from "./claude-api.js";
 import { extractKindBlock } from "./cli-json.js";
 import { backendForRole, type MyGortConfig } from "./config.js";
+import { cloudIfLocalPassive } from "./local-models-passive.js";
 import { log } from "./logger.js";
 
 // GÜNLÜK CACHE (YZLLM: "her açılışta web-arama token yakmasın"). Modeller global (proje-bağımsız) → ~/.mygort'de.
@@ -118,7 +119,8 @@ export async function discoverModelsViaWeb(
     _lastDiscovered = cached;
     return cached;
   }
-  const modelId = config.selected_models.orchestrator ?? config.selected_models.main;
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıt değişmez).
+  const modelId = cloudIfLocalPassive(config.selected_models.orchestrator ?? config.selected_models.main);
   try {
     // BACKEND-AWARE (YZLLM: "API yok diye yapma"): cli → claude CLI WebSearch; api → SDK web_search server-tool.
     const text =

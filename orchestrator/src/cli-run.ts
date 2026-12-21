@@ -17,6 +17,7 @@ import {
 import type { PhaseId } from "./types.js";
 import { waitIfPaused } from "./pause.js";
 import { isLocalModel, runLocalSingleShot } from "./local-models.js";
+import { cloudIfLocalPassive } from "./local-models-passive.js";
 import {
   noteRateLimitEvent,
   noteCliRateLimitError,
@@ -241,7 +242,8 @@ export type CliCompletion = "result" | "close" | "idle" | "wall" | "spawn-error"
  */
 export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
   await waitIfPaused(); // Duraklat denetimi: yeni LLM çağrısı SINIRI (in-flight beklemez).
-  if (isLocalModel(opts.modelId)) return runLocalSingleShot(opts);
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
+  if (isLocalModel((opts = { ...opts, modelId: cloudIfLocalPassive(opts.modelId) }).modelId)) return runLocalSingleShot(opts);
   // v15.11 GÜVENLİK: spawn-öncesi sandbox kapısı (enforce + sandbox yok → çalıştırma).
   if (!guardSandboxOrWarn()) {
     return Promise.resolve({

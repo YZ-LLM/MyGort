@@ -26,6 +26,7 @@ import { backendForRole, isAutoMode, cliMissingRemedy, resolvePhaseModel } from 
 import { emitChatMessage, emitError } from "../ipc.js";
 import { log } from "../logger.js";
 import { isLocalModel } from "../local-models.js";
+import { cloudIfLocalPassive } from "../local-models-passive.js";
 
 export interface CodegenBackend {
   run(): Promise<CodegenOutcome>;
@@ -71,7 +72,8 @@ export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
   const writes = !opts.allowed_tool_names || opts.allowed_tool_names.some((t) => t === "Write" || t === "Edit");
   opts = {
     ...opts,
-    modelId: resolvePhaseModel(opts.config, opts.phaseId, opts.modelId),
+    // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
+    modelId: cloudIfLocalPassive(resolvePhaseModel(opts.config, opts.phaseId, opts.modelId)),
     systemPrompt:
       opts.systemPrompt +
       mainAgentLanguageRule(isTurkishMode(opts.config)) +

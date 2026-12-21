@@ -27,11 +27,14 @@ import {
   MODEL_USING_PHASE_KEYS,
   resolveLocalModelsConfig,
   setActiveLocalModelsConfig,
+  isPassiveLocalModel,
   type LocalModelsConfig,
   type ModelUsingPhaseKey,
   type PhaseModels,
 } from "./local-models.js";
+import { cloudIfLocalPassive } from "./local-models-passive.js";
 import { OLLAMA_DEFAULT_URL, setActiveOllamaUrl } from "./ollama.js";
+import { resolveLlamaUrl, setActiveLlamaUrl } from "./llama.js";
 
 export interface ClaudeCodeFlags {
   /**
@@ -355,6 +358,8 @@ export interface MyGortConfig {
   declined_model_upgrades: string[];
   /** Ollama sunucusunun adresi (sonunda `/` yok). */
   ollama_url: string;
+  /** llama.cpp (llama-server) adresi (sonunda `/` yok). */
+  llama_url: string;
   /** Yerel model (Ollama) ayarları: bağlam uzunluğu, faz geçişinde boşaltma. */
   local_models: LocalModelsConfig;
 }
@@ -413,6 +418,8 @@ export interface ConfigFile {
   declined_model_upgrades?: string[];
   /** Ollama sunucusunun adresi. */
   ollama_url?: string;
+  /** llama.cpp (llama-server) adresi (Ümit 2026-12-21). */
+  llama_url?: string;
   /** Eski kayıt (Faz 8 kod yazarı, kaldırıldı): yalnız `ollama_url` taşıması için okunur, ilk kayıtta silinir. */
   phase8_writer?: { ollama_url?: string };
   /** Yerel model (Ollama) ayarları. */
@@ -513,7 +520,9 @@ export function relevanceModelId(models: SelectedModels): string {
   // ZAMAN-KAYBI (YZLLM 2026-07-07): ilgi puanlaması bir sınıflandırma işi; ana modele (Opus) düşmesi Faz 1 önsözünde ~27s yakıyordu.
   // Prompt 214 (Ümit'in kararı: "düşük model kullanmasın mygort"): çevirmen alanı yedeği kaldırıldı — o alan bütün ayar dosyalarında
   // düşük sınıf modeli taşıyordu. Model artık iş tablosundan (classification → dengeli) çözülür.
-  return models.relevance ?? selectModelForTask("classification", models.model_tiers).modelId;
+  return models.relevance && !isPassiveLocalModel(models.relevance)
+    ? models.relevance
+    : selectModelForTask("classification", models.model_tiers).modelId;
 }
 
 /**
@@ -533,6 +542,7 @@ export function orchestratorApiKey(keys: ApiKeys): string {
  * config.model_tiers.strong'u (yoksa katalog default'u) çözer. Eski orchestrator/main override'ı artık kullanılmaz.
  */
 export function orchestratorModelId(models: SelectedModels): string {
+  // modelForTier yerel modeller Pasifken yerel katmanı bulut varsayılanına çevirir.
   return modelForTier("strong", models.model_tiers).id;
 }
 
@@ -699,9 +709,9 @@ const ROLE_TIER: Record<SubagentRole, WorkTier> = {
  */
 export function subagentModelId(models: SelectedModels, role: SubagentRole): string {
   const explicit = models.subagent_models?.[role];
-  if (explicit) return explicit;
+  if (explicit && !isPassiveLocalModel(explicit)) return explicit;
   const tierModel = models.model_tiers?.[ROLE_TIER[role]];
-  if (tierModel) return tierModel;
+  if (tierModel && !isPassiveLocalModel(tierModel)) return tierModel;
   // model_tiers ayarsız (legacy config) → iş-seviyesine göre KATALOG varsayılanı: balanced roller (ux/security/
   // data/hypothesis) Sonnet, strong roller (architect/synthesizer/verifier) Opus. Eski `models.main` fallback'i
   // TÜM rolleri Opus'a düşürüyordu (relevance-Opus ile AYNI sınıf bug; Faz 0 hipotez fan-out + Faz 5 tasarım paneli
@@ -759,7 +769,10 @@ export function resolvePhaseModel(
 ): string {
   const key = String(phaseId) as ModelUsingPhaseKey;
   const chosen = config.selected_models?.phase_models?.[key];
-  return typeof chosen === "string" && chosen.trim().length > 0 ? chosen.trim() : fallbackModelId;
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel faz seçimi yok sayılır (dosyada kalır): faz ayarı boşmuş gibi katman modeli,
+  // o da yerelse bulut varsayılanı.
+  if (typeof chosen === "string" && chosen.trim().length > 0 && !isPassiveLocalModel(chosen.trim())) return chosen.trim();
+  return cloudIfLocalPassive(fallbackModelId);
 }
 
 /** Prompt 214: `model_tiers` yalnız güçlü ve dengeli sınıfı taşır; eski dosyadaki `cheap` okunmaz ve kaydedilince düşer. */
@@ -894,6 +907,12 @@ export async function loadConfig(): Promise<MyGortConfig> {
       const url = resolveOllamaUrl(fileConfig);
       // Ollama adresinin tek kaynağı bu ayar; tek yuva yöneticisi ve Ollama istemcisi buradan okur.
       setActiveOllamaUrl(url);
+      return url;
+    })(),
+    llama_url: (() => {
+      const url = resolveLlamaUrl(fileConfig);
+      // llama.cpp adresinin tek kaynağı bu ayar; yerel istemci `llama:` modelleri için buradan okur.
+      setActiveLlamaUrl(url);
       return url;
     })(),
     local_models: (() => {
@@ -1159,6 +1178,23 @@ export async function persistOllamaUrl(url: string): Promise<string> {
   await fs.writeFile(configPath(), raw, { encoding: "utf-8", mode: 0o600 });
   setActiveOllamaUrl(clean);
   return clean;
+}
+
+/** llama.cpp (llama-server) adresini kaydeder (geçersizse görünür hata). Kaydedilen adresi döner. */
+export async function persistLlamaUrl(url: string): Promise<string> {
+  const clean = url.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\/\S+$/.test(clean)) throw new Error(`llama.cpp adresi http:// ya da https:// ile başlamalı: ${url}`);
+  await fs.mkdir(configDir(), { recursive: true, mode: 0o700 });
+  const existing = await loadConfigFile();
+  const raw = JSON.stringify({ ...existing, llama_url: clean }, null, 2) + "\n";
+  await fs.writeFile(configPath(), raw, { encoding: "utf-8", mode: 0o600 });
+  setActiveLlamaUrl(clean);
+  return clean;
+}
+
+/** Kayıtlı llama.cpp adresi. */
+export async function readLlamaUrl(): Promise<string> {
+  return resolveLlamaUrl(await loadConfigFile());
 }
 
 /** Kayıtlı Ollama adresi. */

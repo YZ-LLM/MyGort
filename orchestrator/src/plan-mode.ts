@@ -18,6 +18,7 @@ import { resolveLlmClient } from "./claude-api.js";
 import { extractKindBlock } from "./cli-json.js";
 import { runClaudeCli } from "./cli-run.js";
 import { backendForRole, effortBaseForModel, type MyGortConfig } from "./config.js";
+import { isPassiveLocalModel } from "./local-models.js";
 import { emitChatMessage, emitClaudeStream, withClaudeStreamBanner } from "./ipc.js";
 import { log } from "./logger.js";
 import {
@@ -46,7 +47,8 @@ export function resolvePlanModel(config: MyGortConfig): {
 } {
   const chosen = config.selected_models.plan_model;
   // Prompt 213: taban planı yazan modelden (sınıf eforu seçiliyse o, değilse genel efor).
-  if (chosen) {
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel plan modeli yerine bulut varsayılanı (kayıt değişmez).
+  if (chosen && !isPassiveLocalModel(chosen)) {
     return { modelId: chosen, effort: selectEffortForTask("design", effortBaseForModel(config, chosen)), source: "settings" };
   }
   const modelId = selectModelForTask("orchestration", config.selected_models.model_tiers).modelId;

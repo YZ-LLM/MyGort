@@ -16,6 +16,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
 import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient } from "./local-models.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
+import { cloudIfLocalPassive } from "./local-models-passive.js";
 import { log } from "./logger.js";
 import { modelCallLog } from "./agent-trace.js";
 import { osBlockedNextStep } from "./resume-decision.js";
@@ -265,6 +266,8 @@ export function resolveLlmClient(
   model: string,
   opts?: { timeoutMs?: number; maxRetries?: number; betas?: readonly string[] },
 ): { client: Anthropic; model: string } {
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
+  model = cloudIfLocalPassive(model);
   if (isLocalModel(model)) {
     const client = makeLocalAnthropicClient(model, config.local_models, {
       timeoutMs: opts?.timeoutMs,
@@ -757,6 +760,8 @@ export async function runTurn(
   opts: RunTurnOptions,
   onEvent: StreamHandler,
 ): Promise<TurnResult> {
+  // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
+  if (opts.model !== cloudIfLocalPassive(opts.model)) opts = { ...opts, model: cloudIfLocalPassive(opts.model) };
   if (isLocalModel(opts.model)) {
     return localModels.withModel(opts.model, config.local_models, () =>
       runTurnOnce(config, apiKey, opts, onEvent),

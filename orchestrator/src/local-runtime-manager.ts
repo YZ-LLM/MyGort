@@ -1,0 +1,484 @@
+// local-runtime-manager — yerel çalıştırıcı geçişi: Ollama ↔ llama.cpp (Ümit 2026-12-21: "sırası gelen modeli ve runtime'ını
+// çalıştırmalı; işi bitince sıradaki model aynı runtime'a sahip değilse modeli RAM'den temizlemeli ve runtime'ı kapatmalı").
+//
+// Her yerel model çağrısından hemen önce (local-models: makeLocalFetch / ensureLoaded / withModel) prepareLocalRuntime çalışır:
+//   - hedef ollama:<ad>: llama-server çalışıyorsa SSH ile durdurulur; Ollama'da başka model yüklüyse keep_alive: 0 ile boşaltılır.
+//   - hedef llama:<ad>: aynı modeli sunan llama-server varsa yeniden kullanılır; yoksa Ollama'daki modeller boşaltılır, farklı
+//     modeli sunan llama-server durdurulur ve istenen GGUF ile llama-server SSH ile arka planda başlatılıp /health 200 beklenir.
+// Geçişler tek sıralı kuyrukta (mutex) yürür: aynı anda gelen istekler (çevirmen + orkestratör) birbirine karışmaz.
+// SSH hedefi ~/.ssh/config'ten çözülür (remote-resources: sshTargetFor; 192.168.1.172 → linux-ev). llama_url bu bilgisayarı
+// gösteriyorsa komutlar yerelde koşar.
+
+import { execFile } from "node:child_process";
+import { promises as fs } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { log } from "./logger.js";
+import { getActiveLlamaUrl, isLlamaModel, llamaModelName, listLlamaModels, type LlamaModelsResult } from "./llama.js";
+import { getActiveOllamaUrl, isOllamaModel, ollamaLoadedModels, ollamaModelName, ollamaUnload, type FetchLike } from "./ollama.js";
+import { remoteOllamaHost, sshTargetFor } from "./llm-advisor/remote-resources.js";
+
+const execFileAsync = promisify(execFile);
+
+export const GIB = 1024 ** 3;
+/** Bu boyuta kadar olan model Vulkan derlemesiyle varsayılan (otomatik) katman dağılımıyla yüklenir. */
+export const LLAMA_FULL_OFFLOAD_MAX_BYTES = 19 * GIB;
+/** Bundan büyük model 30 GB RAM'e Vulkan ile sığmaz: CPU derlemesi ve kısa bağlam. */
+export const LLAMA_CPU_MIN_BYTES = 26 * GIB;
+export const LLAMA_PARTIAL_NGL = 18;
+export const LLAMA_MAX_CTX = 16384;
+export const LLAMA_BIG_CTX = 8192;
+export const LLAMA_START_TIMEOUT_MS = 180_000;
+export const LLAMA_LOG_PATH = "/tmp/mygort-llama-server.log";
+const CATALOG_TTL_MS = 30_000;
+
+// ───────────────────────────── GGUF kataloğu ─────────────────────────────
+
+export interface GgufEntry {
+  /** MyGort'taki llama:<ad> kimliğinin adı: üst klasör adı (~/models doğrudan altındaysa dosya kökü). */
+  id: string;
+  /** llama-server -m ile verilen yol (~/models'a göre ./...). */
+  path: string;
+  /** Tüm parçaların toplam boyutu (bayt). */
+  size: number;
+  folder: string;
+  stem: string;
+  /** Aynı klasördeki ple.gguf (~/models'a göre ./...): PLE tablosu modelin kendi dosyasında yoksa llama-server'a --ple ile verilir. */
+  ple?: string;
+}
+
+/** PLE tablosunu taşıyan yan dosyanın adı; model sayılmaz. */
+export const PLE_FILE = "ple.gguf";
+
+/** SAF: karşı makinede ~/models altındaki GGUF dosyalarını boyutlarıyla listeler (salt okuma). */
+export const GGUF_LIST_SCRIPT =
+  'cd "$HOME/models" 2>/dev/null && find -L . -type f -name "*.gguf" -exec stat -L -c "%s %n" {} + 2>/dev/null; true';
+
+const SPLIT_RE = /^(.*)-(\d{5})-of-(\d{5})$/;
+
+interface Listing {
+  size: number;
+  rel: string;
+}
+
+function listingOf(text: string): Listing[] {
+  const lines: Listing[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const m = /^\s*(\d+)\s+(\S.*\.gguf)\s*$/i.exec(raw);
+    if (m) lines.push({ size: Number(m[1]), rel: m[2]!.trim() });
+  }
+  return lines;
+}
+
+/** Çok parçalı dosyaların 2..N parçalarının boyutları (klasör/kök → bayt). */
+function laterPartSizes(lines: Listing[]): Map<string, number> {
+  const extra = new Map<string, number>();
+  for (const { size, rel } of lines) {
+    const parts = rel.replace(/^\.\//, "").split("/");
+    const split = SPLIT_RE.exec(parts[parts.length - 1]!.replace(/\.gguf$/i, ""));
+    if (!split || split[2] === "00001") continue;
+    const key = parts.slice(0, -1).concat(split[1]!).join("/");
+    extra.set(key, (extra.get(key) ?? 0) + size);
+  }
+  return extra;
+}
+
+function entryFor(l: Listing, extra: Map<string, number>): GgufEntry | null {
+  const parts = l.rel.replace(/^\.\//, "").split("/");
+  const file = parts[parts.length - 1]!;
+  const folder = parts.length > 1 ? parts[parts.length - 2]! : "";
+  if (file.toLowerCase() === PLE_FILE) return null; // yan dosya, model değil
+  let stem = file.replace(/\.gguf$/i, "");
+  let size = l.size;
+  const split = SPLIT_RE.exec(stem);
+  if (split) {
+    if (split[2] !== "00001") return null; // sonraki parçalar ayrı model değildir
+    stem = split[1]!;
+    size += extra.get(parts.slice(0, -1).concat(stem).join("/")) ?? 0;
+  }
+  return { id: folder || stem, path: "./" + parts.join("/"), size, folder, stem };
+}
+
+/** SAF: `stat -c "%s %n"` çıktısı → model listesi. Çok parçalı GGUF tek model olur (ilk parça yolu, toplam boyut). */
+export function parseGgufListing(text: string): GgufEntry[] {
+  const lines = listingOf(text);
+  const extra = laterPartSizes(lines);
+  const pleDirs = new Set(
+    lines.map((l) => l.rel.replace(/^\.\//, "").split("/")).filter((p) => p[p.length - 1]!.toLowerCase() === PLE_FILE).map((p) => p.slice(0, -1).join("/")),
+  );
+  const out: GgufEntry[] = [];
+  for (const l of lines) {
+    const e = entryFor(l, extra);
+    if (!e) continue;
+    const dir = e.path.replace(/^\.\//, "").split("/").slice(0, -1).join("/");
+    if (dir && pleDirs.has(dir)) e.ple = "./" + dir + "/" + PLE_FILE;
+    out.push(e);
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** SAF: karşılaştırma için ad: küçük harf, yalnız harf ve rakam (gemma-4-26b ↔ gemma4-26b). */
+export function normalizeModelKey(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+/** SAF: istenen adı katalogda bulur: önce birebir kimlik/klasör/kök, sonra normalize eşleşme. */
+export function findGguf(catalog: readonly GgufEntry[], name: string): GgufEntry | null {
+  const exact = catalog.find((e) => e.id === name || e.folder === name || e.stem === name);
+  if (exact) return exact;
+  const k = normalizeModelKey(name);
+  if (!k) return null;
+  return catalog.find((e) => [e.id, e.folder, e.stem].some((x) => normalizeModelKey(x) === k)) ?? null;
+}
+
+// ───────────────────────────── Başlatma planı ─────────────────────────────
+
+export interface LlamaLaunchPlan {
+  binary: "vk" | "cpu";
+  ctx: number;
+  ngl: number | null;
+}
+
+/**
+ * SAF: model boyutuna ve ayardaki bağlama göre llama-server başlatma seçimi.
+ * ≤19 GiB: Vulkan, otomatik katman; 19–26 GiB: Vulkan, -ngl 18; >26 GiB: CPU derlemesi, -ngl 0, bağlam ≤8192.
+ * Bağlam her durumda en çok 16384 (ayardaki 32768 + 16–24 GB model 20,8 GiB Vulkan belleğinde taşabilir).
+ */
+export function llamaLaunchPlan(sizeBytes: number, nCtx: unknown): LlamaLaunchPlan {
+  const want = typeof nCtx === "number" && nCtx > 0 ? nCtx : LLAMA_MAX_CTX;
+  if (sizeBytes > LLAMA_CPU_MIN_BYTES) return { binary: "cpu", ctx: Math.min(want, LLAMA_BIG_CTX), ngl: 0 };
+  if (sizeBytes > LLAMA_FULL_OFFLOAD_MAX_BYTES) return { binary: "vk", ctx: Math.min(want, LLAMA_MAX_CTX), ngl: LLAMA_PARTIAL_NGL };
+  return { binary: "vk", ctx: Math.min(want, LLAMA_MAX_CTX), ngl: null };
+}
+
+/** SAF: kabuk için tek tırnaklı güvenli metin. */
+export function shQuote(s: string): string {
+  return "'" + s.replace(/'/g, "'\\''") + "'";
+}
+
+/** SAF: llama-server'ı arka planda başlatan betik. */
+export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: number): string {
+  const vk = '"$HOME/llama.cpp/build-vk/bin/llama-server"';
+  const cpu = '"$HOME/llama.cpp/build/bin/llama-server"';
+  const pick =
+    plan.binary === "cpu"
+      ? "if [ -x " + cpu + " ]; then BIN=" + cpu + "; else BIN=" + vk + "; fi"
+      : "if [ -x " + vk + " ]; then BIN=" + vk + "; else BIN=" + cpu + "; fi";
+  const model = '"$HOME/models"/' + shQuote(entry.path.replace(/^\.\//, ""));
+  const ngl = plan.ngl === null ? "" : " -ngl " + plan.ngl;
+  // CPU planı: build/ derlemesi de Vulkan kütüphanesini yükler; -ngl 0 ağırlıkları işlemcide tutar ama okuma tamponlarını
+  // yine Vulkan'da ayırır ve 26 GiB üstü modelde "failed to allocate Vulkan0 buffer" ile çöker. -dev none Vulkan'ı tamamen kapatır.
+  const dev = plan.binary === "cpu" ? " -dev none" : "";
+  // Bazı ince ayar GGUF'larında (Qwen4 Fable distill) per_layer_token_embd yok; llama-server onu --ple ile verilen dosyadan okur.
+  const ple = entry.ple ? ' --ple "$HOME/models"/' + shQuote(entry.ple.replace(/^\.\//, "")) : "";
+  return [
+    pick,
+    '[ -x "$BIN" ] || { echo "llama-server bulunamadı" >&2; exit 3; }',
+    'nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
+      " -fa on --cache-type-k q8_0 --cache-type-v q8_0" + ngl + dev + " >" + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
+    'echo "started $! $BIN"',
+  ].join("\n");
+}
+
+/** SAF: llama-server süreçlerini durduran betik (önce TERM, ~5 sn sonra KILL). Köşeli harf kalıbı betiğin kendisini eşlemez. */
+export const LLAMA_STOP_SCRIPT = [
+  "pkill -TERM -f '[l]lama-server' 2>/dev/null || true",
+  "i=0; while pgrep -f '[l]lama-server' >/dev/null 2>&1 && [ $i -lt 10 ]; do sleep 0.5; i=$((i+1)); done",
+  "if pgrep -f '[l]lama-server' >/dev/null 2>&1; then pkill -KILL -f '[l]lama-server' 2>/dev/null || true; sleep 1; fi",
+  "pgrep -f '[l]lama-server' >/dev/null 2>&1 && echo running || echo stopped",
+].join("\n");
+
+export const LLAMA_ALIVE_SCRIPT = "pgrep -f '[l]lama-server' >/dev/null 2>&1 && echo running || echo stopped";
+export const LLAMA_LOG_TAIL_SCRIPT = "tail -n 15 " + LLAMA_LOG_PATH + " 2>/dev/null; true";
+
+// ───────────────────────────── Bağımlılıklar ─────────────────────────────
+
+export type CommandRunner = (target: string | null, script: string) => Promise<string>;
+
+export interface RuntimeDeps {
+  fetchImpl?: FetchLike;
+  /** target null ise komut bu bilgisayarda (bash) koşar. */
+  run?: CommandRunner;
+  llamaUrl?: string;
+  ollamaUrl?: string;
+  /** Yerel modeller Aktif mi (Pasifse hiçbir şey yapılmaz). */
+  enabled?: boolean;
+  nCtx?: unknown;
+  sshConfig?: string;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  startTimeoutMs?: number;
+}
+
+const defaultRun: CommandRunner = async (target, script) => {
+  const opts = { timeout: 30_000, maxBuffer: 1 << 20 };
+  if (target === null) return (await execFileAsync("bash", ["-c", script], opts)).stdout;
+  const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=accept-new", "--", target, script];
+  return (await execFileAsync("ssh", args, opts)).stdout;
+};
+
+interface Ctx {
+  f: FetchLike;
+  run: CommandRunner;
+  llamaUrl: string;
+  ollamaUrl: string;
+  nCtx: unknown;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+  startTimeoutMs: number;
+  target: string | null;
+}
+
+async function readSshConfig(): Promise<string> {
+  return fs.readFile(join(homedir(), ".ssh", "config"), "utf-8").catch(() => "");
+}
+
+async function makeCtx(deps: RuntimeDeps): Promise<Ctx> {
+  const llamaUrl = (deps.llamaUrl ?? getActiveLlamaUrl()).replace(/\/+$/, "");
+  const host = remoteOllamaHost(llamaUrl);
+  const sshConfig = deps.sshConfig ?? (host ? await readSshConfig() : "");
+  return {
+    f: deps.fetchImpl ?? fetch,
+    run: deps.run ?? defaultRun,
+    llamaUrl,
+    ollamaUrl: (deps.ollamaUrl ?? getActiveOllamaUrl()).replace(/\/+$/, ""),
+    nCtx: deps.nCtx,
+    sleep: deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
+    now: deps.now ?? Date.now,
+    startTimeoutMs: deps.startTimeoutMs ?? LLAMA_START_TIMEOUT_MS,
+    target: host ? sshTargetFor(host, sshConfig) : null,
+  };
+}
+
+async function remote(c: Ctx, script: string): Promise<string> {
+  try {
+    return await c.run(c.target, script);
+  } catch (e) {
+    const err = e as { stdout?: string; message?: string };
+    if (typeof err.stdout === "string" && err.stdout.trim()) return err.stdout;
+    throw new Error((c.target ? "SSH " + c.target : "yerel komut") + " başarısız: " + String(err.message ?? e).slice(0, 200));
+  }
+}
+
+// ───────────────────────────── Katalog önbelleği ─────────────────────────────
+
+const catalogCache = new Map<string, { at: number; entries: GgufEntry[] }>();
+
+export function clearGgufCatalogCache(): void {
+  catalogCache.clear();
+}
+
+/** ~/models altındaki GGUF modelleri (kısa süreli önbellek). Ulaşılamazsa boş liste. */
+export async function discoverGgufCatalog(deps: RuntimeDeps = {}, refresh = false): Promise<GgufEntry[]> {
+  const c = await makeCtx(deps);
+  const key = c.target ?? "local";
+  const hit = catalogCache.get(key);
+  if (!refresh && hit && c.now() - hit.at < CATALOG_TTL_MS) return hit.entries;
+  try {
+    const entries = parseGgufListing(await remote(c, GGUF_LIST_SCRIPT));
+    catalogCache.set(key, { at: c.now(), entries });
+    return entries;
+  } catch (e) {
+    log.debug("local-runtime", "gguf discovery failed", { target: key, error: String(e) });
+    return hit?.entries ?? [];
+  }
+}
+
+export interface LlamaCatalogResult extends LlamaModelsResult {
+  /** Sunucu kapalıyken diskteki modeller gösteriliyorsa durum metni. */
+  status?: string;
+  serverRunning?: boolean;
+}
+
+/**
+ * Model listesi: çalışan llama-server'ın bildirdiği modeller + ~/models altındaki GGUF'lar. Sunucu kapalı ama diskte model
+ * varsa ok: true ve "Hazır (otomatik başlar · N GGUF)" durumu döner.
+ */
+export async function listLlamaModelsWithCatalog(url: string, deps: RuntimeDeps = {}): Promise<LlamaCatalogResult> {
+  const live = await listLlamaModels(url, { fetchImpl: deps.fetchImpl });
+  if (!live.ok && /http:\/\/ ya da https/.test(live.error ?? "")) return live;
+  const catalog = await discoverGgufCatalog({ ...deps, llamaUrl: url }, true);
+  const names = live.ok ? live.models.map((m) => m.name) : [];
+  const models = names.map((name) => ({ name }));
+  for (const e of catalog) {
+    const dup = names.some((n) => n === e.id || findGguf([e], n) !== null);
+    if (!dup) models.push({ name: e.id });
+  }
+  if (live.ok) return { ...live, models, serverRunning: true };
+  if (catalog.length > 0) {
+    return { ok: true, url: live.url, models, serverRunning: false, status: "Hazır (otomatik başlar · " + catalog.length + " GGUF)" };
+  }
+  return live;
+}
+
+// ───────────────────────────── Durum sorguları ─────────────────────────────
+
+type LlamaState = { kind: "ready"; models: string[] } | { kind: "loading" } | { kind: "down" };
+
+async function llamaState(c: Ctx): Promise<LlamaState> {
+  try {
+    const res = await c.f(c.llamaUrl + "/v1/models", { signal: AbortSignal.timeout(3000) });
+    if (res.status === 503) return { kind: "loading" };
+    if (!res.ok) return { kind: "down" };
+    const body = (await res.json()) as { data?: Array<{ id?: unknown }>; models?: Array<{ name?: unknown }> };
+    const ids = [...(body.data ?? []).map((m) => m.id), ...(body.models ?? []).map((m) => m.name)];
+    return { kind: "ready", models: [...new Set(ids.filter((x): x is string => typeof x === "string"))] };
+  } catch {
+    return { kind: "down" };
+  }
+}
+
+async function healthOk(c: Ctx): Promise<"ok" | "loading" | "down"> {
+  try {
+    const res = await c.f(c.llamaUrl + "/health", { signal: AbortSignal.timeout(3000) });
+    if (res.ok) return "ok";
+    return res.status === 503 ? "loading" : "down";
+  } catch {
+    return "down";
+  }
+}
+
+async function ollamaLoaded(c: Ctx): Promise<string[]> {
+  const r = await ollamaLoadedModels(c.ollamaUrl, { fetchImpl: c.f });
+  return r.ok ? r.models.map((m) => m.name) : [];
+}
+
+function sameOllama(a: string, b: string): boolean {
+  const n = (s: string) => (s.includes(":") ? s : s + ":latest");
+  return a === b || n(a) === n(b);
+}
+
+/** Ollama'da yüklü modelleri (keep hariç) boşaltır ve /api/ps boşalana kadar bekler. */
+async function unloadOllama(c: Ctx, keep: string | null, waitMs: number): Promise<void> {
+  const victims = (await ollamaLoaded(c)).filter((m) => keep === null || !sameOllama(m, keep));
+  if (victims.length === 0) return;
+  for (const m of victims) {
+    const err = await ollamaUnload(c.ollamaUrl, m, { fetchImpl: c.f });
+    if (err) log.warn("local-runtime", "ollama unload failed", { model: m, error: err });
+    else log.info("local-runtime", "ollama model unloaded (keep_alive 0)", { model: m });
+  }
+  const until = c.now() + waitMs;
+  while (c.now() < until) {
+    const left = (await ollamaLoaded(c)).filter((m) => keep === null || !sameOllama(m, keep));
+    if (left.length === 0) return;
+    await c.sleep(500);
+  }
+}
+
+async function llamaProcessRunning(c: Ctx): Promise<boolean> {
+  try {
+    return (await remote(c, LLAMA_ALIVE_SCRIPT)).trim().endsWith("running");
+  } catch {
+    return false;
+  }
+}
+
+async function stopLlama(c: Ctx): Promise<void> {
+  const out = await remote(c, LLAMA_STOP_SCRIPT);
+  log.info("local-runtime", "llama-server stopped", { target: c.target ?? "local", result: out.trim().split(/\n/).pop() });
+  const until = c.now() + 5000;
+  while (c.now() < until && (await llamaState(c)).kind !== "down") await c.sleep(500);
+}
+
+// ───────────────────────────── Geçişler ─────────────────────────────
+
+async function prepareOllama(c: Ctx, modelId: string): Promise<void> {
+  const st = await llamaState(c);
+  if (st.kind !== "down" || (await llamaProcessRunning(c))) await stopLlama(c);
+  await unloadOllama(c, ollamaModelName(modelId), 5000);
+}
+
+function servesName(served: string[], wanted: string, entry: GgufEntry | null): boolean {
+  return served.some(
+    (s) => s === wanted || normalizeModelKey(s) === normalizeModelKey(wanted) || (entry !== null && findGguf([entry], s) !== null),
+  );
+}
+
+function llamaPort(url: string): number {
+  try {
+    const p = Number(new URL(url).port);
+    return p > 0 ? p : 8080;
+  } catch {
+    return 8080;
+  }
+}
+
+async function waitLlamaReady(c: Ctx, entry: GgufEntry): Promise<void> {
+  const until = c.now() + c.startTimeoutMs;
+  let misses = 0;
+  while (c.now() < until) {
+    const h = await healthOk(c);
+    if (h === "ok") return;
+    misses = h === "down" && !(await llamaProcessRunning(c)) ? misses + 1 : 0;
+    if (misses >= 3) {
+      const tail = await remote(c, LLAMA_LOG_TAIL_SCRIPT).catch(() => "");
+      throw new Error("llama-server " + entry.id + " yüklenirken kapandı. Günlük sonu: " + tail.trim().slice(-800));
+    }
+    await c.sleep(1000);
+  }
+  throw new Error("llama-server " + entry.id + " " + Math.round(c.startTimeoutMs / 1000) + " sn içinde hazır olmadı");
+}
+
+async function catalogFor(c: Ctx): Promise<GgufEntry[]> {
+  return discoverGgufCatalog({ run: c.run, llamaUrl: c.llamaUrl, fetchImpl: c.f, now: c.now });
+}
+
+async function prepareLlama(c: Ctx, modelId: string): Promise<void> {
+  const wanted = llamaModelName(modelId);
+  const st = await llamaState(c);
+  // Katalog önbellekten: çalışan sunucunun adı (--alias ya da yol) istenen adla klasör üzerinden eşleşebilir.
+  const entry = findGguf(await catalogFor(c), wanted);
+  if (st.kind === "ready" && servesName(st.models, wanted, entry)) return;
+  if (st.kind === "loading") {
+    // Yükleniyor: bizim başlattığımız ya da kullanıcının başlattığı sunucu. Hazır olunca adı denetlenir.
+    await waitLlamaReady(c, entry ?? { id: wanted, path: "", size: 0, folder: "", stem: wanted });
+    const after = await llamaState(c);
+    if (after.kind === "ready" && servesName(after.models, wanted, entry)) return;
+  }
+  await unloadOllama(c, null, 8000);
+  if (st.kind !== "down" || (await llamaProcessRunning(c))) await stopLlama(c);
+  if (!entry) throw new Error("llama.cpp modeli " + wanted + " için ~/models altında GGUF bulunamadı");
+  const plan = llamaLaunchPlan(entry.size, c.nCtx);
+  const out = await remote(c, llamaStartScript(entry, plan, llamaPort(c.llamaUrl)));
+  log.info("local-runtime", "llama-server starting", { model: entry.id, path: entry.path, plan, out: out.trim() });
+  await c.sleep(1000);
+  await waitLlamaReady(c, entry);
+  log.info("local-runtime", "llama-server ready", { model: entry.id });
+}
+
+let chain: Promise<unknown> = Promise.resolve();
+
+/** Sıralı kuyruk: geçişler üst üste binmez. */
+function serialized<T>(fn: () => Promise<T>): Promise<T> {
+  const run = chain.then(fn, fn);
+  chain = run.catch(() => undefined);
+  return run;
+}
+
+async function defaultEnabled(): Promise<boolean> {
+  const m = await import("./local-models.js");
+  return m.localModelsActive();
+}
+
+async function defaultNCtx(): Promise<unknown> {
+  const m = await import("./local-models.js");
+  return m.getActiveLocalModelsConfig().n_ctx;
+}
+
+/**
+ * Yerel model çağrısından önce çalıştırıcıyı hazırlar. Bulut modeli, Splash ya da Pasif yerel modellerde hiçbir şey yapmaz.
+ * Hata görünür biçimde fırlatılır (çağıran faz/ajan onu gösterir).
+ */
+export async function prepareLocalRuntime(modelId: string, deps: RuntimeDeps = {}): Promise<void> {
+  const ollama = isOllamaModel(modelId);
+  const llama = isLlamaModel(modelId);
+  if (!ollama && !llama) return;
+  const enabled = deps.enabled ?? (await defaultEnabled());
+  if (!enabled) return;
+  return serialized(async () => {
+    const c = await makeCtx({ ...deps, nCtx: deps.nCtx ?? (await defaultNCtx()) });
+    if (ollama) await prepareOllama(c, modelId);
+    else await prepareLlama(c, modelId);
+  });
+}

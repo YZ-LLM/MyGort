@@ -13,9 +13,9 @@ export const stepTitle = (p: Pick<LlmAdvicePhase, "phase" | "name">): string => 
 
 export const GB = 1073741824;
 export const gb = (b: number) => `${(b / GB).toFixed(1)} GB`;
-export const isLocal = (id: string) => id.startsWith("ollama:") || id.startsWith("splash:");
+export const isLocal = (id: string) => id.startsWith("ollama:") || id.startsWith("splash:") || id.startsWith("llama:");
 export const shortName = (id: string) =>
-  id.startsWith("splash:") ? `Splash · ${id.slice("splash:".length)}` : isLocal(id) ? id.slice("ollama:".length).replace(/^hf\.co\//, "") : id;
+  id.startsWith("llama:") ? `llama.cpp · ${id.slice("llama:".length)}` : id.startsWith("splash:") ? `Splash · ${id.slice("splash:".length)}` : isLocal(id) ? id.slice("ollama:".length).replace(/^hf\.co\//, "") : id;
 
 /** Kimlik → aile (taramadaki seçeneklerden; kapalı model için kimliğin kendisi). Kural arka uçtakiyle aynıdır. */
 export function familyMap(scan: LlmAdviceScan): Map<string, string> {

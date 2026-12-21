@@ -18,6 +18,7 @@ import {
   persistAgentBackends,
   persistFeatures,
   persistOllamaUrl,
+  persistLlamaUrl,
   persistSelectedModels,
   persistDeclinedModelUpgrade,
   readAgentBackends,
@@ -30,6 +31,7 @@ import {
   readLocalModelsConfig,
   migrateRefusedModelIds,
   readOllamaUrl,
+  readLlamaUrl,
   readSelectedModels,
   orchestratorModelId,
   resolvePhaseModel,
@@ -41,6 +43,8 @@ import {
 } from "./config.js";
 import { listOllamaModels } from "./ollama.js";
 import { installSplash, splashState } from "./splash.js";
+import { getActiveLlamaUrl } from "./llama.js";
+import { listLlamaModelsWithCatalog, type LlamaCatalogResult } from "./local-runtime-manager.js";
 import { isLocalModel, isRemovedMagnitudeId, localModels, type LocalModelsConfig, type PhaseModels } from "./local-models.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
@@ -4896,6 +4900,41 @@ async function handleSaveOllamaUrl(url: string): Promise<void> {
     log.error("orchestrator", "save_ollama_url failed", err);
     emitError("Ollama adresi kaydedilemedi", String(err));
   }
+}
+
+/** Ümit 2026-12-21: llama.cpp (llama-server) adresi (Ayarlar → Yerel modeller). */
+async function handleSaveLlamaUrl(url: string): Promise<void> {
+  try {
+    const saved = await persistLlamaUrl(url);
+    try {
+      runtime.config = await loadConfig();
+      applyConfigDerivedSettings(runtime.config);
+    } catch (err) {
+      log.warn("orchestrator", "config reload after save_llama_url failed", err);
+    }
+    emit("llama_url_value", { url: saved });
+    await emitLlamaModels(saved);
+  } catch (err) {
+    log.error("orchestrator", "save_llama_url failed", err);
+    emitError("llama.cpp adresi kaydedilemedi", String(err));
+  }
+}
+
+async function handleReadLlamaUrl(): Promise<void> {
+  try {
+    emit("llama_url_value", { url: await readLlamaUrl() });
+  } catch (err) {
+    log.warn("orchestrator", "read_llama_url failed", err);
+    emitError("llama.cpp adresi okunamadı", String(err));
+  }
+}
+
+/** llama-server model listesi ayrı olayla gider (`llama_models`); Ollama listesi ve Splash durumu değişmez. */
+async function emitLlamaModels(url: string): Promise<LlamaCatalogResult> {
+  // Çalışan sunucunun modelleri + SSH ile ~/models altındaki GGUF'lar (sunucu kapalıyken de seçilebilsin).
+  const res = await listLlamaModelsWithCatalog(url);
+  emit("llama_models", res);
+  return res;
 }
 
 async function handleReadOllamaUrl(): Promise<void> {
@@ -15060,6 +15099,16 @@ ipcRouter.register("read_ollama_url", async () => {
 });
 ipcRouter.register("save_ollama_url", async (data: unknown) => {
   await handleSaveOllamaUrl(String((data as { url?: unknown } | undefined)?.url ?? ""));
+});
+ipcRouter.register("read_llama_url", async () => {
+  await handleReadLlamaUrl();
+});
+ipcRouter.register("save_llama_url", async (data: unknown) => {
+  await handleSaveLlamaUrl(String((data as { url?: unknown } | undefined)?.url ?? ""));
+});
+ipcRouter.register("list_llama_models", async (data: unknown) => {
+  const raw = String((data as { url?: unknown } | undefined)?.url ?? "").trim().replace(/\/+$/, "");
+  await emitLlamaModels(raw || getActiveLlamaUrl());
 });
 ipcRouter.register("list_ollama_models", async (data: unknown) => {
   const url = String((data as { url?: unknown } | undefined)?.url ?? "").trim().replace(/\/+$/, "");

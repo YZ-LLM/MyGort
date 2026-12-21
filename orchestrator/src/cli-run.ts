@@ -162,7 +162,7 @@ export function bashCommandTrace(commands: readonly string[]): { commands: strin
 const DEFAULT_TIMEOUT_MS = 600_000; // 10 dk hiç çıktı yok → hung → öldür
 // WALL-CLOCK tavanı (YZLLM 2026-06-13): tek claude çağrısı en fazla bu kadar; olaylarla sıfırlanmaz.
 // idle-timer "sürekli akıtan ama bitmeyen" runaway'i kaçırıyordu (Faz 5 rung'ları 133 dk). 30 dk tavan.
-const WALL_CLOCK_MAX_MS = 1_800_000; // 30 dk
+export const WALL_CLOCK_MAX_MS = 1_800_000; // 30 dk
 
 /** Dışa açık: argv'nin araç politikası testle korunur (test/cli-tool-policy.test.ts). */
 export function buildCliRunArgs(opts: CliRunOpts, overlay: OverlayInjection | null): string[] {

@@ -10,7 +10,7 @@ import { Agent, fetch as undiciFetch } from "undici";
 
 import Anthropic from "@anthropic-ai/sdk";
 import { log } from "./logger.js";
-import type { CliRunOpts, CliRunResult } from "./cli-run.js";
+import { WALL_CLOCK_MAX_MS, type CliRunOpts, type CliRunResult } from "./cli-run.js";
 import {
   getActiveOllamaUrl,
   isOllamaModel,
@@ -370,13 +370,27 @@ export function localInputBudgetTokens(): number {
   return contextTokensOf(activeLocalModelsConfig) - LOCAL_OUTPUT_RESERVE_TOKENS;
 }
 
+/**
+ * SAF: tek çağrılık yerel isteğin toplam süre sınırı (ms). CLI yolunda `timeoutMs` SESSİZLİK sınırıdır ve `0` "sınırsız"
+ * demektir; toplam sınır `wallClockMs`'tir. Yerel yol eskiden `timeoutMs`'i doğrudan toplam süre sayıyordu: `0` gönderen
+ * çağrı (hata analizi, bağımsız mercek, EDD) 0 ms sınırla başladığı anda "Request timed out" ile düşüyordu. Canlı bulgu
+ * 2026-12-21 (todo): Faz 5'in kurulum hatası her denemede hata analizine gidemedi, iş üç denemeyi aynı hatayla bitirdi.
+ * Sıra: `wallClockMs` (>0) → pozitif `timeoutMs` (eski davranış) → `timeoutMs` 0 ise CLI'ın toplam tavanı → hiçbiri yoksa 5 dk.
+ */
+export function localSingleShotTimeoutMs(opts: { timeoutMs?: number; wallClockMs?: number }): number {
+  if (opts.wallClockMs !== undefined && opts.wallClockMs > 0) return opts.wallClockMs;
+  if (opts.timeoutMs !== undefined && opts.timeoutMs > 0) return opts.timeoutMs;
+  if (opts.timeoutMs === 0 || opts.wallClockMs === 0) return WALL_CLOCK_MAX_MS;
+  return 300_000;
+}
+
 export async function runLocalSingleShot(
   opts: CliRunOpts,
   rawCfg?: Partial<LocalModelsConfig> | null,
   manager: LocalSlotManager = localModels,
 ): Promise<CliRunResult> {
   const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
-  const timeoutMs = opts.timeoutMs ?? 300_000;
+  const timeoutMs = localSingleShotTimeoutMs(opts);
   try {
     return await manager.withModel(opts.modelId, cfg, async () => {
       const client = makeLocalAnthropicClient(opts.modelId, cfg, { timeoutMs, maxRetries: 0, manager });

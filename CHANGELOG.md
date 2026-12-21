@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **fix(yerel model): "süre sınırı yok" (0) yerel tek çağrıda 0 ms sayılmasın; hata analizi yerel modelde çalışsın.**
+  - Canlı bulgu (todo, üç deneme): Faz 5'in `npm install` hatası her denemede hata analizine gitti; analiz yerel modelde başladığı anda "Request timed out" ile düştü ("Hata analizi yapılamadı (claude hatası)"). Neden: hata analizi, bağımsız mercek ve EDD `timeoutMs: 0` gönderir; CLI yolunda bu "sessizlik sınırı yok" demektir, yerel yol ise onu toplam süre sayıyordu.
+  - Düzeltme: yeni saf `localSingleShotTimeoutMs` sırası: `wallClockMs` (>0), sonra pozitif `timeoutMs`, `0` ise CLI'ın 30 dk toplam tavanı (`WALL_CLOCK_MAX_MS`, artık dışa açık, tek kaynak), hiçbiri yoksa 5 dk.
+  - Kural 14: pozitif `timeoutMs` ve hiç sınır vermeyen çağrılar eskisi gibi; yalnız `0` gönderen çağrılar artık gerçekten çalışır. Kural 15: yeni mekanizma yok, var olan süre eşlemesi düzeltildi.
+  - Test ve `npm run check` koşulmadı; `tsc --noEmit` temiz, beş durum elle denendi.
+
 - **Temizlik: eski maddeler başlık ve ilk cümleye kısaltıldı.**
   - Kullanıcı kararı: CHANGELOG 1,2 MB'a şişmişti ve okunmuyordu. 21 Aralık'tan önceki her madde kalın başlığını ve ilk cümlesini (en çok yaklaşık 240 karakter) korur; alt maddeler (ayrıntı, doğrulama, kural notları) atıldı. Dosya yaklaşık 215 KB'a indi.
   - Bugünkü (21 Aralık) maddeler olduğu gibi kaldı. Eski tam metin git geçmişinde: `git show 0092496:CHANGELOG.md`.

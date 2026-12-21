@@ -337,6 +337,11 @@ td{padding:7px 12px;border-top:1px solid var(--line);vertical-align:top}
 tbody tr:nth-child(even){background:color-mix(in srgb,var(--card) 96%,var(--acc) 4%)}
 footer{margin-top:30px;color:var(--mute);font-size:.8rem;text-align:center}
 .hidden{display:none!important}
+.doc{display:block;padding:12px 4px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.doc:first-child{border-top:0}.doc:hover .dt{color:var(--acc)}
+.doc .dt{font-weight:650}.doc .dp{font:.75rem ui-monospace,monospace;color:var(--mute)}
+.doc .dl{color:var(--mute);font-size:.88rem;margin:.2em 0 .4em}.doc .meta{margin:0;justify-content:flex-start}
+.doc .md{font-size:.75rem;margin-left:8px}
 @media(max-width:560px){.panels{grid-template-columns:1fr}header.hero h1{font-size:1.5rem}}
 `;
 
@@ -350,10 +355,10 @@ q.oninput=()=>{const v=q.value.trim().toLowerCase();let n=0;
  cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);c.classList.toggle('hidden',!hit);if(hit)n++;if(v&&hit)c.open=true;});
  document.getElementById('none').classList.toggle('hidden',n>0);};
 if(location.hash){const t=document.querySelector(location.hash);let e=t;while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}
-document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{const t=document.querySelector(a.getAttribute('href'));if(t)t.open=true;}));
+document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{let e=document.querySelector(a.getAttribute('href'));while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}));
 `;
 
-function convert(mdPath) {
+function convert(mdPath, write = true) {
   const abs = path.resolve(ROOT, mdPath);
   const rel = path.relative(ROOT, abs);
   const text = fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n");
@@ -468,15 +473,84 @@ ${cardHtml.join("\n")}
 </html>
 `;
   const outPath = abs.replace(/\.md$/i, ".html");
-  fs.writeFileSync(outPath, html);
-  return { rel, out: path.relative(ROOT, outPath), cards: cards.length, bytes: html.length };
+  if (write) fs.writeFileSync(outPath, html);
+  const leadBlock = [...intro, ...cards.flatMap((c) => c.blocks)].find((b) => b.t === "p");
+  const lead = leadBlock ? plain(leadBlock.text).replace(/\s+/g, " ").slice(0, 170) : "";
+  return { rel, out: path.relative(ROOT, outPath), cards: cards.length, bytes: html.length, title, lang, words: totalWords, tables: totalTables, code: totalCode, topics: totalTopics, lead };
+}
+
+/** md.html: bütün HTML kopyalarına bağlantı veren dizin sayfası. Betik her koşulduğunda baştan üretilir (tek dosya modunda da). */
+function buildIndex(metas) {
+  const t = L.tr;
+  const groups = new Map();
+  metas.forEach((m, i) => {
+    const dir = path.dirname(m.rel);
+    const key = dir === "." ? "Kök" : dir;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ ...m, id: `d${i + 1}` });
+  });
+  const ordered = [...groups.entries()].sort((a, b) => (a[0] === "Kök" ? -1 : b[0] === "Kök" ? 1 : a[0].localeCompare(b[0])));
+  let docSeq = 0;
+  const cardHtml = ordered.map(([name, docs], gi) => {
+    const w = docs.reduce((n, d) => n + d.words, 0);
+    const rows = docs.map((d) => {
+      docSeq++;
+      const meta = [`<span class="pill">${d.words} kelime</span>`, `<span class="pill">${d.cards} bölüm</span>`];
+      if (d.topics) meta.push(`<span class="pill">${d.topics} konu</span>`);
+      if (d.tables) meta.push(`<span class="pill">${d.tables} tablo</span>`);
+      return `<a class="doc" id="${d.id}" href="${esc(encodeURI(d.out))}"><span class="dt">${esc(d.title)}</span> <span class="dp">${esc(d.out)}</span>` +
+        `${d.lead ? `<div class="dl">${esc(d.lead)}</div>` : ""}<div class="meta">${meta.join("")}</div></a>`;
+    }).join("");
+    return `<details class="card" id="g${gi + 1}"><summary><span>${esc(name)}</span><span class="meta"><span class="pill">${docs.length} belge</span><span class="pill">${w} kelime</span></span></summary><div class="cbody">${rows}</div></details>`;
+  });
+  const titleCount = new Map();
+  for (const m of metas) titleCount.set(m.title, (titleCount.get(m.title) ?? 0) + 1);
+  const label = (m) => (titleCount.get(m.title) > 1 || m.title === path.basename(m.rel, ".md") ? m.rel : m.title);
+  const top = metas.map((m, i) => ({ id: `d${i + 1}`, label: label(m), v: m.words })).sort((a, b) => b.v - a.v).slice(0, 20);
+  const panels = [
+    barChart("En uzun belgeler (kelime)", top, "kelime"),
+    donut("Klasöre göre belge sayısı", ordered.map(([label, docs]) => ({ label, v: docs.length })).sort((a, b) => b.v - a.v)),
+  ].filter(Boolean);
+  const totalWords = metas.reduce((n, m) => n + m.words, 0);
+  const chips = [[metas.length, "Belge"], [ordered.length, "Klasör"], [totalWords.toLocaleString("en-US"), t.words]];
+  return `<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MyGort belgeleri</title>
+<!-- ${esc(t.generated)} -->
+<style>${CSS}</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<h1>MyGort belgeleri</h1>
+<div class="src">Her <code>.md</code> dosyasının HTML kopyasına bağlantılar. Kaynak Markdown dosyaları yerinde durur.</div>
+<div class="chips">${chips.map(([n, l]) => `<div class="chip"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</div>
+</div></header>
+<main class="wrap">
+<div class="panels" aria-label="${t.overview}">${panels.join("")}</div>
+<div class="bar"><input id="q" type="search" placeholder="Belgelerde ara…"><button id="exp" type="button">${t.expand}</button><button id="col" type="button">${t.collapse}</button></div>
+<div id="none" class="hidden panel">${t.noMatch}</div>
+${cardHtml.join("\n")}
+<footer>${esc(t.generated)}</footer>
+</main>
+<script>${JS}</script>
+</body>
+</html>
+`;
 }
 
 const args = process.argv.slice(2);
-const files = args.length
-  ? args
-  : execFileSync("git", ["ls-files", "-z", "--", "*.md"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
+const all = execFileSync("git", ["ls-files", "-z", "--", "*.md"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
+const files = args.length ? args : all;
+const metaOf = new Map();
 for (const f of files) {
   const r = convert(f);
+  metaOf.set(path.relative(ROOT, path.resolve(ROOT, f)), r);
   console.log(`${r.rel} → ${r.out} (${r.cards} kart, ${(r.bytes / 1024).toFixed(0)} KB)`);
 }
+// Dizin her koşuda baştan üretilir: tek dosya modunda da öteki belgelerin bilgisi md'lerden yeniden okunur (yazmadan).
+const metas = all.map((f) => metaOf.get(f) ?? convert(f, false));
+fs.writeFileSync(path.join(ROOT, "md.html"), buildIndex(metas));
+console.log(`md.html (${metas.length} belge)`);

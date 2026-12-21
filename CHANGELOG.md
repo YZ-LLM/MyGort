@@ -1,5 +1,11 @@
 ## 2026-12-21
 
+- **Yeni: `md.html` dizin sayfası, bütün HTML kopyalarına bağlantı verir.**
+  - Kökteki `md.html`: 30 belge klasöre göre kartlarda (varsayılan kapalı), her belge için başlık, yol, ilk cümle, kelime, bölüm, konu ve tablo sayısı; üstte en uzun belgeler ve klasöre göre belge sayısı grafiği, arama kutusu.
+  - Dizin ayrı bir kaynaktan değil, `scripts/md2html.mjs` her koşulduğunda git'in izlediği md'lerden baştan üretilir (tek dosya modunda da); yani md eklenir, silinir ya da değişirse betiği koşmak dizini de günceller. CLAUDE.md 16. madde buna göre genişletildi.
+  - Kural 15: yeni modül yok; var olan `scripts/md2html.mjs` genişledi. Kural 14: belge sayfalarının içeriği değişmedi (yalnız ortak betikteki grafik tıklaması üst kartları da açacak şekilde düzeltildi, bu yüzden bütün `.html` dosyaları yeniden üretildi).
+  - Doğrulama: betik koşuldu, `md.html` tarayıcıda açıldı. Testler ve `npm run check` koşulmadı (kullanıcı kararı).
+
 - **Yeni: her `.md` dosyasının yanında aynı adla bir `.html` kopyası var.**
   - Kullanıcı kararı: md dosyaları kaynak olarak kalır, silinmez; 30 dosyanın her biri için yanına HTML kopyası üretilir (README, README.tr, CHANGELOG, CLAUDE, model istem şablonları, `müfettiş.md` dahil).
   - Sayfalar düz değil: üstte özet sayılar ve grafikler (bölüm boyutu, bölüm başına konu sayısı, konu türü dağılımı), her ana başlık kendi kartında, kartlar ve kartın içindeki konu başlıkları (kalın başlıklı maddeler, alt başlıklar) açılır kapanır ve varsayılan KAPALI; arama kutusu, "hepsini aç/kapat", açık/koyu tema.

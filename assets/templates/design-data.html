@@ -61,6 +61,11 @@ td{padding:7px 12px;border-top:1px solid var(--line);vertical-align:top}
 tbody tr:nth-child(even){background:color-mix(in srgb,var(--card) 96%,var(--acc) 4%)}
 footer{margin-top:30px;color:var(--mute);font-size:.8rem;text-align:center}
 .hidden{display:none!important}
+.doc{display:block;padding:12px 4px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.doc:first-child{border-top:0}.doc:hover .dt{color:var(--acc)}
+.doc .dt{font-weight:650}.doc .dp{font:.75rem ui-monospace,monospace;color:var(--mute)}
+.doc .dl{color:var(--mute);font-size:.88rem;margin:.2em 0 .4em}.doc .meta{margin:0;justify-content:flex-start}
+.doc .md{font-size:.75rem;margin-left:8px}
 @media(max-width:560px){.panels{grid-template-columns:1fr}header.hero h1{font-size:1.5rem}}
 </style>
 </head>
@@ -88,7 +93,7 @@ q.oninput=()=>{const v=q.value.trim().toLowerCase();let n=0;
  cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);c.classList.toggle('hidden',!hit);if(hit)n++;if(v&&hit)c.open=true;});
  document.getElementById('none').classList.toggle('hidden',n>0);};
 if(location.hash){const t=document.querySelector(location.hash);let e=t;while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}
-document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{const t=document.querySelector(a.getAttribute('href'));if(t)t.open=true;}));
+document.querySelectorAll('.panel a').forEach(a=>a.addEventListener('click',()=>{let e=document.querySelector(a.getAttribute('href'));while(e){if(e.tagName==='DETAILS')e.open=true;e=e.parentElement;}}));
 </script>
 </body>
 </html>

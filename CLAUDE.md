@@ -59,8 +59,9 @@ Yeni bir katı kural konuşulduğunda buraya ekle (tek doğruluk kaynağı budur
 
 16. **Her `.md` dosyasının yanında `.html` kopyası durur (2026-12-21, kullanıcı kararı).** Markdown dosyaları kaynaktır ve
     silinmez; HTML kopyası `node scripts/md2html.mjs` ile üretilir (kartlı, kapalı gelen açılır kapanır konular, grafikler).
-    Herhangi bir `.md` değiştiğinde AYNI değişiklikte betiği koş ve değişen `.html` dosyalarını da commit'le; HTML'e elle
-    dokunma. Betik belirlidir (zaman damgası yok): md değişmediyse HTML de değişmez. Tek dosya için `node scripts/md2html.mjs <dosya.md>`.
+    Herhangi bir `.md` değiştiğinde (ya da eklenip silindiğinde) AYNI değişiklikte betiği koş ve değişen `.html` dosyalarını da
+    commit'le; HTML'e elle dokunma. Betik kökteki `md.html` dizin sayfasını da (bütün HTML kopyalarına bağlantılar) her koşuda baştan
+    üretir; tek dosya modunda da. Betik belirlidir (zaman damgası yok): md değişmediyse HTML de değişmez. Tek dosya için `node scripts/md2html.mjs <dosya.md>`.
     <!-- loc: TR: Her md'nin yanında html kopyası durur; md kaynaktır. md değişince aynı değişiklikte betiği koş, html'i de commit'le. -->
 
 ## Geliştirme sonrası gate (DEĞİŞMEZ KURAL)

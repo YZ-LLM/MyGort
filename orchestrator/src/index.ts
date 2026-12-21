@@ -28,7 +28,7 @@ import {
   persistLocalModelsConfig,
   readFeatures,
   readLocalModelsConfig,
-  migrateRemovedMagnitudeIds,
+  migrateRefusedModelIds,
   readOllamaUrl,
   readSelectedModels,
   orchestratorModelId,
@@ -3390,12 +3390,20 @@ async function afterLlmAdvice(): Promise<void> {
 /** Config'i yüklemeyi dener, durumu UI'a yollar. */
 async function emitConfigStatus(): Promise<boolean> {
   try {
-    // Ümit 2026-12-20: Magnitude kaldırıldı; ayarlarda kalan Magnitude kimlikleri bir kez temizlenir ve görünür yazılır.
-    const droppedMagnitude = await migrateRemovedMagnitudeIds();
-    if (droppedMagnitude.length > 0) {
+    // Ümit 2026-12-20: Magnitude kaldırıldı; 2026-12-21: 4 bitin altındaki kuantlar yasak. Ayarlarda kalanlar temizlenir ve görünür yazılır.
+    const droppedModels = await migrateRefusedModelIds();
+    const magnitude = droppedModels.filter((d) => d.reason === "magnitude").map((d) => d.field);
+    const lowBit = droppedModels.filter((d) => d.reason === "low-bit");
+    if (magnitude.length > 0) {
       emitChatMessage(
         "system",
-        `ℹ️ Magnitude kaldırıldı; Magnitude modeli seçili şu alanlar boşaltıldı (katman ya da ana model geçerli): ${droppedMagnitude.join(", ")}. Ollama modeli için Ayarlar → LLM önerisi.`,
+        `ℹ️ Magnitude kaldırıldı; Magnitude modeli seçili şu alanlar boşaltıldı (katman ya da ana model geçerli): ${magnitude.join(", ")}. Ollama modeli için Ayarlar → LLM önerisi.`,
+      );
+    }
+    if (lowBit.length > 0) {
+      emitChatMessage(
+        "system",
+        `ℹ️ 4 bitin altındaki modeller kalite için yasak; şu alanlar boşaltıldı (katman ya da ana model geçerli): ${lowBit.map((d) => `${d.field} (${d.id})`).join(", ")}.`,
       );
     }
     runtime.config = await loadConfig();

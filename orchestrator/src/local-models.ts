@@ -21,7 +21,7 @@ import {
   ollamaUnload,
   type OllamaLoadedList,
 } from "./ollama.js";
-import { defaultSplashOps, isSplashModel, splashModelName, type SplashOps } from "./splash.js";
+import { defaultSplashOps, isBelowMinQuantBits, isSplashModel, splashModelName, type SplashOps } from "./splash.js";
 
 export const LOCAL_DEFAULT_N_CTX = 16384;
 export const LOCAL_VALID_N_CTX = [8192, 16384, 32768, 65536, "auto"] as const;
@@ -66,6 +66,13 @@ export function contextTokensOf(cfg: LocalModelsConfig): number {
 /** Eski Magnitude kimliği (`hf:` / `local:`): Magnitude kaldırıldığı için artık çalıştırılamaz. */
 export function isRemovedMagnitudeId(modelId: string | undefined | null): boolean {
   return typeof modelId === "string" && (modelId.startsWith("hf:") || modelId.startsWith("local:"));
+}
+
+/** Ayardan atılacak kimliğin nedeni: kaldırılmış Magnitude kimliği ya da 4 bitin altındaki kuant; geçerliyse null. */
+export function refusedModelReason(modelId: string | undefined | null): "magnitude" | "low-bit" | null {
+  if (isRemovedMagnitudeId(modelId)) return "magnitude";
+  if (isBelowMinQuantBits(modelId)) return "low-bit";
+  return null;
 }
 
 /** Yerel model mi: yerel SDK yolu ve tek yuva yöneticisi bunu kullanır. Yerel ortam Ollama ve (Mac'te) Splash. */

@@ -26,6 +26,25 @@ export const SPLASH_PORT = 8473;
 /** İlk başlatma modeli ve taslağını indirir (Qwen4 IQ4_XS ~30 GB): hazır olana kadar en çok bu kadar beklenir. */
 export const SPLASH_READY_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 
+/** Ümit 2026-12-21: kalite için 4 bitin altındaki kuantlar yasak ("2 bitlik modeller yasaklanmalı"; "4 bitin altına inmeyelim"). */
+export const MIN_QUANT_BITS = 4;
+
+/**
+ * SAF: model kimliğinin ya da dosya adının etiketinden kuant bit sayısı (`UD-Q2_K_XL` → 2, `IQ4_XS` → 4, `Q8_0` → 8,
+ * `TQ1_0` → 1); etikette kuant yoksa (ör. `qwen3:8b`, `MXFP4`, `BF16`) null. Ollama, Splash ve Hugging Face adları aynı yazımı kullanır.
+ */
+export function quantBitsOf(modelId: string | undefined | null): number | null {
+  if (typeof modelId !== "string") return null;
+  const m = /(?:^|[:/._-])(?:UD-)?(?:IQ|TQ|Q)(\d)(?:_|$)/i.exec(modelId.split("/").pop() ?? modelId);
+  return m ? Number(m[1]) : null;
+}
+
+/** SAF: kuantı 4 bitin altında mı (bilinmeyen kuant yasak sayılmaz). */
+export function isBelowMinQuantBits(modelId: string | undefined | null): boolean {
+  const bits = quantBitsOf(modelId);
+  return bits !== null && bits < MIN_QUANT_BITS;
+}
+
 export function isSplashModel(modelId: string | undefined | null): boolean {
   return typeof modelId === "string" && modelId.startsWith(SPLASH_MODEL_PREFIX) && modelId.length > SPLASH_MODEL_PREFIX.length;
 }
@@ -62,6 +81,7 @@ export function parseSuggestedModels(tsv: string): SplashModelOption[] {
     if (!line.trim() || line.startsWith("#")) continue;
     const [model, name, mem, size, about] = line.split("\t");
     if (!model || !name) continue;
+    if (isBelowMinQuantBits(model)) continue; // 4 bitin altı seçenek olarak hiç sunulmaz
     const num = (s: string | undefined) => (s && /^\d+(\.\d+)?$/.test(s.trim()) ? Number(s) : null);
     out.push({ id: SPLASH_MODEL_PREFIX + model, model, label: name, minMemoryGb: num(mem), downloadGb: num(size), about: (about ?? "").trim() });
   }

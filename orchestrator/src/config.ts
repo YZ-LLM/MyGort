@@ -23,6 +23,7 @@ import { modelForTier, selectModelForTask, type WorkTier } from "./model-catalog
 import {
   DEFAULT_LOCAL_MODELS_CONFIG,
   isRemovedMagnitudeId,
+  refusedModelReason,
   MODEL_USING_PHASE_KEYS,
   resolveLocalModelsConfig,
   setActiveLocalModelsConfig,
@@ -924,47 +925,50 @@ export async function persistLocalModelsConfig(patchCfg: Partial<LocalModelsConf
   return merged;
 }
 
+export interface DroppedModel {
+  field: string;
+  id: string;
+  reason: "magnitude" | "low-bit";
+}
+
 /**
- * SAF: seçili modellerden kaldırılan Magnitude kimliklerini (`hf:` / `local:`) atar; atılan alanları döndürür.
- * Magnitude 2026-12-20'de kaldırıldı: bu kimlikler artık çalıştırılamaz, alan boşalınca katman ya da ana model geçerli olur.
+ * SAF: seçili modellerden kullanılamayan kimlikleri atar; atılan alanları nedenleriyle döndürür. Alan boşalınca katman ya da
+ * ana model geçerli olur. Nedenler: kaldırılan Magnitude kimlikleri (`hf:` / `local:`, 2026-12-20) ve 4 bitin altındaki
+ * kuantlar (Ümit 2026-12-21, kalite için yasak). Ana model (`main`) atılmaz: yerine geçecek bir şey yok, görünür uyarı çağıranda.
  */
-export function withoutRemovedMagnitudeIds(sel: Partial<SelectedModels>): { sel: Partial<SelectedModels>; dropped: string[] } {
+export function withoutRefusedModelIds(sel: Partial<SelectedModels>): { sel: Partial<SelectedModels>; dropped: DroppedModel[] } {
   const out: Partial<SelectedModels> = { ...sel };
-  const dropped: string[] = [];
+  const dropped: DroppedModel[] = [];
+  const check = (field: string, id: string | undefined): boolean => {
+    const reason = refusedModelReason(id);
+    if (reason) dropped.push({ field, id: id!, reason });
+    return reason !== null;
+  };
   for (const k of ["translator", "relevance", "orchestrator", "plan_model"] as const) {
-    if (isRemovedMagnitudeId(out[k])) {
-      dropped.push(k);
-      delete out[k];
-    }
+    if (check(k, out[k])) delete out[k];
   }
   if (out.model_tiers) {
     const tiers = { ...out.model_tiers };
     for (const t of Object.keys(tiers) as Array<keyof typeof tiers>) {
-      if (isRemovedMagnitudeId(tiers[t])) {
-        dropped.push(`tier_${String(t)}`);
-        delete tiers[t];
-      }
+      if (check(`tier_${String(t)}`, tiers[t])) delete tiers[t];
     }
     out.model_tiers = tiers;
   }
   if (out.phase_models) {
     const pm: PhaseModels = { ...out.phase_models };
     for (const k of Object.keys(pm) as ModelUsingPhaseKey[]) {
-      if (isRemovedMagnitudeId(pm[k])) {
-        dropped.push(`phase_${k}`);
-        delete pm[k];
-      }
+      if (check(`phase_${k}`, pm[k])) delete pm[k];
     }
     out.phase_models = pm;
   }
   return { sel: out, dropped };
 }
 
-/** I/O: ayar dosyasındaki kaldırılmış Magnitude kimliklerini bir kez temizler; atılan alanları döndürür (çağıran görünür yazar). */
-export async function migrateRemovedMagnitudeIds(): Promise<string[]> {
+/** I/O: ayar dosyasındaki kullanılamayan model kimliklerini temizler; atılan alanları döndürür (çağıran görünür yazar). */
+export async function migrateRefusedModelIds(): Promise<DroppedModel[]> {
   const existing = await loadConfigFile();
   if (!existing.selected_models) return [];
-  const { sel, dropped } = withoutRemovedMagnitudeIds(existing.selected_models);
+  const { sel, dropped } = withoutRefusedModelIds(existing.selected_models);
   if (dropped.length === 0) return [];
   const next: ConfigFile = { ...existing, selected_models: sel };
   await fs.writeFile(configPath(), JSON.stringify(next, null, 2) + "\n", { encoding: "utf-8", mode: 0o600 });

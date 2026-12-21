@@ -173,13 +173,16 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
   // CPU planı: build/ derlemesi de Vulkan kütüphanesini yükler; -ngl 0 ağırlıkları işlemcide tutar ama okuma tamponlarını
   // yine Vulkan'da ayırır ve belleğe sığmayan modelde "failed to allocate Vulkan0 buffer" ile çöker. -dev none Vulkan'ı tamamen kapatır.
   const dev = plan.binary === "cpu" ? " -dev none" : "";
+  // Vulkan planı: tümleşik ekran kartı yüzünden varsayılan yükleme mmap kullanmaz ve katman başına tabloyu (Qwen4'te 11 GB) da
+  // belleğe kopyalar. mmap + lazy ile tablo diskte kalır, satırları gerektikçe okunur.
+  const load = plan.binary === "vk" ? " -lm mmap -lzm on" : "";
   // Bazı ince ayar GGUF'larında (Qwen4 Fable distill) per_layer_token_embd yok; llama-server onu --ple ile verilen dosyadan okur.
   const ple = entry.ple ? ' --ple "$HOME/models"/' + shQuote(entry.ple.replace(/^\.\//, "")) : "";
   return [
     pick,
     '[ -x "$BIN" ] || { echo "llama-server bulunamadı" >&2; exit 3; }',
     "GGML_OP_OFFLOAD_MIN_BATCH=" + LLAMA_OFFLOAD_MIN_BATCH + ' nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
-      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + dev + " >" + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
+      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + " >" + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
     'echo "started $! $BIN"',
   ].join("\n");
 }

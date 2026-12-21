@@ -1,5 +1,11 @@
 ## 2026-12-22
 
+- **perf(yerel model): katman başına büyük tablo diskte kalır; Qwen4 40 yerine 18 saniyede açılır.**
+  - Neden: tümleşik ekran kartında llama-server varsayılan olarak bütün dosyayı belleğe kopyalıyordu; Qwen4 açıkken 1 GB'tan az yer kalıyor ve yaklaşık 3 GB takasa taşıyordu.
+  - Vulkan planının komutuna `-lm mmap -lzm on` eklendi. Ölçüm (linux-ev, Qwen4, 35 watt sınırı): açılış 40 → 18 sn, yazma 14,9 → 14,7 token/sn, 4,5 bin tokenlik istem okuma 101 → 99 token/sn; üç cevap harfi harfine aynı.
+  - Kural 14: yalnız işlemci planı (Qwen3-Coder-Next) aynı komutla başlar. Kural 15: yeni mekanizma yok, var olan başlatma komutuna iki bayrak eklendi.
+  - Test ve `npm run check` koşulmadı; `tsc --noEmit` temiz. Ayar yalnız Qwen4 ile denendi; Fable, Gemma 4 ve Xing4.0 bu bayraklarla açılmadı.
+
 - **perf(yerel model): llama-server ağırlıkları işlemcide tutar, uzun istemi ekran kartında okur; Fable'ın yazma hızı 8,8'den 15,9 token/sn'ye çıktı.**
   - Ölçüm (linux-ev, MyGort'un ürettiği başlatma komutuyla): eski plan Fable'da 18 katmanı Vulkan'a koyuyordu, yazma 8,8 token/sn. Yeni plan 6931 tokenlik istemde 79,6 okuma ve 15,9 yazma verdi.
   - `llamaLaunchPlan`: her modelde `-ngl 0 -t 6 -ub 2048` ve `GGML_OP_OFFLOAD_MIN_BATCH=256`. "Yalnız işlemci" sınırı 26 GiB'tan 32 GiB'a çıktı: Qwen4 (29,8 GiB) artık Vulkan ile okur ve bağlamı 8192 yerine 16384 olur. Qwen3-Coder-Next (35,8 GiB) yalnız işlemcide kalır.

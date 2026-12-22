@@ -109,11 +109,11 @@ describe("düşman testi ajanına MyGort'in test komutu verilir; proje dışınd
   });
   it("kablolama ve davranış regresyonu: aynı komut ajana ve takım sonrası koşuya gider; düzeltme geçişinde koşmaz", () => {
     const p8 = readFileSync(new URL("../src/phase-8.ts", import.meta.url), "utf-8");
-    expect(p8).toContain("const adv = await runAdversarialTester(this.state, this.config, suiteCmd).catch(");
+    expect(p8).toContain("const adv = await runAdversarialTester(this.state, this.config, suiteCmd, (agent) => { this.base = agent; }).catch(");
     expect(p8).toContain("if (adv.ran) await this.checkSuiteAfterAdversarial(suiteCmd, adv, filesBefore);");
     expect(p8).toContain('await this.recordProbeTrace("adversarial-test-not-run", "duzeltme gecisi (yalniz ana Faz 8 gecisinde kosar)");');
     const at = codeText(readFileSync(new URL("../src/adversarial-test.ts", import.meta.url), "utf-8"));
-    expect(at).toContain("userMessage: adversarialUserMessage(spec, suiteCmd, changed),");
+    expect(at).toContain("const userMessage = adversarialUserMessage(spec, suiteCmd, changed);");
     // Hüküm ayrıştırma aynen.
     expect(parseAdversarialVerdict('done {"broke":false,"failures":[]}')).toEqual({ broke: false, failures: [] });
   });
@@ -174,7 +174,7 @@ describe("düşman testi ajanına bu istekte değişen dosyalar verilir (prompt 
   it("kablolama: liste workChangedFiles'tan; HEAD yolunda ya da hatada liste yok", () => {
     const at = codeText(readFileSync(new URL("../src/adversarial-test.ts", import.meta.url), "utf-8"));
     expect(at).toContain("const changed = await adversarialChangedFiles(state);");
-    expect(at).toContain("systemPrompt: adversarialSystemPrompt(changed !== undefined),");
+    expect(at).toContain("const systemPrompt = adversarialSystemPrompt(changed !== undefined);");
     expect(at).toContain('if (resolveWorkBase(state).kind === "head") return undefined; const w = await workChangedFiles(state); if (w.base.kind === "head") return undefined;');
     expect(at).toContain("const existing = w.files.filter((f) => existsSync(join(state.project_root, f)));");
   });

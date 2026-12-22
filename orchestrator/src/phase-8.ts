@@ -5025,7 +5025,7 @@ export class Phase8Controller {
       const filesBefore = await listProjectFilesStrict(this.state.project_root);
       // Prompt 221: çağrı sırasında projede beliren test dosyaları (karalama temizliğinin ölçüsü) yazma araçlarının listesine eklenir
       // (`withFileStateTests`); `.mygort` okuyan dosya ayıklaması ve kırmızı test kaydı kabukla yazılan testi de görür.
-      const adv = await runAdversarialTester(this.state, this.config, suiteCmd).catch((e: unknown): AdversarialResult => {
+      const adv = await runAdversarialTester(this.state, this.config, suiteCmd, (agent) => { this.base = agent; }).catch((e: unknown): AdversarialResult => {
         log.warn("phase-8", "adversarial tester failed", e);
         return { ran: false, note: `hata: ${String(e).slice(0, 120)}` };
       }).then((r) => this.withFileStateTests(r, filesBefore));
@@ -5045,7 +5045,7 @@ export class Phase8Controller {
       if (adv.ran) await this.checkSuiteAfterAdversarial(suiteCmd, adv, filesBefore);
       if (!adv.ran) {
         // audit event YAZILMAZ (yukarıdaki !checked ile aynı gerekçe: tdd-green sonrası phase-8 tanı-event'i gate'i kırar).
-        // Görünürlük chat mesajıyla (KATI#4). API-modda adversarial CLI gerektirir → ran:false yaygın; sessiz kalmasın.
+        // Görünürlük chat mesajıyla (KATI#4). API-modda bulut modeli CLI gerektirir → ran:false yaygın; sessiz kalmasın.
         emitChatMessage(
           "system",
           `ℹ️ Bağımsız düşman testi KOŞMADI (${adv.note}) — kod bağımsız bir kırma denemesiyle bu koşuda doğrulanmadı.`,

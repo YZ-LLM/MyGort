@@ -153,8 +153,7 @@ describe("kablolama: kanıtla kapanış (prompt 189 A2)", () => {
 
   it("düşman testi ajanının Write/Edit yolları toplanır (çıktı ayrıştırılmaz)", () => {
     expect(adv).toContain(
-      'if (tu.name === "Write" || tu.name === "Edit") { const f = (tu.input as { file_path?: unknown } | undefined)?.file_path; ' +
-        'if (typeof f === "string") writtenFiles.push(f); }',
+      'if ((name === "Write" || name === "Edit") && typeof file === "string") writtenFiles.push(file);',
     );
     expect(adv).toContain('return { ran: true, broke: true, failures: v.failures, note: "AC ihlali bulundu", bashCommands, writtenFiles, ...t };');
     expect(adv).toContain('return { ran: true, broke: false, note: "dayandı", bashCommands, writtenFiles, ...t };');

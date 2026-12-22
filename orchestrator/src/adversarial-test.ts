@@ -20,6 +20,14 @@ import { PLAIN_TEXT_MATCH_RULE } from "./playwright-setup.js";
 import type { MyGortConfig } from "./config.js";
 import { selectModelForTask } from "./model-catalog.js";
 import type { State } from "./types.js";
+import type { CodegenBackend } from "./codegen/backend.js";
+import { CodegenBaseController } from "./base/codegen-controller.js";
+import type { ToolDef } from "./claude-api.js";
+import { clearHistory } from "./history.js";
+import { isLocalModel } from "./local-models.js";
+import { cloudIfLocalPassive } from "./local-models-passive.js";
+import { LOCAL_MODEL_BUDGET_FACTOR } from "./phase-budget.js";
+import { TOOLS_CODEGEN } from "./tool-handlers.js";
 
 export interface AdversarialResult {
   ran: boolean;
@@ -271,14 +279,74 @@ export function adversarialUserMessage(
   return `SPEC (acceptance criteria to attack):\n${spec.slice(0, 12000)}${cmd}${files}\n\nWrite + run adversarial tests now; then emit the JSON verdict.`;
 }
 
+/** Yerel modelin toplam süresi: buluttaki 15 dakikanın, faz bütçesindeki yerel model katı kadarı. */
+const LOCAL_WALL_CLOCK_MS = 900_000 * LOCAL_MODEL_BUDGET_FACTOR;
+
 /**
- * Bağımsız düşman-test yazarı koş. backend=cli → claude (Read/Write/Edit/Bash, sandbox'lı). Spec yoksa/üretemezse
+ * Yerel model `claude` ile araç kullanamaz; Faz 8'in kod yazarıyla aynı araçlı döngüde (`CodegenBaseController`) koşar.
+ * Döngü doğrudan kurulur: `createCodegenBackend` Faz 8'in seçili modelini, yani kodu YAZAN modeli koyardı. İstekte değişen
+ * üretim dosyaları dosya araçlarına kapalıdır. Konuşma geçmişi Faz 8 ile ortak dosyadadır; önce ve sonra temizlenir.
+ */
+async function runLocalTester(p: {
+  state: State;
+  config: MyGortConfig;
+  modelId: string;
+  systemPrompt: string;
+  userMessage: string;
+  prod: string[];
+  observe: (name: string, input: Record<string, unknown>) => void;
+  onAgent?: (agent: CodegenBackend) => void;
+}): Promise<{ ok: boolean; text: string; error?: string }> {
+  const root = p.state.project_root;
+  let text = "";
+  let timedOut = false;
+  await clearHistory(root, 8);
+  const agent = new CodegenBaseController({
+    tag: "adversarial-test",
+    phaseId: 8,
+    state: p.state,
+    config: p.config,
+    systemPrompt: p.systemPrompt,
+    modelId: p.modelId,
+    apiKey: p.config.api_keys.main,
+    initialUserMessage: p.userMessage,
+    tools: TOOLS_CODEGEN as unknown as ToolDef[],
+    allowed_tool_names: ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
+    toolContext: { project_root: root, extra_denied_paths: p.prod, deadline_at: Date.now() + LOCAL_WALL_CLOCK_MS },
+    softTurnBudget: 25,
+    maxTurns: 50,
+    budgetNudge: "⚠ TURN BUDGET: Do not start new tests. Fix or remove any invalid test you wrote, then emit the JSON verdict.",
+    observer: async (ctx) => p.observe(ctx.tool_use.name, ctx.tool_use.input),
+    onAssistantText: (t) => {
+      text = (text + t).slice(-400_000);
+    },
+  });
+  p.onAgent?.(agent);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    agent.abort();
+  }, LOCAL_WALL_CLOCK_MS);
+  try {
+    const out = await agent.run();
+    if (out.kind === "done") return { ok: true, text };
+    const error = out.kind === "failed" ? out.reason : timedOut ? `süre sınırı (${LOCAL_WALL_CLOCK_MS / 60_000} dk) doldu` : "durduruldu";
+    return { ok: false, text, error };
+  } finally {
+    clearTimeout(timer);
+    await clearHistory(root, 8);
+  }
+}
+
+/**
+ * Bağımsız düşman-test yazarı koş. backend=cli → claude (Read/Write/Edit/Bash, sandbox'lı); inceleme modeli yerelse MyGort'in araçlı döngüsü. Spec yoksa/üretemezse
  * ran:false (sessiz). Gerçek AC ihlali bulursa görünür uyarı + `adversarial-test-fail` audit (Faz 9 + kullanıcı ele alır).
  */
 export async function runAdversarialTester(
   state: State,
   config: MyGortConfig,
   suiteCmd: string | null = null,
+  /** Yerel modelde koşan ajan verilir: çağıran, kullanıcı durdurunca onu da durdurabilsin. */
+  onAgent?: (agent: CodegenBackend) => void,
 ): Promise<AdversarialResult> {
   let spec: string;
   try {
@@ -287,7 +355,10 @@ export async function runAdversarialTester(
   } catch {
     return { ran: false, note: "spec yok — düşman testi atlandı" };
   }
-  if (backendForRole(config, "main") !== "cli") {
+  // Prompt 211: düşman testi kodu DENETLER → inceleme iş türü (güçlü sınıf); kodu yazan dengeli modelden ayrı.
+  const modelId = cloudIfLocalPassive(selectModelForTask("review", config.selected_models.model_tiers).modelId);
+  const local = isLocalModel(modelId);
+  if (!local && backendForRole(config, "main") !== "cli") {
     // API yolu da desteklenir ama düşman-test Write/Bash gerektirir; şimdilik CLI/abonelik yolunda koşar.
     return { ran: false, note: "düşman testi yalnız CLI/abonelik yolunda (Write/Bash gerekir)" };
   }
@@ -300,13 +371,20 @@ export async function runAdversarialTester(
   const started = Date.now();
   const timing = () => ({ ms: Date.now() - started, toolCounts: { ...toolCounts } });
   const writtenFiles: string[] = []; // prompt 189 A2: kanıtla kapanış için (her dönüşte taşınır)
-  let r: Awaited<ReturnType<typeof runClaudeCli>>;
+  const systemPrompt = adversarialSystemPrompt(changed !== undefined);
+  const userMessage = adversarialUserMessage(spec, suiteCmd, changed);
+  const observe = (name: string, input: Record<string, unknown> | undefined) => {
+    toolCounts[name] = (toolCounts[name] ?? 0) + 1;
+    if (name === "Bash" && typeof input?.command === "string") bashCommands.push(input.command);
+    const file = input?.file_path ?? input?.path; // yerel döngünün araçları `path` adını da kabul eder
+    if ((name === "Write" || name === "Edit") && typeof file === "string") writtenFiles.push(file);
+  };
+  let r: { ok: boolean; text: string; error?: string };
   try {
-    r = await runClaudeCli({
-      systemPrompt: adversarialSystemPrompt(changed !== undefined),
-      userMessage: adversarialUserMessage(spec, suiteCmd, changed),
-      // Prompt 211: düşman testi kodu DENETLER → inceleme iş türü (güçlü sınıf); kodu yazan dengeli modelden ayrı.
-      modelId: selectModelForTask("review", config.selected_models.model_tiers).modelId,
+    r = local ? await runLocalTester({ state, config, modelId, systemPrompt, userMessage, prod: changed?.prod ?? [], observe, onAgent }) : await runClaudeCli({
+      systemPrompt,
+      userMessage,
+      modelId,
       cwd: state.project_root,
       allowedTools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
       disallowedTools: [...SUBAGENT_SPAWN_TOOLS], // test'i KENDİ yazar/koşar; alt-ajan doğurmasın (kaçış + 200+sn donma)
@@ -320,15 +398,7 @@ export async function runAdversarialTester(
       // Görünürlük (prompt 57; müfettişle aynı): araç çağrıları akışa + iz kaydına düşer (koşu 54'te paketin nasıl
       // getirildiği kayıtta yoktu).
       observer: (tu) => {
-        toolCounts[tu.name] = (toolCounts[tu.name] ?? 0) + 1;
-        if (tu.name === "Bash") {
-          const c = (tu.input as { command?: unknown } | undefined)?.command;
-          if (typeof c === "string") bashCommands.push(c);
-        }
-        if (tu.name === "Write" || tu.name === "Edit") {
-          const f = (tu.input as { file_path?: unknown } | undefined)?.file_path;
-          if (typeof f === "string") writtenFiles.push(f);
-        }
+        observe(tu.name, tu.input as Record<string, unknown> | undefined);
         emitClaudeStream({ sub: "tool_use", tool_name: tu.name, tool_input: tu.input });
       },
     });

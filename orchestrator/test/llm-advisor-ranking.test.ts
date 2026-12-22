@@ -235,14 +235,14 @@ describe("MoE çalışan payı sıralamadan", () => {
 });
 
 describe("büyük model sığsın, tasarım fazı küçük modele kalmasın (2026-12-20)", () => {
-  it("Q4 sığmazsa Q3 alınır; Q4 sığarsa Q3'e inilmez", async () => {
+  it("4 bitin altına inilmez: Q4 sığmazsa Q3 alınmaz, model önerilmez", async () => {
     const { pickQuant } = await import("../src/llm-advisor/candidates.js");
     const GB = 1073741824;
     const files = [
       { path: "Qwen4-35B-A3B-Q4_K_M.gguf", size: 20 * GB },
       { path: "Qwen4-35B-A3B-Q3_K_M.gguf", size: 16 * GB },
     ];
-    expect(pickQuant(files, 18.6 * GB, 1 * GB)?.quant).toBe("Q3_K_M");
+    expect(pickQuant(files, 18.6 * GB, 1 * GB)).toBeNull();
     expect(pickQuant(files, 22 * GB, 1 * GB)?.quant).toBe("Q4_K_M");
   });
   it("fazın kendi ölçüsünde olmayan model kod puanıyla girer ve kaynağı 'kod puanından' yazar; genel zekâ yedek değildir", async () => {

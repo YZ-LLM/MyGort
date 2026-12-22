@@ -5912,6 +5912,52 @@ function startDecisionLens(decision: AgentDecision): void {
     .catch((e: unknown) => log.warn("orchestrator", "karar merceğinin sonucu yazılamadı", e));
 }
 
+/** `save_memory_proposal` kararı: özet sohbete yazılır, hangi hafızaya kaydedileceği sorulur. */
+function proposeMemory(decision: AgentDecision, text: string): void {
+  // v15.6: Agent 2. confirmation tetiklendi — hafıza kayıt önerisi.
+  if (!decision.memory_proposal) {
+    log.warn("orchestrator", "save_memory_proposal missing memory_proposal");
+    return;
+  }
+  const proposal = decision.memory_proposal;
+  const topicSlug = decision.topic_slug ?? "uncategorized";
+  const summaryMsg =
+    `${decision.reason}\n\n📝 **Özet**: ${proposal.summary}` +
+    (proposal.affected_files?.length
+      ? `\n📁 **Dosyalar**: ${proposal.affected_files.join(", ")}`
+      : "") +
+    (proposal.affected_db_tables?.length
+      ? `\n🗄 **DB tabloları**: ${proposal.affected_db_tables.join(", ")}`
+      : "") +
+    (proposal.affected_algorithms?.length
+      ? `\n⚙️ **Algoritmalar**: ${proposal.affected_algorithms.join(", ")}`
+      : "") +
+    (proposal.change_description
+      ? `\n🔧 **Değişiklik**: ${proposal.change_description}`
+      : "");
+  emitChatMessage("assistant", summaryMsg, { modelRole: "orchestrator" });
+  const askqId = `mem_propose_${randomUUID()}`;
+  runtime.pendingMemoryProposal = {
+    askqId,
+    proposal,
+    topic_slug: topicSlug,
+    user_text: text,
+    decision_action: decision.action,
+  };
+  emitAskq({
+    id: askqId,
+    question: "Hangi hafızaya kaydedeyim?",
+    options: [
+      "📁 Projeye özel",
+      "🌐 Genel (başka projelerde de görünür)",
+      "📁🌐 Her İkisi",
+      "❌ Hayır",
+    ],
+    multi_select: false,
+    allow_other: false,
+  });
+}
+
 /**
  * v15.5 — Orkestrator agent AgentDecision'ı executeDispatchedIntent'in
  * beklediği DispatchOutcome formatına map eder + uygun handler'ı çağırır.
@@ -6247,48 +6293,7 @@ async function executeAgentDecision(
       return;
     }
     case "save_memory_proposal": {
-      // v15.6: Agent 2. confirmation tetiklendi — hafıza kayıt önerisi.
-      if (!decision.memory_proposal) {
-        log.warn("orchestrator", "save_memory_proposal missing memory_proposal");
-        return;
-      }
-      const proposal = decision.memory_proposal;
-      const topicSlug = decision.topic_slug ?? "uncategorized";
-      const summaryMsg =
-        `${decision.reason}\n\n📝 **Özet**: ${proposal.summary}` +
-        (proposal.affected_files?.length
-          ? `\n📁 **Dosyalar**: ${proposal.affected_files.join(", ")}`
-          : "") +
-        (proposal.affected_db_tables?.length
-          ? `\n🗄 **DB tabloları**: ${proposal.affected_db_tables.join(", ")}`
-          : "") +
-        (proposal.affected_algorithms?.length
-          ? `\n⚙️ **Algoritmalar**: ${proposal.affected_algorithms.join(", ")}`
-          : "") +
-        (proposal.change_description
-          ? `\n🔧 **Değişiklik**: ${proposal.change_description}`
-          : "");
-      emitChatMessage("assistant", summaryMsg, { modelRole: "orchestrator" });
-      const askqId = `mem_propose_${randomUUID()}`;
-      runtime.pendingMemoryProposal = {
-        askqId,
-        proposal,
-        topic_slug: topicSlug,
-        user_text: text,
-        decision_action: decision.action,
-      };
-      emitAskq({
-        id: askqId,
-        question: "Hangi hafızaya kaydedeyim?",
-        options: [
-          "📁 Projeye özel",
-          "🌐 Genel (başka projelerde de görünür)",
-          "📁🌐 Her İkisi",
-          "❌ Hayır",
-        ],
-        multi_select: false,
-        allow_other: false,
-      });
+      proposeMemory(decision, text);
       return;
     }
     case "set_optional_phases": {

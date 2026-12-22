@@ -1,3 +1,15 @@
+## 2026-12-23
+
+- **feat(Faz 8): kodu kırmaya çalışan testleri yerel model de yazıp koşabilir.**
+  - Neden: güçlü katman yerel modelse düşman testi çağrısı araçsız gidiyordu; model dosya açamıyor, test yazamıyor, koşamıyordu.
+  - Şimdi yerel denetçi, Faz 8'in kod yazarıyla aynı araçlı döngüde koşar. Modeli Faz 8'in seçili modeli değil güçlü katmandır; kodu yazan model kendi kodunu kırmaya çalışmaz. İstekte değişen üretim dosyalarını dosya araçlarıyla değiştiremez. Süresi 75 dakika, en çok 50 turdur; aşılırsa ya da kullanıcı durdurursa "koşmadı" diye görünür yazar.
+  - Kural 14: bulut modelin çağrısı, istemi ve süresi aynı; API kipinde bulut modeli yine koşmaz, yerel model koşar. Tam takım koşusu ve karalama temizliği ikisinde de aynıdır. Kural 15: yeni modül ve yeni denetçi yok, var olan araçlı döngü kullanıldı.
+  - Doğrulama: `adversarial-local.test.ts` (sahte model cevapları, gerçek dosya araçları). Gerçek yerel modelle koşulmadı.
+
+- **fix(test): eski kalmış dört test güncel davranışa uyduruldu; iki boyut aşımı giderildi.**
+  - Testler 4 bitin altındaki modellerin önerilmemesini (2026-12-21 kararı) ve yerel modelin uzun faz bütçesini bilmiyordu; davranış değişmedi.
+  - `executeAgentDecision` içindeki hafıza önerisi `proposeMemory` işlevine, `md2html.mjs` içindeki blok ayırıcı `md2html-blocks.mjs` dosyasına taşındı. Kural 14: HTML çıktısı bire bir aynı. Kural 15: yeni dosya var olan betiğin bir parçasıdır, boyut sınırı için ayrıldı.
+
 ## 2026-12-22
 
 - **feat(Faz 9): kodu bir model, bu istekte yazılan testleri başka bir model inceleyebilir.**

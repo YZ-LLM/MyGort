@@ -19,7 +19,7 @@ const TSV = [
   "# yorum satırı",
   "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M\tQwen4-35B-A3B\t24\t37\tNewest, 1M-token context",
   "unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL\tQwen4-35B-A3B\t16\t29\tNewest, 1M-token context",
-  "unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL\tInkling-2-Mini\t16\t11\tAgentic all-rounder",
+  "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL\tInkling-2-Mini\t16\t11\tAgentic all-rounder",
   "bozuk",
 ].join("\n");
 
@@ -34,16 +34,12 @@ describe("Splash model kimliği ve listesi", () => {
     expect(localBaseUrl(id)).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   });
 
-  it("kurulu Splash'ın listesi okunur; bu Mac'in belleğine uyanlar kalır, videodaki ayar en üstte ve bir kez", () => {
+  it("kurulu Splash'ın listesi okunur, 4 bitin altı alınmaz; bu Mac'in belleğine uyanlar kalır, videodaki ayar en üstte ve bir kez", () => {
     const list = parseSuggestedModels(TSV);
-    expect(list.map((m) => m.model)).toEqual([
-      "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M",
-      "unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL",
-      "unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL",
-    ]);
+    expect(list.map((m) => m.model)).toEqual(["unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M", "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL"]);
     expect(list[0]).toMatchObject({ minMemoryGb: 24, downloadGb: 37 });
     const on16 = splashOptionsFor(list, 16).map((m) => m.model);
-    expect(on16).toEqual([SPLASH_VIDEO_MODEL, "unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL", "unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL"]);
+    expect(on16).toEqual([SPLASH_VIDEO_MODEL, "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL"]);
     const withVideo = parseSuggestedModels(`${SPLASH_VIDEO_MODEL}\tQwen4-35B-A3B\t16\t30\tx`);
     expect(splashOptionsFor(withVideo, 16).filter((m) => m.model === SPLASH_VIDEO_MODEL)).toHaveLength(1);
   });

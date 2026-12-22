@@ -149,7 +149,7 @@ describe("(b) karar noktaları — bütçe aşılmışken yeni düzeltme, mahkem
     expect(src).toContain('"Tekrar Dene" ile yeniden başlatabilirsin.');
   });
   it("yeniden giriş (fazın yeniden denenmesi) bütçe aşılmışsa başlamaz; akış durunca koşan dilim kapanır", () => {
-    const begin = src.indexOf("phaseBudgetBegin(phaseBudgetIterKey(), next, Date.now(), askqWaitTotalMs());");
+    const begin = src.indexOf("phaseBudgetBegin(phaseBudgetIterKey(), next, Date.now(), askqWaitTotalMs(), phaseRunsLocal(next));");
     const reentry = src.indexOf("`yeniden denenmeden önce bütçe zaten aşılmıştı; son düşüş: ${_lastFailReasonByPhase.get(next) ?? \"(kayıt yok)\"}`", begin);
     expect(reentry).toBeGreaterThan(begin);
     // Prompt 181/185: aradaki tek ek, kesin kapıya yeniden girişteki ölçüm kararının satırları (phase-budget-verify-run.test.ts).
@@ -160,8 +160,8 @@ describe("(b) karar noktaları — bütçe aşılmışken yeni düzeltme, mahkem
     expect(src).toContain("registerWorkIndependentAskq((id) => isWorkIndependentAskqId(id));");
   });
   it("dilim başlangıçları faz girişlerinde; proje değişiminde sayım sıfırlanır", () => {
-    expect(src).toContain("phaseBudgetBegin(phaseBudgetIterKey(), next, Date.now(), askqWaitTotalMs());");
-    expect(src.split("phaseBudgetBegin(phaseBudgetIterKey(), 1, Date.now(), askqWaitTotalMs());").length - 1).toBe(2);
+    expect(src).toContain("phaseBudgetBegin(phaseBudgetIterKey(), next, Date.now(), askqWaitTotalMs(), phaseRunsLocal(next));");
+    expect(src.split("phaseBudgetBegin(phaseBudgetIterKey(), 1, Date.now(), askqWaitTotalMs(), phaseRunsLocal(1));").length - 1).toBe(2);
     expect(src).toContain("resetPhaseBudgets(); // prompt 146");
   });
 });

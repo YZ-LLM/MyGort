@@ -30,6 +30,11 @@ vi.mock("../../src/claude-api.js", async (orig) => ({
   runTurn: (...a: unknown[]) => runTurnMock(...a),
 }));
 
+// Faz 13 model incelemesi: gerçek model çağrılmaz, bulgu yok (incelemenin kendisi security-review.test.ts'te).
+vi.mock("../../src/security-review.js", async (orig) => ({
+  ...(await orig<typeof import("../../src/security-review.js")>()),
+  securityAsk: () => async () => ({ ok: true, text: '{"kind":"findings","findings":[]}' }),
+}));
 vi.mock("../../src/translator.js", () => ({
   translate: vi.fn(async (_cfg: unknown, text: string) => ({ text })),
 }));

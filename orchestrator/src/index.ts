@@ -435,6 +435,9 @@ import {
   registerPhaseBudgetGuard,
   resetPhaseBudgets,
 } from "./phase-budget.js";
+import type { MechanicalConfig } from "./types.js";
+import { SecurityReviewAccountError, SecurityReviewStopped } from "./security-review.js";
+import { runSecurityReviewGate, securityReviewStale, type SecurityGateHost } from "./security-review-gate.js";
 import { RISK_FIX_HARDENING_BOUNDARY, scopeQuestionCounts, scopeQuestionRecords, type ScopeQuestionCounts } from "./phase-9-debate-review.js";
 import { getSpecSectionMarkdown } from "./relevance/injectors.js";
 import { getSpec, PHASE_SPECS, PHASE_TRANSITIONS } from "./phase-registry.js";
@@ -9796,7 +9799,15 @@ export async function advanceToNextPhase(fromIn: PhaseId, via = "phase-closed", 
       await saveState(runtime.state);
     }
     // Gövde akış işaretiyle koşar → iç içe çağrılar (failPhase → advance, risk düzeltmesi…) kendi akışı sayılır.
-    await _flowChain.run(flowToken, () => advanceToNextPhaseInner(from));
+    await _flowChain.run(flowToken, () =>
+      advanceToNextPhaseInner(from).catch(async (e: unknown) => {
+        // Faz 13 model incelemesi sürerken durdurma: "temiz" sayılmaz, faz kapanmaz; bugünkü durdurma yolu.
+        // Hesap ya da kota hatası: `failPhase` aboneliğe geçer ya da erişim gelince Faz 13'ten kendiliğinden sürer.
+        if (e instanceof SecurityReviewAccountError) return failPhase(13 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false });
+        if (!(e instanceof SecurityReviewStopped)) throw e;
+        if (isUserInitiatedAbort()) await failPhase(13 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false });
+      }),
+    );
   } finally {
     _pipelineDepth--;
     if (_pipelineDepth === 0) {
@@ -10771,6 +10782,28 @@ async function fixReturnStepWithOldTests(state: State, next: PhaseId): Promise<R
   return "keep";
 }
 
+/** Faz 13 model incelemesinin `index.ts` bağları (akış: `security-review-gate.ts`). */
+const securityGateHost: SecurityGateHost = {
+  runController: (p9, fn) => runController(p9, fn),
+  projectRoot: () => runtime.state?.project_root,
+};
+const securityReviewGate = (state: State, cfg: MyGortConfig): Promise<string | null> => runSecurityReviewGate(state, cfg, securityGateHost);
+
+/** Faz 13 kapısının düzeltmeden sonraki yeniden koşusu: araç taramaları (yalnız değişen dosyalar) ve model incelemesi. */
+function securityGateRunner(state: State, cfg: MyGortConfig, spec: PhaseSpec, mechanical: MechanicalConfig, passEvent: string, failEvent: string | undefined): MechanicalRunnerBase {
+  return new MechanicalRunnerBase({
+    tag: "phase-13",
+    displayLabel: phaseLabelTR(13, spec),
+    phaseId: 13,
+    state,
+    mechanical,
+    pass_event: passEvent,
+    fail_event: failEvent,
+    changedScope: state.changed_scope?.files,
+    agentCheck: () => securityReviewGate(state, cfg),
+  });
+}
+
 async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
   if (!runtime.state || !runtime.config) return;
   // Narrowing — döngü içinde runtime.state assignments TS'in null-check'ini bozar.
@@ -10824,6 +10857,12 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
       if (postReview === "stopped") return;
       if (postReview === "fixed") {
         cur = 9 as PhaseId; // PHASE_TRANSITIONS[9] = 10 → kesin kapılar Faz 10'dan
+        continue;
+      }
+      // 2026-12-22: Faz 13'ten sonra değişen ürün dosyası hükümden önce güvenlik incelemesine geri döner.
+      if (await securityReviewStale(state)) {
+        gateAutofixTried.delete(13);
+        cur = 12 as PhaseId; // PHASE_TRANSITIONS[12] = 13
         continue;
       }
       // v15.8 (2026-05-30): Akış sonu DÜRÜST özet — istenen vs gerçekte
@@ -11799,6 +11838,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
         // v15.9: scoped-touch modunda değişen dosyalara daralt (boş → tüm-proje).
         // YZLLM 2026-06-12: "yalnız değişen dosyaları denetle" → gate'ler her zaman scoped (non-git scope dahil).
         changedScope: state.changed_scope?.files,
+        ...(next === 13 ? { agentCheck: () => securityReviewGate(state, cfg) } : {}),
       });
       // YZLLM: "çalışırken ne yaptığını söylesin." Mekanik faz (lint/test/build — yavaş olabilir)
       // çalıştığı sürece sticky banner. try/finally → takılı spinner yok.
@@ -11895,17 +11935,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
               outcome = { ...outcome, stderr: `${outcome.stderr}\n[post-fix install failed: ${inst13.cmd} — ${inst13.reason}]` };
             }
             if (!fixHeld(fix13, inst13)) break;
-            const reRunner = new MechanicalRunnerBase({
-              tag: "phase-13",
-              displayLabel: phaseLabelTR(13, spec),
-              phaseId: 13,
-              state,
-              mechanical: spec.mechanical_config,
-              pass_event: passEvent,
-              fail_event: failEvent,
-              // YZLLM 2026-06-12 "yalnız değişen dosyaları denetle" → re-verify de scoped (değişen dosyalar).
-              changedScope: state.changed_scope?.files,
-            });
+            const reRunner = securityGateRunner(state, cfg, spec, spec.mechanical_config, passEvent, failEvent);
             emitPhaseRunning(phaseLabelTR(13, spec));
             let reOutcome;
             try {
@@ -11959,16 +11989,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
                       for (const f of fixChangedFiles(again)) sec13Edited.add(f);
                       const instAgain = again.ran ? await installAfterFixIfNeeded(state, fixChangedFiles(again)) : null;
                       if (!fixHeld(again, instAgain)) return "not-held";
-                      const re = await new MechanicalRunnerBase({
-                        tag: "phase-13",
-                        displayLabel: phaseLabelTR(13, spec),
-                        phaseId: 13,
-                        state,
-                        mechanical: mech13,
-                        pass_event: passEvent,
-                        fail_event: failEvent,
-                        changedScope: state.changed_scope?.files,
-                      }).run();
+                      const re = await securityGateRunner(state, cfg, spec, mech13, passEvent, failEvent).run();
                       if (re.kind === "pass" || re.kind === "skipped") return "gate-pass";
                       outcome = re;
                       return "gate-fail";

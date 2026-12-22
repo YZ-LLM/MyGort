@@ -11,11 +11,9 @@ import { oneLine } from "./helpers/source-text.js";
 const OLD_ERROR_PATHS_FOCUS =
   "Failure handling, empty/null/huge/unicode inputs, partial writes/failures, swallowed errors, unhandled rejections, resource leaks.";
 
-// Öteki yedi mercek prompt 226 (f438c6e) hâliyle: kaynaktaki satırlar aynen kopyalandı.
+// Öteki beş mercek (güvenlik ve STRIDE 2026-12-22'de Faz 13'e taşındı) prompt 226 (f438c6e) hâliyle: kaynaktaki satırlar aynen kopyalandı.
 const UNCHANGED_AXES = [
   { key: "correctness", wave: 1, label: "Correctness", focus: "Does the code actually satisfy EVERY acceptance criterion (not just run)? Unimplemented/partial ACs, wrong logic, off-by-one, broken edge cases." },
-  { key: "security", wave: 1, label: "Security", focus: "Input validation, authz/authn boundaries, secrets, injection (SQL/cmd/XSS), unsafe deserialize, SSRF, path traversal, missing rate limits." },
-  { key: "stride", wave: 2, label: "STRIDE threat model", focus: "Walk the 6 STRIDE categories for EACH changed endpoint / data flow / privilege boundary, name the concrete threat, and report ONLY the UNMITIGATED ones: Spoofing (faked identity — weak/missing authn, guessable tokens, no session validation); Tampering (modifiable data/requests — missing integrity/validation, mass-assignment, client-trusted fields); Repudiation (security-relevant actions not logged/auditable — no audit trail on create/delete/permission-change); Information disclosure (response/error/log leaks data the caller shouldn't see — IDOR, verbose stack traces, PII in logs, over-broad SELECT *); Denial of service (attacker-triggerable unbounded work — no pagination/rate-limit, expensive unindexed query, unbounded upload/loop); Elevation of privilege (lower-priv user reaches higher-priv action — missing/!=ownership authz check, insecure direct object reference, role check only in UI)." },
   { key: "performance", wave: 1, label: "Performance & resources", focus: "N+1 queries, unbounded loops/allocations, missing indexes, memory/handle leaks, blocking I/O on hot paths." },
   { key: "maintainability", wave: 1, label: "Maintainability", focus: "Duplicated logic, dead code, unclear contracts, leaky/missing abstractions, over-complex flow, shotgun changes." },
   { key: "tech-debt", wave: 2, label: "Technical debt", focus: "TODO/FIXME/HACK markers, prod-mock, hardcoded credentials/config, empty catch, skipped/disabled tests, loosened assertions, lowered thresholds." },
@@ -25,7 +23,7 @@ const UNCHANGED_AXES = [
 describe("Prompt 227: hata ve uç yollar merceği yinelenen isteği zarar şartıyla sorar", () => {
   it("odak metni: eski cümle aynen, sonuna yinelenen istek cümlesi; anahtar, dalga, etiket ve yer aynı", () => {
     const at = DEBATE_AXES.findIndex((a) => a.key === "error-paths");
-    expect(at).toBe(3);
+    expect(at).toBe(1);
     expect(DEBATE_AXES[at]).toEqual({
       key: "error-paths",
       wave: 2,
@@ -51,20 +49,20 @@ describe("Prompt 227: hata ve uç yollar merceği yinelenen isteği zarar şart�
       }
     }
   });
-  it("öteki yedi merceğin anahtarı, dalgası, etiketi, odak metni ve sırası aynen", () => {
-    expect(DEBATE_AXES).toHaveLength(8);
+  it("öteki beş merceğin anahtarı, dalgası, etiketi, odak metni ve sırası aynen", () => {
+    expect(DEBATE_AXES).toHaveLength(6);
     expect(DEBATE_AXES.filter((a) => a.key !== "error-paths")).toEqual(UNCHANGED_AXES);
   });
-  it("API şablonu aynı cümleyi 4. eksende taşır; eski sözcükler ve bitiş koşulu aynen", () => {
+  it("API şablonu aynı cümleyi 2. eksende taşır; eski sözcükler ve bitiş koşulu aynen", () => {
     const raw = readFileSync(templatePath("phase-09-risk.md"), "utf-8");
-    // Prompt 240: cümleden sonra döküm paragrafı gelir, ardından 5. eksen (bilerek değişen iddia).
+    // Prompt 240: cümleden sonra döküm paragrafı gelir, ardından 3. eksen (bilerek değişen iddia).
     expect(oneLine(raw)).toContain(
-      "4. **Error & edge paths** — failure handling, empty/`null`/huge inputs, partial writes. " +
+      "2. **Error & edge paths** — failure handling, empty/`null`/huge inputs, partial writes. " +
         DUPLICATE_REQUEST_FOCUS +
         " For EVERY such entry point in the changed files, find where the guard is (file:line) before you classify.",
     );
-    expect(oneLine(raw)).toContain("never let you leave it out. 5. **Performance & resources** — N+1 queries, unbounded loops, leaks, missing indexes.");
-    expect(raw).toContain("- You finished without examining at least security + error-paths + input validation.");
+    expect(oneLine(raw)).toContain("never let you leave it out. 3. **Performance & resources** — N+1 queries, unbounded loops, leaks, missing indexes.");
+    expect(raw).toContain("- You finished without examining at least correctness + error-paths + input validation.");
   });
 });
 
@@ -91,7 +89,7 @@ describe("Prompt 229: yinelenen istek cümlesi korumayı tanımlar", () => {
     expect(focus.endsWith(DUPLICATE_REQUEST_FOCUS)).toBe(true);
     expect(DUPLICATE_REQUEST_FOCUS.endsWith(GUARD_DEFINITION)).toBe(true);
   });
-  it("API şablonu aynı eki 4. eksende, var olan cümleden hemen sonra taşır", () => {
+  it("API şablonu aynı eki 2. eksende, var olan cümleden hemen sonra taşır", () => {
     const t = oneLine(readFileSync(templatePath("phase-09-risk.md"), "utf-8"));
     expect(t).toContain(
       `no guard in the code stops the second one from being applied — that each request is valid on its own does not change this. ${GUARD_DEFINITION} For EVERY such entry point`,

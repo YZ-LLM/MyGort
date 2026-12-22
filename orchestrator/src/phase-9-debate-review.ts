@@ -50,7 +50,7 @@ export interface DebateAxis {
   focus: string;
   /** YZLLM 2026-06-30: örtüşen eksenler dalgalara bölünür. Dalga 1 (temel) paralel koşar; Dalga 2 (rafine,
    *  örtüştüğü Dalga-1 eksenini tamamlar) Dalga-1 bulgularını GÖRÜR + onları TEKRAR ETMEZ → kendi açısına
-   *  odaklanır (daha hızlı/ucuz/temiz). Correctness↔Error-paths, Security↔STRIDE, Maintainability↔Tech-debt. */
+   *  odaklanır (daha hızlı/ucuz/temiz). Correctness↔Error-paths, Maintainability↔Tech-debt. */
   wave: 1 | 2;
 }
 
@@ -107,15 +107,10 @@ export const DUPLICATE_REQUEST_INVENTORY_OUTPUT =
   "For this lens the same JSON block MUST also carry the inventory (empty array when there is no such entry point):\n" +
   '{"kind":"findings","findings":[…],"duplicate_request_inventory":[{"entry":"<file>:<line>","name":"<route or function>","guard":"<file>:<line> or none"}]}';
 
-/** phase-09-risk.md'nin eksenleri — her birine bir uzman bulucu. (YZLLM 2026-06-15: STRIDE eklendi → 7 eksen.) */
+/** phase-09-risk.md'nin eksenleri — her birine bir uzman bulucu. 2026-12-22 (Ümit: "Güvenlik
+ * incelemesi faz 9'da yapılmayacak … güvenlik fazında yapılacak"): güvenlik ve STRIDE mercekleri Faz 13'te (`security-review.ts`). */
 export const DEBATE_AXES: DebateAxis[] = [
   { key: "correctness", wave: 1, label: "Correctness", focus: "Does the code actually satisfy EVERY acceptance criterion (not just run)? Unimplemented/partial ACs, wrong logic, off-by-one, broken edge cases." },
-  { key: "security", wave: 1, label: "Security", focus: "Input validation, authz/authn boundaries, secrets, injection (SQL/cmd/XSS), unsafe deserialize, SSRF, path traversal, missing rate limits." },
-  // YZLLM 2026-06-15 (gstack /cso esinli): yapısal STRIDE tehdit-modeli — düz "security" ekseninden farklı
-  // olarak DEĞİŞEN her bileşen/endpoint/veri-akışı için 6 kategoriyi SİSTEMATİK yürür. Hafif: yalnız bu
-  // iterasyonun saldırı yüzeyi + yalnız AZALTILMAMIŞ tehditleri bulgu yapar (akademik tam-model değil).
-  // Dalga 2: Security bulucusunun bulgularını görür → onları tekrar etmez, yalnız sistematik STRIDE açığını arar.
-  { key: "stride", wave: 2, label: "STRIDE threat model", focus: "Walk the 6 STRIDE categories for EACH changed endpoint / data flow / privilege boundary, name the concrete threat, and report ONLY the UNMITIGATED ones: Spoofing (faked identity — weak/missing authn, guessable tokens, no session validation); Tampering (modifiable data/requests — missing integrity/validation, mass-assignment, client-trusted fields); Repudiation (security-relevant actions not logged/auditable — no audit trail on create/delete/permission-change); Information disclosure (response/error/log leaks data the caller shouldn't see — IDOR, verbose stack traces, PII in logs, over-broad SELECT *); Denial of service (attacker-triggerable unbounded work — no pagination/rate-limit, expensive unindexed query, unbounded upload/loop); Elevation of privilege (lower-priv user reaches higher-priv action — missing/!=ownership authz check, insecure direct object reference, role check only in UI)." },
   { key: ERROR_PATHS_AXIS, wave: 2, label: "Error & edge paths", focus: "Failure handling, empty/null/huge/unicode inputs, partial writes/failures, swallowed errors, unhandled rejections, resource leaks. " + DUPLICATE_REQUEST_FOCUS },
   { key: "performance", wave: 1, label: "Performance & resources", focus: "N+1 queries, unbounded loops/allocations, missing indexes, memory/handle leaks, blocking I/O on hot paths." },
   { key: "maintainability", wave: 1, label: "Maintainability", focus: "Duplicated logic, dead code, unclear contracts, leaky/missing abstractions, over-complex flow, shotgun changes." },
@@ -1163,7 +1158,7 @@ export function withRegressionBoundary<T extends { axis?: string; decision: stri
 
 /** YZLLM 2026-06-30: Dalga-2 bulucularına Dalga-1 bulgularını "zaten raporlandı, TEKRAR ETME" olarak enjekte et →
  *  rafine eksen kendi açısına odaklanır (mükerrer iş↓, daha hızlı/ucuz/temiz kafa). Boş → "" (enjeksiyon yok). */
-function priorFindingsBlock(prior: DebateFinding[]): string {
+export function priorFindingsBlock(prior: DebateFinding[]): string {
   if (prior.length === 0) return "";
   const lines = prior
     .map((f, i) => `${i + 1}. [${f.axis}] ${f.risk}${f.detail ? ` — ${f.detail.slice(0, 160)}` : ""}`)
@@ -1268,8 +1263,8 @@ export async function runDebateReview(
     "Investigate THIS iteration's changed code from your lens and emit the findings JSON block.\n\n" + ctxText;
 
   // 1. BULUCULAR — 2 DALGA (YZLLM 2026-06-30, kullanıcı isteği: örtüşen eksenler sıralı çalışsın, önceki bulguları
-  // bilsin, tekrar etmesin → daha hızlı/ucuz/temiz). Dalga 1 (temel: correctness/security/maintainability/
-  // performance) PARALEL. Dalga 2 (rafine: error-paths/stride/tech-debt) Dalga-1 bulgularını GÖRÜR + tekrar ETMEZ,
+  // bilsin, tekrar etmesin → daha hızlı/ucuz/temiz). Dalga 1 (temel: correctness/maintainability/
+  // performance/regression) PARALEL. Dalga 2 (rafine: error-paths/tech-debt) Dalga-1 bulgularını GÖRÜR + tekrar ETMEZ,
   // yalnız kendi açısının kaçırılan riskini arar. Her bulucu Ajan Takımı popup'ında görünür (withAgentRun).
   const wave1 = await runFinderWave(WAVE1_AXES, userMsg, modelId, extraEnv, projectRoot, effort);
   const wave2 = await runFinderWave(
@@ -1304,7 +1299,7 @@ export async function runDebateReview(
   const axisOk = wave1.axisOk + wave2.axisOk;
 
   // FAIL-CLOSED (mahkeme, sahte-yeşil yasağı): Dalga 1 (temel eksenler) TÜMÜ patladıysa — ya da hiçbir eksen
-  // koşmadıysa — "risk yok" SAYMA, Faz 9 fail etmeli. Dalga 1 essential (correctness/security temeli); onsuz
+  // koşmadıysa — "risk yok" SAYMA, Faz 9 fail etmeli. Dalga 1 essential (correctness temeli); onsuz
   // "temiz" iddiası anlamsız. (Eski "axisOk===0" 2-dalgada Dalga-2'nin tek blip'te sıfırlanmasını kaçırıyordu.)
   // Prompt 288: değişen eski test varken gerileme merceğinin okunabilir hükmü yoksa da Faz 9 geçmez (`regressionVerdictMissing`).
   const failReason =

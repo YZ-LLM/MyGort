@@ -1,0 +1,171 @@
+// Faz 13 model incelemesi (security-review.ts): iki göz, çürütme, durmayan yeniden deneme, yalnız değişen dosyayı yeniden okuma.
+import { describe, expect, it } from "vitest";
+import { DEBATE_AXES } from "../src/phase-9-debate-review.js";
+import { countBlockingSecurityFindings } from "../src/security-convergence.js";
+import {
+  batchPieces,
+  changedSinceSecurityReview,
+  codeForFinding,
+  modelForAttempt,
+  newSecurityMemory,
+  retryWaitMs,
+  runSecurityReview,
+  SECURITY_AXES,
+  securityReviewBlock,
+  SecurityReviewAccountError,
+  SecurityReviewStopped,
+  splitBatch,
+  type AskResult,
+  type SecurityReviewDeps,
+} from "../src/security-review.js";
+
+const findings = (...risks: string[]): string =>
+  JSON.stringify({ kind: "findings", findings: risks.map((risk) => ({ risk, decision: "fix", fix_phase: "code", severity: "high", detail: "src/a.ts:1 x" })) });
+const verdict = (is_real: boolean, more: object = {}): string => JSON.stringify({ kind: "verdict", is_real, conflicts_with_spec: false, reason: "r", ...more });
+
+interface Call { model: string; system: string; user: string }
+function rig(files: Record<string, string>, answer: (c: Call, n: number) => string | AskResult) {
+  const calls: Call[] = [];
+  const said: string[] = [];
+  const waits: number[] = [];
+  let stop = false;
+  const d: SecurityReviewDeps = {
+    models: ["m1", "m2"],
+    ask: async (c) => {
+      calls.push(c);
+      const r = answer(c, calls.length);
+      return typeof r === "string" ? { ok: true, text: r } : r;
+    },
+    scope: async () => ({ review: Object.keys(files).filter((f) => f !== "src/guard.ts"), allowed: Object.keys(files) }),
+    read: async (p) => files[p] ?? null,
+    scopeText: "",
+    codeChars: 10_000,
+    stopped: () => stop,
+    accountError: (e) => e.includes("credit balance"),
+    wait: async (ms) => void waits.push(ms),
+    say: (t) => void said.push(t),
+  };
+  return { d, calls, said, waits, stop: () => (stop = true) };
+}
+const isFinder = (c: Call): boolean => c.system.includes("## YOUR LENS");
+const isSecondEye = (c: Call): boolean => c.system.includes("## YOUR LENS: Security second eye");
+
+describe("mercekler Faz 13'te", () => {
+  it("Faz 9'da güvenlik ve STRIDE yok, Faz 13'te var", () => {
+    expect(DEBATE_AXES.map((a) => a.key)).toEqual(["correctness", "error-paths", "performance", "maintainability", "tech-debt", "regression"]);
+    expect(SECURITY_AXES.map((a) => a.key)).toEqual(["security", "stride"]);
+  });
+});
+
+describe("runSecurityReview", () => {
+  it("birinci göz iki mercekle, ikinci göz birincinin bulgusunu görerek okur; bulguyu öteki model çürütür", async () => {
+    const r = rig({ "src/a.ts": "kod" }, (c) => {
+      if (isSecondEye(c)) return findings("ikinci bulgu");
+      if (isFinder(c)) return c.system.includes("LENS: Security\n") ? findings("ilk bulgu") : findings();
+      return verdict(true);
+    });
+    const out = await runSecurityReview(r.d, newSecurityMemory());
+    expect(out.findings.map((f) => f.risk)).toEqual(["ilk bulgu", "ikinci bulgu"]);
+    expect(r.calls.map((c) => c.model)).toEqual(["m1", "m1", "m2", "m2", "m1"]);
+    expect(r.calls[2].user).toContain("ilk bulgu");
+    expect(r.calls[0].user).toContain("1| kod");
+  });
+
+  it("yanlış alarm düşer, kapı temiz", async () => {
+    const r = rig({ "src/a.ts": "kod" }, (c) => (isFinder(c) ? findings("x") : verdict(false)));
+    expect((await runSecurityReview(r.d, newSecurityMemory())).findings).toEqual([]);
+  });
+
+  it("model yanıt vermezse durmaz: bekler, üç hatadan sonra öteki modeli dener, sonunda sonuç verir", async () => {
+    const r = rig({ "src/a.ts": "kod" }, (_c, n) => (n <= 4 ? { ok: false, text: "", error: "fetch failed" } : findings()));
+    const out = await runSecurityReview(r.d, newSecurityMemory());
+    expect(out.findings).toEqual([]);
+    expect(r.waits).toEqual([15_000, 30_000, 60_000, 120_000]);
+    expect(r.calls.slice(0, 5).map((c) => c.model)).toEqual(["m1", "m1", "m1", "m2", "m2"]);
+    expect(r.said.some((s) => s.includes("fetch failed"))).toBe(true);
+  });
+
+  it("okunamayan hüküm bulguyu düşürmez", async () => {
+    const r = rig({ "src/a.ts": "kod" }, (c) => (isFinder(c) ? (isSecondEye(c) ? findings() : findings("x")) : "düz yazı"));
+    expect((await runSecurityReview(r.d, newSecurityMemory())).findings.map((f) => f.risk)).toEqual(["x"]);
+    expect(r.said.some((s) => s.includes("gerçek sayılıyor"))).toBe(true);
+  });
+
+  it("durdurma temiz sayılmaz ve dosya incelenmiş olmaz", async () => {
+    const r = rig({ "src/a.ts": "kod" }, () => (r.stop(), findings()));
+    const mem = newSecurityMemory();
+    await expect(runSecurityReview(r.d, mem)).rejects.toBeInstanceOf(SecurityReviewStopped);
+    expect(mem.reviewed.size).toBe(0);
+  });
+
+  it("hesap hatası burada beklemez, var olan bekle ve devam et yoluna gider", async () => {
+    const r = rig({ "src/a.ts": "kod" }, () => ({ ok: false, text: "", error: "credit balance too low" }));
+    await expect(runSecurityReview(r.d, newSecurityMemory())).rejects.toBeInstanceOf(SecurityReviewAccountError);
+    expect(r.waits).toEqual([]);
+  });
+
+  it("yeniden koşu: değişmeyen dosya okunmaz, açık bulgu güncel koda karşı yeniden sınanır", async () => {
+    const files: Record<string, string> = { "src/a.ts": "açık", "src/b.ts": "temiz" };
+    const r = rig(files, (c) => {
+      if (isFinder(c)) return c.user.includes("| açık") && !isSecondEye(c) ? findings("delik") : findings();
+      return verdict(c.user.includes("| açık"));
+    });
+    const mem = newSecurityMemory();
+    expect((await runSecurityReview(r.d, mem)).findings).toHaveLength(1);
+    r.calls.length = 0;
+    expect((await runSecurityReview(r.d, mem)).findings).toHaveLength(1); // hiçbir şey değişmedi: açık kapanmış sayılmaz
+    expect(r.calls.some(isFinder)).toBe(false);
+    files["src/a.ts"] = "kapatıldı";
+    expect(await changedSinceSecurityReview(r.d, mem)).toEqual(["src/a.ts"]);
+    r.calls.length = 0;
+    expect((await runSecurityReview(r.d, mem)).findings).toEqual([]);
+    expect(r.calls.filter(isFinder).every((c) => !c.user.includes("| temiz"))).toBe(true);
+    expect(await changedSinceSecurityReview(r.d, mem)).toEqual([]);
+  });
+
+  it("model listedeki dosyayı isteyebilir, listede olmayan verilmez", async () => {
+    const r = rig({ "src/a.ts": "kod", "src/guard.ts": "KORUMA" }, (c) =>
+      c.user.includes("### Requested file") ? findings() : JSON.stringify({ kind: "need_files", files: ["src/guard.ts", ".env"] }),
+    );
+    await runSecurityReview(r.d, newSecurityMemory());
+    expect(r.calls[1].user).toContain("KORUMA");
+    expect(r.calls[1].user).toContain("### Requested file: .env\n(not available");
+  });
+
+  it("sığmayan istem bölünür; hiçbir satır atlanmaz", async () => {
+    const text = Array.from({ length: 100 }, (_, i) => `satir${i}`).join("\n");
+    const r = rig({ "src/a.ts": text }, (c) =>
+      isFinder(c) && c.user.includes("| satir0\n") && c.user.includes("| satir99") ? { ok: false, text: "", error: "request exceeds the available context size" } : findings(),
+    );
+    await runSecurityReview(r.d, newSecurityMemory());
+    const read = r.calls.filter((c) => !(c.user.includes("| satir0\n") && c.user.includes("| satir99"))).map((c) => c.user).join("\n");
+    for (let i = 0; i < 100; i++) expect(read).toContain(`${i + 1}| satir${i}`);
+    expect(r.waits).toEqual([]);
+  });
+});
+
+describe("saf parçalar", () => {
+  it("demetler bütün satırları taşır ve sınırı aşmaz", () => {
+    const text = Array.from({ length: 300 }, (_, i) => `s${i}`).join("\n");
+    const b = batchPieces([{ path: "a", text }, { path: "b", text: "x" }], 800);
+    expect(b.flat().filter((p) => p.path === "a").flatMap((p) => p.lines).join("\n")).toBe(text);
+    expect(b.flat().some((p) => p.path === "b")).toBe(true);
+    const [l, r] = splitBatch([{ path: "a", start: 5, lines: Array(41).fill("z") }])!;
+    expect([l[0].start, l[0].lines.length, r[0].start, r[0].lines.length]).toEqual([5, 21, 26, 20]);
+    expect(splitBatch([{ path: "a", start: 1, lines: ["z"] }])).toBeNull();
+  });
+  it("büyük dosyada bulgunun satırının çevresi gösterilir", () => {
+    const text = Array.from({ length: 2000 }, (_, i) => `satir${i + 1}`).join("\n");
+    const f = { risk: "x", decision: "fix", fix_phase: "code", severity: "high", axis: "security", detail: "src/a.ts:1500 kötü" } as const;
+    const code = codeForFinding(f, [{ path: "src/a.ts", text }], 3000);
+    expect(code).toContain("1500| satir1500");
+    expect(code).toContain("of 2000 are shown");
+  });
+  it("bekleme ve model sırası; blok var olan sayımla sayılır", () => {
+    expect([1, 2, 10].map(retryWaitMs)).toEqual([15_000, 30_000, 300_000]);
+    expect([0, 2, 3, 5, 6].map((n) => modelForAttempt("a", "b", n))).toEqual(["a", "a", "b", "b", "a"]);
+    const f = { risk: "x", decision: "fix", fix_phase: "code", severity: "high", axis: "security" } as const;
+    expect(countBlockingSecurityFindings(securityReviewBlock([f, f]))).toBe(2);
+    expect(securityReviewBlock([])).toBeNull();
+  });
+});

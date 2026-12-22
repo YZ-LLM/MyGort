@@ -12,7 +12,7 @@ import type { CostRecord } from "./types.js";
 import { promises as fsp } from "node:fs";
 import { join as pathJoin } from "node:path";
 import { globalConfigDir } from "./paths.js";
-import { fmtMin, PHASE_BUDGET_MIN } from "./phase-budget.js";
+import { fmtMin, PHASE_ESTIMATE_BASE_MIN } from "./phase-budget.js";
 import { appendAudit } from "./audit.js";
 import { log } from "./logger.js";
 
@@ -186,7 +186,7 @@ export function estimatePhaseDurations(input: {
       .filter((r) => (anyStack || r.stack === input.stack) && r.kind === kind && r.phase === phase && r.duration_ms > 0)
       .map((r) => r.duration_ms);
     if (sh.length > 0) return { phase, ms: median(sh), source: "shared" };
-    return { phase, ms: Math.round(((PHASE_BUDGET_MIN[phase] ?? 0) * 60_000) / 3), source: "baseline" };
+    return { phase, ms: Math.round(((PHASE_ESTIMATE_BASE_MIN[phase] ?? 0) * 60_000) / 3), source: "baseline" };
   });
 }
 

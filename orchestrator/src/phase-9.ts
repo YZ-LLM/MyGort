@@ -156,7 +156,7 @@ const TOOL_COMPLETE: ToolDef = {
   },
 };
 
-interface RiskDecision {
+export interface RiskDecision {
   risk: string;
   decision: string;
   detail?: string;
@@ -362,7 +362,11 @@ export class Phase9Controller {
     this.focus = f;
   }
 
+  /** 2026-12-22: Faz 13 güvenlik incelemesi bu denetleyiciyi soru ve durdurma kanalı olarak kullanır; durdurma ona da haber verir. */
+  onAbort: (() => void) | null = null;
+
   abort(): void {
+    this.onAbort?.();
     // Prompt 224: bekleyen kapsam dışı soru yanıtsız kapanır (koruma eklenmez, sonraki soru sorulmaz); kart ekrandan kalkar.
     this.scopeAborted = true;
     for (const [id, resolve] of this.scopePending) {
@@ -492,7 +496,7 @@ export class Phase9Controller {
     if (backendForRole(this.config, "main") === "cli") {
       emitChatMessage(
         "system",
-        `🔬 Risk incelemesi çok-ajanlı modda — ${DEBATE_AXES.length} uzman bulucu (STRIDE tehdit-modeli dahil) paralel tarıyor, sonra her bulgu bağımsız çürütücüyle doğrulanıyor (yanlış-pozitif elenir).`,
+        `🔬 Risk incelemesi çok-ajanlı modda — ${DEBATE_AXES.length} uzman bulucu paralel tarıyor, sonra her bulgu bağımsız çürütücüyle doğrulanıyor (yanlış-pozitif elenir).`,
       );
       // Prompt 173: "bu istek eskiyi bozdu mu" merceğinin kesin girdileri — bağımlı dosyalar ve değişen ya da silinen eski
       // testler. Sayılar denetim kaydında; eski test değiştiyse sohbette görünür (hesaplanamayan girdi "n/a").
@@ -759,7 +763,7 @@ export class Phase9Controller {
    * Alan eksik ya da bozukken soru yok, görünür not. Her kapsam dışı bulgunun kararı
    * `risk-scope-question` olayına. Öteki bulgular aynı nesne, aynı sırada. Soru beklenirken durdurulursa "aborted".
    */
-  private async resolveScopeQuestions(decisions: RiskDecision[]): Promise<RiskDecision[] | "aborted"> {
+  async resolveScopeQuestions(decisions: RiskDecision[]): Promise<RiskDecision[] | "aborted"> {
     if (!decisions.some(isScopeBlockedRisk)) return decisions;
     const out: RiskDecision[] = [];
     const invalid: string[] = [];

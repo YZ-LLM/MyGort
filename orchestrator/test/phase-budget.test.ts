@@ -27,19 +27,20 @@ afterEach(() => {
 });
 
 describe("(a) saf bütçe", () => {
-  it("tablo: danışman değerleri; Faz 6 ve Faz 0 bütçesiz", () => {
-    expect(PHASE_BUDGET_MIN).toEqual({ 1: 8, 2: 4, 3: 2, 4: 6, 5: 25, 7: 6, 8: 30, 9: 10, 10: 5, 11: 5, 12: 6, 13: 15, 14: 5, 15: 5, 16: 10, 17: 8 });
+  it("tablo: danışman değerleri; Faz 6, Faz 13 ve Faz 0 bütçesiz", () => {
+    expect(PHASE_BUDGET_MIN).toEqual({ 1: 8, 2: 4, 3: 2, 4: 6, 5: 25, 7: 6, 8: 30, 9: 10, 10: 5, 11: 5, 12: 6, 14: 5, 15: 5, 16: 10, 17: 8 });
     expect(phaseBudgetMs(8)).toBe(30 * MIN);
     expect(phaseBudgetMs(6)).toBeNull();
+    expect(phaseBudgetMs(13)).toBeNull(); // Ümit 2026-12-22: güvenlik fazı durmaz
     expect(phaseBudgetMs(0)).toBeNull();
   });
   it("soru bekleme düşülür; sınırın iki tarafı (eşit = aşılmadı, +1 ms = aşıldı)", () => {
-    const base = { phase: 13, priorMs: 0, segStartMs: 0 };
-    expect(evaluatePhaseBudget({ ...base, nowMs: 15 * MIN, segAskqWaitMs: 0 })!.exceeded).toBe(false);
-    expect(evaluatePhaseBudget({ ...base, nowMs: 15 * MIN + 1, segAskqWaitMs: 0 })!.exceeded).toBe(true);
-    // 20 dk geçti ama 6 dk'sı kullanıcının cevabını beklemekle geçti → 14 dk → aşılmadı
-    const s = evaluatePhaseBudget({ ...base, nowMs: 20 * MIN, segAskqWaitMs: 6 * MIN })!;
-    expect(s.elapsedMs).toBe(14 * MIN);
+    const base = { phase: 8, priorMs: 0, segStartMs: 0 };
+    expect(evaluatePhaseBudget({ ...base, nowMs: 30 * MIN, segAskqWaitMs: 0 })!.exceeded).toBe(false);
+    expect(evaluatePhaseBudget({ ...base, nowMs: 30 * MIN + 1, segAskqWaitMs: 0 })!.exceeded).toBe(true);
+    // 35 dk geçti ama 6 dk'sı kullanıcının cevabını beklemekle geçti → 29 dk → aşılmadı
+    const s = evaluatePhaseBudget({ ...base, nowMs: 35 * MIN, segAskqWaitMs: 6 * MIN })!;
+    expect(s.elapsedMs).toBe(29 * MIN);
     expect(s.exceeded).toBe(false);
     expect(evaluatePhaseBudget({ ...base, phase: 6, nowMs: 99 * MIN, segAskqWaitMs: 0 })).toBeNull();
     expect(fmtMin(16.5 * MIN)).toBe("16.5");
@@ -61,12 +62,12 @@ describe("(a) saf bütçe", () => {
   });
   it("faz değişiminde önceki dilim ŞİMDİ kapanır (araya giren mahkeme/analiz düşen faza sayılır); soru beklemesi düşülür", () => {
     const k = "p#1-100";
-    phaseBudgetBegin(k, 13, 0, 0);
-    // Faz 13 düştü; mahkeme + hata analizi 12 dk sürdü, düzeltme için Faz 8'e geçildi
+    phaseBudgetBegin(k, 16, 0, 0);
+    // Faz 16 düştü; mahkeme + hata analizi 12 dk sürdü, düzeltme için Faz 8'e geçildi
     phaseBudgetBegin(k, 8, 12 * MIN, 0);
     expect(phaseBudgetActiveStatus(13 * MIN, 0)!.phase).toBe(8); // ölçülen koşan faz
-    // düzeltme bitti, Faz 13 yeniden girildi → önceki 12 dk taşınır
-    phaseBudgetBegin(k, 13, 20 * MIN, 0);
+    // düzeltme bitti, Faz 16 yeniden girildi → önceki 12 dk taşınır
+    phaseBudgetBegin(k, 16, 20 * MIN, 0);
     expect(phaseBudgetActiveStatus(24 * MIN, 0)!.elapsedMs).toBe(16 * MIN);
     // dilim içindeki işe ait soru beklemesi düşülür
     phaseBudgetBegin(k, 2, 0, 1_000);

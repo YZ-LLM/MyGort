@@ -1,5 +1,16 @@
 ## 2026-12-22
 
+- **feat(Faz 13): güvenlik incelemesi Faz 9'dan Faz 13'e taşındı; açıklar kapanmadan sonraki faza geçilmez.**
+  - Kullanıcı kararı: "Güvenlik incelemesi faz 9'da yapılmayacak. Yanlış olmuş orası. Güvenlik incelemesi güvenlik fazında yapılacak." ve "durmaması lazım. güvenlik açıklarının kapatıldığına emin olur ve ondan sonra fazlar devam eder."
+  - Faz 9'dan `security` ve `stride` mercekleri çıktı (altı mercek kaldı); API kipinin şablonundan (`phase-09-risk.md`) aynı iki eksen çıktı.
+  - Faz 13: araç taramaları aynen, ardından yeni `security-review.ts` (akış bağı `security-review-gate.ts`). Birinci göz Faz 13'ün modeli (güvenlik, sonra STRIDE), ikinci göz Faz 9'un denetçi modeli (aynıysa başka model); her bulguyu onu bulmayan model çürütür. Doğrulanan bulgu `[security-review]` bloğuyla kapıyı düşürür ve var olan düzeltme yoluna girer.
+  - Kod isteme konur: yerel modelin tek atış çağrısında dosya okuma aracı yok. Model başka bir kaynak dosyayı `need_files` ile isteyebilir; sığmayan istem bölünür.
+  - Durmaz: yanıt gelmezse 15 saniyeden 5 dakikaya artan beklemeyle yeniden dener, üç başarısızlıkta öteki modele geçer. Hesap ya da kota hatası var olan bekle ve devam et yoluna gider. Faz 13'ün 15 dakikalık süre bütçesi kaldırıldı; yalnız süre tahmininin tabanı olarak kaldı. Üst süre sınırı artık yok.
+  - Yeniden koşuda yalnız içeriği değişen dosya yeniden okunur, açık bulgular güncel koda karşı yeniden sınanır. Bellek süreç içidir; MyGort yeniden açılırsa inceleme baştan yapılır.
+  - Kural 14: kapsam dışı koruma sorusu (prompt 224) Faz 13'te aynı kanaldan sorulur. Akış sonundaki odaklı Faz 9 incelemesinin güvenlik kısmının yerine, Faz 13'ten sonra değişen dosya Faz 13'e geri döner. Hükmü okunamayan bulgu Faz 9'da düşerdi, Faz 13'te gerçek sayılır. Yabancı projede "Oto-cevap" kapalıyken düzeltme kararı yine kullanıcıya sorulur. Eksik tarama aracı uyarısı aynen: model incelemesi aracın yerine geçmez.
+  - Kural 15: kullanıcı bu taşımayı açıkça istedi. Yeni modül Faz 9'un iki güvenlik merceğinin yerine geçer; bulgu biçimi, kurallar, çürütücü ve tekilleştirme Faz 9 motorundan gelir. Motorun kendisi taşıyamadı: tek modelle ve dosya okuma aracıyla koşuyor, hüküm okunamayınca bulguyu düşürüyor.
+  - Doğrulama: `security-review.test.ts` (sahte modelle) ve akış testleri. Gerçek modelle henüz koşulmadı.
+
 - **fix(yerel model): Gemma 4 llama.cpp'de düşünme kapalı başlar; zor testte 16 dakikada 0 yerine 10 dakikada 6 görevi doğru bitirdi.**
   - Neden: Gemma 4'ün şablonunda düşünme varsayılan olarak kapalıdır, llama-server ise `--jinja` ile kendiliğinden açar. Açıkken model doğru cevabı erken buluyor, sonra aynı cevabı onlarca kez yeniden kontrol ediyordu.
   - `llamaStartScript`: adı `gemma4` içeren modele `--reasoning off` eklenir (yeni saf `startsWithoutThinking`). İstekteki `thinking` alanı bunu ezmez, yalnız bütçe koyar (llama.cpp ca717f3 kaynağından okundu).

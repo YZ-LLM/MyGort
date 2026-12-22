@@ -68,6 +68,11 @@ export interface MechanicalRunOpts {
    */
   toolInstaller?: ToolInstaller;
   /**
+   * Araç taramalarından sonra koşan model denetimi (2026-12-22: Faz 13 güvenlik incelemesi). Dönen metin fazı düşüren bulgu
+   * bloğudur; null = temiz. Fırlatırsa (kullanıcı durdurdu) çağırana gider. Verilmezse bugünkü davranış.
+   */
+  agentCheck?: () => Promise<string | null>;
+  /**
    * Komut çalıştırıcı (prompt 108). Verilmezse gerçek kabuk (`/bin/sh -c`, `execErrorResult` sınıflaması). Testte
    * enjekte edilir — gerçek araç koşmaz.
    */
@@ -931,6 +936,7 @@ export class MechanicalRunnerBase {
 
     let anyFail = mainOutcome.kind === "fail";
     let ranExtras: string[] = [];
+    let agentBlock = "";
     // Ekstra taramalar (örn. Faz 13: semgrep/gitleaks/csp/headers) BAĞIMSIZ + salt-okunur → PARALEL koş.
     // Saf hız kazancı; kod YAZMADIKLARI için çakışma riski yok (yalnız analiz). abort'ta hiç başlatma.
     // (Fazlar-ARASI paralel DEĞİL — o faz-makinesini/singleton'ı bozar; yalnız faz-İÇİ bağımsız taramalar.)
@@ -941,6 +947,15 @@ export class MechanicalRunnerBase {
       if (extraResults.some((r) => r === "fail")) anyFail = true;
       // GERÇEKTEN koşan (atlanmayan) ek taramaların adları — ana boyut atlandıysa kapsama kanıtı.
       ranExtras = extras.filter((_, i) => extraResults[i] !== "skipped").map((e) => e.name);
+    }
+    // `ranExtras`a yazılmaz: model incelemesi eksik tarama aracının yerine geçmez (araç boşluğu görünür kalır).
+    // Blok EN BAŞA: düzeltme istemi çıktının yalnız başını taşır (`runGateAutofix` 3000 karakter); inceleme bloğu kısadır.
+    if (opts.agentCheck && !this.aborted) {
+      const block = await opts.agentCheck();
+      if (block) {
+        anyFail = true;
+        agentBlock = block;
+      }
     }
     await this.flushMainSkip(ranExtras); // prompt 292: bekletilen ana komut atlaması (bilgi ya da bugünkü atlama)
 
@@ -961,7 +976,7 @@ export class MechanicalRunnerBase {
       // YZLLM 2026-06-14: extra-scan BULGULARINI da stderr'e KAT — yoksa error-analysis yalnız main-scan çıktısını
       // (örn. eslint E2BIG) görüp gerçek bulguları (semgrep "N Code Findings") MASKELİYOR → yanlış teşhis + loop.
       const mainStderr = mainOutcome.kind === "fail" ? mainOutcome.stderr : "";
-      const stderr = [mainStderr, ...this.extraFailOutputs].filter((s) => s.trim()).join("\n\n---\n\n");
+      const stderr = [agentBlock, mainStderr, ...this.extraFailOutputs].filter((s) => s.trim()).join("\n\n---\n\n");
       return {
         kind: "fail",
         rescans: mainOutcome.kind === "fail" ? mainOutcome.rescans : 0,

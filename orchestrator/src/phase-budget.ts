@@ -11,7 +11,8 @@
 // noktalarında ve O AN KOŞAN dilim için yapılır (koşan çağrı ortasında öldürülmez; onun kendi sınırı var). Süreç yeniden başlarsa
 // bellekteki sayım sıfırlanır (bilinen sınır).
 
-/** Faz bütçeleri (dakika) — sağlıklı koşuların p90'ının yaklaşık üç katı (108-138 ölçümü). Faz 6: yok (kullanıcıyı bekler). */
+/** Faz bütçeleri (dakika) — sağlıklı koşuların p90'ının yaklaşık üç katı (108-138 ölçümü). Faz 6: yok (kullanıcıyı bekler).
+ * Faz 13: yok (Ümit 2026-12-22: "durmaması lazım. güvenlik açıklarının kapatıldığına emin olur ve ondan sonra fazlar devam eder"). */
 export const PHASE_BUDGET_MIN: Readonly<Record<number, number>> = {
   1: 8,
   2: 4,
@@ -24,12 +25,14 @@ export const PHASE_BUDGET_MIN: Readonly<Record<number, number>> = {
   10: 5,
   11: 5,
   12: 6,
-  13: 15,
   14: 5,
   15: 5,
   16: 10,
   17: 8,
 };
+
+/** Bütçesi olmayan ama süresi tahmin edilen fazların tahmin tabanı (dakika; yalnız `cost-forecast`, durdurmaz). */
+export const PHASE_ESTIMATE_BASE_MIN: Readonly<Record<number, number>> = { ...PHASE_BUDGET_MIN, 13: 15 };
 
 /**
  * Yerel modelde (Ollama, Splash) koşan fazın bütçe çarpanı (Ümit 2026-12-21: "süre sınırlarını 5 le çarpalım. lokal modelde

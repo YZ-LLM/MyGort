@@ -180,12 +180,10 @@ describe("bağlam, kapsam kuralı ve mercek (prompt 173)", () => {
     const f: DebateFinding = { risk: "r", decision: "fix", fix_phase: "code", severity: "high", axis: "correctness" };
     expect(validatorSystemPrompt(f)).toContain(REGRESSION_SCOPE_EXCEPTION);
   });
-  it("mercek sayısı 8; regression Dalga 1'de, eski 7 merceğin sırası aynen", () => {
-    expect(DEBATE_AXES).toHaveLength(8);
+  it("mercek sayısı 6; regression Dalga 1'de, eski merceklerin sırası aynen", () => {
+    expect(DEBATE_AXES).toHaveLength(6);
     expect(DEBATE_AXES.map((a) => a.key)).toEqual([
       "correctness",
-      "security",
-      "stride",
       "error-paths",
       "performance",
       "maintainability",

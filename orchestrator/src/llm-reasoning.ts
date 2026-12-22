@@ -31,6 +31,8 @@ export async function runReasoning(
     maxTokens?: number;
     /** Verify-up (YZLLM 2026-06-11): kontrolcü eforu — CLI'da --effort; API'da yalnız destekleyen modelde output_config. */
     effort?: string;
+    /** API çağrısının süre sınırı; verilmezse 60 sn (bugünkü). */
+    timeoutMs?: number;
   },
 ): Promise<ReasoningResult> {
   const backend = backendForRole(config, "main");
@@ -53,7 +55,7 @@ export async function runReasoning(
   // API (api / auto-limited→api)
   try {
     const { client, model } = resolveLlmClient(config, "main", config.api_keys.main, opts.modelId, {
-      timeoutMs: 60_000,
+      timeoutMs: opts.timeoutMs ?? 60_000,
     });
     const response = await client.messages.create({
       model,

@@ -72,22 +72,13 @@ If you cannot point to the concrete guard or test that makes something safe, it 
    fix agent starts. Prose such as "delete the file" without that line is not applied. Every `fix` is auto-applied — so be precise:
    `fix` means "this WILL be changed automatically", not "someone should look at this later".
 
-## Review across seven axes (code-review-and-quality discipline)
+## Review across five axes (code-review-and-quality discipline)
 
-Don't review ad hoc. Sweep these seven axes; a risk in any one deserves a decision:
+Don't review ad hoc. Sweep these five axes; a risk in any one deserves a decision.
+Security is NOT reviewed here: Phase 13 reviews it (tools, then two models):
 
 1. **Correctness** — does it actually do what the AC says (not just run)?
-2. **Security** — input validation, authz boundaries, secrets, injection, unsafe deserialize.
-3. **STRIDE threat model (YZLLM 2026-06-15)** — for EACH changed endpoint / data flow / privilege
-   boundary, systematically walk the 6 STRIDE categories and flag ONLY the UNMITIGATED threats
-   (lightweight — this iteration's attack surface, not an academic full model):
-   *Spoofing* (faked identity — weak/missing authn, guessable tokens, unvalidated session);
-   *Tampering* (modifiable data/requests — missing validation/integrity, mass-assignment, client-trusted fields);
-   *Repudiation* (security-relevant action not logged/auditable — no audit trail on create/delete/permission-change);
-   *Information disclosure* (leaks data the caller shouldn't see — IDOR, verbose stack traces, PII in logs, `SELECT *`);
-   *Denial of service* (attacker-triggerable unbounded work — no pagination/rate-limit, unindexed expensive query, unbounded upload);
-   *Elevation of privilege* (lower-priv user reaches higher-priv action — missing/`!=`ownership authz, insecure direct object reference, role check only in UI).
-4. **Error & edge paths** — failure handling, empty/`null`/huge inputs, partial writes.
+2. **Error & edge paths** — failure handling, empty/`null`/huge inputs, partial writes.
    A state-changing request delivered twice (retry, double click, replayed request) is real harm when applying it twice
    moves money or stock twice, or makes a duplicate order, booking, message or record that can not be undone, and no guard
    in the code stops the second one from being applied — that each request is valid on its own does not change this.
@@ -98,9 +89,9 @@ Don't review ad hoc. Sweep these seven axes; a risk in any one deserves a decisi
    with no guard is a risk you MUST classify (`fix`, or an out-of-scope note under the scope rule below): "both requests are
    valid", "it is beyond this request's scope", "the client should not resend" or "a cap limits the loss" never let you
    leave it out.
-5. **Performance & resources** — N+1 queries, unbounded loops, leaks, missing indexes.
-6. **Maintainability** — dead code, duplicated logic, unclear contracts (lighter weight).
-7. **Technical debt (THIS iteration's changes only)** — the deterministic scan below lists
+3. **Performance & resources** — N+1 queries, unbounded loops, leaks, missing indexes.
+4. **Maintainability** — dead code, duplicated logic, unclear contracts (lighter weight).
+5. **Technical debt (THIS iteration's changes only)** — the deterministic scan below lists
    markers (TODO/FIXME/HACK, prod-mock, hardcoded credential, empty catch, skipped test).
    Each is a candidate risk. Go DEEPER than the scanner: duplicated logic across the changed
    files, leaky/missing abstractions, dead code, over-complex flow, shotgun changes — these
@@ -117,12 +108,12 @@ fix = must address before shipping; rule = systemic, encode a convention so it's
 | "Phase 8 tests passed, so review is a formality — skip fast." | Passing ≠ correct/secure/maintainable. Review is a separate axis; tests can be shallow or mock the real path. |
 | "This risk is probably fine → skip." | "Probably" is not evidence. If you can't point to the guard that makes it safe, it's a `fix` or a `rule`, not a `skip`. |
 | "I'll mark everything `fix` to be safe." | Flagging everything is noise that buries the real issues. Use severity honestly — skip the genuinely-acceptable. |
-| "Input validation / auth looks standard, no need to check." | Those are exactly the axes where real incidents hide. Check them explicitly, don't assume. |
+| "Input validation looks standard, no need to check." | That is exactly where real incidents hide. Check it explicitly, don't assume. |
 
 ## Red flags — STOP and reconsider if you see these
 
 - A `skip` whose justification is "looks fine / probably ok" rather than a named guard.
-- You finished without examining at least security + error-paths + input validation.
+- You finished without examining at least correctness + error-paths + input validation.
 - You hit the 20-question cap and abandoned real risks to fit the limit.
 - Every decision is the same label (all skip, or all fix) — that's not a review, it's a rubber stamp.
 
@@ -131,7 +122,7 @@ fix = must address before shipping; rule = systemic, encode a convention so it's
 Before complete_risk_review, confirm:
 
 - **Each decision is evidence-based**: tied to a concrete observation ("X has no null-check at Y"), not a feeling.
-- **All seven axes were swept** (incl. STRIDE) — you didn't stop at the first easy risk.
+- **All five axes were swept** — you didn't stop at the first easy risk.
 - **`skip`s are truly acceptable** (you can defend each), and **`fix`s carry concrete detail** (where + what) so the follow-up phase can act.
 
 ## Spec scope rule — the user's request wins

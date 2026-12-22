@@ -1,5 +1,12 @@
 ## 2026-12-22
 
+- **fix(yerel model): Gemma 4 llama.cpp'de düşünme kapalı başlar; zor testte 16 dakikada 0 yerine 10 dakikada 6 görevi doğru bitirdi.**
+  - Neden: Gemma 4'ün şablonunda düşünme varsayılan olarak kapalıdır, llama-server ise `--jinja` ile kendiliğinden açar. Açıkken model doğru cevabı erken buluyor, sonra aynı cevabı onlarca kez yeniden kontrol ediyordu.
+  - `llamaStartScript`: adı `gemma4` içeren modele `--reasoning off` eklenir (yeni saf `startsWithoutThinking`). İstekteki `thinking` alanı bunu ezmez, yalnız bütçe koyar (llama.cpp ca717f3 kaynağından okundu).
+  - Ölçüm (linux-ev, 20/30 watt, 6 görev, birer deneme): kapalı 6/6, 628 sn; açık 0/6, 956 sn sınırında ilk görevdeyken durduruldu. Ölçüm aynı ayarı yapan `--chat-template-kwargs '{"enable_thinking": false}'` ile yapıldı.
+  - Kural 14: öteki modeller aynı komutla başlar; Gemma 4 Ollama'da eskisi gibi çalışır. Kural 15: yeni mekanizma yok, var olan başlatma komutuna modele bağlı bir bayrak eklendi.
+  - Test ve `npm run check` koşulmadı; `tsc --noEmit` temiz, üretilen komut beş model adıyla elle denendi. MyGort'un kendisi Gemma 4'ü bu bayrakla henüz canlı açmadı.
+
 - **perf(yerel model): katman başına büyük tablo diskte kalır; Qwen4 40 yerine 18 saniyede açılır.**
   - Neden: tümleşik ekran kartında llama-server varsayılan olarak bütün dosyayı belleğe kopyalıyordu; Qwen4 açıkken 1 GB'tan az yer kalıyor ve yaklaşık 3 GB takasa taşıyordu.
   - Vulkan planının komutuna `-lm mmap -lzm on` eklendi. Ölçüm (linux-ev, Qwen4, 35 watt sınırı): açılış 40 → 18 sn, yazma 14,9 → 14,7 token/sn, 4,5 bin tokenlik istem okuma 101 → 99 token/sn; üç cevap harfi harfine aynı.

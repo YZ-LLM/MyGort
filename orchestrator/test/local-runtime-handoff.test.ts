@@ -209,7 +209,7 @@ describe("çalıştırıcı geçişi", () => {
     expect(s).toContain("--alias 'gemma4-26b'");
     expect(s).toContain("-c 16384");
     expect(s).toContain("GGML_OP_OFFLOAD_MIN_BATCH=256 nohup");
-    expect(s).toContain("-ngl 0 -t 6 -ub 2048 -lm mmap -lzm on");
+    expect(s).toContain("-ngl 0 -t 6 -ub 2048 -lm mmap -lzm on --reasoning off");
     expect(s).not.toContain("-dev none");
     expect(s).toContain("build-vk");
     expect(sim.http.filter((h) => h === "GET /health").length).toBeGreaterThanOrEqual(2);
@@ -224,6 +224,7 @@ describe("çalıştırıcı geçişi", () => {
     const s = starts(sim)[0]!.script;
     expect(s).toContain("00001-of-00002.gguf");
     expect(s).toContain("-ngl 0");
+    expect(s).not.toContain("--reasoning");
     expect(s).toContain("-c 16384");
     expect(s).not.toContain("-dev none");
   });

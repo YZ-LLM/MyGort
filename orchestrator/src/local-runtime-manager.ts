@@ -161,6 +161,14 @@ export function shQuote(s: string): string {
   return "'" + s.replace(/'/g, "'\\''") + "'";
 }
 
+/**
+ * SAF: düşünmesi kapalı başlatılacak model mi. Gemma 4'ün şablonunda düşünme varsayılan olarak kapalıdır, llama-server ise açar;
+ * açıkken doğru cevabı bulduktan sonra da dakikalarca yeniden kontrol ediyor (linux-ev, 6 zor görev: açık 16 dakikada 0, kapalı 10 dakikada 6).
+ */
+export function startsWithoutThinking(entry: GgufEntry): boolean {
+  return [entry.id, entry.stem].some((x) => normalizeModelKey(x).includes("gemma4"));
+}
+
 /** SAF: llama-server'ı arka planda başlatan betik. */
 export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: number): string {
   const vk = '"$HOME/llama.cpp/build-vk/bin/llama-server"';
@@ -178,11 +186,12 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
   const load = plan.binary === "vk" ? " -lm mmap -lzm on" : "";
   // Bazı ince ayar GGUF'larında (Qwen4 Fable distill) per_layer_token_embd yok; llama-server onu --ple ile verilen dosyadan okur.
   const ple = entry.ple ? ' --ple "$HOME/models"/' + shQuote(entry.ple.replace(/^\.\//, "")) : "";
+  const think = startsWithoutThinking(entry) ? " --reasoning off" : "";
   return [
     pick,
     '[ -x "$BIN" ] || { echo "llama-server bulunamadı" >&2; exit 3; }',
     "GGML_OP_OFFLOAD_MIN_BATCH=" + LLAMA_OFFLOAD_MIN_BATCH + ' nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
-      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + " >" + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
+      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + think + " >" + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
     'echo "started $! $BIN"',
   ].join("\n");
 }

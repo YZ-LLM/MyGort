@@ -125,13 +125,18 @@ function isLocalId(id: string): boolean {
   return isOllamaModel(id) || isSplashModel(id) || isLlamaModel(id);
 }
 
-/** SAF: model kimliğinden aile. Yerel: ad parçasının ilk kelimesi ("ollama:hf.co/unsloth/Qwen4-35B-A3B-GGUF:Q4_K_M" → "qwen").
- *  Kapalı: kimliğin kendisi (kapalı modellerde farklı model yeter). */
+/** Adın içinde aranan bilinen temel aileler; ince ayarlı sürümün adı ailesiyle başlamayabilir ("swift-qwen4", "concise-nemochonk").
+ *  Arayüzde aynısı vardır (`LlmAdvicePhaseCard.tsx`); ikisinin aynı sonucu verdiği testte sabittir. */
+const KNOWN_FAMILY = /(?:^|[^a-z])(qwen|gemma|mistral|nemochonk|inkling|muse|glm|deepseek|nemotron|kimi|minimax|nanbeige|ornith|llama|gpt-oss)/i;
+
+/** SAF: model kimliğinden aile. Yerel: adda geçen ilk bilinen aile ("llama:swift-qwen4-35b-a3b" → "qwen"; NemoChonk = Mistral);
+ *  yoksa adın ilk kelimesi. Kapalı: kimliğin kendisi (kapalı modellerde farklı model yeter). */
 export function familyOfId(id: string): string {
   if (!isLocalId(id)) return id;
   const name = isLlamaModel(id) ? llamaModelName(id) : isSplashModel(id) ? splashModelName(id) : ollamaModelName(id);
   const last = (name.split("/").pop() ?? "").split(":")[0] ?? "";
-  return (/^[a-z]+/i.exec(last)?.[0] ?? last).toLowerCase();
+  const fam = (KNOWN_FAMILY.exec(last)?.[1] ?? /^[a-z]+/i.exec(last)?.[0] ?? last).toLowerCase();
+  return fam === "nemochonk" ? "mistral" : fam;
 }
 
 /** SAF: iki kimlik birbirini denetleyemez mi (aynı model ya da iki yerel modelin aynı ailesi). */

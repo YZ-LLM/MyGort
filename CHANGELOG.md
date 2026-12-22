@@ -1,5 +1,11 @@
 ## 2026-12-22
 
+- **fix(yerel model): "üreten denetleyemez" kuralı ince ayarlı modelin ailesini doğru tanır.**
+  - Neden: aile, model adının ilk kelimesinden bulunuyordu. "swift-qwen4" ile "qwen4-cyber" ayrı aile sayılıyordu; Swift'in yazdığı koda Faz 13'te yine Qwen4 bakabiliyordu. Kullanıcı kararı: kural düzelsin.
+  - Şimdi adda geçen ilk bilinen aile alınır (NemoChonk, Mistral sayılır); bilinen aile yoksa eskisi gibi ilk kelime. Arka uç ile arayüzün aynı sonucu verdiği testte sabittir.
+  - Kural 14: adı ailesiyle başlayan modellerde sonuç aynı. Kayıtlı ayarda aynı aileden bir çift varsa sonraki faz modeli kaydı nedeniyle birlikte reddedilir. Bilinen aileler listesi elle tutulur: listede olmayan yeni bir aile, adı ailesiyle başlamıyorsa tanınmaz. Kural 15: yeni modül ve yeni kapı yok, var olan kural sıkılaştı.
+  - Doğrulama: `llm-advisor.test.ts`.
+
 - **feat(yerel model): plan ve güvenlikte ikinci göz büyük bir yerel modele verilebilir.**
   - Neden: kullanıcı planı ve Faz 13'ün ikinci gözünü Concise Mistral 95B'ye vermek istedi. Plan çağrısının süresi 2-3 dakikaydı; saniyede 5 token yazan model yetişmezdi. İkinci gözün ayrı ayarı yoktu.
   - Yeni ayar alanı `selected_models.security_second_model` (Ayarlar → Modeller, "Güvenlikte ikinci göz"). Plan modeli yerelse süre 20 dakikadır.

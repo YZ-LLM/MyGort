@@ -1,5 +1,6 @@
 // Ümit 2026-12-20: LLM önerisi. Sahte komutlar, sahte Hugging Face cevapları ve sahte bağımlılıklar; ağ, Ollama ya da gerçek
 // model kullanılmaz.
+import { familyOfLocal } from "../../src/components/LlmAdvicePhaseCard.js";
 import { describe, expect, it } from "vitest";
 import { readSystemResources, parseNvidiaSmi, loadBandBytes, type SystemResources } from "../src/llm-advisor/resources.js";
 import {
@@ -324,6 +325,24 @@ describe("kural: üreten model kendi işini denetleyemez", () => {
     expect(familyOfId(L(GEMMA))).toBe("gemma");
     expect(familyOfId(L(QWEN))).toBe("qwen");
     expect(familyOfId("claude-opus-5-5")).toBe("claude-opus-5-5");
+  });
+  it("ince ayarlı sürümün ailesi adın içinden bulunur; arayüz aynı sonucu verir", () => {
+    const cases: Array<[string, string]> = [
+      ["llama:swift-qwen4-35b-a3b", "qwen"],
+      ["llama:qwen4-cyber-v4", "qwen"],
+      ["llama:concise-nemochonk-95b", "mistral"],
+      ["llama:mistral-5-nano", "mistral"],
+      ["llama:gemma4-26b", "gemma"],
+      ["ollama:hf.co/unsloth/Inkling-2-Mini-GGUF:Q8_0", "inkling"],
+      ["ollama:hf.co/x/Small-GGUF:Q4_K_M", "small"],
+      ["ollama:hf.co/qwenfan/Small-GGUF:Q4_K_M", "small"],
+    ];
+    for (const [id, fam] of cases) {
+      expect(familyOfId(id), id).toBe(fam);
+      expect(familyOfLocal(id), id).toBe(fam);
+    }
+    expect(pairViolations({ "8": "llama:swift-qwen4-35b-a3b", "13": "llama:qwen4-cyber-v4" })[0]).toMatch(/ikisi de qwen ailesinden/);
+    expect(pairViolations({ "8": "llama:swift-qwen4-35b-a3b", "13": "llama:concise-nemochonk-95b" })).toEqual([]);
   });
   it("hiçbir faz hem üretici hem denetleyici değil: kural iki farklı modelle her zaman sağlanabilir", () => {
     const checkers = new Set(Object.keys(CHECKS));

@@ -24,11 +24,14 @@ export function familyMap(scan: LlmAdviceScan): Map<string, string> {
   return m;
 }
 
+const KNOWN_FAMILY = /(?:^|[^a-z])(qwen|gemma|mistral|nemochonk|inkling|muse|glm|deepseek|nemotron|kimi|minimax|nanbeige|ornith|llama|gpt-oss)/i;
+
 /** SAF: yerel kimlikten aile (arka uçtaki `familyOfId` ile aynı kural); taramada olmayan eski ayar da böyle bulunur. */
 export function familyOfLocal(id: string): string {
   const name = id.slice(id.indexOf(":") + 1);
   const last = (name.split("/").pop() ?? "").split(":")[0] ?? "";
-  return (/^[a-z]+/i.exec(last)?.[0] ?? last).toLowerCase();
+  const fam = (KNOWN_FAMILY.exec(last)?.[1] ?? /^[a-z]+/i.exec(last)?.[0] ?? last).toLowerCase();
+  return fam === "nemochonk" ? "mistral" : fam;
 }
 
 export function conflicts(a: string, b: string, fam: Map<string, string>): boolean {

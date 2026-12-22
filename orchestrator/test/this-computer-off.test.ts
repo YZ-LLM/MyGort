@@ -87,6 +87,15 @@ describe("bu bilgisayarda çalıştırma kapalı", () => {
   });
 });
 
+describe("test koşusu", () => {
+  it("gerçek yönetici penceresini açmaz", async () => {
+    setActiveLocalModelsConfig(null);
+    // 1 TB'lık sahte makine: hedef, gerçek sınırın hep üstünde kalır; gerçek koşucu şifre penceresine giderdi.
+    const msg = await raiseGpuLimit({ os: "darwin", totalMemoryBytes: 1024 ** 4 } as SystemResources);
+    expect(msg).toContain("test koşusunda yönetici penceresi açılmaz");
+  });
+});
+
 describe("ayar dosyası", () => {
   let dir = "";
   const prev = process.env.MYGORT_HOME;

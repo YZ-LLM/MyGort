@@ -73,7 +73,11 @@ export function launchDaemonPlist(limitMb: number): string {
 }
 
 export type Runner = (cmd: string, args: string[]) => Promise<string>;
-const defaultRunner: Runner = async (cmd, args) => (await execFileAsync(cmd, args, { timeout: 300_000 })).stdout;
+const defaultRunner: Runner = async (cmd, args) => {
+  // Test koşusu yönetici penceresi açamaz (testler kendi sahte koşucusunu verir).
+  if (process.env.VITEST && cmd === "osascript") throw new Error("test koşusunda yönetici penceresi açılmaz");
+  return (await execFileAsync(cmd, args, { timeout: 300_000 })).stdout;
+};
 
 /** I/O: macOS GPU sınırını yükseltir. Sonuç bir ilerleme satırı; hata fırlatmaz (pencere kapatıldıysa görünür uyarı). */
 export async function raiseGpuLimit(r: SystemResources, run: Runner = defaultRunner): Promise<string> {

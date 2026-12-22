@@ -1,5 +1,9 @@
 ## 2026-12-22
 
+- **fix(test): test koşusu artık gerçek bilgisayarı taramaz ve şifre penceresi açmaz.**
+  - Akış testi (`pipeline-e2e`) ilk açılış taramasını gerçekten başlatıyordu; tarama macOS şifre penceresini açtı ve silinmiş GPU bellek sınırını geri yazdı (2026-12-22 15:04).
+  - `startAutoLlmAdvisor` testte başlamaz; `raiseGpuLimit`in gerçek koşucusu testte `osascript` çalıştırmaz. Kural 14: uygulamanın kendi davranışı aynı. Kural 15: yeni modül yok.
+
 - **feat(yerel model): "Bu bilgisayarda çalıştır" anahtarı; kapalıyken MyGort bu bilgisayarda yerel model çalıştırmaz ve kurmaz.**
   - Kullanıcı kararı: "Mac'te hiçbir şey olmasın. Açık kaynak model ya da runtime'la ilgili." Modeller Linux makinesinde çalışır.
   - Yeni ayar alanı `local_models.this_computer` (yoksa açık). Kapalıyken: Rust kabuğu paketteki Ollama'yı başlatmaz; adresi bu bilgisayar olan `ollama:` ve `llama:` modelleri ile bütün `splash:` modelleri başlamadan görünür hatayla durur; Ollama indirmesi, Splash kurulumu ve GPU bellek sınırı yapılmaz; LLM önerisi Ollama adresi bu bilgisayarsa başlamadan durur.

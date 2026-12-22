@@ -3384,7 +3384,8 @@ function emitTierUltracodeNotice(config: MyGortConfig): void {
 /** Ümit 2026-12-20: LLM önerisi ilk açılışta (hiç taranmadıysa) kendiliğinden taranır, arka planda; hiçbir şey indirmez. */
 let autoLlmAdvisorStarted = false;
 function startAutoLlmAdvisor(): void {
-  if (autoLlmAdvisorStarted) return;
+  // Testler gerçek bilgisayarı taramaz: akış testi 2026-12-22'de gerçek şifre penceresi açıp GPU sınırını yükseltti.
+  if (autoLlmAdvisorStarted || process.env.VITEST) return;
   autoLlmAdvisorStarted = true;
   void maybeAutoRunAdvisor(emit).catch((e) => log.error("llm-advisor", "auto run failed", e));
 }

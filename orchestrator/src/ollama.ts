@@ -164,6 +164,35 @@ export function getActiveOllamaUrl(): string {
   return activeOllamaUrl;
 }
 
+/**
+ * Ümit 2026-12-22: `local_models.this_computer` false ise MyGort bu bilgisayarda yerel model çalıştırmaz, indirmez ve
+ * çalıştırıcı kurmaz (Ollama, Splash, llama.cpp); başka bilgisayardaki sunucular kullanılmaya devam eder.
+ */
+let runOnThisComputer = true;
+export function setRunOnThisComputer(on: boolean): void {
+  runOnThisComputer = on;
+}
+/** Bu bilgisayarda çalıştırma kapalıysa görünür neden; açıksa null. */
+export function thisComputerRefusal(): string | null {
+  return runOnThisComputer
+    ? null
+    : "Bu bilgisayarda yerel model çalıştırma kapalı (Ayarlar → Yerel modeller → Bu bilgisayarda çalıştır); modeli başka bir bilgisayardaki sunucudan kullan";
+}
+/** SAF: adres bu bilgisayarı mı gösteriyor (okunamayan adres de bu bilgisayar sayılır). */
+export function isThisComputerUrl(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return true;
+  }
+  return host === "localhost" || host === "0.0.0.0" || host === "[::1]" || host === "[::]" || /^127\./.test(host);
+}
+/** Sunucu adresi bu bilgisayarsa ve burada çalıştırma kapalıysa neden; değilse null. */
+export function refusalForUrl(url: string): string | null {
+  return isThisComputerUrl(url) ? thisComputerRefusal() : null;
+}
+
 /** I/O: Ollama sürümü (GET /api/version); okunamazsa null. */
 export async function ollamaVersion(baseUrl: string, opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {}): Promise<string | null> {
   const f = opts.fetchImpl ?? fetch;
@@ -225,6 +254,8 @@ export type OllamaLoadedList = { ok: true; models: OllamaLoadedModel[] } | { ok:
  * (OLLAMA_CONTEXT_LENGTH): Anthropic uyumlu uç istek başına bağlam ayarı almaz. Hata metni döner, ok ise null.
  */
 export async function ollamaLoad(baseUrl: string, model: string, opts: { fetchImpl?: FetchLike; timeoutMs?: number } = {}): Promise<string | null> {
+  const refusal = refusalForUrl(baseUrl);
+  if (refusal) return refusal;
   const f = opts.fetchImpl ?? fetch;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 180_000);
@@ -299,6 +330,8 @@ export async function ollamaPull(
   onProgress: (p: OllamaPullProgress) => void,
   opts: { fetchImpl?: FetchLike; idleTimeoutMs?: number } = {},
 ): Promise<string | null> {
+  const refusal = refusalForUrl(baseUrl);
+  if (refusal) return refusal;
   const f = opts.fetchImpl ?? fetch;
   const ctl = new AbortController();
   const idle = opts.idleTimeoutMs ?? 120_000;

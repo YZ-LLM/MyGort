@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { log } from "./logger.js";
 import { noteActivity } from "./ipc.js";
+import { thisComputerRefusal } from "./ollama.js";
 
 const execFileP = promisify(execFile);
 
@@ -181,6 +182,8 @@ export function splashSupportOf(p: { platform: string; arch: string; cpuBrand: s
 
 /** I/O: bu Mac Splash'ı çalıştırabilir mi. */
 export async function splashSupport(): Promise<SplashSupport> {
+  const refusal = thisComputerRefusal();
+  if (refusal) return { ok: false, reason: refusal };
   if (process.platform !== "darwin") return { ok: false, reason: "Splash yalnız Apple silicon Mac'te çalışır" };
   try {
     const [{ stdout: brand }, { stdout: ver }] = await Promise.all([
@@ -348,6 +351,8 @@ async function isReady(fetchImpl: typeof fetch = fetch): Promise<boolean> {
 
 /** I/O: `splash serve` başlatır ve hazır olana kadar bekler. Hata metni döner, ok ise null. */
 export async function startSplash(model: string, contextTokens: number | null): Promise<string | null> {
+  const refusal = thisComputerRefusal();
+  if (refusal) return refusal;
   if (child && child.exitCode === null && childModel === model && (await isReady())) return null;
   await stopSplash();
   if (await isReady()) return `Splash portu ${SPLASH_PORT} başka bir sunucuda dolu; o sunucuyu kapatın`;

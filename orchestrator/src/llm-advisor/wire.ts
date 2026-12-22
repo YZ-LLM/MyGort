@@ -30,6 +30,7 @@ import {
   ollamaMeasureSpeed,
   ollamaPull,
   OLLAMA_MODEL_PREFIX,
+  refusalForUrl,
 } from "../ollama.js";
 import { hfCandidates } from "./candidates.js";
 import { defaultMaximizeDeps, maximizeMachine } from "./maximize.js";
@@ -68,7 +69,12 @@ export function defaultAdvisorDeps(progress: (p: AdvisorProgress) => void, reque
   const remote = () => remoteOllamaHost(url()) !== null;
   const resources = () => readAdvisorResources({ ollamaUrl: url() });
   return {
-    readResources: resources,
+    readResources: async () => {
+      // Öneri bu bilgisayar için model indirip deneyecekti: burada çalıştırma kapalıysa hiçbir şeye başlamadan durur.
+      const refusal = refusalForUrl(url());
+      if (refusal) throw new Error(refusal);
+      return resources();
+    },
     maximize: (r) =>
       maximizeMachine(r, {
         ...defaultMaximizeDeps(() => resources(), requestOllamaRestart, (message) => progress({ stage: "resources", message })),

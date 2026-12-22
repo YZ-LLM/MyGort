@@ -228,6 +228,13 @@ function OllamaServerCard({
         </select>
       </Field>
       <ToggleCard
+        icon="💻"
+        title="Bu bilgisayarda çalıştır"
+        desc="Kapalıyken MyGort bu bilgisayarda hiçbir yerel model açmaz, indirmez, çalıştırıcı kurmaz. Başka bilgisayardaki Ollama ve llama.cpp kullanılmaya devam eder."
+        checked={config.this_computer !== false}
+        onChange={(v) => onChangeConfig({ ...config, this_computer: v })}
+      />
+      <ToggleCard
         icon="🧹"
         title="Faz geçişinde modeli bellekten boşalt"
         desc="Faz bitince yerel model bellekten çıkarılır; bellek öteki işlere kalır."

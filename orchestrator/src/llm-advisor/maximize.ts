@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { persistLocalModelsConfig } from "../config.js";
 import { contextTokensOf, getActiveLocalModelsConfig, LOCAL_DEFAULT_N_CTX, LOCAL_VALID_N_CTX } from "../local-models.js";
+import { thisComputerRefusal } from "../ollama.js";
 import type { Candidate } from "./candidates.js";
 import { extraLoadBytes, type ContextSpec } from "./memory.js";
 import type { RemoteOllamaKv } from "./remote-resources.js";
@@ -76,6 +77,8 @@ const defaultRunner: Runner = async (cmd, args) => (await execFileAsync(cmd, arg
 
 /** I/O: macOS GPU sınırını yükseltir. Sonuç bir ilerleme satırı; hata fırlatmaz (pencere kapatıldıysa görünür uyarı). */
 export async function raiseGpuLimit(r: SystemResources, run: Runner = defaultRunner): Promise<string> {
+  const refusal = thisComputerRefusal();
+  if (refusal) return `GPU bellek sınırı değiştirilmedi: ${refusal}`;
   if (r.os !== "darwin") return "GPU bellek sınırı yalnız macOS'ta ayarlanır; bu makinede ekran kartı belleği sabit";
   const target = targetWiredLimitMb(r.totalMemoryBytes);
   const current = Number((await run("sysctl", ["-n", "iogpu.wired_limit_mb"]).catch(() => "0")).trim()) || 0;

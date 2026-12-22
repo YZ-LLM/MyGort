@@ -359,6 +359,8 @@ export interface LocalModelsConfig {
   unload_on_phase_change: boolean;
   /** Ümit 2026-12-21: yerel modeller Aktif / Pasif. Yoksa Aktif. */
   enabled?: boolean;
+  /** Ümit 2026-12-22: false ise yerel model bu bilgisayarda çalışmaz ve kurulmaz. Yoksa açık. */
+  this_computer?: boolean;
 }
 
 export type ModelUsingPhaseKey =

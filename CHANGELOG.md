@@ -1,5 +1,11 @@
 ## 2026-12-22
 
+- **feat(yerel model): "Bu bilgisayarda çalıştır" anahtarı; kapalıyken MyGort bu bilgisayarda yerel model çalıştırmaz ve kurmaz.**
+  - Kullanıcı kararı: "Mac'te hiçbir şey olmasın. Açık kaynak model ya da runtime'la ilgili." Modeller Linux makinesinde çalışır.
+  - Yeni ayar alanı `local_models.this_computer` (yoksa açık). Kapalıyken: Rust kabuğu paketteki Ollama'yı başlatmaz; adresi bu bilgisayar olan `ollama:` ve `llama:` modelleri ile bütün `splash:` modelleri başlamadan görünür hatayla durur; Ollama indirmesi, Splash kurulumu ve GPU bellek sınırı yapılmaz; LLM önerisi Ollama adresi bu bilgisayarsa başlamadan durur.
+  - Kural 14: ayar açıkken (varsayılan) davranış aynı. Kapalıyken uzak Ollama ve llama.cpp aynen çalışır. "Yerel modeller Pasif" ayarı değişmedi. Kural 15: yeni modül yok, var olan yerel model ayarına bir alan eklendi.
+  - Doğrulama: `this-computer-off.test.ts` ve Rust birim testi. Kurulu uygulama yeniden derlenmedi.
+
 - **feat(Faz 13): güvenlik incelemesi Faz 9'dan Faz 13'e taşındı; açıklar kapanmadan sonraki faza geçilmez.**
   - Kullanıcı kararı: "Güvenlik incelemesi faz 9'da yapılmayacak. Yanlış olmuş orası. Güvenlik incelemesi güvenlik fazında yapılacak." ve "durmaması lazım. güvenlik açıklarının kapatıldığına emin olur ve ondan sonra fazlar devam eder."
   - Faz 9'dan `security` ve `stride` mercekleri çıktı (altı mercek kaldı); API kipinin şablonundan (`phase-09-risk.md`) aynı iki eksen çıktı.

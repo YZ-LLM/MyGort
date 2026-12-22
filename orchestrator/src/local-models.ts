@@ -20,6 +20,8 @@ import {
   ollamaModelName,
   ollamaUnload,
   type OllamaLoadedList,
+  refusalForUrl,
+  setRunOnThisComputer,
 } from "./ollama.js";
 import { defaultSplashOps, isBelowMinQuantBits, isSplashModel, splashModelName, type SplashOps } from "./splash.js";
 import { getActiveLlamaUrl, isLlamaModel, llamaModelName } from "./llama.js";
@@ -46,12 +48,15 @@ export interface LocalModelsConfig {
    * kullanılmaz; o işler bulut (Claude) kataloğunun varsayılan modeline düşer. Alan yoksa Aktif (eski kurulumlar aynı kalır).
    */
   enabled: boolean;
+  /** Ümit 2026-12-22: false ise yerel model bu bilgisayarda çalışmaz ve kurulmaz; başka bilgisayardaki sunucular kullanılır. Alan yoksa açık. */
+  this_computer: boolean;
 }
 
 export const DEFAULT_LOCAL_MODELS_CONFIG: LocalModelsConfig = {
   n_ctx: LOCAL_DEFAULT_N_CTX,
   unload_on_phase_change: true,
   enabled: true,
+  this_computer: true,
 };
 
 export function resolveLocalModelsConfig(raw?: Partial<LocalModelsConfig> | null): LocalModelsConfig {
@@ -64,6 +69,7 @@ export function resolveLocalModelsConfig(raw?: Partial<LocalModelsConfig> | null
     n_ctx,
     unload_on_phase_change: typeof raw.unload_on_phase_change === "boolean" ? raw.unload_on_phase_change : d.unload_on_phase_change,
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : d.enabled,
+    this_computer: typeof raw.this_computer === "boolean" ? raw.this_computer : d.this_computer,
   };
 }
 
@@ -134,6 +140,10 @@ export class LocalSlotManager {
    * çalışır: llama-server yüklemesi (≤180 sn) SDK süresinden sayılmaz.
    */
   async prepareRuntimeFor(modelId: string): Promise<void> {
+    if (isLocalModel(modelId)) {
+      const refusal = refusalForUrl(localBaseUrl(modelId));
+      if (refusal) throw new Error(`${modelId} çalıştırılmadı: ${refusal}`);
+    }
     if (!isOllamaModel(modelId) && !isLlamaModel(modelId)) return;
     await this.prepareRuntime(modelId);
   }
@@ -263,6 +273,7 @@ let activeLocalModelsConfig: LocalModelsConfig = { ...DEFAULT_LOCAL_MODELS_CONFI
 
 export function setActiveLocalModelsConfig(cfg?: Partial<LocalModelsConfig> | null): void {
   activeLocalModelsConfig = resolveLocalModelsConfig(cfg);
+  setRunOnThisComputer(activeLocalModelsConfig.this_computer);
 }
 
 export function getActiveLocalModelsConfig(): LocalModelsConfig {

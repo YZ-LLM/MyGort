@@ -13,6 +13,8 @@ vi.mock("../src/cli-run.js", async (orig) => ({
 
 import { runDebateReview, type DebateReviewContext } from "../src/phase-9-debate-review.js";
 import { diffPath, mergeFinderAnswers, type LocalReviewCode } from "../src/phase-9-local-code.js";
+import { planTestReview, testReviewModel } from "../src/phase-9-test-review.js";
+import type { MyGortConfig } from "../src/config.js";
 import { fitText } from "../src/review-code.js";
 
 const LOCAL = "llama:gemma4-26b";
@@ -127,4 +129,47 @@ it("fitText baş ve sonu korur, kesmeyi yazar", () => {
   expect(t.startsWith("BAS")).toBe(true);
   expect(t.endsWith("SON")).toBe(true);
   expect(t).toContain("do not fit");
+});
+
+describe("testleri ayrı model inceler", () => {
+  const MISTRAL = "llama:concise-nemochonk-95b";
+  const SWIFT = "llama:swift-qwen4-35b-a3b";
+  const cfg = (m?: string) => ({ selected_models: { main: SWIFT, ...(m ? { test_review_model: m } : {}) } }) as unknown as MyGortConfig;
+  const withTests = () => code({ read: async (p) => (p === "test/yeni.test.ts" ? "expect(true)" : null) });
+  const plan = (m: string | undefined, tests: string[] | null = ["test/yeni.test.ts"]) =>
+    planTestReview({ cfg: cfg(m), writerId: SWIFT, reviewerId: LOCAL, tests, code: async () => withTests() });
+
+  it("model: boşsa yok; yazanla aynı aileyse kod denetçisi inceler", () => {
+    expect(testReviewModel(cfg(), SWIFT, LOCAL)).toBeNull();
+    expect(testReviewModel(cfg(MISTRAL), SWIFT, LOCAL)).toEqual({ modelId: MISTRAL, replaced: null });
+    expect(testReviewModel(cfg("llama:qwen4-cyber-v4"), SWIFT, LOCAL)).toEqual({ modelId: LOCAL, replaced: "llama:qwen4-cyber-v4" });
+  });
+
+  it("test merceği yalnız testleri seçilen modele verir; bulgusunu kod denetçisi testle ve kodla sınar", async () => {
+    const weak = { ...bug, risk: "test hiçbir şey sınamıyor", detail: "test/yeni.test.ts:1 x, src/a.ts:2" };
+    h.answer = (c) => (isFinder(c) ? (lens(c, "Tests written") ? ok({ kind: "findings", findings: [weak] }) : none()) : ok({ kind: "verdict", is_real: true, reason: "r" }));
+    const r = await runDebateReview("/p", LOCAL, undefined, ctx(code(), { testReview: await plan(MISTRAL) }));
+    expect(r).toMatchObject({ ok: true, axisOk: 7, axisCount: 7 });
+    expect(r.findings.map((f) => [f.axis, f.risk])).toEqual([["test-quality", weak.risk]]);
+    const t = h.calls.filter((c) => c.modelId === MISTRAL);
+    expect(t).toHaveLength(1);
+    expect(t[0]!.userMessage).toContain("expect(true)");
+    expect(t[0]!.userMessage).not.toContain("use(sepet[0])");
+    const refuter = h.calls.find((c) => !isFinder(c))!;
+    expect(refuter.modelId).toBe(LOCAL);
+    expect(refuter.userMessage).toContain("expect(true)");
+    expect(refuter.userMessage).toContain("use(sepet[0])");
+  });
+
+  it("test modeli düşerse inceleme kısmi sayılır", async () => {
+    h.answer = (c) => (c.modelId === MISTRAL ? { ok: false, text: "", error: "kapalı" } : none());
+    const r = await runDebateReview("/p", LOCAL, undefined, ctx(code(), { testReview: await plan(MISTRAL) }));
+    expect(r).toMatchObject({ ok: true, axisOk: 6, axisCount: 7 });
+  });
+
+  it("ayar boşsa, test yoksa ya da liste hesaplanamadıysa mercek koşmaz", async () => {
+    expect(await plan(undefined)).toBeUndefined();
+    expect(await plan(MISTRAL, [])).toBeUndefined();
+    expect(await plan(MISTRAL, null)).toBeUndefined();
+  });
 });

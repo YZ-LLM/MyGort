@@ -4757,7 +4757,7 @@ async function handleSaveSelectedModels(
     // "Plan Modeli" seçicisinde "— varsayılan —" seçilirse boş string gelir. Alan-bazlı merge boş değeri
     // "koru" saydığı için bu AÇIK temizleme olmadan alan bir kez set edildikten sonra geri alınamazdı —
     // "boş bırakılırsa bugünkü davranış" sözü uygulanamaz kalırdı (YZLLM 2026-08-04).
-    const clear = (["plan_model", "security_second_model"] as const).filter((k) => payload[k] === "");
+    const clear = (["plan_model", "security_second_model", "test_review_model"] as const).filter((k) => payload[k] === "");
     // Ümit 2026-12-20: üreten fazın modeli onu denetleyen fazın modeli olamaz; elle seçimde de kayıttan önce denetlenir.
     const incoming = (sel as { phase_models?: PhaseModels }).phase_models;
     if (incoming) {
@@ -5072,7 +5072,7 @@ async function handleReadSelectedModels(): Promise<void> {
       backends,
       // v15.13: auto-model katmanları + tasarım fan-out flag'leri — Settings seçicileri için.
       model_tiers: sel?.model_tiers,
-      plan_model: sel?.plan_model, security_second_model: sel?.security_second_model,
+      plan_model: sel?.plan_model, security_second_model: sel?.security_second_model, test_review_model: sel?.test_review_model,
       design_workflow: flags.design_workflow ?? "off",
       cache_ttl: flags.cache_ttl ?? "5m",
       phase_models: sel?.phase_models ?? {},

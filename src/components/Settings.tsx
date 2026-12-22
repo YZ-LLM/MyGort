@@ -82,7 +82,7 @@ interface Props {
     cacheTtl?: "5m" | "1h",
     opts?: {
       planModel?: string;
-      securitySecondModel?: string;
+      securitySecondModel?: string; testReviewModel?: string;
       /** Prompt 213: sınıf başına efor; boş metin o sınıfı temizler. */
       tierEffort?: TierEffortMap;
       /** Prompt 219: sınıf başına ultracode anahtarı; false o sınıfı kapatır. */
@@ -139,7 +139,7 @@ interface Props {
   currentModelTiers?: ModelTiers;
   /** Plan modunda planı yazan model (boş = varsayılan). */
   currentPlanModel?: string;
-  currentSecuritySecondModel?: string;
+  currentSecuritySecondModel?: string; currentTestReviewModel?: string;
   /** Prompt 213: mevcut sınıf başına efor (güçlü, dengeli; boş = genel efor). */
   currentTierEffort?: TierEffortMap;
   /** Prompt 219: mevcut sınıf başına ultracode anahtarı (yalnız açık sınıflar). */
@@ -228,7 +228,7 @@ export function Settings({
   onListOllamaModels, onInstallSplash,
   effort,
   currentModelTiers,
-  currentPlanModel, currentSecuritySecondModel,
+  currentPlanModel, currentSecuritySecondModel, currentTestReviewModel,
   currentTierEffort,
   currentTierUltracode,
   currentBackends,
@@ -260,7 +260,7 @@ export function Settings({
   // v15.13 (auto-model + çok-ajanlı tasarım): iş-seviyesi model katmanları + tasarım flag'leri.
   const [modelTiersSel, setModelTiersSel] = useState<ModelTiers>(currentModelTiers ?? {});
   const [planModelSel, setPlanModelSel] = useState<string>(currentPlanModel ?? "");
-  const [secondEyeSel, setSecondEyeSel] = useState<string>(currentSecuritySecondModel ?? "");
+  const [secondEyeSel, setSecondEyeSel] = useState<string>(currentSecuritySecondModel ?? ""); const [testReviewSel, setTestReviewSel] = useState<string>(currentTestReviewModel ?? "");
   const setTier = (tier: keyof ModelTiers, v: string) =>
     setModelTiersSel((prev) => ({ ...prev, [tier]: v || undefined }));
   // Prompt 213: sınıf başına efor (yalnız güçlü ve dengeli); "" = genel efor.
@@ -320,8 +320,8 @@ export function Settings({
     if (currentModelTiers) setModelTiersSel(currentModelTiers);
   }, [currentModelTiers]);
   useEffect(() => {
-    setPlanModelSel(currentPlanModel ?? ""); setSecondEyeSel(currentSecuritySecondModel ?? "");
-  }, [currentPlanModel, currentSecuritySecondModel]);
+    setPlanModelSel(currentPlanModel ?? ""); setSecondEyeSel(currentSecuritySecondModel ?? ""); setTestReviewSel(currentTestReviewModel ?? "");
+  }, [currentPlanModel, currentSecuritySecondModel, currentTestReviewModel]);
   // Prompt 213: aynı sessiz kayıp riski — olay gelmeden kaydedilen boş seçim kullanıcının sınıf eforunu silerdi.
   useEffect(() => {
     setTierEffortSel(currentTierEffort ?? {});
@@ -409,7 +409,7 @@ export function Settings({
                   </Field>
                 ))}
                 <OptionalModelField label="🗺️ Plan modeli" hint="Plan modunda planı bu model yazar. Boş bırakırsan dengeli katman kullanılır. Onaylanan planı uygulayan fazlar bundan etkilenmez; onlar iş türlerinin katmanını kullanır." value={planModelSel} onChange={setPlanModelSel} testId="settings-plan-model" ollama={ollamaModels} claude={modelsMain.models} />
-                <OptionalModelField label="🛡️ Güvenlikte ikinci göz" hint="Faz 13'te kaçan açıkları arar ve bulguları sınar. Boş bırakırsan Faz 9'un modeli kullanılır." value={secondEyeSel} onChange={setSecondEyeSel} testId="settings-security-second" ollama={ollamaModels} claude={modelsMain.models} />
+                <OptionalModelField label="🛡️ Güvenlikte ikinci göz" hint="Faz 13'te kaçan açıkları arar ve bulguları sınar. Boş bırakırsan Faz 9'un modeli kullanılır." value={secondEyeSel} onChange={setSecondEyeSel} testId="settings-security-second" ollama={ollamaModels} claude={modelsMain.models} /> <OptionalModelField label="🧪 Testleri inceleyen model" hint="Faz 9'da kodu Faz 9'un modeli, bu istekte yazılan testleri bu model inceler. Testleri yazan modelle aynı aileden olamaz. Boş bırakırsan testler ayrıca incelenmez." value={testReviewSel} onChange={setTestReviewSel} testId="settings-test-review" ollama={ollamaModels} claude={modelsMain.models} />
               </Section>
               </>)}
               {/* Ümit 2026-12-20: yalnız Claude modellerini etkileyen ayarlar kendi sekmesinde. */}
@@ -478,7 +478,7 @@ export function Settings({
                     effortSel, backends, modelTiersSel,
                     designWorkflowSel, cacheTtlSel,
                     {
-                      planModel: planModelSel, securitySecondModel: secondEyeSel,
+                      planModel: planModelSel, securitySecondModel: secondEyeSel, testReviewModel: testReviewSel,
                       tierEffort: { strong: tierEffortSel.strong ?? "", balanced: tierEffortSel.balanced ?? "" },
                       tierUltracode: {
                         strong: tierUltracodeSel.strong === true,

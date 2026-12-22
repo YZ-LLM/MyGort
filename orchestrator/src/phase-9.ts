@@ -24,6 +24,7 @@ import {
   renderTechDebtFindings,
   renderPostReviewFocus,
   type PostReviewFocus,
+  type RegressionInputs,
 } from "./phase-9-tech-debt.js";
 import { type ToolDef } from "./claude-api.js";
 import { backendForRole, type MyGortConfig } from "./config.js";
@@ -48,6 +49,7 @@ import {
   scopeAskProblem,
   scopeQuestionRecords,
   type DebateFinding,
+  type DebateReviewContext,
   type DebateReviewResult,
   type ScopeAsk,
   type ScopeQuestionRecord,
@@ -68,6 +70,7 @@ import { resolveWorkBase } from "./fix/scope.js";
 import { getDiffSinceRef } from "./git.js";
 import { isLocalModel } from "./local-models.js";
 import { diffPath, type LocalReviewCode } from "./phase-9-local-code.js";
+import { planTestReview } from "./phase-9-test-review.js";
 import { projectReader } from "./review-code.js";
 import type { PhaseDeps } from "./phase-deps.js";
 import type { PhaseSpec, State } from "./types.js";
@@ -385,6 +388,16 @@ export class Phase9Controller {
   }
 
   /** Yerel modele verilecek kod: değişen üretim dosyaları ve (gerileme merceği için) onların ve eski testlerin farkı. */
+  /** Yerel denetçiye verilecek kod ve (ayar seçiliyse) testleri inceleyen ikinci model. Odaklı incelemede test incelemesi yok. */
+  private async reviewCodeInputs(reviewerId: string, writerId: string | undefined, changed: readonly string[], regression: RegressionInputs): Promise<Pick<DebateReviewContext, "localCode" | "testReview">> {
+    let made: Promise<LocalReviewCode> | undefined;
+    const code = () => (made ??= this.localReviewCode(changed, regression.oldTests));
+    const localCode = isLocalModel(reviewerId) ? await code() : undefined;
+    const writer = writerId ?? escalatedModelEffort(this.state, this.config, "tdd-codegen").modelId;
+    const testReview = this.focus ? undefined : await planTestReview({ cfg: this.config, writerId: writer, reviewerId, tests: regression.changedTests, code });
+    return { ...(localCode ? { localCode } : {}), ...(testReview ? { testReview } : {}) };
+  }
+
   private async localReviewCode(
     changed: readonly string[],
     oldTests: ReadonlyArray<{ path: string }> | null,
@@ -571,7 +584,7 @@ export class Phase9Controller {
           regressionInputs: renderRegressionInputs(regression) + impactContextForAgent(this.state) + (await supersededVerifyContext(this.state)),
           oldTestChanges: regression.oldTests,
           e2eContract: e2eContractFor(this.config.features), // prompt 183: uçtan uca sözleşmesi (özellik kapalıyken "")
-          ...(isLocalModel(escMe.modelId) ? { localCode: await this.localReviewCode(techDebt.scannedFiles, regression.oldTests) } : {}),
+          ...(await this.reviewCodeInputs(escMe.modelId, p8.writerId, techDebt.scannedFiles, regression)),
         },
       );
       if (!review.ok) {

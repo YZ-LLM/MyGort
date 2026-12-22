@@ -24,6 +24,7 @@ import { extractFilePaths } from "./fix/evidence.js";
 import { inNonSourceDir } from "./file-classify.js";
 import { isLocalModel } from "./local-models.js";
 import { localFinder, localRefuter, type LocalReviewCall, type LocalReviewCode } from "./phase-9-local-code.js";
+import { TEST_REVIEW_AXIS, testReviewContext, type TestReview } from "./phase-9-test-review.js";
 import { fitText } from "./review-code.js";
 import { RISK_DELETE_RULE } from "./planned-deletion.js";
 
@@ -178,6 +179,8 @@ export interface DebateReviewContext {
   e2eContract?: string;
   /** 2026-12-22: model yerelse ZORUNLU — yerel modelin dosya açma aracı yok, değişen kod isteme konur. Bulut modelde kullanılmaz. */
   localCode?: LocalReviewCode;
+  /** 2026-12-22: bu istekte yazılan testleri inceleyen ikinci model (`planTestReview`). Verilmezse mercek koşmaz. */
+  testReview?: TestReview;
 }
 
 export interface DebateReviewResult {
@@ -1280,6 +1283,20 @@ async function runFinderWave(
   return { findings, axisOk, texts };
 }
 
+/** 2026-12-22: testleri başka model inceler. Yerel sunucuda aynı anda tek model durduğu için öteki dalgalardan sonra, tek başına koşar. */
+async function runTestWave(
+  tests: TestReview | undefined,
+  userMsg: string,
+  extraEnv: Record<string, string> | undefined,
+  projectRoot: string,
+  effort: string | undefined,
+): Promise<{ findings: DebateFinding[]; axisOk: number }> {
+  if (!tests) return { findings: [], axisOk: 0 };
+  const { modelId, finderCode } = tests;
+  const local = isLocalModel(modelId) && finderCode ? { call: { code: finderCode, modelId, projectRoot, effort }, regressionInputs: "" } : undefined;
+  return runFinderWave([TEST_REVIEW_AXIS], userMsg + testReviewContext(tests), modelId, extraEnv, projectRoot, effort, local);
+}
+
 /**
  * Çok-ajanlı risk incelemesi: 2-dalga bulucular → metin-dedup → paralel çürütücüler (bulgu başına).
  * Yalnız doğrulanan (is_real) bulgular döner. Tüm bulucular patlarsa ok:false (fail-closed).
@@ -1293,9 +1310,10 @@ export async function runDebateReview(
   extraEnv?: Record<string, string>,
 ): Promise<DebateReviewResult> {
   const isLocal = isLocalModel(modelId);
+  const axisCount = DEBATE_AXES.length + (ctx.testReview ? 1 : 0);
   if (isLocal && !ctx.localCode) {
     const reason = `${modelId} yerel model ve dosya açamaz; değişen kod verilmediği için inceleme koşmadı`;
-    return { ok: false, findings: [], axisCount: DEBATE_AXES.length, axisOk: 0, rawCount: 0, confirmedCount: 0, scopeBlockedCount: 0, reason };
+    return { ok: false, findings: [], axisCount, axisOk: 0, rawCount: 0, confirmedCount: 0, scopeBlockedCount: 0, reason };
   }
   const localCall: LocalReviewCall | undefined = isLocal ? { code: ctx.localCode!, modelId, projectRoot, effort } : undefined;
   const local = localCall ? { call: localCall, regressionInputs: fitText(ctx.regressionInputs ?? "", 2_500) } : undefined;
@@ -1318,6 +1336,7 @@ export async function runDebateReview(
     effort,
     local,
   );
+  const testWave = await runTestWave(ctx.testReview, userMsg, extraEnv, projectRoot, effort);
   // Prompt 119/130: dış bulgular (düşman testi, kör nokta merceği) buluculardan bağımsız olarak çürütücüye gider (fail-closed
   // kuralı aşağıda aynen).
   // Prompt 173: değişen ya da silinen eski testler sert sinyal — regression merceğinin açık hükmü yoksa bulgu olur.
@@ -1329,7 +1348,7 @@ export async function runDebateReview(
   // Prompt 240: hata ve uç yollar dökümünün korumasız satırları bulguya (eş bulgu yoksa); alan yoksa görünür sayım.
   const inv = duplicateInventoryStep(wave2.texts.get(ERROR_PATHS_AXIS), wave2.findings, projectRoot);
   const raw = [...wave1.findings, ...wave2.findings, ...oldTestFindings, ...(ctx.externalFindings ?? [])];
-  raw.push(...inv.findings);
+  raw.push(...inv.findings, ...testWave.findings);
   // Prompt 174 B: "şartname istiyor" hükmü kayda geçsin diye döner (yalnız gerçekten değişen eski testler).
   const regressionText = wave1.texts.get(REGRESSION_AXIS);
   const askedPaths = new Set((ctx.oldTestChanges ?? []).map((t) => t.path));
@@ -1339,7 +1358,7 @@ export async function runDebateReview(
       : [...parseOldTestVerdicts(regressionText)].filter(([p, v]) => v.specAsks && askedPaths.has(p)).map(([p]) => p);
   const externalAxes = new Set((ctx.externalFindings ?? []).map((f) => f.axis));
   const refutedExternal: Array<{ axis: string; risk: string; reason: string; verdict?: "refuted" | "unreadable" }> = [];
-  const axisOk = wave1.axisOk + wave2.axisOk;
+  const axisOk = wave1.axisOk + wave2.axisOk + testWave.axisOk;
 
   // FAIL-CLOSED (mahkeme, sahte-yeşil yasağı): Dalga 1 (temel eksenler) TÜMÜ patladıysa — ya da hiçbir eksen
   // koşmadıysa — "risk yok" SAYMA, Faz 9 fail etmeli. Dalga 1 essential (correctness temeli); onsuz
@@ -1352,14 +1371,14 @@ export async function runDebateReview(
       ? "Dalga-1 (temel) bulucular başarısız (CLI hatası?) — boş sonuç 'risk yok' sayılmaz (sahte-yeşil yasağı)"
       : regressionVerdictMissing(regressionText !== undefined, ctx.oldTestChanges);
   if (failReason) {
-    return { ok: false, findings: [], axisCount: DEBATE_AXES.length, axisOk, rawCount: 0, confirmedCount: 0, scopeBlockedCount: 0, duplicateInventory: inv.summary, reason: failReason };
+    return { ok: false, findings: [], axisCount, axisOk, rawCount: 0, confirmedCount: 0, scopeBlockedCount: 0, duplicateInventory: inv.summary, reason: failReason };
   }
   // GÖRÜNÜR kısmi-kapsam uyarısı (mahkeme, sessiz-atlama yasağı): bir eksen koşmadıysa "temiz" YANILTICI olabilir.
-  if (axisOk < DEBATE_AXES.length) {
-    const failedCount = DEBATE_AXES.length - axisOk;
+  if (axisOk < axisCount) {
+    const failedCount = axisCount - axisOk;
     emitChatMessage(
       "system",
-      `⚠️ Faz 9 incelemesi KISMİ: ${axisOk}/${DEBATE_AXES.length} inceleme merceği koştu (${failedCount} eksen ` +
+      `⚠️ Faz 9 incelemesi KISMİ: ${axisOk}/${axisCount} inceleme merceği koştu (${failedCount} eksen ` +
         `başarısız — CLI/ağ hatası?). Bu mercek(ler)in kapsamı bu koşuda EKSİK; "risk yok" tam kapsam sayılmamalı.`,
     );
   }
@@ -1368,7 +1387,7 @@ export async function runDebateReview(
     return {
       ok: true,
       findings: [],
-      axisCount: DEBATE_AXES.length,
+      axisCount,
       axisOk,
       rawCount: 0,
       confirmedCount: 0,
@@ -1390,7 +1409,7 @@ export async function runDebateReview(
       return withAgentRun({ label: vLabel, group: "Faz 9 İnceleme — Çürütücüler", phase: 9 }, async () => {
         emitAgentEvent({ sub: "started", agent_label: vLabel, agent_group: "Faz 9 İnceleme — Çürütücüler", phase: 9 });
         try {
-          if (localCall) return { ...(await localRefuter(localCall, f, validatorSystemPrompt(f, scopeContextBlock(shownCtx)))), toolUses: [] };
+          if (localCall) return { ...(await localRefuter(f.axis === TEST_REVIEW_AXIS.key && ctx.testReview?.refuterCode ? { ...localCall, code: ctx.testReview.refuterCode } : localCall, f, validatorSystemPrompt(f, scopeContextBlock(shownCtx)))), toolUses: [] };
           const res = await runClaudeCli({
             systemPrompt: withReadOnlyProject(validatorSystemPrompt(f, scopeContextBlock(ctx))),
             userMessage:
@@ -1418,7 +1437,7 @@ export async function runDebateReview(
   );
 
   if (stopped()) {
-    return { ok: false, findings: [], axisCount: DEBATE_AXES.length, axisOk, rawCount: deduped.length, confirmedCount: 0, scopeBlockedCount: 0, reason: "risk incelemesi durduruldu" };
+    return { ok: false, findings: [], axisCount, axisOk, rawCount: deduped.length, confirmedCount: 0, scopeBlockedCount: 0, reason: "risk incelemesi durduruldu" };
   }
 
   const confirmed: DebateFinding[] = [];
@@ -1504,7 +1523,7 @@ export async function runDebateReview(
   return {
     ok: true,
     findings: confirmed,
-    axisCount: DEBATE_AXES.length,
+    axisCount,
     axisOk,
     rawCount: deduped.length,
     confirmedCount: confirmed.length,

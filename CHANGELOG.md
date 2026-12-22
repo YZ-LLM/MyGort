@@ -1,5 +1,12 @@
 ## 2026-12-22
 
+- **feat(Faz 9): kodu bir model, bu istekte yazılan testleri başka bir model inceleyebilir.**
+  - Kullanıcı kararı: "Evet, böl". Altı mercek üretim koduna bakıyordu; yeni yazılan testlerin gerçekten bir şey sınayıp sınamadığına bakan mercek yoktu.
+  - Yeni ayar alanı `selected_models.test_review_model` (Ayarlar → Modeller, "Testleri inceleyen model"). Seçiliyse Faz 9'a yedinci mercek eklenir: yalnız bu istekte eklenen ya da değişen test dosyalarını okur; bulgusunu Faz 9'un kod denetçisi sınar.
+  - Seçilen model testleri yazan modelle aynıysa ya da aynı aileden bir yerel modelse testleri kod denetçisi inceler ve sohbette yazar. Mercek koşamazsa inceleme "KISMİ" görünür. İncelenecek test yoksa ya da test listesi hesaplanamadıysa sohbette yazar.
+  - Kural 14: alan boşsa Faz 9 aynen altı mercekle koşar. Akış sonundaki odaklı inceleme ve API kipi değişmedi; ikisinde de test merceği yok. Kural 15: kullanıcı bu denetçiyi açıkça istedi. `phase-9-test-review.ts` yeni: motor ve `Phase9Controller.run` boyut sınırında, burada yalnız merceğin metni ve model seçimi var; koşu, bulgu biçimi ve çürütücü var olan motordur.
+  - Doğrulama: `phase-9-local-code.test.ts`, `persist-selected-models.test.ts`. Gerçek modelle koşulmadı.
+
 - **fix(yerel model): "üreten denetleyemez" kuralı ince ayarlı modelin ailesini doğru tanır.**
   - Neden: aile, model adının ilk kelimesinden bulunuyordu. "swift-qwen4" ile "qwen4-cyber" ayrı aile sayılıyordu; Swift'in yazdığı koda Faz 13'te yine Qwen4 bakabiliyordu. Kullanıcı kararı: kural düzelsin.
   - Şimdi adda geçen ilk bilinen aile alınır (NemoChonk, Mistral sayılır); bilinen aile yoksa eskisi gibi ilk kelime. Arka uç ile arayüzün aynı sonucu verdiği testte sabittir.

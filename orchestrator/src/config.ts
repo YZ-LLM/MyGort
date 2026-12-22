@@ -145,6 +145,8 @@ export interface SelectedModels {
   plan_model?: string;
   /** Faz 13'te ikinci göz: kaçan güvenlik açıklarını arar, bulguları sınar (2026-12-22). BOŞSA Faz 9'un denetçi modeli (eski davranış). */
   security_second_model?: string;
+  /** Faz 9'da bu istekte yazılan testleri inceleyen model (2026-12-22). BOŞSA test merceği koşmaz (eski davranış). */
+  test_review_model?: string;
   /**
    * v15.13: Fan-out alt-ajan (subagent) rolleri için model id'leri. Her biri
    * opsiyonel — yoksa main model fallback (subagentModelId helper). Settings'te
@@ -748,6 +750,7 @@ export function resolveSelectedModels(file: ConfigFile): SelectedModels {
     ...(sel.orchestrator ? { orchestrator: sel.orchestrator } : {}),
     ...(sel.plan_model ? { plan_model: sel.plan_model } : {}),
     ...(sel.security_second_model ? { security_second_model: sel.security_second_model } : {}),
+    ...(sel.test_review_model ? { test_review_model: sel.test_review_model } : {}),
     ...(sel.subagent_models ? { subagent_models: sel.subagent_models } : {}),
     ...(modelTiers ? { model_tiers: modelTiers } : {}),
     ...(sel.phase_models ? { phase_models: cleanPhaseModels(sel.phase_models) } : {}),
@@ -966,7 +969,7 @@ export function withoutRefusedModelIds(sel: Partial<SelectedModels>): { sel: Par
     if (reason) dropped.push({ field, id: id!, reason });
     return reason !== null;
   };
-  for (const k of ["translator", "relevance", "orchestrator", "plan_model", "security_second_model"] as const) {
+  for (const k of ["translator", "relevance", "orchestrator", "plan_model", "security_second_model", "test_review_model"] as const) {
     if (check(k, out[k])) delete out[k];
   }
   if (out.model_tiers) {

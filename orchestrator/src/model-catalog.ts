@@ -172,6 +172,7 @@ export function auditConfiguredModels(sel: {
   orchestrator?: string;
   plan_model?: string;
   security_second_model?: string;
+  test_review_model?: string;
   model_tiers?: Partial<Record<WorkTier, string>>;
 }): UnknownConfiguredModel[] {
   const slots: Array<{ role: string; id?: string }> = [
@@ -179,6 +180,7 @@ export function auditConfiguredModels(sel: {
     { role: "orkestratör", id: sel.orchestrator },
     { role: "plan modeli", id: sel.plan_model },
     { role: "güvenlikte ikinci göz", id: sel.security_second_model },
+    { role: "test denetçisi", id: sel.test_review_model },
     { role: "güçlü katman", id: sel.model_tiers?.strong },
     { role: "dengeli katman", id: sel.model_tiers?.balanced },
   ];

@@ -460,6 +460,8 @@ export interface SelectedModelsEvent {
     plan_model?: string;
     /** Faz 13'te ikinci göz (boş = Faz 9'un modeli). */
     security_second_model?: string;
+    /** Faz 9'da testleri inceleyen model (boş = test incelemesi koşmaz). */
+    test_review_model?: string;
     /** v15.8: rol-backend'leri — Modeller sekmesindeki seçiciler için. */
     backends?: AgentBackends;
     /** v15.13 (auto-model): iş-seviyesi model katmanları — fan-out rolleri için. */
@@ -847,6 +849,8 @@ export type OrchestratorCommand =
         plan_model?: string;
         /** Faz 13'te ikinci göz (boş = Faz 9'un modeli). */
         security_second_model?: string;
+        /** Faz 9'da testleri inceleyen model (boş = test incelemesi koşmaz). */
+        test_review_model?: string;
         /** v15.8: rol başına backend (api/cli) — modellerle birlikte kaydedilir. */
         backends?: Partial<AgentBackends>;
         /** v15.13 (auto-model): iş-seviyesi model katmanları — fan-out rolleri için. */

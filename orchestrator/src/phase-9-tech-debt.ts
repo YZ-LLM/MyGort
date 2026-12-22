@@ -327,6 +327,8 @@ export interface RegressionInputs {
    * başı değildi, eski testin kaybını "yeni dosya" sanıp bulguyu attı. Bulucu ve çürütücü tabanı bu satırdan okur.
    */
   oldTestsBaseRef?: string;
+  /** Bu istekte eklenen ya da değişen, diskte duran test dosyaları (Faz 9 test incelemesi); null → hesaplanamadı. */
+  changedTests: string[] | null;
 }
 
 /** SAF: üretim kaynağı mı (teknik borç taramasıyla aynı süzgeç: kaynak uzantısı, test değil). */
@@ -450,6 +452,7 @@ export async function collectRegressionInputs(
     untracedSeeds,
     oldTests,
     oldTestsReason,
+    changedTests: changedAll?.filter((f) => isTestPath(f) && hasSourceExt(f) && existsSync(join(root, f))) ?? null,
     ...(base.kind === "iteration" && !onlyFiles ? { oldTestsBaseRef: base.ref } : {}),
   };
 }

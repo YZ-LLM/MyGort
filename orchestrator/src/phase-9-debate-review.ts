@@ -22,6 +22,9 @@ import { emitAgentEvent, emitChatMessage } from "./ipc.js";
 import { withAgentRun } from "./agent-cost-context.js";
 import { extractFilePaths } from "./fix/evidence.js";
 import { inNonSourceDir } from "./file-classify.js";
+import { isLocalModel } from "./local-models.js";
+import { localFinder, localRefuter, type LocalReviewCall, type LocalReviewCode } from "./phase-9-local-code.js";
+import { fitText } from "./review-code.js";
 import { RISK_DELETE_RULE } from "./planned-deletion.js";
 
 /** Bir bulucunun ürettiği (doğrulama öncesi) ya da doğrulanmış risk bulgusu. */
@@ -173,6 +176,8 @@ export interface DebateReviewContext {
    * kapsam bölümüyle birlikte görür. Verilmezse bağlam bugünkü gibi.
    */
   e2eContract?: string;
+  /** 2026-12-22: model yerelse ZORUNLU — yerel modelin dosya açma aracı yok, değişen kod isteme konur. Bulut modelde kullanılmaz. */
+  localCode?: LocalReviewCode;
 }
 
 export interface DebateReviewResult {
@@ -756,6 +761,23 @@ export function contextBlock(ctx: DebateReviewContext): string {
   );
 }
 
+/** SAF: yerel modelin küçük bağlamı için kısaltılmış bağlam (kesilen yer metinde yazar); kodun payı kalsın. */
+export function localContext(ctx: DebateReviewContext): DebateReviewContext {
+  return {
+    ...ctx,
+    intentSummary: fitText(ctx.intentSummary ?? "", 1_200),
+    specScope: fitText(ctx.specScope ?? "(not provided)", 2_000),
+    specOutOfScope: fitText(ctx.specOutOfScope ?? "(not provided)", 2_000),
+    specRisks: fitText(ctx.specRisks, 1_000),
+    phase9Audit: fitText(ctx.phase9Audit, 500),
+    techDebtFindings: fitText(ctx.techDebtFindings, 1_000),
+    changedFiles: fitText(ctx.changedFiles, 1_500),
+    eddGrounding: ctx.eddGrounding ? fitText(ctx.eddGrounding, 1_000) : ctx.eddGrounding,
+    e2eContract: ctx.e2eContract ? fitText(ctx.e2eContract, 1_000) : ctx.e2eContract,
+    regressionInputs: undefined, // yalnız gerileme merceğine gider (aşağıda)
+  };
+}
+
 export function finderSystemPrompt(axis: DebateAxis): string {
   return (
     "You are an ADVERSARIAL code-review FINDER agent with READ-ONLY tools: Read, Grep, Glob, Bash.\n" +
@@ -1183,12 +1205,22 @@ async function runFinderWave(
   extraEnv: Record<string, string> | undefined,
   projectRoot: string,
   effort: string | undefined,
+  local?: { call: LocalReviewCall; regressionInputs: string },
 ): Promise<{ findings: DebateFinding[]; axisOk: number; texts: Map<string, string> }> {
   const settled = await Promise.allSettled(
     axes.map((a) =>
       withAgentRun({ label: a.label, group: "Faz 9 İnceleme — Bulucular", phase: 9 }, async () => {
         emitAgentEvent({ sub: "started", agent_label: a.label, agent_group: "Faz 9 İnceleme — Bulucular", phase: 9 });
         try {
+          if (local) {
+            const regression = a.key === REGRESSION_AXIS;
+            const res = await localFinder(local.call, {
+              system: finderSystemPrompt(a),
+              user: userMessage + (regression ? `\n\n${local.regressionInputs}` : ""),
+              withDiffs: regression,
+            });
+            return { ...res, toolUses: [] };
+          }
           const call = () =>
             runClaudeCli({
               systemPrompt: withReadOnlyProject(finderSystemPrompt(a)),
@@ -1233,6 +1265,8 @@ async function runFinderWave(
     }
     if (!r.value.ok) {
       log.warn("phase-9-debate", "bulucu başarısız", { axis, error: r.value.error });
+      // Yerel model kodun yalnız bir kısmını okuyabildi: eksen başarısız sayılır ama bulduğu düşmez.
+      if ("partial" in r.value && r.value.partial) findings.push(...parseFindings(r.value.partial, axis));
       return;
     }
     if (!hasFindingsBlock(r.value.text)) {
@@ -1258,7 +1292,15 @@ export async function runDebateReview(
   // extraEnv: genel altyapı (bugün çağıranlar geçmez → undefined = claude).
   extraEnv?: Record<string, string>,
 ): Promise<DebateReviewResult> {
-  const ctxText = contextBlock(ctx);
+  const isLocal = isLocalModel(modelId);
+  if (isLocal && !ctx.localCode) {
+    const reason = `${modelId} yerel model ve dosya açamaz; değişen kod verilmediği için inceleme koşmadı`;
+    return { ok: false, findings: [], axisCount: DEBATE_AXES.length, axisOk: 0, rawCount: 0, confirmedCount: 0, scopeBlockedCount: 0, reason };
+  }
+  const localCall: LocalReviewCall | undefined = isLocal ? { code: ctx.localCode!, modelId, projectRoot, effort } : undefined;
+  const local = localCall ? { call: localCall, regressionInputs: fitText(ctx.regressionInputs ?? "", 2_500) } : undefined;
+  const shownCtx = local ? localContext(ctx) : ctx;
+  const ctxText = contextBlock(shownCtx);
   const userMsg =
     "Investigate THIS iteration's changed code from your lens and emit the findings JSON block.\n\n" + ctxText;
 
@@ -1266,14 +1308,15 @@ export async function runDebateReview(
   // bilsin, tekrar etmesin → daha hızlı/ucuz/temiz). Dalga 1 (temel: correctness/maintainability/
   // performance/regression) PARALEL. Dalga 2 (rafine: error-paths/tech-debt) Dalga-1 bulgularını GÖRÜR + tekrar ETMEZ,
   // yalnız kendi açısının kaçırılan riskini arar. Her bulucu Ajan Takımı popup'ında görünür (withAgentRun).
-  const wave1 = await runFinderWave(WAVE1_AXES, userMsg, modelId, extraEnv, projectRoot, effort);
+  const wave1 = await runFinderWave(WAVE1_AXES, userMsg, modelId, extraEnv, projectRoot, effort, local);
   const wave2 = await runFinderWave(
     WAVE2_AXES,
-    userMsg + priorFindingsBlock(wave1.findings),
+    userMsg + (local ? fitText(priorFindingsBlock(wave1.findings), 2_500) : priorFindingsBlock(wave1.findings)),
     modelId,
     extraEnv,
     projectRoot,
     effort,
+    local,
   );
   // Prompt 119/130: dış bulgular (düşman testi, kör nokta merceği) buluculardan bağımsız olarak çürütücüye gider (fail-closed
   // kuralı aşağıda aynen).
@@ -1302,8 +1345,10 @@ export async function runDebateReview(
   // koşmadıysa — "risk yok" SAYMA, Faz 9 fail etmeli. Dalga 1 essential (correctness temeli); onsuz
   // "temiz" iddiası anlamsız. (Eski "axisOk===0" 2-dalgada Dalga-2'nin tek blip'te sıfırlanmasını kaçırıyordu.)
   // Prompt 288: değişen eski test varken gerileme merceğinin okunabilir hükmü yoksa da Faz 9 geçmez (`regressionVerdictMissing`).
-  const failReason =
-    wave1.axisOk === 0
+  const stopped = () => localCall?.code.stopped() === true;
+  const failReason = stopped()
+    ? "risk incelemesi durduruldu"
+    : wave1.axisOk === 0
       ? "Dalga-1 (temel) bulucular başarısız (CLI hatası?) — boş sonuç 'risk yok' sayılmaz (sahte-yeşil yasağı)"
       : regressionVerdictMissing(regressionText !== undefined, ctx.oldTestChanges);
   if (failReason) {
@@ -1345,6 +1390,7 @@ export async function runDebateReview(
       return withAgentRun({ label: vLabel, group: "Faz 9 İnceleme — Çürütücüler", phase: 9 }, async () => {
         emitAgentEvent({ sub: "started", agent_label: vLabel, agent_group: "Faz 9 İnceleme — Çürütücüler", phase: 9 });
         try {
+          if (localCall) return { ...(await localRefuter(localCall, f, validatorSystemPrompt(f, scopeContextBlock(shownCtx)))), toolUses: [] };
           const res = await runClaudeCli({
             systemPrompt: withReadOnlyProject(validatorSystemPrompt(f, scopeContextBlock(ctx))),
             userMessage:
@@ -1370,6 +1416,10 @@ export async function runDebateReview(
       });
     }),
   );
+
+  if (stopped()) {
+    return { ok: false, findings: [], axisCount: DEBATE_AXES.length, axisOk, rawCount: deduped.length, confirmedCount: 0, scopeBlockedCount: 0, reason: "risk incelemesi durduruldu" };
+  }
 
   const confirmed: DebateFinding[] = [];
   // Prompt 226: çürütücünün yanlış bulduğu kapsam dışı etiketleri ve okunabilir hükmü olmayan bulgular ayrı kayda (Faz 9 yazar).

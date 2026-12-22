@@ -3,9 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEBATE_AXES } from "../src/phase-9-debate-review.js";
 import { countBlockingSecurityFindings } from "../src/security-convergence.js";
 import {
-  batchPieces,
   changedSinceSecurityReview,
-  codeForFinding,
   modelForAttempt,
   newSecurityMemory,
   retryWaitMs,
@@ -14,10 +12,9 @@ import {
   securityReviewBlock,
   SecurityReviewAccountError,
   SecurityReviewStopped,
-  splitBatch,
-  type AskResult,
   type SecurityReviewDeps,
 } from "../src/security-review.js";
+import { batchPieces, codeForFinding, splitBatch, type AskResult } from "../src/review-code.js";
 
 const findings = (...risks: string[]): string =>
   JSON.stringify({ kind: "findings", findings: risks.map((risk) => ({ risk, decision: "fix", fix_phase: "code", severity: "high", detail: "src/a.ts:1 x" })) });

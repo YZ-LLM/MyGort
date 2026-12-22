@@ -63,6 +63,12 @@ import {
   buildConversationContext,
   renderConversationSection,
 } from "./conversation-context.js";
+import { enumerateSourceUnits } from "./edd/enumerate.js";
+import { resolveWorkBase } from "./fix/scope.js";
+import { getDiffSinceRef } from "./git.js";
+import { isLocalModel } from "./local-models.js";
+import { diffPath, type LocalReviewCode } from "./phase-9-local-code.js";
+import { projectReader } from "./review-code.js";
 import type { PhaseDeps } from "./phase-deps.js";
 import type { PhaseSpec, State } from "./types.js";
 import { impactContextForAgent } from "./phase-3.js";
@@ -378,6 +384,32 @@ export class Phase9Controller {
     this.base?.abort();
   }
 
+  /** Yerel modele verilecek kod: değişen üretim dosyaları ve (gerileme merceği için) onların ve eski testlerin farkı. */
+  private async localReviewCode(
+    changed: readonly string[],
+    oldTests: ReadonlyArray<{ path: string }> | null,
+  ): Promise<LocalReviewCode> {
+    const root = this.state.project_root;
+    const read = projectReader(root);
+    const files: Array<{ path: string; text: string }> = [];
+    for (const path of changed) {
+      const text = await read(path);
+      if (text !== null) files.push({ path, text });
+    }
+    const base = resolveWorkBase({ ...this.state, fix_checkpoint_ref: undefined });
+    const ref = this.focus?.baseRef ?? (base.kind === "iteration" ? base.ref : undefined);
+    const diffs: Array<{ path: string; text: string }> = [];
+    for (const path of ref ? [...changed, ...(oldTests ?? []).map((t) => t.path)] : []) {
+      const text = await getDiffSinceRef(root, ref, [path]);
+      if (text) diffs.push({ path: diffPath(path), text });
+    }
+    const allowed = (await enumerateSourceUnits(root)).filter((u) => u.analyzable).map((u) => u.unit);
+    emitChatMessage("system", `📄 Risk incelemesi yerel modelle: ${files.length} değişen dosyanın kodu modele doğrudan veriliyor.`, {
+      detail: files.map((f) => f.path).join("\n") || "(değişen üretim dosyası yok)",
+    });
+    return { files, diffs, allowed, read, stopped: () => this.scopeAborted };
+  }
+
   async run(): Promise<"complete" | "fail"> {
     log.info("phase-9", "run start");
     // Prompt 176 A: risk incelemesi onaylı spec'in Risks/Scope bölümlerini okur — önce dosya onaylı içerikle karşılaştırılır.
@@ -526,8 +558,7 @@ export class Phase9Controller {
         escMe.modelId,
         escMe.effort,
         {
-          specRisks,
-          specScope,
+          specRisks, specScope,
           specOutOfScope: specOutOfScopeForReview,
           intentSummary: this.state.intent_summary,
           phase9Audit: phase9AuditRelevant,
@@ -540,6 +571,7 @@ export class Phase9Controller {
           regressionInputs: renderRegressionInputs(regression) + impactContextForAgent(this.state) + (await supersededVerifyContext(this.state)),
           oldTestChanges: regression.oldTests,
           e2eContract: e2eContractFor(this.config.features), // prompt 183: uçtan uca sözleşmesi (özellik kapalıyken "")
+          ...(isLocalModel(escMe.modelId) ? { localCode: await this.localReviewCode(techDebt.scannedFiles, regression.oldTests) } : {}),
         },
       );
       if (!review.ok) {

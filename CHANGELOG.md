@@ -1,5 +1,13 @@
 ## 2026-12-22
 
+- **fix(Faz 9): yerel model risk incelemesinde artık kodun kendisini görür.**
+  - Neden: yerel modelin dosya açma aracı yok; Faz 9'un bulucuları ve çürütücüsü ona yalnız değişen dosyaların adlarını veriyordu, inceleme kodu görmeden "temiz" diyebiliyordu. Çağrı sınırı da (150 ve 120 saniye) yerel modele kısaydı.
+  - Şimdi değişen üretim dosyaları satır numarasıyla isteme konur; gerileme merceği ayrıca bu dosyaların ve eski testlerin farkını görür. Sığmayan demet bölünür, model başka kaynak dosyayı `need_files` ile ister, çağrı sınırı 20 dakikadır. Bağlam metinleri yerel modelde kısaltılır; kesilen yer metinde yazar.
+  - Kod verilemediyse ya da inceleme durdurulduysa Faz 9 geçmez. Bir mercek kodun bir kısmını okuyamadıysa başarısız sayılır (var olan "KISMİ" uyarısı), okuduğu kısmın bulguları kalır. Eski test hükmü yalnız o testin farkını gören demetten alınır.
+  - Faz 13 aynı yardımcıları kullanır; kod payı artık llama-server'ın gerçek bağlamına (en çok 16384) göre hesaplanır, uzun kapsam metninin sonu da korunur.
+  - Kural 14: bulut modeller aynı istemle ve araçlarla koşar (testte sabit). Kural 15: yeni denetçi yok. `review-code.ts` Faz 13'ün yardımcılarının ortak yeridir; `phase-9-local-code.ts` yeni, çünkü Faz 9 motoru tek çağrı varsayıyor, demetleme ve birleştirme orada yoktu.
+  - Doğrulama: `phase-9-local-code.test.ts`; ayrıca linux-ev'deki Gemma 4 ile küçük bir örnekte doğruluk merceği konulan hatayı 56 saniyede buldu. Bütün Faz 9 gerçek modelle koşulmadı.
+
 - **fix(test): test koşusu artık gerçek bilgisayarı taramaz ve şifre penceresi açmaz.**
   - Akış testi (`pipeline-e2e`) ilk açılış taramasını gerçekten başlatıyordu; tarama macOS şifre penceresini açtı ve silinmiş GPU bellek sınırını geri yazdı (2026-12-22 15:04).
   - `startAutoLlmAdvisor` testte başlamaz; `raiseGpuLimit`in gerçek koşucusu testte `osascript` çalıştırmaz. Kural 14: uygulamanın kendi davranışı aynı. Kural 15: yeni modül yok.

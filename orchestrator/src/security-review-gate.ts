@@ -19,12 +19,10 @@ import {
 import { Phase9Controller, scopeBlockedSummaryLine } from "./phase-9.js";
 import { getSpec } from "./phase-registry.js";
 import { getSpecSectionMarkdown } from "./relevance/injectors.js";
+import { codeCharBudget, fitScopeText, projectReader } from "./review-code.js";
 import {
   changedSinceSecurityReview,
-  codeCharBudget,
-  fitScopeText,
   newSecurityMemory,
-  projectReader,
   runSecurityReview,
   SECOND_EYE_AXIS,
   securityAsk,

@@ -388,7 +388,7 @@ export function validNoTools(
 /** SAF: kullanıcı yerel modelleri zaten kendisi ayarlamış mı (Ollama kimliği herhangi bir alanda). */
 export function hasLocalSetup(sel: Partial<SelectedModels> | null): boolean {
   if (!sel) return false;
-  const ids = [sel.translator, sel.main, sel.orchestrator, sel.plan_model, ...Object.values(sel.model_tiers ?? {}), ...Object.values(sel.phase_models ?? {})];
+  const ids = [sel.translator, sel.main, sel.orchestrator, sel.plan_model, sel.security_second_model, ...Object.values(sel.model_tiers ?? {}), ...Object.values(sel.phase_models ?? {})];
   return ids.some((id) => typeof id === "string" && isLocalModel(id));
 }
 

@@ -458,6 +458,8 @@ export interface SelectedModelsEvent {
     effort?: string;
     /** Plan modunda planı yazan model (boş → varsayılan davranış). */
     plan_model?: string;
+    /** Faz 13'te ikinci göz (boş = Faz 9'un modeli). */
+    security_second_model?: string;
     /** v15.8: rol-backend'leri — Modeller sekmesindeki seçiciler için. */
     backends?: AgentBackends;
     /** v15.13 (auto-model): iş-seviyesi model katmanları — fan-out rolleri için. */
@@ -843,6 +845,8 @@ export type OrchestratorCommand =
         effort?: string;
         /** Plan modunda planı yazan model. Boş string → AÇIK temizleme (varsayılana dön). */
         plan_model?: string;
+        /** Faz 13'te ikinci göz (boş = Faz 9'un modeli). */
+        security_second_model?: string;
         /** v15.8: rol başına backend (api/cli) — modellerle birlikte kaydedilir. */
         backends?: Partial<AgentBackends>;
         /** v15.13 (auto-model): iş-seviyesi model katmanları — fan-out rolleri için. */

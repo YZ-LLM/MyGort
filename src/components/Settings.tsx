@@ -14,7 +14,7 @@ import type {
   OllamaModelsState,
 } from "../types/events";
 import type { LlmAdviceState } from "./LlmAdvisorPanel";
-import { LocalOptGroups, LocalModelsSettings, useLocalModelsDraft } from "./LocalModelsSettings";
+import { LocalOptGroups, LocalModelsSettings, OptionalModelField, useLocalModelsDraft } from "./LocalModelsSettings";
 import { Field, Hint, Notice, Section } from "./SettingsUi";
 import { AboutTab, ApiKeysTab, FeaturesTab, useApiKeysDraft } from "./SettingsTabs";
 import type { AdviceStepKey, LocalModelsConfig, PhaseModels } from "../types/events";
@@ -82,6 +82,7 @@ interface Props {
     cacheTtl?: "5m" | "1h",
     opts?: {
       planModel?: string;
+      securitySecondModel?: string;
       /** Prompt 213: sınıf başına efor; boş metin o sınıfı temizler. */
       tierEffort?: TierEffortMap;
       /** Prompt 219: sınıf başına ultracode anahtarı; false o sınıfı kapatır. */
@@ -138,6 +139,7 @@ interface Props {
   currentModelTiers?: ModelTiers;
   /** Plan modunda planı yazan model (boş = varsayılan). */
   currentPlanModel?: string;
+  currentSecuritySecondModel?: string;
   /** Prompt 213: mevcut sınıf başına efor (güçlü, dengeli; boş = genel efor). */
   currentTierEffort?: TierEffortMap;
   /** Prompt 219: mevcut sınıf başına ultracode anahtarı (yalnız açık sınıflar). */
@@ -226,7 +228,7 @@ export function Settings({
   onListOllamaModels, onInstallSplash,
   effort,
   currentModelTiers,
-  currentPlanModel,
+  currentPlanModel, currentSecuritySecondModel,
   currentTierEffort,
   currentTierUltracode,
   currentBackends,
@@ -258,6 +260,7 @@ export function Settings({
   // v15.13 (auto-model + çok-ajanlı tasarım): iş-seviyesi model katmanları + tasarım flag'leri.
   const [modelTiersSel, setModelTiersSel] = useState<ModelTiers>(currentModelTiers ?? {});
   const [planModelSel, setPlanModelSel] = useState<string>(currentPlanModel ?? "");
+  const [secondEyeSel, setSecondEyeSel] = useState<string>(currentSecuritySecondModel ?? "");
   const setTier = (tier: keyof ModelTiers, v: string) =>
     setModelTiersSel((prev) => ({ ...prev, [tier]: v || undefined }));
   // Prompt 213: sınıf başına efor (yalnız güçlü ve dengeli); "" = genel efor.
@@ -317,8 +320,8 @@ export function Settings({
     if (currentModelTiers) setModelTiersSel(currentModelTiers);
   }, [currentModelTiers]);
   useEffect(() => {
-    setPlanModelSel(currentPlanModel ?? "");
-  }, [currentPlanModel]);
+    setPlanModelSel(currentPlanModel ?? ""); setSecondEyeSel(currentSecuritySecondModel ?? "");
+  }, [currentPlanModel, currentSecuritySecondModel]);
   // Prompt 213: aynı sessiz kayıp riski — olay gelmeden kaydedilen boş seçim kullanıcının sınıf eforunu silerdi.
   useEffect(() => {
     setTierEffortSel(currentTierEffort ?? {});
@@ -405,19 +408,8 @@ export function Settings({
                   </select>
                   </Field>
                 ))}
-                <Field label="🗺️ Plan modeli" hint="Plan modunda planı bu model yazar. Boş bırakırsan dengeli katman kullanılır. Onaylanan planı uygulayan fazlar bundan etkilenmez; onlar iş türlerinin katmanını kullanır.">
-                  <select className="mg-mono" value={planModelSel} onChange={(e) => setPlanModelSel(e.target.value)} data-testid="settings-plan-model">
-                    <option value="">— varsayılan —</option>
-                    <LocalOptGroups ollama={ollamaModels} selected={planModelSel} />
-                    <optgroup label="Claude (Anthropic)">
-                      {modelsMain.models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.display_name || m.id}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </Field>
+                <OptionalModelField label="🗺️ Plan modeli" hint="Plan modunda planı bu model yazar. Boş bırakırsan dengeli katman kullanılır. Onaylanan planı uygulayan fazlar bundan etkilenmez; onlar iş türlerinin katmanını kullanır." value={planModelSel} onChange={setPlanModelSel} testId="settings-plan-model" ollama={ollamaModels} claude={modelsMain.models} />
+                <OptionalModelField label="🛡️ Güvenlikte ikinci göz" hint="Faz 13'te kaçan açıkları arar ve bulguları sınar. Boş bırakırsan Faz 9'un modeli kullanılır." value={secondEyeSel} onChange={setSecondEyeSel} testId="settings-security-second" ollama={ollamaModels} claude={modelsMain.models} />
               </Section>
               </>)}
               {/* Ümit 2026-12-20: yalnız Claude modellerini etkileyen ayarlar kendi sekmesinde. */}
@@ -486,7 +478,7 @@ export function Settings({
                     effortSel, backends, modelTiersSel,
                     designWorkflowSel, cacheTtlSel,
                     {
-                      planModel: planModelSel,
+                      planModel: planModelSel, securitySecondModel: secondEyeSel,
                       tierEffort: { strong: tierEffortSel.strong ?? "", balanced: tierEffortSel.balanced ?? "" },
                       tierUltracode: {
                         strong: tierUltracodeSel.strong === true,

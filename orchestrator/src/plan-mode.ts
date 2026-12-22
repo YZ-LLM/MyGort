@@ -27,6 +27,8 @@ import {
   selectEffortForTask,
   selectModelForTask,
 } from "./model-catalog.js";
+import { isLocalModel } from "./local-models.js";
+import { ASK_TIMEOUT_MS } from "./review-code.js";
 import { READ_ONLY_DISALLOWED_TOOLS } from "./tool-policy.js";
 
 /**
@@ -57,6 +59,11 @@ export function resolvePlanModel(config: MyGortConfig): {
     effort: selectEffortForTask("orchestration", effortBaseForModel(config, modelId)),
     source: "auto",
   };
+}
+
+/** SAF: planı yazan modelin süre sınırı. Yerel büyük model saniyede ~5 token yazar; 2-3 dakikada planı bitiremez (2026-12-22). */
+export function planTimeoutMs(modelId: string, cloudMs: number): number {
+  return isLocalModel(modelId) ? ASK_TIMEOUT_MS : cloudMs;
 }
 
 // ── Mod singleton'ı (frontend localStorage'dan boot'ta yeniden gönderir) ──
@@ -178,7 +185,7 @@ export async function generatePlan(
             disallowedTools: READ_ONLY_DISALLOWED_TOOLS,
             effort,
             onText: (t) => emitClaudeStream({ sub: "text", text: t }),
-            timeoutMs: 180_000,
+            timeoutMs: planTimeoutMs(model, 180_000),
           }),
       );
       if (!res.ok) {
@@ -192,7 +199,7 @@ export async function generatePlan(
         "orchestrator",
         config.api_keys.orchestrator ?? config.api_keys.main,
         model,
-        { timeoutMs: 120_000 },
+        { timeoutMs: planTimeoutMs(model, 120_000) },
       );
       const response = await client.messages.create({
         model: apiModel,

@@ -156,7 +156,7 @@ describe("GGUF kataloğu", () => {
     expect(llamaLaunchPlan(16 * GIB, 32768)).toEqual({ binary: "vk", ctx: 16384 });
     expect(llamaLaunchPlan(30 * GIB, 32768)).toEqual({ binary: "vk", ctx: 16384 });
     expect(llamaLaunchPlan(30 * GIB, 4096)).toEqual({ binary: "vk", ctx: 4096 });
-    expect(llamaLaunchPlan(35 * GIB, 32768)).toEqual({ binary: "cpu", ctx: 8192 });
+    expect(llamaLaunchPlan(35 * GIB, 32768)).toEqual({ binary: "cpu", ctx: 16384 });
   });
 
   it("sunucu kapalıyken diskteki modeller listelenir", async () => {
@@ -229,12 +229,13 @@ describe("çalıştırıcı geçişi", () => {
     expect(s).not.toContain("-dev none");
   });
 
-  it("Vulkan'a sığmayan model: yalnız işlemci, -c 8192", async () => {
+  it("Vulkan'a sığmayan model: yalnız işlemci, -c 16384, ağırlıklar diskten eşlenir", async () => {
     const sim = simOf();
     await prepareLocalRuntime("llama:qwen3-coder-next", deps(sim));
     const s = starts(sim)[0]!.script;
     expect(s).toContain("-ngl 0");
-    expect(s).toContain("-c 8192");
+    expect(s).toContain("-c 16384");
+    expect(s).toContain("-lm mmap --no-repack");
     expect(s).not.toContain("-lzm");
     expect(s).toContain("-dev none");
   });

@@ -1,6 +1,8 @@
 // Faz 13 model incelemesi (security-review.ts): iki göz, çürütme, durmayan yeniden deneme, yalnız değişen dosyayı yeniden okuma.
 import { describe, expect, it } from "vitest";
 import { DEBATE_AXES } from "../src/phase-9-debate-review.js";
+import type { MyGortConfig } from "../src/config.js";
+import { secondEyeCandidate } from "../src/security-review-gate.js";
 import { countBlockingSecurityFindings } from "../src/security-convergence.js";
 import {
   changedSinceSecurityReview,
@@ -138,6 +140,14 @@ describe("runSecurityReview", () => {
     const read = r.calls.filter((c) => !(c.user.includes("| satir0\n") && c.user.includes("| satir99"))).map((c) => c.user).join("\n");
     for (let i = 0; i < 100; i++) expect(read).toContain(`${i + 1}| satir${i}`);
     expect(r.waits).toEqual([]);
+  });
+});
+
+describe("ikinci gözün modeli", () => {
+  const cfg = (m?: string) => ({ selected_models: { main: "claude-opus-5", ...(m ? { security_second_model: m } : {}) } }) as unknown as MyGortConfig;
+  it("ayar varsa o model, yoksa Faz 9'un denetçisi (eski davranış)", () => {
+    expect(secondEyeCandidate(cfg("claude-fable-5"), "claude-sonnet-5")).toBe("claude-fable-5");
+    expect(secondEyeCandidate(cfg(), "claude-sonnet-5")).toBe("claude-sonnet-5");
   });
 });
 

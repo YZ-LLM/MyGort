@@ -9,6 +9,7 @@ import {
   isPlanMode,
   parsePlanBlock,
   persistPlan,
+  planTimeoutMs,
   resolvePlanModel,
   setPlanMode,
   type PlanProposal,
@@ -130,6 +131,11 @@ describe("resolvePlanModel — planı hangi model yazar", () => {
     expect(r.modelId).toBe("claude-fable-5");
     expect(r.effort).toBe("max"); // tasarım işi → config eforu aynen geçer
     expect(r.source).toBe("settings");
+  });
+
+  it("yerel plan modeline 20 dakika verilir; bulut modelin süresi değişmez", () => {
+    expect(planTimeoutMs("llama:concise-nemochonk-95b", 180_000)).toBe(20 * 60_000);
+    expect(planTimeoutMs("claude-fable-5", 180_000)).toBe(180_000);
   });
 
   it("revizyon aynı modelle yazılır (✏️ Düzenle ile ilk üretim ayrışmasın)", () => {

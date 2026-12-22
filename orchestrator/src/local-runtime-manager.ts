@@ -33,7 +33,6 @@ export const LLAMA_UBATCH = 2048;
 /** Bu boydan büyük okuma yığını, ağırlıklar işlemcideyken de Vulkan'da hesaplanır. */
 export const LLAMA_OFFLOAD_MIN_BATCH = 256;
 export const LLAMA_MAX_CTX = 16384;
-export const LLAMA_BIG_CTX = 8192;
 export const LLAMA_START_TIMEOUT_MS = 180_000;
 export const LLAMA_LOG_PATH = "/tmp/mygort-llama-server.log";
 const CATALOG_TTL_MS = 30_000;
@@ -146,13 +145,14 @@ export interface LlamaLaunchPlan {
 
 /**
  * SAF: model boyutuna ve ayardaki bağlama göre llama-server başlatma seçimi.
- * Ağırlıklar her zaman işlemcide (-ngl 0). ≤32 GiB: Vulkan derlemesi, istem okuma ekran kartında; >32 GiB: yalnız işlemci, bağlam ≤8192.
+ * Ağırlıklar her zaman işlemcide (-ngl 0). ≤32 GiB: Vulkan derlemesi, istem okuma ekran kartında; >32 GiB: yalnız işlemci. Bağlam ikisinde de ≤16384
+ * (Concise Mistral 95B linux-ev'de bu bağlamla ölçüldü, 2026-12-22; 8192'de çıktı payı düşünce isteme yer kalmıyordu).
  * Değerler linux-ev (paylaşımlı bellekli Iris Xe) ölçümüdür: katmanları ekran kartına koymak yazmayı yarıya indirdi (Qwen4 15 → 8,
  * Fable 15 → 8,8 token/sn). Kendi belleği olan güçlü bir ekran kartında bu ayar yavaş kalır.
  */
 export function llamaLaunchPlan(sizeBytes: number, nCtx: unknown): LlamaLaunchPlan {
   const want = typeof nCtx === "number" && nCtx > 0 ? nCtx : LLAMA_MAX_CTX;
-  if (sizeBytes > LLAMA_CPU_MIN_BYTES) return { binary: "cpu", ctx: Math.min(want, LLAMA_BIG_CTX) };
+  if (sizeBytes > LLAMA_CPU_MIN_BYTES) return { binary: "cpu", ctx: Math.min(want, LLAMA_MAX_CTX) };
   return { binary: "vk", ctx: Math.min(want, LLAMA_MAX_CTX) };
 }
 
@@ -183,7 +183,8 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
   const dev = plan.binary === "cpu" ? " -dev none" : "";
   // Vulkan planı: tümleşik ekran kartı yüzünden varsayılan yükleme mmap kullanmaz ve katman başına tabloyu (Qwen4'te 11 GB) da
   // belleğe kopyalar. mmap + lazy ile tablo diskte kalır, satırları gerektikçe okunur.
-  const load = plan.binary === "vk" ? " -lm mmap -lzm on" : "";
+  // İşlemci planı (belleğe sığmayan model): ağırlıklar diskten eşlenir; yeniden paketleme onları belleğe kopyalardı (ölçülen ayar, 2026-12-22).
+  const load = plan.binary === "vk" ? " -lm mmap -lzm on" : " -lm mmap --no-repack";
   // Bazı ince ayar GGUF'larında (Qwen4 Fable distill) per_layer_token_embd yok; llama-server onu --ple ile verilen dosyadan okur.
   const ple = entry.ple ? ' --ple "$HOME/models"/' + shQuote(entry.ple.replace(/^\.\//, "")) : "";
   const think = startsWithoutThinking(entry) ? " --reasoning off" : "";

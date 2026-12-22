@@ -54,6 +54,14 @@ describe("persistSelectedModels", () => {
     expect((await readSelectedModels())?.plan_model).toBeUndefined();
   });
 
+  it("güvenlikte ikinci göz yazılır, eksik yükte korunur, açıkça temizlenir", async () => {
+    await persistSelectedModels({ ...base, security_second_model: "llama:m" });
+    await persistSelectedModels(base);
+    expect((await readSelectedModels())?.security_second_model).toBe("llama:m");
+    await persistSelectedModels(base, { clear: ["security_second_model"] });
+    expect((await readSelectedModels())?.security_second_model).toBeUndefined();
+  });
+
   it("temizleme YALNIZ istenen alanı siler — diğerleri korunur", async () => {
     await persistSelectedModels({
       ...base,

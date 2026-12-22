@@ -430,6 +430,25 @@ export function LocalOptGroups({ ollama, selected }: { ollama: OllamaModelsState
   );
 }
 
+/** Boş bırakılabilen tek model seçicisi (plan modeli, güvenlikte ikinci göz): boş = varsayılan davranış. */
+export function OptionalModelField({ label, hint, value, onChange, testId, ollama, claude }: { label: string; hint: string; value: string; onChange: (v: string) => void; testId: string; ollama: OllamaModelsState | null | undefined; claude: ReadonlyArray<{ id: string; display_name?: string }> }) {
+  return (
+    <Field label={label} hint={hint}>
+      <select className="mg-mono" value={value} onChange={(e) => onChange(e.target.value)} data-testid={testId}>
+        <option value="">— varsayılan —</option>
+        <LocalOptGroups ollama={ollama} selected={value} />
+        <optgroup label="Claude (Anthropic)">
+          {claude.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.display_name || m.id}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+    </Field>
+  );
+}
+
 /** Seçicilerdeki llama.cpp grubu. Kayıtlı llama.cpp değeri listede yoksa "(listede görülmedi)" ile korunur. */
 export function LlamaOptGroup({ live, selected }: { live: LlamaModelsState | null | undefined; selected?: string }) {
   const options = live && live.ok ? live.models.map((m) => ({ id: LLAMA_ID_PREFIX + m.name, label: m.name })) : [];

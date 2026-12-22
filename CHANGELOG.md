@@ -1,5 +1,12 @@
 ## 2026-12-22
 
+- **feat(yerel model): plan ve güvenlikte ikinci göz büyük bir yerel modele verilebilir.**
+  - Neden: kullanıcı planı ve Faz 13'ün ikinci gözünü Concise Mistral 95B'ye vermek istedi. Plan çağrısının süresi 2-3 dakikaydı; saniyede 5 token yazan model yetişmezdi. İkinci gözün ayrı ayarı yoktu.
+  - Yeni ayar alanı `selected_models.security_second_model` (Ayarlar → Modeller, "Güvenlikte ikinci göz"). Plan modeli yerelse süre 20 dakikadır.
+  - 32 GiB üstü llama.cpp modelinin bağlam sınırı 8192'den 16384'e çıktı, ağırlıkları diskten eşlenir (`-lm mmap --no-repack`): model linux-ev'de bu ayarla ölçülmüştü; 8192'de çıktı payı düşünce isteme yer kalmıyordu.
+  - Kural 14: alan boşsa ikinci göz eskisi gibi Faz 9'un denetçisidir; birinci gözle aynı model seçilirse var olan kural başka model bulur. Bulut plan modelinin süresi aynı. Kural 15: yeni modül ve yeni denetçi yok, var olan ikinci gözün modeli seçilebilir oldu.
+  - Doğrulama: `plan-mode`, `security-review`, `persist-selected-models` ve `local-runtime-handoff` testleri. Plan ve Faz 13 gerçek Mistral ile koşulmadı.
+
 - **fix(Faz 9): yerel model risk incelemesinde artık kodun kendisini görür.**
   - Neden: yerel modelin dosya açma aracı yok; Faz 9'un bulucuları ve çürütücüsü ona yalnız değişen dosyaların adlarını veriyordu, inceleme kodu görmeden "temiz" diyebiliyordu. Çağrı sınırı da (150 ve 120 saniye) yerel modele kısaydı.
   - Şimdi değişen üretim dosyaları satır numarasıyla isteme konur; gerileme merceği ayrıca bu dosyaların ve eski testlerin farkını görür. Sığmayan demet bölünür, model başka kaynak dosyayı `need_files` ile ister, çağrı sınırı 20 dakikadır. Bağlam metinleri yerel modelde kısaltılır; kesilen yer metinde yazar.

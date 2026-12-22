@@ -171,12 +171,14 @@ export function auditConfiguredModels(sel: {
   main?: string;
   orchestrator?: string;
   plan_model?: string;
+  security_second_model?: string;
   model_tiers?: Partial<Record<WorkTier, string>>;
 }): UnknownConfiguredModel[] {
   const slots: Array<{ role: string; id?: string }> = [
     { role: "ana model", id: sel.main },
     { role: "orkestratör", id: sel.orchestrator },
     { role: "plan modeli", id: sel.plan_model },
+    { role: "güvenlikte ikinci göz", id: sel.security_second_model },
     { role: "güçlü katman", id: sel.model_tiers?.strong },
     { role: "dengeli katman", id: sel.model_tiers?.balanced },
   ];

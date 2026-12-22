@@ -8,6 +8,7 @@ import { resolvePhaseModel, type MyGortConfig } from "./config.js";
 import { currentSpecPath } from "./devs-paths.js";
 import { distinctReviewerModel, resolveRiskReviewer, reviewerPool } from "./escalation.js";
 import { emitChatMessage } from "./ipc.js";
+import { isPassiveLocalModel } from "./local-models.js";
 import { lastDiscoveredModels } from "./model-discovery.js";
 import {
   isScopeBlockedRisk,
@@ -73,6 +74,12 @@ async function reportReview(root: string, r: SecurityReviewResult, open: readonl
   });
 }
 
+/** SAF: ikinci gözün adayı: ayardaki model; seçilmemişse ya da yerel modeller Pasifse Faz 9'un denetçisi. */
+export function secondEyeCandidate(cfg: MyGortConfig, riskModel: string): string {
+  const chosen = cfg.selected_models.security_second_model;
+  return chosen && !isPassiveLocalModel(chosen) ? chosen : riskModel;
+}
+
 /**
  * Faz 13'ün model incelemesi (2026-12-22): araç taramalarından sonra koşar; dönen blok kapıyı düşürür ve fazın var olan düzeltme
  * yoluna girer. Koşarken denetleyici Faz 9'unkidir: durdurma ve kapsam dışı koruma sorusu (prompt 224) aynı kanaldan gelir.
@@ -88,7 +95,7 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
 
   const risk = resolveRiskReviewer(state, cfg, lastDiscoveredModels()).reviewer;
   const first = resolvePhaseModel(cfg, 13, risk.modelId);
-  const second = distinctReviewerModel(first, risk.modelId, reviewerPool(cfg, lastDiscoveredModels())).id;
+  const second = distinctReviewerModel(first, secondEyeCandidate(cfg, risk.modelId), reviewerPool(cfg, lastDiscoveredModels())).id;
   const models: [string, string] = [first, second];
   if (first === second) emitChatMessage("system", `⚠️ Faz 13: ikinci göz için başka model bulunamadı; iki okuma da ${first} ile.`);
 

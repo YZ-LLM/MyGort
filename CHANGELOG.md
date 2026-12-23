@@ -6,11 +6,11 @@
   - İlk adımda proje durumu ve ikinci deneme uyarısı, Faz 5 ile Faz 8'de proje klasörü ve spec yolu işaretlendi. Hiçbir metin silinmedi, yeri değişti.
   - Kural 14: Claude'a giden metin aynı, yalnız işaretler silinir. Kural 15: yeni modül yok (`splitJobParts`, `placeJobParts`).
   - Bilinen sınır: Faz 8 talimatındaki geliştirme komutu teknolojiye göre değişir; başka teknolojiye geçince o talimat bir kez baştan okunur.
-  - Doğrulama: `job-parts.test.ts`.
+  - Doğrulama: `job-parts.test.ts` ve linux-ev ölçümü (ilk adım, Swift): talimat ilk kez okunurken 12,3 dakika (kartsız ölçüldü); sunucu yeniden açıldıktan sonra iki farklı istekle 1,1 ve 1,2 dakika, her birinde 390 kadar token okundu. Faz 5 ve Faz 8 gerçek işte daha koşulmadı.
 - **fix(Gemma): okuma işi ekran kartına verilmez; uzun istemde sunucu artık çökmüyor.** Kart zaman aşımına uğruyor, bozuk sonuç sunucuyu düşürüyordu.
   - linux-ev, aynı 20.600 token'lık metin, birer koşu: eski ayar 18.552 token'dan sonra çöktü (2 zaman aşımı); kart ve `-ub 512` ile 15,1 dakika; kartsız 11,6 dakika. Son ikisinde zaman aşımı yok.
   - Bedel: kısa istem daha yavaş okunur. İlk 4 bin token 64 yerine 108 saniye, ilk 8 bin token 176 yerine 232 saniye.
-  - Öteki modellerin ayarı değişmedi.
+  - Öteki modellerin ayarı değişmedi. Swift'te de ölçüldü: 23.800 token kartla 10,6, kartsız 11,1 dakika; kartla zaman aşımı yok, bu yüzden kart kalıyor.
   - Doğrulama: `local-runtime-handoff.test.ts` ve yukarıdaki ölçüm. MyGort'ün kendi işinde daha koşulmadı.
 - **fix(yerel model): ekran kartı cevap sırasında zaman aşımına uğrarsa o cevap sağlam sayılmaz, çağrı bir kez yinelenir.** Bozuk hesap sessizce yanlış karara dönüşebilirdi.
   - Bulgu (linux-ev): Gemma'nın üç çökmesinde de çekirdek aynı anda "Fence expiration time out i915" yazmış; üçüncüsü aynı metinle bilerek yeniden üretildi.

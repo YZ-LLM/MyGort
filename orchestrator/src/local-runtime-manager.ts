@@ -548,12 +548,12 @@ async function prepareLlama(c: Ctx, modelId: string): Promise<void> {
 /** Çökme hatasının değişmez başı: çağıranlar (orkestratör, sohbet mesajı) bu durumu bundan tanır. */
 export const LOCAL_MODEL_CRASH_PREFIX = "Yerel model sunucusu çöktü";
 export function isLocalModelCrash(message: string): boolean {
-  return message.includes(LOCAL_MODEL_CRASH_PREFIX);
+  return message.includes(LOCAL_MODEL_CRASH_PREFIX) || isGpuTimeout(message);
 }
 
 /** SAF: çökmenin sohbet metni. "Tekrar yaz" demez: aynı istem aynı yerde yine çöker. */
 export function localCrashChatText(message: string): string {
-  const at = message.indexOf(LOCAL_MODEL_CRASH_PREFIX);
+  const at = Math.max(message.indexOf(LOCAL_MODEL_CRASH_PREFIX), message.indexOf(GPU_TIMEOUT_PREFIX));
   return "🔴 " + message.slice(Math.max(0, at)).slice(0, 400) + "\nİş durdu; mesajını yeniden yazmak bunu çözmez. Sunucunun günlüğü model bilgisayarında: " +
     LLAMA_LOG_PATH + " (yeni model açılınca .cokme adıyla saklanır).";
 }
@@ -570,6 +570,58 @@ export async function describeLlamaCrash(modelId: string, deps: RuntimeDeps = {}
   if (!line || line === "running") return null;
   const why = line === "stopped" ? "süreç kapanmış, günlükte neden yazmıyor" : line.slice(0, 200);
   return LOCAL_MODEL_CRASH_PREFIX + " (" + llamaModelName(modelId) + "): " + why;
+}
+
+/**
+ * Ekran kartı zaman aşımı: çekirdek kartın işini yarıda kestiyse hesap bozuk olabilir (canlı bulgu 2026-12-23: iki sunucu çökmesinden
+ * 3-4 saniye önce i915 "Fence expiration time out"). Böyle bir cevap sağlam sayılmaz. Kalıp Intel, AMD ve NVIDIA sürücülerini kapsar.
+ */
+export const GPU_TIMEOUT_PREFIX = "Ekran kartı zaman aşımına uğradı";
+export function isGpuTimeout(message: string): boolean {
+  return message.includes(GPU_TIMEOUT_PREFIX);
+}
+const GPU_TIMEOUT_PATTERN = "Fence expiration time out|GPU HANG|ring [^ ]* timeout|NVRM: Xid|Timedout job";
+/** Açılıştan beri görülen zaman aşımı sayısı ve bilgisayarın saati. Linux değilse "none", çekirdek kaydı okunamıyorsa "unreadable". */
+export const GPU_TIMEOUT_SCRIPT = [
+  '[ "$(uname -s)" = Linux ] || { echo none; exit 0; }',
+  "journalctl -k -q -b -n 1 --no-pager 2>/dev/null | grep -q . || { echo unreadable; exit 0; }",
+  'echo "$(journalctl -k -q -b --no-pager 2>/dev/null | grep -cE "' + GPU_TIMEOUT_PATTERN + '") $(date +%s)"',
+].join("\n");
+
+/** Bilgisayar başına son bakışta görülen sayı ve o bakışın saati. */
+const gpuSeen = new Map<string, { count: number; at: number }>();
+
+/** İlk bakış başlangıç sayısını alır; sonraki her bakış, bir öncekinden beri çıkan yeni zaman aşımlarını verir. */
+export async function newGpuTimeouts(modelId: string, deps: RuntimeDeps = {}): Promise<{ count: number; since: number } | "unreadable" | null> {
+  if (!isLlamaModel(modelId)) return null;
+  const c = await makeCtx(deps);
+  const out = (await remote(c, GPU_TIMEOUT_SCRIPT).catch(() => "unreadable")).trim();
+  if (out === "none") return null;
+  const m = /^(\d+) (\d+)$/.exec(out);
+  if (!m) return "unreadable";
+  const key = c.target ?? "";
+  const prev = gpuSeen.get(key);
+  const now = { count: Number(m[1]), at: Number(m[2]) };
+  gpuSeen.set(key, now);
+  return { count: prev ? Math.max(0, now.count - prev.count) : 0, since: prev?.at ?? now.at };
+}
+
+/** İlk çağrıdan önce başlangıç sayısı alınmış mı (alınmadıysa eski zaman aşımları yeni sanılırdı). */
+export async function gpuBaselineTaken(deps: RuntimeDeps = {}): Promise<boolean> {
+  return gpuSeen.has((await makeCtx(deps)).target ?? "");
+}
+
+/**
+ * Bozuk hesap sunucunun belleğinde ve diske yazdığı istem önbelleğinde kalmasın: sunucu hemen kapatılır (TERM önbelleği yazardı) ve
+ * son sağlam bakıştan sonra yazılan önbellek dosyaları silinir. Sonraki çağrı modeli yeniden açar.
+ */
+export async function discardSuspectLlamaState(since: number, deps: RuntimeDeps = {}): Promise<void> {
+  const c = await makeCtx(deps);
+  await remote(c, suspectStateScript(since));
+  startedHere = null;
+}
+export function suspectStateScript(since: number, dir: string = LLAMA_CACHE_DIR): string {
+  return "pkill -KILL -f '[l]lama-server' 2>/dev/null; sleep 1; find " + dir + " -maxdepth 1 -name '*.cache' -newermt @" + Math.floor(since) + " -delete 2>/dev/null; echo ok";
 }
 
 let chain: Promise<unknown> = Promise.resolve();

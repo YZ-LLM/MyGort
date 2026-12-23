@@ -1,5 +1,12 @@
 ## 2026-12-24
 
+- **fix(yerel model): ekran kartı cevap sırasında zaman aşımına uğrarsa o cevap sağlam sayılmaz, çağrı bir kez yinelenir.** Bozuk hesap sessizce yanlış karara dönüşebilirdi.
+  - Bulgu (linux-ev): Gemma'nın üç çökmesinde de çekirdek aynı anda "Fence expiration time out i915" yazmış; üçüncüsü aynı metinle bilerek yeniden üretildi.
+  - Her llama.cpp cevabından sonra model bilgisayarının çekirdek kaydına bakılır (Intel, AMD ve NVIDIA kalıpları). Yeni satır varsa cevap atılır ve neden sohbete yazılır.
+  - Sunucu hemen kapatılır, son sağlam bakıştan sonra yazılan istem önbelleği silinir: bozuk ara hesap yinelemeye taşınmaz. İkinci kez olursa görünür hata çıkar.
+  - Çekirdek kaydı okunamıyorsa bu bir kez sohbete yazılır.
+  - Kural 14: zaman aşımı yoksa çağrılar aynı; her cevaba bir kısa SSH sorgusu eklendi. Kural 15: yeni modül yok, var olan çökme yolu genişledi (`explainBrokenStream`, `local-runtime-manager`).
+  - Doğrulama: `gpu-timeout-answer.test.ts` (sahte sunucuyla). Gerçek işte daha koşulmadı.
 - **fix(karar merceği): yerel ekipte mercek Faz 2'nin başında, o fazın modeliyle koşar.** Kararı gözden geçiren model açık değilse iki fazladan model açılışı gerekiyordu.
   - Yeni iş kararında mercek MiniCPM5'i bekler: o model Faz 2 için nasılsa açılır, Swift'le aynı aileden değil. 60 saniyelik sınır model açıldıktan sonra başlar.
   - Hata kararında (Faz 0) ve belirli bir faza giden kararda mercek, o fazın modeli bağımsızsa onunla koşar.

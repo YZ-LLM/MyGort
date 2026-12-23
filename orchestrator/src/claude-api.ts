@@ -14,7 +14,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
-import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient } from "./local-models.js";
+import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient, noteGpuRetry } from "./local-models.js";
+import { isGpuTimeout } from "./local-runtime-manager.js";
 import { answeredModel, trackModelCall } from "./agent-cost-context.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
 import { cloudIfLocalPassive } from "./local-models-passive.js";
@@ -200,6 +201,13 @@ export function environmentErrorAdvice(text: string, phase?: number): string {
     return "Komut başlatılamadı (spawn faultu — bellek/işlem kaynağı). Proje hatası DEĞİL. Ağır süreçleri kapatıp 'Çalıştır' ile devam edin.";
   }
   return "Bu bir ORTAM sorunu (proje/kod hatası DEĞİL) — kod kurcalayarak çözülmez. Ortamı düzeltip 'Çalıştır' ile devam edin. Otomatik tırmanma/düzeltme YAPMADIM (boşuna olurdu).";
+}
+
+/** Ekran kartı zaman aşımında tur yalnız ilk denemeden sonra yinelenir; sonrakinde hata görünür biçimde yukarı çıkar. */
+function repeatAfterGpuTimeout(err: unknown, attempt: number): boolean {
+  if (attempt !== 1 || !isGpuTimeout(String(err))) return false;
+  noteGpuRetry(String(err));
+  return true;
 }
 
 /**
@@ -732,6 +740,7 @@ async function runTurnOnce(
       };
     } catch (err) {
       log.warn("claude-api", `attempt ${attempt}/${MAX_RETRY_ATTEMPTS} failed`, err);
+      if (repeatAfterGpuTimeout(err, attempt)) continue;
 
       // Kalıcı hata (auth, permission, invalid_request) veya son attempt → fail.
       if (!isTransientError(err) || attempt === MAX_RETRY_ATTEMPTS) {
@@ -744,9 +753,7 @@ async function runTurnOnce(
 
       // Transient → custom backoff curve (1s, 3s, 9s, 18s, 36s) ile retry.
       // RETRY_BASE_MS legacy fallback (RETRY_DELAYS_MS index out of bounds).
-      const backoffMs =
-        RETRY_DELAYS_MS[attempt - 1] ??
-        RETRY_BASE_MS * Math.pow(2, attempt - 1);
+      const backoffMs = RETRY_DELAYS_MS[attempt - 1] ?? RETRY_BASE_MS * Math.pow(2, attempt - 1);
       log.info("claude-api", "transient error — retrying", {
         attempt,
         next_attempt: attempt + 1,

@@ -10,7 +10,7 @@ import { Agent, fetch as undiciFetch } from "undici";
 
 import Anthropic from "@anthropic-ai/sdk";
 import { answeredModel, timeModelLoad, trackModelCall } from "./agent-cost-context.js";
-import { recordTokenUsage } from "./ipc.js";
+import { emitChatMessage, recordTokenUsage } from "./ipc.js";
 import { log } from "./logger.js";
 import { WALL_CLOCK_MAX_MS, type CliRunOpts, type CliRunResult } from "./cli-run.js";
 import {
@@ -27,7 +27,16 @@ import {
 } from "./ollama.js";
 import { defaultSplashOps, isBelowMinQuantBits, isSplashModel, splashModelName, type SplashOps } from "./splash.js";
 import { getActiveLlamaUrl, isLlamaModel, llamaModelName } from "./llama.js";
-import { describeLlamaCrash, llamaContextTokens, prepareLocalRuntime } from "./local-runtime-manager.js";
+import {
+  describeLlamaCrash,
+  discardSuspectLlamaState,
+  GPU_TIMEOUT_PREFIX,
+  gpuBaselineTaken,
+  isGpuTimeout,
+  llamaContextTokens,
+  newGpuTimeouts,
+  prepareLocalRuntime,
+} from "./local-runtime-manager.js";
 
 export const LOCAL_DEFAULT_N_CTX = 16384;
 export const LOCAL_VALID_N_CTX = [8192, 16384, 32768, 65536, "auto"] as const;
@@ -340,15 +349,56 @@ export function withRequestModel(rawBody: string, model: string): string {
   }
 }
 
+/** Yerel cevabın sağlamlık denetimi. `before` istekten önce, `after` cevap bitince (ya da kopunca) çağrılır; metin dönerse cevap atılır. */
+export interface AnswerGuard {
+  before(modelId: string): Promise<void>;
+  after(modelId: string): Promise<string | null>;
+}
+let gpuLogWarned = false;
+export const gpuAnswerGuard: AnswerGuard = {
+  async before(modelId) {
+    if (isLlamaModel(modelId) && !(await gpuBaselineTaken())) await newGpuTimeouts(modelId);
+  },
+  async after(modelId) {
+    const r = await newGpuTimeouts(modelId);
+    if (r === "unreadable" && !gpuLogWarned) {
+      gpuLogWarned = true;
+      emitChatMessage("system", "⚠️ Model bilgisayarının çekirdek kaydı okunamıyor. Ekran kartı cevap sırasında zaman aşımına uğrarsa bunu göremem.");
+    }
+    if (r === null || r === "unreadable" || r.count === 0) return null;
+    await discardSuspectLlamaState(r.since);
+    const why = `${GPU_TIMEOUT_PREFIX} (${llamaModelName(modelId)}): çekirdek kaydında ${r.count} yeni satır; cevap sağlam sayılmadı`;
+    log.warn("local-models", why);
+    return why;
+  },
+};
+const noGuard: AnswerGuard = { before: async () => undefined, after: async () => null };
+
+/** Ekran kartı zaman aşımında aynı çağrı bir kez yinelenir (model yeniden açılır); ikincisinde hata görünür biçimde yukarı çıkar. */
+export async function onceMoreAfterGpuTimeout<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (!isGpuTimeout(String(e))) throw e;
+    noteGpuRetry(String(e));
+    return call();
+  }
+}
+export function noteGpuRetry(why: string): void {
+  emitChatMessage("system", "⚠️ Ekran kartı cevap sırasında zaman aşımına uğradı. O cevabı saymadım; modeli yeniden açıp aynı soruyu bir kez daha soruyorum.", { detail: why });
+}
+
 export function makeLocalFetch(
   modelId: string,
   rawCfg?: Partial<LocalModelsConfig> | null,
   manager: LocalSlotManager = localModels,
+  guard: AnswerGuard = process.env.VITEST ? noGuard : gpuAnswerGuard, // testlerde SSH yok
 ): typeof fetch {
   const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
-  return async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+  const send = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     await manager.prepareRuntimeFor(modelId);
     await manager.ensureLoaded(modelId, cfg);
+    await guard.before(modelId);
     const nextInit: RequestInit = init ? { ...init } : {};
     if (typeof nextInit.body === "string") {
       nextInit.body = withRequestModel(sanitizeAnthropicBodyForLocal(nextInit.body), localModelName(modelId));
@@ -362,24 +412,47 @@ export function makeLocalFetch(
     // Linux'taki küçük model uzun istemi işleyip cevabı tek parça gönderirken Faz 2 iki kez tam 7.5 dk'da koptu. Üst sınır
     // SDK'nın kendi süresi ve faz bütçesidir.
     const res = (await undiciFetch(input as string | URL, { ...(nextInit as object), dispatcher: LOCAL_DISPATCHER })) as unknown as Response;
-    return explainBrokenStream(res, () => describeLlamaCrash(modelId), nextInit.signal);
+    const check = () => guard.after(modelId);
+    return explainBrokenStream(res, async () => (await check()) ?? describeLlamaCrash(modelId), nextInit.signal, check);
+  };
+  return async (input, init) => {
+    // Akışlı cevabı çağıran tüketir ve yineler (`onceMoreAfterGpuTimeout`, runTurn). Akışsız cevap burada tamamlanır ve gerekirse yinelenir.
+    if (typeof init?.body !== "string" || /"stream"\s*:\s*true/.test(init.body)) return send(input, init);
+    for (let retried = false; ; retried = true) {
+      const res = await send(input, init);
+      const head = { status: res.status, statusText: res.statusText, headers: res.headers };
+      try {
+        return new Response(await res.text(), head);
+      } catch (e) {
+        // Hata gövdede kalır: fetch'ten fırlatılırsa SDK gerçek nedeni "Connection error" ile örter.
+        if (retried || !isGpuTimeout(String(e))) return new Response(new ReadableStream({ start: (c) => c.error(e) }), head);
+        noteGpuRetry(String(e));
+      }
+    }
   };
 }
 
 /**
  * Cevap akışı yarıda koparsa ağ katmanının anlamsız hatası ("terminated") yerine sunucudan okunan gerçek neden verilir. Bütün yerel
  * çağrılar (tek atış, ajan turu, öneri) buradan geçer. Neden bulunamazsa asıl hata olduğu gibi kalır; kullanıcının durdurması
- * çökme sayılmaz.
+ * çökme sayılmaz. Tam gelen cevap da `check` bir neden verirse hatayla biter (sağlam sayılmaz).
  */
-export function explainBrokenStream(res: Response, explain: () => Promise<string | null>, signal?: AbortSignal | null): Response {
+export function explainBrokenStream(
+  res: Response,
+  explain: () => Promise<string | null>,
+  signal?: AbortSignal | null,
+  check?: () => Promise<string | null>,
+): Response {
   if (!res.body) return res;
   const reader = res.body.getReader();
   const body = new ReadableStream<Uint8Array>({
     async pull(ctl) {
       try {
         const { done, value } = await reader.read();
-        if (done) ctl.close();
-        else ctl.enqueue(value);
+        if (!done) return ctl.enqueue(value);
+        const bad = signal?.aborted || !check ? null : await check();
+        if (bad) ctl.error(new Error(bad));
+        else ctl.close();
       } catch (e) {
         const why = signal?.aborted ? null : await explain().catch(() => null);
         ctl.error(why ? new Error(why, { cause: e }) : e);
@@ -532,14 +605,16 @@ export async function runLocalSingleShot(
       // Akışlı: yerel model uzun düşünürken de bağlantıya parça gelir. Akışsız istekte cevap bitene kadar hiç bayt gelmez ve
       // Node'un ağ katmanı (undici başlık süresi, 5 dk) isteği keser: canlı bulgu 2026-12-20, LLM önerisinin seçici modeli
       // 5 dakikayı geçince "Request timed out".
-      const resp = await client.messages
-        .stream({
-          model: opts.modelId,
-          max_tokens: Math.min(LOCAL_MAX_OUTPUT_TOKENS, contextTokensOf(cfg)),
-          ...(opts.systemPrompt ? { system: opts.systemPrompt } : {}),
-          messages: [{ role: "user", content: opts.userMessage }],
-        })
-        .finalMessage();
+      const resp = await onceMoreAfterGpuTimeout(() =>
+        client.messages
+          .stream({
+            model: opts.modelId,
+            max_tokens: Math.min(LOCAL_MAX_OUTPUT_TOKENS, contextTokensOf(cfg)),
+            ...(opts.systemPrompt ? { system: opts.systemPrompt } : {}),
+            messages: [{ role: "user", content: opts.userMessage }],
+          })
+          .finalMessage(),
+      );
       const usage = {
         input_tokens: resp.usage.input_tokens,
         output_tokens: resp.usage.output_tokens,

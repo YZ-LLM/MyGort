@@ -24,6 +24,7 @@ import { isCliSafeguardRefusal } from "../cli-rate-limit.js";
 import { effortBaseForModel, orchestratorModelId, tierUltracodeForModel, type MyGortConfig } from "../config.js";
 import { modelForTier, selectEffortForTask } from "../model-catalog.js";
 import { emitAgentEvent, emitChatMessage } from "../ipc.js";
+import { isLocalModelCrash } from "../local-runtime-manager.js";
 import { log } from "../logger.js";
 import type { State } from "../types.js";
 import { buildOrchestratorSystemPrompt } from "./agent.js";
@@ -180,6 +181,8 @@ export class CliOrchestratorBackend {
       if (!res.ok) {
         lastErr = res.error ?? "cli run failed";
         log.warn("cli-orchestrator", "cli run not ok", { attempt, model: modelId, error: lastErr });
+        // Çöken yerel sunucu aynı istemde yine çöker (canlı 2026-12-23: iki deneme, 23 dakika): ikinci deneme yok, hata hemen görünür.
+        if (isLocalModelCrash(lastErr)) break;
         continue;
       }
       const json = extractDecisionJson(res.text);

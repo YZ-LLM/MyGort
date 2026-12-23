@@ -45,7 +45,7 @@ import {
 import { listOllamaModels } from "./ollama.js";
 import { installSplash, splashState } from "./splash.js";
 import { getActiveLlamaUrl } from "./llama.js";
-import { listLlamaModelsWithCatalog, type LlamaCatalogResult } from "./local-runtime-manager.js";
+import { isLocalModelCrash, listLlamaModelsWithCatalog, localCrashChatText, type LlamaCatalogResult } from "./local-runtime-manager.js";
 import { isLocalModel, isRemovedMagnitudeId, localModels, type LocalModelsConfig, type PhaseModels } from "./local-models.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
@@ -5888,11 +5888,14 @@ async function handleUserMessageInner(text: string): Promise<void> {
     await respondAndExecute();
   } catch (err) {
     log.warn("orchestrator", "agent failed", err);
-    const msg = ((err as Error).message ?? "bilinmeyen hata").slice(0, 120);
+    const fullMsg = (err as Error).message ?? "bilinmeyen hata";
+    const msg = fullMsg.slice(0, 120);
     // v15.7 (2026-05-25): MAX_TOOL_TURNS hatası özel — agent karar verememiş,
     // genelde delegation ("sen yap") veya belirsiz cümle. Spesifik öneri ver.
     const isMaxTurns = /MAX_TOOL_TURNS|decide_action eksik/.test(msg);
-    if (isMaxTurns) {
+    if (isLocalModelCrash(fullMsg)) {
+      emitChatMessage("error", localCrashChatText(fullMsg));
+    } else if (isMaxTurns) {
       emitChatMessage(
         "system",
         `🤖 Ajan karar veremedi (tool döngüsünde takıldı). İki seçenek:\n` +

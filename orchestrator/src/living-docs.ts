@@ -1189,6 +1189,12 @@ export async function refreshDocsIfStale(
     approvedChanges?: () => Promise<string[]>;
   },
 ): Promise<"refreshed" | "fresh" | "failed" | "deferred"> {
+  // Boş projede anlatılacak kod yok (bootstrap ile aynı ölçüt). Canlı bulgu 2026-12-23: açılışta damga olmadığı için boşuna başladı,
+  // ilk istekle çakıştı ve modeli dört kez değiştirtti. Belgeleri iş akışı kod yazıldıktan sonra üretir.
+  if (opts.origin === "open") {
+    const { isExistingProject } = await import("./phase-1-codebase-probe.js");
+    if (!(await isExistingProject(state.project_root))) return "deferred";
+  }
   let verdict = { stale: true, reason: "no_stamp" as StaleReason, detail: "zorunlu tazeleme" };
   if (!opts.force) {
     try {

@@ -62,7 +62,8 @@ export default defineConfig(async () => ({
       : undefined,
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // `.claude-artifacts`: oradaki bir html değişince sayfa yeniden yükleniyor, köprü de çalışan motoru durduruyordu.
+      ignored: ["**/src-tauri/**", "**/.claude-artifacts/**"],
     },
   },
 }));

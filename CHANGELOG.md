@@ -1,3 +1,16 @@
+## 2026-12-24
+
+- **fix(yerel model): model sunucusu çökerse gerçek neden sohbette yazar ve iş hemen durur.**
+  - Canlı bulgu (openTODO, 2026-12-23): Gemma'nın sunucusu aynı uzun istemde iki kez çöktü. Sohbette yalnız "terminated, tekrar yaz" göründü, ilk çökmenin günlüğü ikinci açılışta silindi.
+  - Yarıda kopan cevapta neden sunucudan okunur: çökme satırı ya da sürecin yokluğu. Sunucu ayaktaysa asıl hata aynen kalır. Kullanıcının durdurması çökme sayılmaz.
+  - Günlük üzerine yazılmaz: bir önceki `.onceki`, son çökmeninki `.cokme` adıyla kalır.
+  - Orkestratör çöken modeli aynı istemle ikinci kez denemez, aynı modeli çağıran SDK yoluna da düşmez.
+  - Kural 14: öteki hatalarda ikinci deneme ve SDK yolu aynı. Kural 15: yeni modül yok.
+  - Bilinen sınır: çökmenin llama.cpp'deki nedeni bu değişiklikle giderilmedi.
+  - Doğrulama: `local-model-crash.test.ts`. Gerçek bir çökmede daha denenmedi.
+- **fix(belgeler): boş proje açılınca belge üretimi başlamaz.** İlk istekle çakışıyor, modeli dört kez değiştirtiyordu. Ölçüt `bootstrapLivingDocs` ile aynı (`isExistingProject`). Kural 14: kodu olan projede açılıştaki tazeleme ve Faz 9 sonrası üretim aynı.
+- **fix(tarayıcı modu): `.claude-artifacts` klasörü değişince MyGort sayfası yeniden yüklenmez.** Yeniden yükleme köprüye motoru durdurtuyordu.
+
 ## 2026-12-23
 
 - **fix(yerel model): modeller sınavda ölçüldükleri ayarla başlatılır.**

@@ -234,6 +234,7 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
     pick,
     '[ -x "$BIN" ] || { echo "llama-server bulunamadı" >&2; exit 3; }',
     // Eski llama-server bu bayrağı tanımaz ve açılmaz; yalnız destekleyende verilir. Klasör yazılamıyorsa da kayıtsız açılır.
+    LLAMA_LOG_KEEP_SCRIPT,
     'set --; if "$BIN" --help 2>/dev/null | grep -q -- --cache-disk-max-size && mkdir -p -m 700 ' + LLAMA_CACHE_DIR + "; then " +
       "MAX=$(( ( $(df -Pk " + LLAMA_CACHE_DIR + " | awk 'NR==2{print $4}') + $(du -sk " + LLAMA_CACHE_DIR + " | cut -f1) ) / 2048 )); [ $MAX -gt " + LLAMA_CACHE_MAX_MIB + " ] && MAX=" + LLAMA_CACHE_MAX_MIB +
       "; set -- --cache-disk " + LLAMA_CACHE_DIR + ' --cache-disk-max-size $MAX; else echo "istem önbelleği diske yazılmayacak"; fi',
@@ -256,6 +257,16 @@ export const LLAMA_STOP_SCRIPT = [
 ].join("\n");
 
 export const LLAMA_ALIVE_SCRIPT = "pgrep -f '[l]lama-server' >/dev/null 2>&1 && echo running || echo stopped";
+const LLAMA_CRASH_PATTERN = "GGML_ASSERT|GGML_ABORT|terminate called|Segmentation fault";
+/**
+ * SAF: yeni günlük eskisinin üzerine yazılmasın (canlı bulgu 2026-12-23: ilk çökmenin nedeni ikinci açılışta silinmişti). Bir önceki
+ * günlük `.onceki`, son çökmenin günlüğü `.cokme` adıyla kalır; model değiştikçe çökme kaydı silinmez, dosya sayısı büyümez.
+ */
+export const LLAMA_LOG_KEEP_SCRIPT =
+  "L=" + LLAMA_LOG_PATH + '; if [ -s "$L" ]; then if grep -qE "' + LLAMA_CRASH_PATTERN + '" "$L"; then cp -f "$L" "$L.cokme"; fi; mv -f "$L" "$L.onceki"; fi; true';
+/** SAF: çalışan (ya da az önce düşen) sunucunun çökme satırı; yoksa sürecin durumu. */
+export const LLAMA_CRASH_SCRIPT =
+  'grep -m1 -E "' + LLAMA_CRASH_PATTERN + '" ' + LLAMA_LOG_PATH + " 2>/dev/null || { " + LLAMA_ALIVE_SCRIPT + "; }";
 export const LLAMA_LOG_TAIL_SCRIPT = "tail -n 15 " + LLAMA_LOG_PATH + " 2>/dev/null; true";
 
 // ───────────────────────────── Bağımlılıklar ─────────────────────────────
@@ -532,6 +543,33 @@ async function prepareLlama(c: Ctx, modelId: string): Promise<void> {
   await waitLlamaReady(c, entry);
   startedHere = entry.id;
   log.info("local-runtime", "llama-server ready", { model: entry.id });
+}
+
+/** Çökme hatasının değişmez başı: çağıranlar (orkestratör, sohbet mesajı) bu durumu bundan tanır. */
+export const LOCAL_MODEL_CRASH_PREFIX = "Yerel model sunucusu çöktü";
+export function isLocalModelCrash(message: string): boolean {
+  return message.includes(LOCAL_MODEL_CRASH_PREFIX);
+}
+
+/** SAF: çökmenin sohbet metni. "Tekrar yaz" demez: aynı istem aynı yerde yine çöker. */
+export function localCrashChatText(message: string): string {
+  const at = message.indexOf(LOCAL_MODEL_CRASH_PREFIX);
+  return "🔴 " + message.slice(Math.max(0, at)).slice(0, 400) + "\nİş durdu; mesajını yeniden yazmak bunu çözmez. Sunucunun günlüğü model bilgisayarında: " +
+    LLAMA_LOG_PATH + " (yeni model açılınca .cokme adıyla saklanır).";
+}
+
+/**
+ * Cevap yarıda kesildiğinde nedeni sunucudan okur: çökme satırı varsa ya da süreç yoksa anlaşılır hata metni, sunucu ayaktaysa null
+ * (kesinti başka nedendendir; asıl hata olduğu gibi kalır). Sunucuya ulaşılamazsa da null: bilinmeyen neden çökme diye yazılmaz.
+ */
+export async function describeLlamaCrash(modelId: string, deps: RuntimeDeps = {}): Promise<string | null> {
+  if (!isLlamaModel(modelId)) return null;
+  const c = await makeCtx(deps);
+  const out = await remote(c, LLAMA_CRASH_SCRIPT).catch(() => null);
+  const line = out?.trim().split(/\n/)[0]?.trim() ?? "";
+  if (!line || line === "running") return null;
+  const why = line === "stopped" ? "süreç kapanmış, günlükte neden yazmıyor" : line.slice(0, 200);
+  return LOCAL_MODEL_CRASH_PREFIX + " (" + llamaModelName(modelId) + "): " + why;
 }
 
 let chain: Promise<unknown> = Promise.resolve();

@@ -13,6 +13,7 @@ import { backendForRole, isAutoMode, type MyGortConfig, hasApiKeys, cliMissingRe
 import { isClaudeAvailable } from "../codegen/cli-backend.js";
 import { API_LABEL, CLI_LABEL } from "../cli-rate-limit.js";
 import { emitChatMessage, emitError } from "../ipc.js";
+import { isLocalModelCrash } from "../local-runtime-manager.js";
 import { log } from "../logger.js";
 import type { State } from "../types.js";
 import { OrchestratorAgent } from "./agent.js";
@@ -57,6 +58,7 @@ export async function respondAsOrchestrator(
     try {
       return await primary();
     } catch (err) {
+      if (isLocalModelCrash(String(err))) throw err; // öteki yol da aynı yerel modeli çağırır, yine çöker
       log.warn("orchestrator", "auto fallback (symmetric)", { from: fromL, error: String(err).slice(0, 200) });
       emitChatMessage("system", `↪️ ${fromL} başarısız oldu — ${toL} ile kesintisiz yeniden deneniyor (Auto Mode).`);
       return secondary();
@@ -90,7 +92,7 @@ export async function respondAsOrchestrator(
       });
       // API anahtarı yoksa düşülecek SDK yolu da yoktur: asıl hatayı (ör. abonelik limiti) aynen yukarı ver ki
       // çağıran var olan bekle ve devam et yoluna girsin; anahtarsız bir SDK denemesi onu örterdi.
-      if (!hasApiKeys(config)) throw err;
+      if (!hasApiKeys(config) || isLocalModelCrash(String(err))) throw err; // çöken yerel model: SDK yolu da aynı modeli çağırır
       emitChatMessage("system", `⚠️ ${m}`);
     }
   }

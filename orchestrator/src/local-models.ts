@@ -27,7 +27,7 @@ import {
 } from "./ollama.js";
 import { defaultSplashOps, isBelowMinQuantBits, isSplashModel, splashModelName, type SplashOps } from "./splash.js";
 import { getActiveLlamaUrl, isLlamaModel, llamaModelName } from "./llama.js";
-import { llamaContextTokens, prepareLocalRuntime } from "./local-runtime-manager.js";
+import { describeLlamaCrash, llamaContextTokens, prepareLocalRuntime } from "./local-runtime-manager.js";
 
 export const LOCAL_DEFAULT_N_CTX = 16384;
 export const LOCAL_VALID_N_CTX = [8192, 16384, 32768, 65536, "auto"] as const;
@@ -361,8 +361,33 @@ export function makeLocalFetch(
     // Uzun sessizlik sınırı yok: Node'un yerleşik fetch'i 5 dk veri gelmezse akışı keser ("terminated"). Canlı 2026-12-21:
     // Linux'taki küçük model uzun istemi işleyip cevabı tek parça gönderirken Faz 2 iki kez tam 7.5 dk'da koptu. Üst sınır
     // SDK'nın kendi süresi ve faz bütçesidir.
-    return (await undiciFetch(input as string | URL, { ...(nextInit as object), dispatcher: LOCAL_DISPATCHER })) as unknown as Response;
+    const res = (await undiciFetch(input as string | URL, { ...(nextInit as object), dispatcher: LOCAL_DISPATCHER })) as unknown as Response;
+    return explainBrokenStream(res, () => describeLlamaCrash(modelId), nextInit.signal);
   };
+}
+
+/**
+ * Cevap akışı yarıda koparsa ağ katmanının anlamsız hatası ("terminated") yerine sunucudan okunan gerçek neden verilir. Bütün yerel
+ * çağrılar (tek atış, ajan turu, öneri) buradan geçer. Neden bulunamazsa asıl hata olduğu gibi kalır; kullanıcının durdurması
+ * çökme sayılmaz.
+ */
+export function explainBrokenStream(res: Response, explain: () => Promise<string | null>, signal?: AbortSignal | null): Response {
+  if (!res.body) return res;
+  const reader = res.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(ctl) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) ctl.close();
+        else ctl.enqueue(value);
+      } catch (e) {
+        const why = signal?.aborted ? null : await explain().catch(() => null);
+        ctl.error(why ? new Error(why, { cause: e }) : e);
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
 const LOCAL_DISPATCHER = new Agent({ bodyTimeout: 0, headersTimeout: 0 });

@@ -77,7 +77,7 @@ import {
 } from "./gate-autofix.js";
 import { clearHistory } from "./history.js";
 import { loadProfile, resolveCommand } from "./profile-loader.js";
-import { applyPrototype, DENY_SEGMENTS, surfacePrototypeModuleSearch } from "./prototype-cache.js";
+import { DENY_SEGMENTS, starterNote, surfacePrototypeModuleSearch } from "./prototype-cache.js";
 import { filterAgentAuthored } from "./task-completion.js";
 import { inNonSourceDir } from "./file-classify.js";
 import { replaceActiveWatcher } from "./runtime-error-watcher.js";
@@ -593,13 +593,11 @@ export class Phase5Controller {
       return "fail";
     }
 
-    // Prototip-cache (item 4): greenfield + stack biliniyor + bu stack için golden
-    // prototip varsa, codegen BAŞLAMADAN baseline'ı projeye kopyala → ana ajan sıfırdan
-    // değil doğrulanmış baseline üzerine geliştirir. Self-guard'lı + non-blocking.
-    await applyPrototype(this.state);
     // Çapraz-prototip modül araması (YZLLM 2026-06-22): niyete uygun HAZIR modüller (login/ürünler
     // sayfası gibi) TÜM prototiplerde aranıp yüzeye çıkar → ajan sıfırdan yazmaz, yeniden kullanır.
-    await surfacePrototypeModuleSearch(this.state);
+    // Hazır proje uygulandıysa (Faz 4 sonrası, `runStructureCheckpoint`) dosyalar zaten projede; öteki prototiplerin listesi gürültü.
+    const starter = await starterNote(this.state);
+    if (starter === "") await surfacePrototypeModuleSearch(this.state);
 
     let systemPrompt: string;
     try {
@@ -783,7 +781,7 @@ export class Phase5Controller {
       : await agentFileListSection(this.state, { phase5Writable: (rel) => isWriteAllowedRel(rel, toolCtx) });
     const initialUserMessage = isTweakMode
       ? `UI tweak requested: ${tweakDescEn}\n\nApply only the requested change. Do NOT rewrite the whole UI. ${backendFixTweak ? "This fix plan targets backend code: backend paths are allowed for THIS fix only." : "Backend paths are denied."} Edit the minimal set of files; the dev server is already running (HMR will refresh the browser). Stop when \`${buildCmd}\` succeeds.${E2E_TWEAK_NOTE}`
-      : `Begin Phase 5: build the UI. Backend paths are denied. Write all UI files AND a complete package.json — EVERY library you import MUST be listed in "dependencies" (or "devDependencies"), with the pipeline scripts from the spec. Do NOT run \`${installCmd}\`, do NOT run a build, do NOT start the dev server, do NOT touch node_modules — MyGort installs dependencies and launches the dev server itself after you stop. Stop when every file is written and package.json is complete.${designInjection}${codeMapAddition}${fileListSection}`;
+      : `Begin Phase 5: build the UI. Backend paths are denied. Write all UI files AND a complete package.json — EVERY library you import MUST be listed in "dependencies" (or "devDependencies"), with the pipeline scripts from the spec. Do NOT run \`${installCmd}\`, do NOT run a build, do NOT start the dev server, do NOT touch node_modules — MyGort installs dependencies and launches the dev server itself after you stop. Stop when every file is written and package.json is complete.${designInjection}${codeMapAddition}${starter}${fileListSection}`;
 
     // YZLLM 2026-06-10: "silme kararı verirse önce yedek al." Codegen ajanı dosya silebilir/üstüne yazabilir
     // (supersession). Tweak modu zaten debug-fix yolunda snapshot'landı; normal codegen'de burada snapshot al →

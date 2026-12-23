@@ -100,6 +100,8 @@ Ayarlar → LLM önerisi sekmesindeki **LLM önerisi** düğmesi bu bilgisayar i
 
 **Tekrar okumama:** Faz 5 ve Faz 8'in uzun talimatında işe göre değişen bilgi sonda durur; böylece yerel model sonraki işte aynı talimatı baştan okumaz. Swift var olan bir dosyayı değiştirirken metinde zaten geçen parçaları taslak olarak kullanır, her taslağı kendisi doğrular; cevap değişmez, yazma hızlanır.
 
+**Hazır projeden başlama:** MyGort'te aynı teknolojiyle bitmiş bir proje varsa yeni proje boş klasörden başlamaz. Şartnameyi onayladıktan sonra MyGort en uygununu seçer (aynı çerçeve ve proje tipi; çalışan ve temiz ölçülmüş olan önce gelir), kopyalar, sonra hangi dosyaların değişeceğini planlar. Şartnamede olmayan sayfa, API ve alanlar kaldırılır. Eski projenin testleri, şartnamesi, belgeleri, veritabanı ve sır dosyaları kopyalanmaz. Faz 9 ve 13 bu istekte değişeni okur, tarayıcılar yine bütün projeyi tarar; hazır proje temiz ölçülmemişse bütün dosyaları yeni kod gibi incelenir. Uyan proje yoksa MyGort bunu söyler ve sıfırdan yazar. Biten her koşu yalnız senin bilgisayarına, `~/.mygort/prototypes` klasörüne kaydedilir; `MYGORT_PROTOTYPES_DIR` klasörü değiştirir.
+
 Tarama (hiçbir şey inmez):
 
 0. **Önce makineyi en yükseğe çeker.** macOS'ta ekran kartı bellek sınırını, macOS'a en az 3 GB (ya da RAM'in %10'u) kalacak şekilde yükseltir. Bunun için sistemin penceresinde şifre sorar ve sınır yeniden başlatmada da kalsın diye bir LaunchDaemon kurar (`/Library/LaunchDaemons/com.mygort.gpu-wired-limit.plist`). Pencereyi kapatırsan var olan sınırla sürer ve bunu yazar. Aramayı 16384 tokenle yapar; her aday en az buna sığar. Ollama MyGort dışında açılmışsa bağlam değişmez, 16 bit sayılır ve bu görünür yazılır.

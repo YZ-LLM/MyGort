@@ -1,5 +1,16 @@
 ## 2026-12-23
 
+- **fix(hazır proje): yeni proje aynı teknolojideki bitmiş projeden başlar; bu yol bugüne kadar hiç uygulanamıyordu.**
+  - Neden: `applyPrototype` üç yerde sessizce vazgeçiyordu. Teknolojiyi `.mygort/spec.md` dosyasından okuyordu, ama yeni projede şartname başka yerde; o dosya varsa da proje "var olan" sayılıyordu; boş projede stack `unknown` olduğu için hiç bakmıyordu.
+  - Seçim: parmak izinin birebir aynı olması gerekmez (`selectPrototype`). İstenen çerçeve, dil ve proje tipi uymalı; çalışan ve ölçü bütünlüğü temiz olan önce gelir. Uyan yoksa sohbette ve kayıtta (`prototype-cache-none`) görünür, proje sıfırdan yazılır.
+  - Yer: Faz 5 başından Faz 4 onayının sonrasına, yapı planından önceye alındı (`runStructureCheckpoint`). Plan kopyalanan dosyaları görür; istenmeyeni `delete` ile MyGort'e sildirir. Arayüzü olmayan projeler de yararlanır.
+  - Okuma: istek tabanı kopyadan sonra yenilenir; Faz 9 ve 13 kopyayı değil değişeni okur. Temiz ölçülmemiş projede taban yenilenmez, bütün dosyalar yeni kod gibi incelenir.
+  - Kopyalanmayanlar (`isStarterFile`): sır ve veritabanı dosyaları, eski testler, `devs/`, `features/`, belgeler. Hata klasörünün kodu kopyalanır, kayıtları kopyalanmaz.
+  - Kayıt yeri `prototypes/` (herkese açık depo) yerine `~/.mygort/prototypes`; depodakiler okunmaya devam eder.
+  - Kural 14: var olan projeye yine uygulanmaz, dosya ezilmez, yarım koşu kaydedilmez. Bitmiş ama yeşil olmayan koşu yine yalnız iskelet olarak kaydedilir.
+  - Kural 15: yeni modül yok.
+  - Doğrulama: `prototype-cache.test.ts`. Gerçek işte daha koşulmadı.
+
 - **perf(Faz 5, Faz 8): işe göre değişen şartname yolu talimatın sonuna indi; sonraki işte talimat diskteki okumadan gelir.**
   - Neden: yol talimatın başındaydı. Sunucu yalnız baştan aynı olan kısmı yeniden kullanabildiği için her iş 15 bin token'ı baştan okuyordu.
   - linux-ev ölçümü (Swift, Faz 5 talimatı, art arda iki iş): ikinci işin ilk okuması 290 → 57 saniye. İlk işte kazanç yok. Faz 8'de ortak baş 45.881 karakterin 308'inden 45.063'üne çıktı, süresi ölçülmedi.

@@ -8,10 +8,20 @@ import { mkdtemp, rm, writeFile, mkdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { appendAudit } from "../src/audit.js";
+import { workChangedFiles } from "../src/fix/scope.js";
+import { recordIterationBase } from "../src/git.js";
+import { collectRegressionInputs } from "../src/phase-9-tech-debt.js";
 import {
   matchesBaseline,
+  appliedPrototype,
+  isDataFileName,
   isStale,
+  isStarterFile,
+  selectPrototype,
+  starterNote,
+  type StoredPrototype,
   snapshotPrototype,
   applyPrototype,
   composeStackFingerprint,
@@ -176,6 +186,66 @@ describe("prototype-cache · snapshot + apply round-trip (MYGORT_HOME izole)", (
     expect(existsSync(join(mygortHome, "prototypes", "node-npm"))).toBe(true);
   });
 
+  it("kaynak var olmayan projede şartname `.mygort/spec.md` olsa da uygulanır; stack bilinmese de çerçeveden seçilir", async () => {
+    // 2026-12-23: şartname dosyası varken proje "var olan" sayılıyor, stack bilinmeyince sessizce vazgeçiliyordu → hiç uygulanmadı.
+    await seedSourceProject();
+    await mkdir(join(src, "tests"), { recursive: true });
+    await writeFile(join(src, "tests", "old.test.ts"), "// eski istek");
+    await mkdir(join(src, "devs", "x"), { recursive: true });
+    await writeFile(join(src, "devs", "x", "iter-spec.md"), "eski şartname");
+    await writeFile(join(src, "app.sqlite3"), "veri");
+    await writeFile(join(src, ".env"), "GIZLI=1");
+    await mkdir(join(src, "error_folder"), { recursive: true });
+    await writeFile(join(src, "error_folder", "init-errors-db.js"), "export {}");
+    await writeFile(join(src, "error_folder", "mygort_errors.db-wal"), "veri");
+    await mkdir(join(src, ".mygort"), { recursive: true });
+    await writeFile(join(src, ".mygort", "spec.md"), "React + Express");
+    await snapshotPrototype(fakeState(src, "node-npm"), { force: true });
+    const cache = join(mygortHome, "prototypes", "node-npm_react_express");
+    expect(existsSync(join(cache, "app.sqlite3"))).toBe(false);
+    expect(existsSync(join(cache, ".env"))).toBe(false);
+    expect(existsSync(join(cache, "error_folder", "init-errors-db.js"))).toBe(true);
+    expect(existsSync(join(cache, "error_folder", "mygort_errors.db-wal"))).toBe(false);
+
+    await mkdir(join(target, ".mygort"), { recursive: true });
+    await writeFile(join(target, ".mygort", "spec.md"), "Todo app with React and Express");
+    expect(await starterNote(fakeState(target, "unknown", 4))).toBe("");
+    expect(await applyPrototype(fakeState(target, "unknown", 4))).toBe(true);
+    expect(existsSync(join(target, "src", "components", "Survey.tsx"))).toBe(true);
+    expect(existsSync(join(target, "error_folder", "init-errors-db.js"))).toBe(true);
+    expect(existsSync(join(target, "tests"))).toBe(false);
+    expect(existsSync(join(target, "devs"))).toBe(false);
+    expect(await appliedPrototype(fakeState(target, "unknown", 4))).toEqual({ stack: "node-npm_react_express", clean: false });
+    expect(await starterNote(fakeState(target, "unknown", 4))).toContain("STARTER PROJECT");
+  });
+
+  it("istek tabanı kopyadan sonra kaydedilince inceleme yalnız değişen dosyayı görür; silinen şablon dosyası gerileme sayılmaz", async () => {
+    await seedSourceProject();
+    await snapshotPrototype(fakeState(src, "node-npm"), { force: true });
+    const git = (...a: string[]) => execFileSync("git", a, { cwd: target, stdio: "pipe" });
+    git("init", "-q");
+    const ts = Date.now();
+    const st = { ...fakeState(target, "node-npm", 4), iteration_started_at: ts } as State;
+    expect(await applyPrototype(st)).toBe(true);
+    const base = await recordIterationBase(target, ts);
+    if (!base.ok) throw new Error(base.reason);
+    const cur = { ...st, iteration_base_ref: base.ref, iteration_base_ts: ts } as State;
+    expect((await workChangedFiles(cur)).files).toEqual([]);
+    await writeFile(join(target, "src", "main.tsx"), "// yeni istek");
+    await rm(join(target, "src", "components", "Survey.tsx"));
+    expect((await workChangedFiles(cur)).files.sort()).toContain("src/main.tsx");
+    expect((await workChangedFiles(cur)).files).not.toContain("vite.config.ts");
+    const reg = await collectRegressionInputs(cur);
+    expect(reg.deletedProd).toEqual([]);
+  });
+
+  it("uyan yoksa sıfırdan başlandığı kayda yazılır", async () => {
+    await mkdir(join(target, ".mygort"), { recursive: true });
+    await writeFile(join(target, ".mygort", "spec.md"), "Django site");
+    expect(await applyPrototype(fakeState(target, "unknown", 4))).toBe(false);
+    expect(await readFile(join(target, ".mygort", "audit.log"), "utf-8")).toContain("prototype-cache-none");
+  });
+
   it("apply: stack için cache yoksa → false (no-op)", async () => {
     const applied = await applyPrototype(fakeState(target, "rust", 5));
     expect(applied).toBe(false);
@@ -197,6 +267,47 @@ describe("prototype-cache · snapshot + apply round-trip (MYGORT_HOME izole)", (
     await writeFile(join(target, "src", "existing.ts"), "export const x = 1;");
     const applied = await applyPrototype(fakeState(target, "node-npm", 5));
     expect(applied).toBe(false);
+  });
+});
+
+describe("prototype-cache · selectPrototype", () => {
+  const p = (stack: string, meta: Partial<PrototypeMeta> = {}): StoredPrototype => ({
+    dir: `/p/${stack}`,
+    meta: { stack, createdAt: 1, nodeVersion: "v22", fileCount: 1, full: true, ...meta },
+  });
+  const all = [p("node-npm_react_next"), p("node-npm_react_express"), p("python-pip_flask")];
+  const pick = (w: Parameters<typeof selectPrototype>[0], from = all) => selectPrototype(w, from)?.meta.stack ?? null;
+
+  it("istenen çerçeveye uyanı seçer, uymayanı seçmez", () => {
+    expect(pick({ fingerprint: "unknown_react_express" })).toBe("node-npm_react_express");
+    expect(pick({ fingerprint: "unknown_react" })).toBe("node-npm_react_express"); // Next istenmedi
+    expect(pick({ fingerprint: "unknown_react_next" })).toBe("node-npm_react_next");
+    expect(pick({ fingerprint: "unknown_vue_express" })).toBeNull();
+    expect(pick({ fingerprint: "unknown_django" })).toBeNull();
+  });
+  it("bilinen stack ve istenen dil şarttır; hiçbiri bilinmiyorsa seçim yok", () => {
+    expect(pick({ stack: "node-pnpm", fingerprint: "node-pnpm_react_express" })).toBeNull();
+    expect(pick({ language: "python", fingerprint: "unknown" })).toBe("python-pip_flask");
+    expect(pick({ language: "python", fingerprint: "unknown_react" })).toBeNull();
+    expect(pick({ fingerprint: "unknown" })).toBeNull();
+  });
+  it("proje tipi ayrıysa seçilmez; çalışan tam ve temiz olan önce gelir", () => {
+    expect(pick({ projectType: "cli", language: "python", fingerprint: "unknown" }, [p("python-pip_flask", { projectType: "api" })])).toBeNull();
+    const from = [p("node-npm_react", { full: false, createdAt: 9 }), p("node-npm_typescript_react_express", { integrityClean: true })];
+    expect(pick({ fingerprint: "unknown_react" }, from)).toBe("node-npm_typescript_react_express");
+  });
+});
+
+describe("prototype-cache · kopyalanmayan dosyalar", () => {
+  it("veri, sır, eski test, şartname ve belge kopyalanmaz", () => {
+    for (const n of ["a.db", "tasks.sqlite3", "tasks.sqlite3-wal", "x.sqlite-shm"]) expect(isDataFileName(n), n).toBe(true);
+    for (const n of ["db.ts", "sqlite.js", "schema.db.ts"]) expect(isDataFileName(n), n).toBe(false);
+    for (const f of ["devs/a/iter-spec.md", "features/x.feature", "tests/a.test.ts", "mygort-e2e/s.e2e.ts", "data/app.db", ".env", "public/docs/help-pages.json"]) {
+      expect(isStarterFile(f), f).toBe(false);
+    }
+    for (const f of ["package.json", "src/App.jsx", "server/db.ts", ".env.example", "public/logo.svg", "src/features/list.ts"]) {
+      expect(isStarterFile(f), f).toBe(true);
+    }
   });
 });
 

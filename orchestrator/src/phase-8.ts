@@ -51,7 +51,7 @@ import {
   isFeatureFile,
   isRuntimeProdFile,
 } from "./file-classify.js";
-import { DENY_SEGMENTS, listProjectFilesStrict } from "./prototype-cache.js";
+import { DENY_SEGMENTS, listProjectFilesStrict, starterNote } from "./prototype-cache.js";
 import { addedLinesSinceRefWithCopies, fileExistsAtRef, getChangedFiles, getChangedLineNumbers, getDiffSinceRef, lineDeltaBetweenTrees, readFileAtRef, snapshotWorkTree, statusChangesSinceIterationBase } from "./git.js";
 import { safeEnv } from "./safe-env.js";
 
@@ -3520,7 +3520,7 @@ export class Phase8Controller {
       (this.state.pending_edd_context_note ?? "") +
       // Davranış-onay kapısı (behavior-consent-gate, Faz 8 KURULMADAN önce koştu): ONAYLANAN değişiklikler
       // "feature+test+kod birlikte güncelle", REDDEDİLEN davranışlar "dokunma" olarak gömülü. Boşsa "" (no-op).
-      (this.state.pending_behavior_consent_note ?? "");
+      (this.state.pending_behavior_consent_note ?? "") + (this.isFixMode ? "" : await starterNote(this.state));
     // Prompt 246: mühürlü plan iki ya da daha çok bekleyen dilim veriyorsa Faz 8 dilim dilim yazılır; kapalıysa nedeni denetim
     // satırında ve bugünkü tek oturum yolu birebir. Düzeltme kipinde sorulmaz (düzeltme geçişleri bugünkü gibi).
     const slicing = this.isFixMode ? null : await this.sliceDecision();
@@ -3687,7 +3687,7 @@ export class Phase8Controller {
       // şartı her dilime). Bittiğinde akış aşağıda bugünkü gibi sürer: kapılar dilimlerin toplam sonucunu ölçer.
       const ok = await this.runSlices(slicing, backendOpts, {
         first: this.pendingMigrationNote + projectSections,
-        every: (this.state.pending_edd_context_note ?? "") + (this.state.pending_behavior_consent_note ?? "") + languageLine,
+        every: (this.state.pending_edd_context_note ?? "") + (this.state.pending_behavior_consent_note ?? "") + languageLine + (await starterNote(this.state)),
       });
       if (!ok) return "fail";
     } else {

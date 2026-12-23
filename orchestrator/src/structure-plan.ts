@@ -14,6 +14,7 @@ import { READ_ONLY_DISALLOWED_TOOLS } from "./tool-policy.js";
 import { backendForRole, type MyGortConfig } from "./config.js";
 import { emitChatMessage, emitClaudeStream, emitPhaseRunning, emitPhaseIdle } from "./ipc.js";
 import { log } from "./logger.js";
+import { starterNote } from "./prototype-cache.js";
 import { templatePath } from "./phase-registry.js";
 import { substitute } from "./template-engine.js";
 import { escalatedModelEffort } from "./escalation.js";
@@ -684,7 +685,7 @@ export async function runStructurePlanStep(
     SPEC: spec.trim(),
     AC_IDS: acIds.join(", "),
     WORK_PACKET: workPacketForPlanner(state),
-    IMPACT_CONTEXT: impactContextForAgent(state).trimStart(),
+    IMPACT_CONTEXT: impactContextForAgent(state).trimStart() + (await starterNote(state)),
   });
   const me = escalatedModelEffort(state, config, "spec");
   const call: StructurePlanCall =

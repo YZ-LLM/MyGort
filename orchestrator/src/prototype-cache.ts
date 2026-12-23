@@ -1,10 +1,11 @@
-// prototype-cache — stack başına golden scaffold cache (repo-içi `prototypes/<tam-stack>/`,
-// YZLLM 2026-06-20: git'te + public → taze clone'da hazır gelsin; test/app için MYGORT_PROTOTYPES_DIR override).
+// prototype-cache — stack başına golden prototip. Yazılan yer `~/.mygort/prototypes/<tam-stack>/` (2026-12-23: proje içeriği
+// herkese açık depoya girmesin); okunan yerler orası + repo-içi `prototypes/` (taze clone'da hazır gelenler).
+// MYGORT_PROTOTYPES_DIR ikisinin de yerine geçer.
 //
 // Vizyon (YZLLM): "sağlam + hızlı başlangıç". Bir stack'in projesi pipeline'ı baseline+
 // güvenlik YEŞİL geçince (gate-fail yok), MyGort o projenin BASELINE dosyalarını (feature
 // kodu HARİÇ — conservative allowlist) golden prototip olarak kaydeder (oto-anlık-görüntü,
-// YZLLM kararı 2026-06-04). Aynı stack'te yeni greenfield proje Faz 5 başında bu prototipten
+// YZLLM kararı 2026-06-04). Aynı stack'te yeni greenfield proje Faz 4 onayından sonra, yapı planından ÖNCE bu prototipten
 // kopyalanır → ana ajan üstüne genişletir (sıfırdan değil).
 //
 // Bayatlama (YZLLM'in işaret ettiği risk): her prototiple `<stack>.meta.json` (createdAt +
@@ -16,15 +17,19 @@
 // feature kodu prototipe SIZMAZ (yeni projeleri kirletmez). Çapraz-platform (mac+linux).
 
 import { promises as fs } from "node:fs";
-import { existsSync } from "node:fs";
+import { constants as fsConstants, existsSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendAudit, readAuditLog } from "./audit.js";
 import { computeVerdict, eventsSince } from "./harness-verdict.js";
 import { emitChatMessage } from "./ipc.js";
 import { log } from "./logger.js";
-import { hasDeliverable, isExistingProject } from "./phase-1-codebase-probe.js";
-import type { State } from "./types.js";
+import { currentSpecPath } from "./devs-paths.js";
+import { hasSourceExt, isFeatureFile, isTestPath, MYGORT_E2E_DIR } from "./file-classify.js";
+import { globalConfigDir } from "./paths.js";
+import { hasDeliverable, hasProjectSource } from "./phase-1-codebase-probe.js";
+import { APPROVED_SPEC_REL } from "./phase-artifacts.js";
+import { stackLanguage, type State } from "./types.js";
 
 /** Prototip taze sayılma süresi (gün). Aşılırsa apply'da görünür "bayat" uyarısı. */
 const MAX_AGE_DAYS = 30;
@@ -34,6 +39,7 @@ const MAX_AGE_DAYS = 30;
 export const DENY_SEGMENTS = new Set([
   "node_modules", "dist", "build", ".git", ".mygort", "coverage", ".next",
   "target", "__pycache__", ".venv", "venv", ".cache", "out", "tmp", ".turbo",
+  ".ruff_cache", ".pytest_cache", ".mypy_cache",
   // Runtime/per-instance çöpü (YZLLM 2026-06-22): prototip baseline'ı temiz KAYNAK olmalı — bunlar
   // yeni projeye kopyalanırsa kirletir (eski projenin test-çıktısı/hata-db'si/OS-noise'u taşınır).
   "error_folder", "test-results", "playwright-report", ".DS_Store",
@@ -108,6 +114,8 @@ export interface PrototypeMeta {
   /** Prototipteki sayfa/route/API modülleri (YZLLM 2026-06-22): yeni proje açarken "login sayfası var mı?"
    *  gibi HIZLI arama buradan yapılır — tüm prototip dosyalarını taramaya gerek kalmaz. */
   modules?: PrototypeModule[];
+  /** Kaynak projenin tipi (web, api, cli …); istenen tip farklıysa bu prototip seçilmez. Yoksa bilinmiyor. */
+  projectType?: string;
   /**
    * Prompt 176 B: kaydedildiği yinelemenin akış sonu ölçü bütünlüğü emniyeti (kural susturma, ölçü ayarı) koşup ölçtü ve düşmedi mi. Yalnız
    * `true` olan prototip, ondan kopyalanan dosyaların ölçü tabanı olur; işaretli koşunun içeriği sonraki projede taban sayılmaz.
@@ -184,27 +192,19 @@ export interface PrototypeModuleMatch extends PrototypeModule {
 export async function searchPrototypeModules(query = ""): Promise<PrototypeModuleMatch[]> {
   const out: PrototypeModuleMatch[] = [];
   try {
-    const base = prototypesBaseDir();
-    const entries = await fs.readdir(base, { withFileTypes: true }).catch(() => [] as import("node:fs").Dirent[]);
     const terms = query
       .toLowerCase()
       .split(/[^a-zçğıöşü0-9]+/i)
       .filter((t) => t.length >= 3);
-    for (const e of entries) {
-      if (!e.isFile() || !e.name.endsWith(".meta.json")) continue;
-      try {
-        const meta = JSON.parse(await fs.readFile(join(base, e.name), "utf-8")) as PrototypeMeta;
+    for (const { meta, dir } of await listPrototypes()) {
         for (const mod of meta.modules ?? []) {
           // Tip-sonekini (" sayfası" / " API") AT → ayırt-edici route kısmına ("login", "auth/login",
           // "urunler") eşle. Yoksa "sayfası"/"api" gibi ortak sözcükler TÜM modülleri eşler (aşırı-eşleşme).
           const distinctive = mod.name.replace(/\s+(sayfası|api)$/i, "").toLowerCase();
           if (terms.length === 0 || terms.some((t) => distinctive.includes(t))) {
-            out.push({ ...mod, stack: meta.stack, dir: prototypeDir(meta.stack) });
+            out.push({ ...mod, stack: meta.stack, dir });
           }
         }
-      } catch {
-        /* bozuk meta → atla */
-      }
     }
   } catch {
     /* prototypes/ yok → boş */
@@ -240,26 +240,53 @@ export function isStale(meta: PrototypeMeta, now: number, maxAgeDays = MAX_AGE_D
   return now - meta.createdAt > maxAgeDays * 24 * 60 * 60 * 1000;
 }
 
-// YZLLM 2026-06-20: prototipler artık repo İÇİNDE + git'te (public — hızlı onboarding: clone'da
-// hazır gelsin). dist/prototype-cache.js → ../.. = mygort-v14 repo kökü → /prototypes. Test izolasyonu
-// + paketlenmiş .app (orchestrator salt-okunur) için MYGORT_PROTOTYPES_DIR override (gerçek repo
-// prototypes/'ını kirletmez). NOT: paketlenmiş app'in OKUyabilmesi için prototypes/ tauri bundle
-// resources'a eklenmeli (yazma dev'de; app'te apply-only).
-function prototypesBaseDir(): string {
+/**
+ * Prototiplerin OKUNDUĞU yerler, öncelik sırasıyla. `MYGORT_PROTOTYPES_DIR` ya da `MYGORT_HOME` (test, ayrı kurulum) verilmişse yalnız
+ * orası; yoksa kullanıcının yerel klasörü, sonra depoyla gelenler.
+ */
+function prototypeRoots(): string[] {
   const override = process.env.MYGORT_PROTOTYPES_DIR;
-  if (override && override.trim().length > 0) return override;
-  // Test izolasyonu: MYGORT_HOME set ise (entegrasyon testleri tam-yeşil pipeline koşunca
-  // snapshotPrototype'ı tetikler) prototipleri de oraya yaz → gerçek repo prototypes/'ını
-  // KİRLETME. Production'da MYGORT_HOME normalde set DEĞİL → repo-kökü kullanılır.
+  if (override && override.trim().length > 0) return [override];
+  const local = join(globalConfigDir(), "prototypes");
   const home = process.env.MYGORT_HOME;
-  if (home && home.trim().length > 0) return join(home, "prototypes");
-  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "prototypes");
+  if (home && home.trim().length > 0) return [local];
+  return [local, resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "prototypes")];
+}
+/** Prototiplerin YAZILDIĞI yer: proje içeriği herkese açık depoya girmesin diye her zaman yerel klasör. */
+function prototypesBaseDir(): string {
+  return prototypeRoots()[0]!;
 }
 function prototypeDir(stack: string): string {
   return join(prototypesBaseDir(), stack);
 }
 function prototypeMetaPath(stack: string): string {
   return join(prototypesBaseDir(), `${stack}.meta.json`);
+}
+
+/** Kayıtlı bir prototip: bilgisi ve klasörü. */
+export interface StoredPrototype {
+  meta: PrototypeMeta;
+  dir: string;
+}
+
+/** Bütün prototipler (aynı adlıda yerel olan kazanır). Bilgi dosyası okunamayan prototip atlanır ve kayda yazılır. */
+export async function listPrototypes(): Promise<StoredPrototype[]> {
+  const out = new Map<string, StoredPrototype>();
+  for (const root of prototypeRoots()) {
+    const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => [] as import("node:fs").Dirent[]);
+    for (const e of entries) {
+      if (!e.isFile() || !e.name.endsWith(".meta.json")) continue;
+      const name = e.name.slice(0, -".meta.json".length);
+      if (out.has(name)) continue;
+      try {
+        const meta = JSON.parse(await fs.readFile(join(root, e.name), "utf-8")) as PrototypeMeta;
+        out.set(name, { meta: { ...meta, stack: name }, dir: join(root, name) });
+      } catch (err) {
+        log.warn("prototype-cache", "prototip bilgisi okunamadı, atlandı", { file: e.name, error: String(err) });
+      }
+    }
+  }
+  return [...out.values()];
 }
 
 /**
@@ -300,12 +327,66 @@ export function composeStackFingerprint(baseStack: string, specText: string): st
   return [safe(baseStack), ...tokens].filter(Boolean).join("_");
 }
 
-/** spec.md + features.md metnini topla (best-effort; yoksa boş). */
-async function readSpecText(projectRoot: string): Promise<string> {
+const FRONT_TOKENS = new Set(["react", "next", "vue", "angular", "svelte", "solid", "astro"]);
+const BACK_TOKENS = new Set(["django", "flask", "fastapi", "express", "nest", "rails", "laravel", "spring"]);
+
+/**
+ * SAF: isteğe uyan en iyi prototip ya da null. Parmak izinin birebir aynı olması gerekmez:
+ *  - stack biliniyorsa aynı olmalı; bilinmiyorsa (boş proje) istenen dil uymalı;
+ *  - istek bir ön yüz (ya da arka uç) çerçevesi adlandırıyorsa prototipinki tam olarak o olmalı;
+ *  - proje tipi ikisinde de biliniyorsa aynı olmalı;
+ *  - ne stack, ne dil, ne çerçeve biliniyorsa seçim yapılmaz.
+ * Uyanlar içinde sıra: çalışan tam proje, ölçü bütünlüğü temiz, istekte adı geçmeyen teknolojisi az, yeni olan.
+ */
+export function selectPrototype(
+  wanted: { stack?: string; language?: string; projectType?: string; fingerprint: string },
+  stored: readonly StoredPrototype[],
+): StoredPrototype | null {
+  const known = wanted.stack && wanted.stack !== "unknown" ? wanted.stack : null;
+  const lang = wanted.language && wanted.language !== "unspecified" ? wanted.language : null;
+  const type = wanted.projectType && wanted.projectType !== "unknown" ? wanted.projectType : null;
+  const want = new Set(wanted.fingerprint.split("_").slice(1));
+  const only = (all: ReadonlySet<string>, set: ReadonlySet<string>): string => [...set].filter((t) => all.has(t)).sort().join(",");
+  const diff = (p: StoredPrototype): number => {
+    const has = new Set(p.meta.stack.split("_").slice(1));
+    return [...has].filter((t) => !want.has(t)).length + [...want].filter((t) => !has.has(t)).length;
+  };
+  const fits = stored.filter(({ meta }) => {
+    const [base = "", ...rest] = meta.stack.split("_");
+    const has = new Set(rest);
+    if (known ? base !== known : lang !== null && stackLanguage(base) !== lang) return false;
+    if (type && meta.projectType && meta.projectType !== "unknown" && meta.projectType !== type) return false;
+    for (const group of [FRONT_TOKENS, BACK_TOKENS]) {
+      const w = only(group, want);
+      if (w !== "" && w !== only(group, has)) return false;
+    }
+    return known !== null || lang !== null || [...want].some((t) => has.has(t));
+  });
+  const rank = (p: StoredPrototype): number[] => [p.meta.full ? 0 : 1, p.meta.integrityClean ? 0 : 1, diff(p), -p.meta.createdAt];
+  fits.sort((a, b) => {
+    const x = rank(a);
+    const y = rank(b);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
+    return a.meta.stack.localeCompare(b.meta.stack);
+  });
+  return fits[0] ?? null;
+}
+
+/**
+ * Bu isteğin şartname metni (best-effort; yoksa boş): yinelemenin kendi şartnamesi, onaylı kopya, eski kök dosyalar.
+ * 2026-12-23: yalnız `.mygort/spec.md` okunuyordu; o dosya yeni projede yok, varsa da proje "var olan" sayılıyordu.
+ */
+async function readSpecText(state: State): Promise<string> {
+  const root = state.project_root;
   const parts: string[] = [];
-  for (const rel of [join(".mygort", "spec.md"), join(".mygort", "features.md")]) {
+  for (const path of new Set([
+    currentSpecPath(state),
+    join(root, APPROVED_SPEC_REL),
+    join(root, ".mygort", "spec.md"),
+    join(root, ".mygort", "features.md"),
+  ])) {
     try {
-      parts.push(await fs.readFile(join(projectRoot, rel), "utf-8"));
+      parts.push(await fs.readFile(path, "utf-8"));
     } catch {
       /* yoksa atla */
     }
@@ -315,7 +396,7 @@ async function readSpecText(projectRoot: string): Promise<string> {
 
 /** Zengin stack parmak izi (klasör adı) — base stack + spec'ten dil/framework. */
 export async function stackFingerprint(state: State): Promise<string> {
-  return composeStackFingerprint(state.stack ?? "unknown", await readSpecText(state.project_root));
+  return composeStackFingerprint(state.stack ?? "unknown", await readSpecText(state));
 }
 
 /** Baseline yolları topla (DENY dizinlerine girmeden recursive). */
@@ -357,13 +438,16 @@ async function collectAllFiles(root: string, rel = ""): Promise<string[]> {
     return out;
   }
   for (const e of entries) {
-    if (DENY_SEGMENTS.has(e.name)) continue;
+    // Hata klasörünün KODU alınır (sunucu onu içe aktarır; yoksa kopya açılmaz), veritabanı ve kayıtları alınmaz.
+    const errorFolder = rel === ERROR_FOLDER || (rel === "" && e.name === ERROR_FOLDER);
+    if (DENY_SEGMENTS.has(e.name) && !errorFolder) continue;
+    if (errorFolder && rel !== "" && !(e.isFile() && hasSourceExt(e.name))) continue;
     const childRel = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) {
       out.push(...(await collectAllFiles(root, childRel)));
     } else if (e.isFile()) {
-      // Sır dosyaları prototipe GİRMEZ: prototipler repo içinde durur ve başka projelere kopyalanır.
-      if (isSecretFileName(e.name)) continue;
+      // Sır ve veri dosyaları prototipe GİRMEZ: prototip başka projelere kopyalanır.
+      if (isSecretFileName(e.name) || isDataFileName(e.name)) continue;
       out.push(childRel);
     }
   }
@@ -416,9 +500,29 @@ export function isSecretFileName(name: string): boolean {
   return n === "secrets.json" || n === "auth.json" || n === "credentials.json" || n.startsWith("id_rsa") || n.startsWith("id_ed25519");
 }
 
+const ERROR_FOLDER = "error_folder";
+
+/** SAF: dosya adı veritabanı ya da onun yan dosyası mı (kullanıcı verisi taşır). */
+export function isDataFileName(name: string): boolean {
+  return /\.(?:db|db3|sqlite|sqlite3)(?:-(?:wal|shm|journal))?$/i.test(name);
+}
+
+/**
+ * SAF: prototipteki dosya yeni projeye kopyalanır mı. Sır ve veri dosyası, önceki isteğin şartnamesi (`devs/`), belgeleri, davranış
+ * dosyaları ve testleri kopyalanmaz: testler eski isteğin ölçütlerini sınar, yeni isteğin testlerini Faz 8 yazar.
+ */
+export function isStarterFile(rel: string): boolean {
+  const norm = rel.split(sep).join("/");
+  const segs = norm.split("/");
+  const name = segs[segs.length - 1]!;
+  if (isSecretFileName(name) || isDataFileName(name)) return false;
+  if ([".claude", "devs", "docs", "features", "e2e", MYGORT_E2E_DIR].includes(segs[0]!) && segs.length > 1) return false;
+  return !norm.startsWith("public/docs/") && !isTestPath(norm) && !isFeatureFile(norm);
+}
+
 /**
  * IMPURE: pipeline-end'de çağrılır. Koşu YEŞİL (gate-fail yok) + stack biliniyorsa,
- * baseline dosyalarını prototypes/<stack>/ altına kaydeder (repo-içi; MYGORT_HOME /
+ * dosyalarını `~/.mygort/prototypes/<stack>/` altına kaydeder (MYGORT_HOME /
  * MYGORT_PROTOTYPES_DIR ile override edilebilir; overwrite=tazele) +
  * meta yazar. NON-BLOCKING — asla throw etmez (yan-yarar). Yeşil değilse / stack yoksa no-op.
  */
@@ -499,6 +603,7 @@ export async function snapshotPrototype(
       full: green, // YEŞİL → tam çalışan proje; değilse config-iskelet (baseline)
       modules,
       integrityClean,
+      ...(state.project_type ? { projectType: state.project_type } : {}),
     };
     await fs.mkdir(prototypesBaseDir(), { recursive: true });
     await fs.writeFile(prototypeMetaPath(stack), JSON.stringify(meta, null, 2), "utf-8");
@@ -528,12 +633,23 @@ export async function snapshotPrototype(
   }
 }
 
-/**
- * IMPURE: Faz 5 başında çağrılır. greenfield (mevcut-proje değil) + stack biliniyor +
- * cache varsa, prototip dosyalarını projeye kopyalar (mevcut dosyaları EZMEZ) → ana ajan
- * üstüne genişletir. Bayatsa GÖRÜNÜR uyarı (yine kopyalar). NON-BLOCKING — throw etmez.
- * @returns uygulandı mı (true → ajan prompt'una "baseline mevcut, genişlet" notu eklenebilir).
- */
+/** Bu istekte uygulanan prototip; `clean`: ölçü bütünlüğü temiz koşudan kaydedilmiş. */
+export interface AppliedPrototype {
+  stack: string;
+  clean: boolean;
+}
+
+/** Bu istekte uygulanan prototip (denetim kaydından; yeniden açılışta da bilinir) ya da null. */
+export async function appliedPrototype(
+  state: Pick<State, "project_root" | "iteration_started_at">,
+): Promise<AppliedPrototype | null> {
+  const events = await readAuditLog(state.project_root).catch(() => []);
+  const applied = eventsSince(events, state.iteration_started_at ?? 0).filter((e) => e.event === "prototype-cache-applied");
+  const m = /^stack=(\S+)(?: clean=(\S+))?/.exec(String(applied[applied.length - 1]?.detail ?? ""));
+  if (!m || m[1]!.includes("..") || m[1]!.includes("/")) return null;
+  return { stack: m[1]!, clean: m[2] === "true" };
+}
+
 /**
  * Prompt 176 B: bu iterasyonda uygulanan, ölçü bütünlüğü temiz koşudan kaydedilmiş prototip varsa, ondan gelen dosyanın
  * prototipteki içeriği (ölçü bütünlüğünün tabanı).
@@ -543,78 +659,90 @@ export async function snapshotPrototype(
 export async function appliedPrototypeReader(
   state: Pick<State, "project_root" | "iteration_started_at">,
 ): Promise<((rel: string) => Promise<string | null>) | null> {
-  const events = await readAuditLog(state.project_root).catch(() => []);
-  const applied = eventsSince(events, state.iteration_started_at ?? 0)
-    .filter((e) => e.event === "prototype-cache-applied")
-    .map((e) => /^stack=(\S+)/.exec(String(e.detail ?? ""))?.[1])
-    .filter((x): x is string => !!x && !x.includes("..") && !x.includes("/"));
-  const stack = applied[applied.length - 1];
-  if (!stack) return null;
-  // Yalnız ölçü bütünlüğü emniyeti temiz geçmiş koşudan kaydedilen prototip taban olur; meta yoksa, okunamazsa ya da bayrak
+  const applied = await appliedPrototype(state);
+  if (!applied) return null;
+  // Yalnız ölçü bütünlüğü emniyeti temiz geçmiş koşudan kaydedilen prototip taban olur; bilgi yoksa, okunamazsa ya da bayrak
   // yoksa (bu özellikten önce kaydedilmiş) taban kullanılmaz: dosya boş tabana göre ölçülür (prompt 175 davranışı).
-  const meta = await fs
-    .readFile(prototypeMetaPath(stack), "utf-8")
-    .then((t) => JSON.parse(t) as PrototypeMeta)
-    .catch(() => null);
-  if (meta?.integrityClean !== true) return null;
-  const dir = prototypeDir(stack);
+  const stored = (await listPrototypes()).find((x) => x.meta.stack === applied.stack);
+  if (stored?.meta.integrityClean !== true) return null;
   return async (rel: string) => {
     if (!rel || rel.startsWith("..") || rel.startsWith("/")) return null;
-    return await fs.readFile(join(dir, rel), "utf-8").catch(() => null);
+    return await fs.readFile(join(stored.dir, rel), "utf-8").catch(() => null);
   };
 }
 
+/** Uygulanan prototip için ajan notu (yapı planı, Faz 5, Faz 8); uygulanmadıysa "" (ileti birebir). */
+export async function starterNote(state: Pick<State, "project_root" | "iteration_started_at">): Promise<string> {
+  if (!(await appliedPrototype(state))) return "";
+  return (
+    "\n\n## STARTER PROJECT\n" +
+    "The source files already in this project were copied from a finished project of the same technology. They are a starting " +
+    "point, not a requirement; the approved spec decides. Keep and adapt what the spec needs instead of writing it again. " +
+    "What the spec does not ask for must not stay in the new application: pages, routes, menu entries, API endpoints, form fields, " +
+    "database columns and texts of the old project. A structure plan marks a file nothing needs any more as `delete`, and every " +
+    "file that imports it as `modify`; a code-writing agent removes the leftovers inside the files it is allowed to edit. " +
+    "Replace the old project's name and title (package manifest, page title, texts) with the new one. " +
+    "The old project's tests were not copied: write the tests of this spec."
+  );
+}
+
+/**
+ * IMPURE: Faz 4 onayından sonra, yapı planından ÖNCE çağrılır (plan kopyalanan dosyaları görsün; yoksa aynı işi yapan ikinci
+ * dosyalar planlardı). Projede kaynak yoksa isteğe uyan prototipi kopyalar (var olan dosya EZİLMEZ). Uyan yoksa ya da kopya
+ * düşerse proje sıfırdan başlar ve bu sohbette ve kayıtta görünür. Throw etmez.
+ * @returns uygulandı mı.
+ */
 export async function applyPrototype(state: State): Promise<boolean> {
-  try {
-    const baseStack = state.stack;
-    if (!baseStack || baseStack === "unknown") return false;
-    // Zengin parmak izi — greenfield'de spec.md'den (istenen stack) türetilir; snapshot ile aynı kaynak → eşleşir.
-    const stack = await stackFingerprint(state);
-    const srcDir = prototypeDir(stack);
-    if (!existsSync(srcDir)) return false; // bu tam-stack için cache yok
-
-    // Yalnız greenfield (mevcut kod yoksa). İterasyon/mevcut projeye uygulama → kirletir.
-    if (await isExistingProject(state.project_root)) return false;
-
-    // Bayatlama kontrolü (YZLLM'in işaret ettiği risk) — görünür, sessiz değil. + modül manifest'i (hızlı görünürlük).
-    let staleNote = "";
-    let moduleNote = "";
-    try {
-      const meta = JSON.parse(await fs.readFile(prototypeMetaPath(stack), "utf-8")) as PrototypeMeta;
-      if (isStale(meta, Date.now())) {
-        const ageDays = Math.floor((Date.now() - meta.createdAt) / (24 * 60 * 60 * 1000));
-        staleNote = ` ⚠️ Prototip ${ageDays} günlük (${MAX_AGE_DAYS}+) — bağımlılıklar bayat olabilir; ajan güncellemeli.`;
-      }
-      if (meta.modules && meta.modules.length > 0) {
-        // Yeni-proje modül-araması: ajan + kullanıcı hangi sayfa/API'lerin HAZIR geldiğini görür → sıfırdan yazmaz.
-        moduleNote = `\n🔎 Hazır modüller (sıfırdan yazma; varsa yeniden kullan/genişlet): ${meta.modules.map((m) => m.name).join(", ")}.`;
-      }
-    } catch (e) {
-      // errno/parse-AYRIMI (sessiz-fallback denetimi): ENOENT = meta yok (meşru, sessiz kopyala). Parse-hatası
-      // veya EACCES = meta VAR ama bozuk/okunamaz → yaş/modül DOĞRULANAMADI; "temiz" sanma, GÖRÜNÜR kıl.
-      if ((e as { code?: string }).code !== "ENOENT") {
-        log.error("prototype-cache", "prototip meta okunamadı/parse edilemedi (bozuk?) — yaş/modül doğrulanamadı", { error: String(e) });
-        staleNote = " ⚠️ Prototip meta bozuk/okunamadı — bayatlık ve modül listesi DOĞRULANAMADI (yine de kopyalanıyor).";
-      }
-    }
-
-    // Cache config-iskelet VEYA (yeşil koşuda kaydedilmişse) TAM çalışan proje içerir → tümünü kopyala,
-    // mevcut dosyaları EZME (force:false) → ana ajan üstüne genişletir/yeni gereksinime göre değiştirir.
-    await fs.cp(srcDir, state.project_root, { recursive: true, force: false, errorOnExist: false });
-    await appendAudit(state.project_root, {
+  const root = state.project_root;
+  const none = async (reason: string): Promise<false> => {
+    emitChatMessage("system", `ℹ️ Hazır proje kullanılmadı (${reason}) — proje sıfırdan yazılıyor.`);
+    await appendAudit(root, {
       ts: Date.now(),
-      phase: 5,
+      phase: state.current_phase,
+      event: "prototype-cache-none",
+      caller: "mygort-orchestrator",
+      detail: reason.slice(0, 300),
+    }).catch((e) => log.error("prototype-cache", "prototype-cache-none audit yazılamadı", { error: String(e) }));
+    return false;
+  };
+  // Yalnız kaynağı olmayan proje. `.mygort/` altındaki dosyalar kaynak sayılmaz (`isExistingProject` sayıyordu).
+  if (await hasProjectSource(root)) return false;
+  try {
+    const wantedPrint = await stackFingerprint(state);
+    const stored = (await listPrototypes()).filter((x) => existsSync(x.dir));
+    const pick = selectPrototype(
+      { stack: state.stack, language: state.requested_language, projectType: state.project_type, fingerprint: wantedPrint },
+      stored,
+    );
+    if (!pick) return await none(`istenen ${wantedPrint}, kayıtlı olanlar: ${stored.map((x) => x.meta.stack).join(", ") || "yok"}`);
+    const { meta, dir } = pick;
+    const files = (await collectAllFiles(dir)).filter(isStarterFile);
+    if (files.length === 0) return await none(`${meta.stack} boş`);
+    for (const rel of files) {
+      const dest = join(root, rel);
+      await fs.mkdir(dirname(dest), { recursive: true });
+      await fs.copyFile(join(dir, rel), dest, fsConstants.COPYFILE_EXCL).catch((e: { code?: string }) => {
+        if (e.code !== "EEXIST") throw e;
+      });
+    }
+    const clean = meta.integrityClean === true;
+    await appendAudit(root, {
+      ts: Date.now(),
+      phase: state.current_phase,
       event: "prototype-cache-applied",
       caller: "mygort-orchestrator",
-      detail: `stack=${stack}`,
-    }).catch((e) => log.error("prototype-cache", "prototype-cache-applied audit yazılamadı (denetim izi eksik)", { error: String(e) }));
+      detail: `stack=${meta.stack} clean=${clean} files=${files.length} wanted=${wantedPrint}`,
+    });
+    const ageDays = Math.floor((Date.now() - meta.createdAt) / (24 * 60 * 60 * 1000));
+    const stale = isStale(meta, Date.now()) ? ` ⚠️ ${ageDays} günlük; bağımlılıkları eskimiş olabilir.` : "";
+    const unclean = clean ? "" : " Ölçü bütünlüğü ölçülmemiş; bu yüzden bütün dosyaları yeni kod gibi incelenecek.";
     emitChatMessage(
       "system",
-      `📦 ${stack} golden prototipi uygulandı — ana ajan sıfırdan değil, doğrulanmış prototip üzerine geliştirecek.${staleNote}${moduleNote}`,
+      `📦 Proje sıfırdan değil, hazır projeden başlıyor: ${meta.stack} (${files.length} dosya). Şartnamede olmayan sayfa ve API'ler kaldırılacak.${unclean}${stale}`,
     );
     return true;
   } catch (err) {
-    log.warn("prototype-cache", "apply failed (non-fatal)", err);
-    return false;
+    log.error("prototype-cache", "prototip uygulanamadı", { error: String(err) });
+    return await none(`kopyalama hatası: ${String(err).slice(0, 160)}`);
   }
 }

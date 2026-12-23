@@ -21,6 +21,7 @@ import { resolveWorkBase, workChangedFiles, workBaseLabel } from "./fix/scope.js
 import { buildReverseImportGraph, getAffected, type DependencyGraph } from "./fix/dep-graph/index.js";
 import { inNonSourceDir } from "./file-classify.js";
 import { log } from "./logger.js";
+import { appliedPrototype } from "./prototype-cache.js";
 import {
   isTestPath,
   scanTechDebt,
@@ -400,7 +401,10 @@ export async function collectRegressionInputs(
       if (r.ok) {
         oldTests = selectOldTestChanges(r.changes);
         changedAll = r.changes.map((c) => c.path);
-        deletedProd = r.changes.filter((c) => c.status === "D" && isProdSource(c.path)).map((c) => c.path);
+        // Hazır projeden başlayan istekte silinen dosya kullanıcının eski davranışı değildir (şablonun istenmeyen parçası).
+        deletedProd = (await appliedPrototype(state))
+          ? []
+          : r.changes.filter((c) => c.status === "D" && isProdSource(c.path)).map((c) => c.path);
       } else oldTestsReason = r.reason;
     } catch (err) {
       oldTestsReason = String(err).slice(0, 160);

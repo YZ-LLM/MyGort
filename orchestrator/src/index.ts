@@ -349,7 +349,7 @@ import { ensureCognee } from "./cognee-setup.js";
 import { fixChangedFiles, fixHeld, installAfterFixIfNeeded, runGateAutofix, runOldTestGuard, runRequestIntegrityGuard, type GateAutofixResult } from "./gate-autofix.js";
 import { courtGateStep, courtTimeoutText, failPhaseCourtStep, inspectGateFinding, mahkemeRuling, inspectClarify, recordMahkemeLesson, INSPECTOR_MODEL_DEFAULT, type MahkemeAction, type MahkemeRuling } from "./inspector.js";
 import { Phase0Controller } from "./phase-0.js";
-import { snapshotPrototype } from "./prototype-cache.js";
+import { appliedPrototype, applyPrototype, snapshotPrototype } from "./prototype-cache.js";
 import { runPhaseContributionReport } from "./phase-contribution.js";
 import { runLayerCostReport } from "./layer-cost-report.js";
 import {
@@ -10618,10 +10618,34 @@ async function recordWorkPacketCoverage(
 let _structurePlanStep: { stop: boolean } | null = null;
 
 /**
+ * Kaynağı olmayan projeyi hazır projeden başlatır ve istek tabanını kopyadan SONRAKİ hâle taşır: Faz 9 ve 13 kopyayı değil bu
+ * istekte değişenleri okur. Taban yalnız ölçü bütünlüğü temiz prototipte taşınır; ölçülmemişse bütün kopya yeni kod sayılır.
+ * Tarayıcı kapılar (Faz 10-17) tabandan bağımsız olarak bütün projeyi tarar.
+ */
+async function startFromPrototype(): Promise<void> {
+  const st = runtime.state;
+  if (!st || st.pending_ui_tweak || !(await applyPrototype(st))) return;
+  const fresh = redetectStackIfUnknown(st, "hazır proje");
+  const clean = (await appliedPrototype(st))?.clean === true;
+  runtime.state = {
+    ...st,
+    ...(fresh ? { stack: fresh } : {}),
+    ...(clean ? { iteration_base_ref: undefined, iteration_base_ts: undefined } : {}),
+    updated_at: Date.now(),
+  };
+  await saveState(runtime.state);
+  if (!clean || (await ensureIterationBase()).ok) return;
+  // Yeni taban kaydedilemedi (nedeni sohbette): kopyadan önceki taban geri konur; kopyanın tamamı yeni kod sayılır.
+  runtime.state = { ...runtime.state, iteration_base_ref: st.iteration_base_ref, iteration_base_ts: st.iteration_base_ts, updated_at: Date.now() };
+  await saveState(runtime.state);
+}
+
+/**
  * Prompt 180: Faz 4 onayından sonra, Faz 5'e geçmeden yapı planı (salt okunur tek çağrı + en çok iki onarım). Soru sorulmaz;
  * plan çıkmazsa `structure-plan-none` + tek sohbet satırı ve akış bugünkü gibi sürer. Adımın koştuğu ve varsa mühür kaydedilir.
  */
 async function runStructureCheckpoint(cfg: MyGortConfig): Promise<void> {
+  await startFromPrototype();
   const st = runtime.state;
   if (!st) return;
   const step = { stop: false };

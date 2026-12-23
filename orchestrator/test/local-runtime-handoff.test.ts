@@ -12,6 +12,7 @@ import {
   parseGgufListing,
   llamaStartScript,
   prepareLocalRuntime,
+  thinkingFlag,
   type CommandRunner,
 } from "../src/local-runtime-manager.js";
 import type { FetchLike } from "../src/ollama.js";
@@ -216,6 +217,13 @@ describe("çalıştırıcı geçişi", () => {
     expect(sim.llama.state).toBe("ready");
     // Ollama boşaltması başlatmadan önce
     expect(sim.http.indexOf("POST /api/generate")).toBeLessThan(sim.http.indexOf("GET /health"));
+  });
+
+  it("Muse Glimmer en düşük düşünmeyle, ölçülmemiş model bayraksız başlar", () => {
+    const flag = (stem: string): string => thinkingFlag({ id: stem.toLowerCase(), path: `./${stem}.gguf`, size: 1, folder: "", stem });
+    expect(flag("Muse-Glimmer-1.5-30B-INT4-Q4_K")).toBe(" --reasoning-effort low");
+    expect(flag("gemma-4-26B-A4B-it")).toBe(" --reasoning off");
+    expect(flag("Qwen4-35B-A3B")).toBe("");
   });
 
   it("çok parçalı Qwen4 (29,8 GiB): ağırlıklar işlemcide, okuma Vulkan'da", async () => {

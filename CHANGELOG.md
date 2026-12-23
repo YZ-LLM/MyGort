@@ -1,5 +1,11 @@
 ## 2026-12-23
 
+- **feat(yerel model): Muse Glimmer en düşük düşünme düzeyiyle başlatılır.**
+  - Neden: kullanıcı Muse Glimmer'ı ekibe aldı (Faz 9'da testleri inceleyecek). Düşünmesi tamamen kapanmıyor; `xhigh` düzeyinde tek soru 40 dakika sürdü, en düşük düzeyde altı zor görevin altısı 20 dakikada doğru çıktı.
+  - llama-server `--reasoning-effort low` ile açılır. `startsWithoutThinking` yerine bayrağı veren `thinkingFlag` geldi.
+  - Kural 14: Gemma 4 aynen `--reasoning off` ile, öteki modeller bayraksız başlar. Kural 15: yeni modül yok, var olan işlev genişletildi.
+  - Doğrulama: `local-runtime-handoff.test.ts`. Muse MyGort içinden henüz koşulmadı.
+
 - **feat(Faz 8): kodu kırmaya çalışan testleri yerel model de yazıp koşabilir.**
   - Neden: güçlü katman yerel modelse düşman testi çağrısı araçsız gidiyordu; model dosya açamıyor, test yazamıyor, koşamıyordu.
   - Şimdi yerel denetçi, Faz 8'in kod yazarıyla aynı araçlı döngüde koşar. Modeli Faz 8'in seçili modeli değil güçlü katmandır; kodu yazan model kendi kodunu kırmaya çalışmaz. İstekte değişen üretim dosyalarını dosya araçlarıyla değiştiremez. Süresi 75 dakika, en çok 50 turdur; aşılırsa ya da kullanıcı durdurursa "koşmadı" diye görünür yazar.

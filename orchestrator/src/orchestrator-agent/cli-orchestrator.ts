@@ -21,7 +21,7 @@ import { withCallRole } from "../agent-cost-context.js";
 import { runClaudeCli } from "../cli-run.js";
 import { extractLastJsonObject } from "../cli-json.js";
 import { isCliSafeguardRefusal } from "../cli-rate-limit.js";
-import { effortBaseForModel, orchestratorModelId, tierUltracodeForModel, type MyGortConfig } from "../config.js";
+import { effortBaseForModel, requireReceiverModelId, tierUltracodeForModel, type MyGortConfig } from "../config.js";
 import { modelForTier, selectEffortForTask } from "../model-catalog.js";
 import { emitAgentEvent, emitChatMessage } from "../ipc.js";
 import { isLocalModelCrash } from "../local-runtime-manager.js";
@@ -136,7 +136,7 @@ export class CliOrchestratorBackend {
   }
 
   private async respondInner(userText: string): Promise<AgentDecision> {
-    let modelId = orchestratorModelId(this.config.selected_models);
+    let modelId = requireReceiverModelId(this.config.selected_models);
     const baseSystem = await buildOrchestratorSystemPrompt(
       this.config,
       this.state,
@@ -172,7 +172,7 @@ export class CliOrchestratorBackend {
           });
           emitChatMessage(
             "system",
-            `⚠️ Güçlü sınıfın modeli (${modelId}) bu mesajı güvenlik süzgecine takıldığı için yanıtlamadı; aynı mesajı dengeli sınıfın modeliyle (${balancedId}) yeniden deniyorum.`,
+            `⚠️ İsteğini karşılayan model (${modelId}) bu mesajı güvenlik süzgecine takıldığı için yanıtlamadı; aynı mesajı dengeli sınıfın modeliyle (${balancedId}) yeniden deniyorum.`,
           );
           modelId = balancedId;
           res = await this.runCli(systemPrompt, userText, modelId);

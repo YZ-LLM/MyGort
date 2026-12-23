@@ -25,7 +25,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { runTurn, type ApiMessage } from "../claude-api.js";
 import {
   orchestratorApiKey,
-  orchestratorModelId,
+  requireReceiverModelId,
   type MyGortConfig,
 } from "../config.js";
 import { emitAgentEvent } from "../ipc.js";
@@ -167,7 +167,7 @@ export class OrchestratorAgent {
 
   private async respondInner(userText: string): Promise<AgentDecision> {
     const apiKey = orchestratorApiKey(this.deps.config.api_keys);
-    const modelId = orchestratorModelId(this.deps.config.selected_models);
+    const modelId = requireReceiverModelId(this.deps.config.selected_models);
 
     const systemPrompt = await buildOrchestratorSystemPrompt(
       this.deps.config,

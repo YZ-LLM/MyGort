@@ -15,7 +15,7 @@
 import { withCallRole } from "./agent-cost-context.js";
 import { runReasoningTurn } from "./design-fanout.js";
 import { extractKindBlock } from "./cli-json.js";
-import { orchestratorModelId, subagentModelId, type MyGortConfig } from "./config.js";
+import { receiverModelId, subagentModelId, type MyGortConfig } from "./config.js";
 import { independentOf } from "./llm-advisor/select.js";
 import { isLocalModel } from "./local-models.js";
 import { log } from "./logger.js";
@@ -89,14 +89,15 @@ export function isLensClean(raw: Record<string, unknown> | null, blindspots: Bli
 }
 
 /**
- * SAF: rolün modeli yerine geçecek model (undefined → rolün modeli). Kararı orkestratör, yani güçlü sınıfın modeli verir; karar merceği
- * onunla aynı aileden olamaz. Rolün modeli yerelse sırada zaten açılacak olan Faz 1 modeli, sonra dengeli sınıf okur (60 saniyelik
- * sınıra yavaş mercek modeli yetişemez). İkisi de aynı ailedense rolün modeli kalır. Seçilen mercek modeli şartnameyi okur.
+ * SAF: rolün modeli yerine geçecek model (undefined → rolün modeli). Kararı isteği karşılayan model (`receiverModelId`) verir; karar merceği
+ * onunla aynı aileden olamaz. Rolün modeli yerelse sırada zaten açılacak olan Faz 1 modeli, sonra dengeli, sonra güçlü sınıf okur (60 saniyelik
+ * sınıra yavaş mercek modeli yetişemez). Hepsi aynı ailedense rolün modeli kalır. Seçilen mercek modeli şartnameyi okur.
  */
 export function lensModel(config: MyGortConfig, kind: LensArtifactKind): string | undefined {
   const sel = config.selected_models;
   if (kind !== "decision" || !sel || !isLocalModel(subagentModelId(sel, "verifier"))) return undefined;
-  return independentOf([sel.phase_models?.["1"], sel.model_tiers?.balanced], [orchestratorModelId(sel)])[0];
+  const receiver = receiverModelId(sel);
+  return independentOf([sel.phase_models?.["1"], sel.model_tiers?.balanced, sel.model_tiers?.strong], receiver ? [receiver] : [])[0];
 }
 
 /**

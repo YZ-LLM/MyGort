@@ -10,6 +10,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import {
   loadConfig,
   orchestratorModelId,
+  receiverModelId,
+  requireReceiverModelId,
   persistLocalModelsConfig,
   resolvePhaseModel,
   resolveSelectedModels,
@@ -90,6 +92,20 @@ describe("kayıt", () => {
     raw = await readRaw();
     expect((raw.selected_models as { phase_models: Record<string, string> }).phase_models["2"]).toBe(OLLAMA);
     expect(raw.ollama_url).toBe("http://192.168.1.172:11434");
+  });
+});
+
+describe("isteği ilk karşılayan model", () => {
+  it("Ayarlar'daki orkestratör alanıdır, güçlü sınıf değil; boşsa başka modele geçmez, görünür hata verir", () => {
+    const tiers = { strong: "llama:gemma4-26b", balanced: SPLASH };
+    expect(receiverModelId({ translator: SPLASH, main: SPLASH, orchestrator: SPLASH, model_tiers: tiers })).toBe(SPLASH);
+    for (const orchestrator of [undefined, " "]) {
+      const sel = { translator: SPLASH, main: SPLASH, orchestrator, model_tiers: tiers };
+      expect(receiverModelId(sel)).toBeNull();
+      expect(() => requireReceiverModelId(sel)).toThrow(/Orkestratör ajanı için model seçilmemiş/);
+    }
+    // teşhis yardımcıları güçlü sınıfta kalır
+    expect(orchestratorModelId({ translator: SPLASH, main: SPLASH, orchestrator: SPLASH, model_tiers: tiers })).toBe("llama:gemma4-26b");
   });
 });
 

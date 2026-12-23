@@ -130,10 +130,8 @@ export interface SelectedModels {
    */
   relevance?: string;
   /**
-   * Orkestrator agent (v15.5) için model id'si. Opsiyonel — set edilmezse
-   * main model fallback. User isterse daha güçlü model (Opus) seçebilir;
-   * agent kullanıcı niyetini doğru anlamak için ana modelde ne seçili ise
-   * onu kullanır (default).
+   * Orkestratör ajanının modeli: kullanıcının isteğini ilk karşılar (`receiverModelId`; boşsa görünür hata). Yardımcı
+   * orkestratör işleri (yaşayan belgeler, kalite denetimi, şartname tazeleme) boşken ana modele düşer.
    */
   orchestrator?: string;
   /**
@@ -535,11 +533,25 @@ export function orchestratorApiKey(keys: ApiKeys): string {
 }
 
 /**
- * Orkestrator agent model id. YZLLM 2026-06-12: orkestratör ajanı MERDİVEN DIŞI — beyin (karar/teşhis/routing)
- * rolü; düşük modelde başlayınca yanlış kök-neden/routing üretiyor (gözlemlendi: bir hata-analizi gerçek testleri
- * okumadan E2BIG/stub uydurdu). HER ZAMAN en yüksek KABUL EDİLEN model = `strong` tier (örn. Opus 4.8). Fable 5
- * gibi kabul EDİLMEMİŞ model strong'a yalnız kullanıcı onayı (adoption) ile girer → otomatik gelmez. modelForTier
- * config.model_tiers.strong'u (yoksa katalog default'u) çözer. Eski orchestrator/main override'ı artık kullanılmaz.
+ * Kullanıcının isteğini ilk karşılayan modelin kimliği: Ayarlar'daki "Orkestratör ajanı" alanı; seçilmemişse null. Ümit 2026-12-24
+ * ("Swift olsun"): bu adım için 2026-06-12'deki "her zaman güçlü sınıf" kararının yerine geçer. Yerel modeller Pasifse yerel
+ * seçim bulut varsayılanına döner (öteki rollerle aynı).
+ */
+export function receiverModelId(models: SelectedModels): string | null {
+  const id = models.orchestrator?.trim();
+  return id ? cloudIfLocalPassive(id) : null;
+}
+
+/** Alan boşsa başka modele sessizce geçilmez: görünür hata. */
+export function requireReceiverModelId(models: SelectedModels): string {
+  const id = receiverModelId(models);
+  if (id) return id;
+  throw new ModelSelectionMissingError("Orkestratör ajanı için model seçilmemiş. Ayarlar'dan modelini seç.");
+}
+
+/**
+ * Teşhis ve karar yardımcılarının modeli: güçlü sınıf (YZLLM 2026-06-12; hata analizi, EDD, istem kırpma, Cognee, faz ayarı
+ * boşken yedek). İsteği karşılayan adım bunu kullanmaz (`receiverModelId`). `modelForTier` katman boşsa katalog varsayılanını çözer.
  */
 export function orchestratorModelId(models: SelectedModels): string {
   // modelForTier yerel modeller Pasifken yerel katmanı bulut varsayılanına çevirir.
@@ -732,8 +744,7 @@ export function resolveSelectedModels(file: ConfigFile): SelectedModels {
       `Model seçimi eksik. Settings → Modeller'den main için model seçin.`,
     );
   }
-  // Relevance + Orchestrator opsiyonel — Settings UI bu alanları opsiyonel
-  // gösterir; yoksa runtime'da main fallback uygulanır (helper'lar üzerinden).
+  // Relevance ve orchestrator boş kaydedilebilir. Orchestrator boşsa istek karşılanmaz, görünür hata çıkar (`requireReceiverModelId`).
   const modelTiers = sel.model_tiers ? workTiersOnly(sel.model_tiers) : undefined;
   return {
     // Ümit 2026-12-19: kayıtlı çevirmen seçimi kullanılır; yoksa ana model (Magnitude 2026-12-20'de kaldırıldı).

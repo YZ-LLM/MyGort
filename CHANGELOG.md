@@ -1,5 +1,13 @@
 ## 2026-12-24
 
+- **feat(ilk adım): isteği ilk karşılayan model Ayarlar'daki "Orkestratör ajanı" alanından gelir.** Kullanıcı kararı: "Swift olsun". 2026-06-12'deki "her zaman güçlü sınıf" kararının bu adımdaki yerini alır.
+  - Neden: alanda Swift yazıyordu, kod o alana bakmayıp güçlü sınıfı (Gemma) kullanıyordu.
+  - linux-ev ölçümü, aynı istek: Swift ilk seferde 11,8 dakika, birebir aynı istekle hemen ardından 0,9 dakika; Gemma'nın sunucusu bitiremeden çöktü.
+  - Alan boşsa başka modele geçilmez, görünür hata çıkar (`requireReceiverModelId`). Eskiden boş alan güçlü sınıfla çalışırdı.
+  - Hata analizi, hakem, çevirmen ve faz ayarı boşken kullanılan yedek aynı kaldı (`orchestratorModelId`).
+  - Karar merceği yine kararı verenden başka aileden: karar Swift'e geçince mercek Gemma'ya geçti (`lensModel` güçlü sınıfa da bakar). Bilinen bedel: mercek açılırsa model değişir.
+  - Kural 14: güvenlik süzgeci reddinde dengeli sınıfa geçiş aynı. Kural 15: yeni modül yok.
+  - Doğrulama: `local-models-enabled.test.ts`, `reviewer-independence.test.ts`, `cli-safeguard-refusal.test.ts`. Gerçek işte daha koşulmadı.
 - **fix(yerel model): model sunucusu çökerse gerçek neden sohbette yazar ve iş hemen durur.**
   - Canlı bulgu (openTODO, 2026-12-23): Gemma'nın sunucusu aynı uzun istemde iki kez çöktü. Sohbette yalnız "terminated, tekrar yaz" göründü, ilk çökmenin günlüğü ikinci açılışta silindi.
   - Yarıda kopan cevapta neden sunucudan okunur: çökme satırı ya da sürecin yokluğu. Sunucu ayaktaysa asıl hata aynen kalır. Kullanıcının durdurması çökme sayılmaz.

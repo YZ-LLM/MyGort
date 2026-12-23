@@ -383,7 +383,7 @@ export function Settings({
                 <ModelDropdown label="Main" hint="Faz ya da katman ayarı olmayan işlerin varsayılan modeli." selected={mainSel} models={modelsMain.models} loading={modelsMain.loading} onChange={setMainSel} onRefresh={() => onFetchModels("main", true)} ollamaLive={ollamaModels ?? null} />
                 <ModelDropdown
                   label="Orkestratör ajanı"
-                  hint="Orkestratörün KARAR modeli her zaman en güçlü katmandan gelir; bu seçim onu değiştirmez. Bu model yardımcı orkestratör işlerinde kullanılır (modül stoğu, yaşayan dökümantasyon, kalite denetimi, spec tazeleme). Boş bırakırsan Main kullanılır."
+                  hint="Yazdığın isteği ilk bu model karşılar ve ne yapılacağına karar verir. Yardımcı işlerde de kullanılır (modül stoğu, yaşayan dökümantasyon, kalite denetimi, spec tazeleme). Boş bırakırsan MyGort isteğini karşılayamaz ve seni uyarır."
                   selected={orchestratorSel || undefined}
                   models={modelsMain.models}
                   loading={modelsMain.loading}

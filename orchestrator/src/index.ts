@@ -34,6 +34,7 @@ import {
   readLlamaUrl,
   readSelectedModels,
   orchestratorModelId,
+  receiverModelId,
   codeWriterPhase,
   resolvePhaseModel,
   type AgentBackends,
@@ -3405,12 +3406,11 @@ function applyConfigDerivedSettings(config: MyGortConfig): void {
   setSandboxPolicy(config.claude_code_flags.agent_sandbox_policy ?? "enforce");
   setCacheTtl(config.claude_code_flags.cache_ttl);
   // Sohbet rozeti (YZLLM 2026-07-28): hangi cevabı hangi model verdi. Config'ten TÜRER → kullanıcı modeli
-  // değiştirince rozet de anında doğru (bayat model adı gösterilmez). MAHKEME (2026-07-28): orkestratör rozeti
-  // `selected_models.orchestrator ?? main` DEĞİL — ajanın GERÇEKTE kullandığı çözümleyici `orchestratorModelId`
-  // (= model_tiers.strong; eski orchestrator/main override'ı kullanılmıyor). Yanlış model yazmak = yalan atıf.
+  // değiştirince rozet de anında doğru (bayat model adı gösterilmez). Orkestratör rozeti ajanın GERÇEKTE kullandığı
+  // çözümleyiciden gelir (`receiverModelId`): yanlış model yazmak = yalan atıf.
   // inspector çapraz-aile sabiti (kullanıcı ayarına bağlı DEĞİL — inspector.ts tek kaynak).
   setChatModelIds({
-    orchestrator: orchestratorModelId(config.selected_models),
+    orchestrator: receiverModelId(config.selected_models) ?? undefined,
     main: config.selected_models.main,
     translator: config.selected_models.translator,
     inspector: INSPECTOR_MODEL_DEFAULT,
@@ -5929,7 +5929,7 @@ async function handleUserMessageInner(text: string): Promise<void> {
     } else {
       emitChatMessage(
         "system",
-        `🤖 Ajan şu an cevap veremedi (${msg}). Lütfen tekrar yaz; sorun sürerse Ayarlar'dan güçlü sınıfın modelini kontrol et (orkestratör ajanı o modelle çalışır).`,
+        `🤖 Ajan şu an cevap veremedi (${msg}). Lütfen tekrar yaz; sorun sürerse Ayarlar'dan "Orkestratör ajanı" modelini kontrol et.`,
       );
     }
   }

@@ -2,7 +2,7 @@
 // başına denetlemez. Yedek model yoktur (Ümit: "yedek model fikrinden vazgeçtim"): model açılmazsa iş görünür biçimde durur.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { codeWriterPhase, orchestratorModelId, resolvePhaseModel, subagentModelId, type MyGortConfig } from "../src/config.js";
+import { codeWriterPhase, receiverModelId, resolvePhaseModel, subagentModelId, type MyGortConfig } from "../src/config.js";
 import { BREAKER_WRITER_EVENT, breakerModel, breakerWriters, CODE_WRITER_EVENT, codeWriters, PHASE8_WRITER_EVENT, riskReviewers, specReaderModel } from "../src/escalation.js";
 import { conflicts, familyOfId, pairViolations, reviewerViolations, type TeamModels } from "../src/llm-advisor/select.js";
 import type { ModelUsingPhaseKey } from "../src/local-models.js";
@@ -70,8 +70,8 @@ describe("kural: kimse kendi ya da ailesinin işini tek başına denetlemez", ()
     expect(backend).toContain("resolvePhaseModel(opts.config, codeWriterPhase(opts.phaseId), opts.modelId)");
   });
 
-  it("karar merceği kararı veren güçlü sınıfın ailesinden değil", () => {
-    expect(clash(lensModel(cfg, "decision")!, [orchestratorModelId(cfg.selected_models)])).toBe(false);
+  it("karar merceği isteği karşılayan modelin ailesinden değil", () => {
+    expect(clash(lensModel(cfg, "decision")!, [receiverModelId(cfg.selected_models)!])).toBe(false);
   });
 
   it("bozuk ayar yakalanır: iki denetçi aynı aileden, denetçi sonraki fazlarda kod yazıyor; ikinci denetçi yoksa denetim koşmaz", () => {
@@ -109,10 +109,12 @@ describe("son incelemenin testleri ve mercek modeli", () => {
     expect(postReviewTests(["src/a.ts", "test/b.test.ts", "test/c.test.ts", "test/b.test.ts"], (f) => f !== "test/c.test.ts")).toEqual(["test/b.test.ts"]);
   });
   it("yavaş yerel mercek modeli yalnız şartnameyi okur; kararı veren kendi kararını okumaz", () => {
-    expect(lensModel(cfg, "decision")).toBe(SWIFT);
+    expect(lensModel(cfg, "decision")).toBe(GEMMA);
+    const gemmaReceives = { selected_models: { ...TEAM, orchestrator: GEMMA } } as unknown as MyGortConfig;
+    expect(lensModel(gemmaReceives, "decision")).toBe(SWIFT);
     expect(lensModel(cfg, "spec" as never)).toBeUndefined();
-    // Mercek ayrıca seçilmemişse rol güçlü sınıfa düşer; o da kararı verenin kendisidir → yine başka aile okur.
-    expect(lensModel({ selected_models: { ...TEAM, subagent_models: undefined } } as unknown as MyGortConfig, "decision")).toBe(SWIFT);
+    // Mercek ayrıca seçilmemişse de kararı verenden başka aile okur.
+    expect(lensModel({ selected_models: { ...TEAM, subagent_models: undefined } } as unknown as MyGortConfig, "decision")).toBe(GEMMA);
     expect(lensModel({ selected_models: { ...TEAM, subagent_models: { verifier: "claude-opus-5" } } } as unknown as MyGortConfig, "decision")).toBeUndefined();
   });
 });

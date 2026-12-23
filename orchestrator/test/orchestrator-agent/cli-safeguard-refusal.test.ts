@@ -42,7 +42,7 @@ const BALANCED = "claude-opus-5-5";
 
 function makeConfig(tiers: { strong?: string; balanced?: string }): MyGortConfig {
   return {
-    selected_models: { translator: "x", main: "claude-opus-4-8", orchestrator: "claude-opus-4-8", model_tiers: tiers },
+    selected_models: { translator: "x", main: "claude-opus-4-8", orchestrator: STRONG, model_tiers: tiers },
     api_keys: {},
     // Sınıf eforları farklı: çağrının eforu hangi modelle koştuğunu gösterir (prompt 213 kuralı).
     claude_code_flags: { effort: "max", betas: [], effort_by_tier: { strong: "low", balanced: "medium" } },
@@ -63,7 +63,7 @@ const calls = (): Array<{ modelId: string; effort: string; systemPrompt: string 
   runClaudeCliMock.mock.calls.map((c) => c[0] as { modelId: string; effort: string; systemPrompt: string });
 
 const SWITCH_MESSAGE =
-  `⚠️ Güçlü sınıfın modeli (${STRONG}) bu mesajı güvenlik süzgecine takıldığı için yanıtlamadı; ` +
+  `⚠️ İsteğini karşılayan model (${STRONG}) bu mesajı güvenlik süzgecine takıldığı için yanıtlamadı; ` +
   `aynı mesajı dengeli sınıfın modeliyle (${BALANCED}) yeniden deniyorum.`;
 
 beforeEach(() => {
@@ -181,7 +181,7 @@ const loadTs = async (): Promise<typeof import("typescript")> => {
 };
 
 describe("(f) index.ts'teki 'ajan cevap veremedi' iletisi", () => {
-  it("'orkestratör model seçimi' yönlendirmesi kalmadı; ileti güçlü sınıfın modelini gösteriyor (sözdizim ağacı)", async () => {
+  it("'orkestratör model seçimi' yönlendirmesi kalmadı; ileti modelin gerçekten okunduğu alanı gösteriyor (sözdizim ağacı)", async () => {
     const ts = await loadTs();
     type TsNode = import("typescript").Node;
     const src = readFileSync(new URL("../../src/index.ts", import.meta.url), "utf-8");
@@ -194,7 +194,7 @@ describe("(f) index.ts'teki 'ajan cevap veremedi' iletisi", () => {
     visit(sf);
     expect(texts.filter((t) => t.includes("orkestratör model seçim"))).toEqual([]);
     expect(texts).toContain(
-      "). Lütfen tekrar yaz; sorun sürerse Ayarlar'dan güçlü sınıfın modelini kontrol et (orkestratör ajanı o modelle çalışır).",
+      "). Lütfen tekrar yaz; sorun sürerse Ayarlar'dan \"Orkestratör ajanı\" modelini kontrol et.",
     );
   }, 30_000);
 });

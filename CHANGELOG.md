@@ -1,5 +1,11 @@
 ## 2026-12-23
 
+- **feat(Faz 5, 8, 9): elle güncellenmesi hatırlanacak değer bırakılmaz.**
+  - Neden: kullanıcı "Tarihi elle yazmak unutulur" cümlesi için "bu hassasiyeti de yakalamalı bizim ekip" dedi. Elle yazılmış güncellenme tarihi, sayı ya da listenin ikinci kopyası zamanla eskir.
+  - Kod yazan ajanların ortak talimatına `HAND_KEPT_VALUE_RULE` eklendi: değer kaynağından türetilir ya da kaynağı değiştiren adımda üretilir; türetilemiyorsa ajan son mesajında adıyla söyler. Faz 9'un bakım kolaylığı merceği aynı cümleyle arar, yalnız bu istekte eklenmişse yazar.
+  - Kural 14: öteki mercekler ve yazma aracı olmayan ajanların talimatı aynı. Kural 15: yeni denetçi, kapı ya da modül yok; var olan talimat ve mercek genişledi.
+  - Doğrulama: `shell-written-files.test.ts`, `phase-9-duplicate-request.test.ts` (metin sınanır). Gerçek modelle koşulmadı.
+
 - **feat(yerel model): Muse Glimmer en düşük düşünme düzeyiyle başlatılır.**
   - Neden: kullanıcı Muse Glimmer'ı ekibe aldı (Faz 9'da testleri inceleyecek). Düşünmesi tamamen kapanmıyor; `xhigh` düzeyinde tek soru 40 dakika sürdü, en düşük düzeyde altı zor görevin altısı 20 dakikada doğru çıktı.
   - llama-server `--reasoning-effort low` ile açılır. `startsWithoutThinking` yerine bayrağı veren `thinkingFlag` geldi.

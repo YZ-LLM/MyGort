@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { templatePath } from "../src/phase-registry.js";
+import { HAND_KEPT_VALUE_FOCUS } from "../src/agent-language.js";
 import { DEBATE_AXES, DUPLICATE_REQUEST_FOCUS, REGRESSION_AXIS, finderSystemPrompt } from "../src/phase-9-debate-review.js";
 import { oneLine } from "./helpers/source-text.js";
 
@@ -15,7 +16,7 @@ const OLD_ERROR_PATHS_FOCUS =
 const UNCHANGED_AXES = [
   { key: "correctness", wave: 1, label: "Correctness", focus: "Does the code actually satisfy EVERY acceptance criterion (not just run)? Unimplemented/partial ACs, wrong logic, off-by-one, broken edge cases." },
   { key: "performance", wave: 1, label: "Performance & resources", focus: "N+1 queries, unbounded loops/allocations, missing indexes, memory/handle leaks, blocking I/O on hot paths." },
-  { key: "maintainability", wave: 1, label: "Maintainability", focus: "Duplicated logic, dead code, unclear contracts, leaky/missing abstractions, over-complex flow, shotgun changes." },
+  { key: "maintainability", wave: 1, label: "Maintainability", focus: "Duplicated logic, dead code, unclear contracts, leaky/missing abstractions, over-complex flow, shotgun changes; " + HAND_KEPT_VALUE_FOCUS + " (report it only when this request added it)." },
   { key: "tech-debt", wave: 2, label: "Technical debt", focus: "TODO/FIXME/HACK markers, prod-mock, hardcoded credentials/config, empty catch, skipped/disabled tests, loosened assertions, lowered thresholds." },
   { key: REGRESSION_AXIS, wave: 1, label: "Regression of existing behavior", focus: "Which EXISTING behavior did this request's changes break? Check (1) the files listed under 'Files that depend on the changed files': does any caller still assume what changed — function signature, return shape, field names, class or CSS selector names, ordering, default values? (2) every file under 'Pre-existing tests changed or deleted in THIS request': what did the old version expect (git show the base version or read the diff) and does the current production code still satisfy it? (3) earlier features on the same page or endpoint that the change touches. Report ONLY breaks with a demonstrable causal link: which changed line → which existing behavior. A regression is decision 'fix' aimed at RESTORING the old behavior, unless the spec explicitly asks for that behavior change; never propose editing the old test's expectation. ALSO, in the same JSON block, add an \"old_test_verdicts\" array with one entry per file listed under 'Pre-existing tests changed or deleted': {\"path\":\"<as listed>\",\"spec_asks\":true|false,\"reason\":\"<does the spec / user intent explicitly ask for the behavior change this test edit reflects?>\"}. Omit the array only when that list is empty or could not be computed." },
 ];

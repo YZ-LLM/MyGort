@@ -10,8 +10,9 @@ vi.mock("../src/ipc.js", async (orig) => ({
   emitChatMessage: vi.fn(),
 }));
 
-import { FILE_TOOLS_RULE, mainAgentLanguageRule, OVER_ENGINEERING_CONTROL_RULE } from "../src/agent-language.js";
+import { FILE_TOOLS_RULE, HAND_KEPT_VALUE_FOCUS, HAND_KEPT_VALUE_RULE, mainAgentLanguageRule, OVER_ENGINEERING_CONTROL_RULE } from "../src/agent-language.js";
 import { createCodegenBackend } from "../src/codegen/backend.js";
+import { DEBATE_AXES } from "../src/phase-9-debate-review.js";
 import { ADVERSARIAL_SYSTEM, adversarialSystemPrompt } from "../src/adversarial-test.js";
 import type { CodegenRunOpts } from "../src/base/codegen-controller.js";
 import { oneLine } from "./helpers/source-text.js";
@@ -68,18 +69,24 @@ describe("FILE_TOOLS_RULE — dosya yazan ajan proje dosyasını dosya araçlar�
       ["verify-feature", ["Read", "Grep", "Glob", "Write", "Edit", "Bash"]],
       ["parallel-module", writer],
     ] as const) {
-      expect(systemPromptOf(tag, [...allowed]), tag).toBe(`BASE${lang}${FILE_TOOLS_RULE}`);
+      expect(systemPromptOf(tag, [...allowed]), tag).toBe(`BASE${lang}${FILE_TOOLS_RULE}${HAND_KEPT_VALUE_RULE}`);
     }
     // araç listesi verilmeyen çağrı da (bütün araçlar) kuralı alır
-    expect(systemPromptOf("phase-8")).toBe(`BASE${lang}${FILE_TOOLS_RULE}`);
+    expect(systemPromptOf("phase-8")).toBe(`BASE${lang}${FILE_TOOLS_RULE}${HAND_KEPT_VALUE_RULE}`);
     // aşırı mühendislik denetimi açıkken sıra: dil, denetim, dosya kuralı
-    expect(systemPromptOf("phase-8", writer, true)).toBe(`BASE${lang}${OVER_ENGINEERING_CONTROL_RULE}${FILE_TOOLS_RULE}`);
+    expect(systemPromptOf("phase-8", writer, true)).toBe(`BASE${lang}${OVER_ENGINEERING_CONTROL_RULE}${FILE_TOOLS_RULE}${HAND_KEPT_VALUE_RULE}`);
   });
 
   it("kural 14: yazma aracı olmayan araştırma ajanı (Faz 0 kök neden) kuralı almaz — talimatı bugünküyle aynı", () => {
     const p0 = systemPromptOf("phase-0-d1", ["Read", "Grep", "Glob", "Bash", "report_root_cause"]);
     expect(p0).toBe(`BASE${mainAgentLanguageRule(false)}`);
     expect(p0).not.toContain("## FILE WRITES");
+    expect(p0).not.toContain("## NOTHING TO REMEMBER LATER");
+  });
+
+  it("elle güncel tutulacak değer bırakmama kuralı: yazan ajan ile Faz 9'un bakım merceği aynı cümleyi alır", () => {
+    expect(HAND_KEPT_VALUE_RULE).toContain(HAND_KEPT_VALUE_FOCUS);
+    expect(DEBATE_AXES.find((a) => a.key === "maintainability")?.focus).toContain(HAND_KEPT_VALUE_FOCUS);
   });
 
   it("düşman testi yazarı da aynı kuralı alır (yazdığı test dosyaları Write/Edit çağrılarından izlenir)", () => {

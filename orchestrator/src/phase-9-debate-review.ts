@@ -17,6 +17,7 @@ import { extractKindBlock } from "./cli-json.js";
 import { bashCommandsOf, bashCommandTrace, runClaudeCli } from "./cli-run.js";
 import { READ_ONLY_DISALLOWED_TOOLS, withReadOnlyProject } from "./tool-policy.js";
 import { log } from "./logger.js";
+import { HAND_KEPT_VALUE_FOCUS } from "./agent-language.js";
 import { dedupeFindings } from "./phase-9-debate-dedup.js";
 import { emitAgentEvent, emitChatMessage } from "./ipc.js";
 import { withAgentRun } from "./agent-cost-context.js";
@@ -117,7 +118,7 @@ export const DEBATE_AXES: DebateAxis[] = [
   { key: "correctness", wave: 1, label: "Correctness", focus: "Does the code actually satisfy EVERY acceptance criterion (not just run)? Unimplemented/partial ACs, wrong logic, off-by-one, broken edge cases." },
   { key: ERROR_PATHS_AXIS, wave: 2, label: "Error & edge paths", focus: "Failure handling, empty/null/huge/unicode inputs, partial writes/failures, swallowed errors, unhandled rejections, resource leaks. " + DUPLICATE_REQUEST_FOCUS },
   { key: "performance", wave: 1, label: "Performance & resources", focus: "N+1 queries, unbounded loops/allocations, missing indexes, memory/handle leaks, blocking I/O on hot paths." },
-  { key: "maintainability", wave: 1, label: "Maintainability", focus: "Duplicated logic, dead code, unclear contracts, leaky/missing abstractions, over-complex flow, shotgun changes." },
+  { key: "maintainability", wave: 1, label: "Maintainability", focus: "Duplicated logic, dead code, unclear contracts, leaky/missing abstractions, over-complex flow, shotgun changes; " + HAND_KEPT_VALUE_FOCUS + " (report it only when this request added it)." },
   { key: "tech-debt", wave: 2, label: "Technical debt", focus: "TODO/FIXME/HACK markers, prod-mock, hardcoded credentials/config, empty catch, skipped/disabled tests, loosened assertions, lowered thresholds." },
   // Prompt 173 (Ümit, 2026-12-03): "projenin eski halinde ne bozuldu onu da bulması gerekiyor." Girdileri kesin hesaplanır
   // (bağımlı dosyalar, değişen ya da silinen eski testler; `renderRegressionInputs`). Dalga 1: kendi başına temel bir soru.

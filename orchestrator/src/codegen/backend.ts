@@ -18,7 +18,7 @@ import {
   type CodegenRunOpts,
 } from "../base/codegen-controller.js";
 import { CliCodegenBackend, isClaudeAvailable } from "./cli-backend.js";
-import { FILE_TOOLS_RULE, mainAgentLanguageRule, OVER_ENGINEERING_CONTROL_RULE } from "../agent-language.js";
+import { FILE_TOOLS_RULE, HAND_KEPT_VALUE_RULE, mainAgentLanguageRule, OVER_ENGINEERING_CONTROL_RULE } from "../agent-language.js";
 import { isTurkishMode } from "../config.js";
 import { autoBackendPair } from "../cli-rate-limit.js";
 import { isApiAccountError } from "../claude-api.js";
@@ -78,7 +78,7 @@ export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
       opts.systemPrompt +
       mainAgentLanguageRule(isTurkishMode(opts.config)) +
       (overEng ? OVER_ENGINEERING_CONTROL_RULE : "") +
-      (writes ? FILE_TOOLS_RULE : ""),
+      (writes ? FILE_TOOLS_RULE + HAND_KEPT_VALUE_RULE : ""),
   };
   if (isLocalModel(opts.modelId)) {
     log.info("codegen-backend", "using local (Ollama) SDK backend", { tag: opts.tag, modelId: opts.modelId });

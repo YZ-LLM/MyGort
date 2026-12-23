@@ -118,6 +118,24 @@ itself technical debt and is forbidden. When unsure whether something is require
 `;
 
 /**
+ * Ümit 2026-12-23 ("Tarihi elle yazmak unutulur" — "bu hassasiyeti de yakalamalı bizim ekip"): birinin sonradan elle güncel tutması
+ * gereken değer eskir. Yazan ajan (`createCodegenBackend`) ve Faz 9'un bakım merceği aynı cümleyi alır.
+ */
+export const HAND_KEPT_VALUE_FOCUS =
+  "a value or copy that stays right only if a person remembers to update it later (a typed 'last updated' date, a count, total " +
+  "or version written as text, a second copy of a list, a cache nobody refreshes), although the program could derive it from its source";
+
+export const HAND_KEPT_VALUE_RULE = [
+  "",
+  "",
+  "---",
+  "",
+  "## NOTHING TO REMEMBER LATER",
+  `- Do not leave ${HAND_KEPT_VALUE_FOCUS}. Derive it from the source, or produce it in the same step that changes the source.`,
+  "- If it can not be derived, say so in your final message: name the value and who must update it. Do not add features for this.",
+].join("\n");
+
+/**
  * Prompt 220 (deneme 228): dosya yazan ajanın proje dosyalarını dosya araçlarıyla yazması. 228'de TDD ajanı bütün dosyaları
  * kabukla yazdı (heredoc, `sed -i`, betik; Bash 22, Write 0): MyGort'in yazma kayıtları, kapı kapsamı ve tamamlanma kanıtı
  * ajanın Write/Edit çağrılarından okunduğu için iş "hiçbir dosya değişmedi" sayıldı. Kaynağında önlem: kod yazan bütün ajanlara

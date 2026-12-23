@@ -2,7 +2,7 @@
 
 - **fix(hazır proje): yeni proje aynı teknolojideki bitmiş projeden başlar; bu yol bugüne kadar hiç uygulanamıyordu.**
   - Neden: `applyPrototype` üç yerde sessizce vazgeçiyordu. Teknolojiyi `.mygort/spec.md` dosyasından okuyordu, ama yeni projede şartname başka yerde; o dosya varsa da proje "var olan" sayılıyordu; boş projede stack `unknown` olduğu için hiç bakmıyordu.
-  - Seçim: parmak izinin birebir aynı olması gerekmez (`selectPrototype`). İstenen çerçeve, dil ve proje tipi uymalı; çalışan ve ölçü bütünlüğü temiz olan önce gelir. Uyan yoksa sohbette ve kayıtta (`prototype-cache-none`) görünür, proje sıfırdan yazılır.
+  - Seçim: parmak izinin birebir aynı olması gerekmez (`selectPrototype`). En yakını seçilir: önce proje tipi ve çerçeve, sonra çalışan ve ölçü bütünlüğü temiz olan. Çerçeve ayrıysa farklı parçalar istenene çevrilir. Yalnız dil aynı olmalı: başka dilin dosyaları projenin teknolojisini yanlış tanıtır. O dilde proje yoksa sohbette ve kayıtta (`prototype-cache-none`) görünür, proje sıfırdan yazılır.
   - Yer: Faz 5 başından Faz 4 onayının sonrasına, yapı planından önceye alındı (`runStructureCheckpoint`). Plan kopyalanan dosyaları görür; istenmeyeni `delete` ile MyGort'e sildirir. Arayüzü olmayan projeler de yararlanır.
   - Okuma: istek tabanı kopyadan sonra yenilenir; Faz 9 ve 13 kopyayı değil değişeni okur. Temiz ölçülmemiş projede taban yenilenmez, bütün dosyalar yeni kod gibi incelenir.
   - Kopyalanmayanlar (`isStarterFile`): sır ve veritabanı dosyaları, eski testler, `devs/`, `features/`, belgeler. Hata klasörünün kodu kopyalanır, kayıtları kopyalanmaz.

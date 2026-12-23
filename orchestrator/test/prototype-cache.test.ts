@@ -276,23 +276,28 @@ describe("prototype-cache · selectPrototype", () => {
     meta: { stack, createdAt: 1, nodeVersion: "v22", fileCount: 1, full: true, ...meta },
   });
   const all = [p("node-npm_react_next"), p("node-npm_react_express"), p("python-pip_flask")];
-  const pick = (w: Parameters<typeof selectPrototype>[0], from = all) => selectPrototype(w, from)?.meta.stack ?? null;
+  const pick = (w: Parameters<typeof selectPrototype>[0], from = all) => {
+    const r = selectPrototype(w, from);
+    return r ? `${r.meta.stack}${r.converts ? " (çevrilir)" : ""}` : null;
+  };
 
-  it("istenen çerçeveye uyanı seçer, uymayanı seçmez", () => {
+  it("uyan varsa onu, yoksa aynı dilde en yakınını seçer", () => {
     expect(pick({ fingerprint: "unknown_react_express" })).toBe("node-npm_react_express");
     expect(pick({ fingerprint: "unknown_react" })).toBe("node-npm_react_express"); // Next istenmedi
     expect(pick({ fingerprint: "unknown_react_next" })).toBe("node-npm_react_next");
-    expect(pick({ fingerprint: "unknown_vue_express" })).toBeNull();
-    expect(pick({ fingerprint: "unknown_django" })).toBeNull();
-  });
-  it("bilinen stack ve istenen dil şarttır; hiçbiri bilinmiyorsa seçim yok", () => {
-    expect(pick({ stack: "node-pnpm", fingerprint: "node-pnpm_react_express" })).toBeNull();
+    expect(pick({ fingerprint: "unknown_vue_express" })).toBe("node-npm_react_express (çevrilir)");
+    expect(pick({ fingerprint: "unknown_django" })).toBe("python-pip_flask (çevrilir)");
+    expect(pick({ stack: "node-pnpm", fingerprint: "node-pnpm_react_express" })).toBe("node-npm_react_express");
     expect(pick({ language: "python", fingerprint: "unknown" })).toBe("python-pip_flask");
-    expect(pick({ language: "python", fingerprint: "unknown_react" })).toBeNull();
-    expect(pick({ fingerprint: "unknown" })).toBeNull();
   });
-  it("proje tipi ayrıysa seçilmez; çalışan tam ve temiz olan önce gelir", () => {
-    expect(pick({ projectType: "cli", language: "python", fingerprint: "unknown" }, [p("python-pip_flask", { projectType: "api" })])).toBeNull();
+  it("istenen dilde prototip yoksa null (yanlış dilin dosyaları teknolojiyi yanlış tanıtır)", () => {
+    expect(pick({ language: "go", fingerprint: "unknown" })).toBeNull();
+    expect(pick({ fingerprint: "unknown_rails" })).toBeNull();
+  });
+  it("proje tipi önce gelir; sonra çalışan tam ve temiz olan", () => {
+    const py = [p("python-pip", { projectType: "cli" }), p("python-pip_flask", { projectType: "api" })];
+    expect(pick({ projectType: "cli", language: "python", fingerprint: "unknown" }, py)).toBe("python-pip");
+    expect(pick({ projectType: "web", language: "python", fingerprint: "unknown_flask" }, py)).toBe("python-pip_flask (çevrilir)");
     const from = [p("node-npm_react", { full: false, createdAt: 9 }), p("node-npm_typescript_react_express", { integrityClean: true })];
     expect(pick({ fingerprint: "unknown_react" }, from)).toBe("node-npm_typescript_react_express");
   });

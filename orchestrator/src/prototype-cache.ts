@@ -328,48 +328,59 @@ export function composeStackFingerprint(baseStack: string, specText: string): st
 }
 
 const FRONT_TOKENS = new Set(["react", "next", "vue", "angular", "svelte", "solid", "astro"]);
-const BACK_TOKENS = new Set(["django", "flask", "fastapi", "express", "nest", "rails", "laravel", "spring"]);
+/** Arka uç çerçevesi → dili (şartname dili ayrıca söylemese de bilinir). */
+const BACK_TOKENS: Readonly<Record<string, string>> = {
+  django: "python",
+  flask: "python",
+  fastapi: "python",
+  express: "javascript-typescript",
+  nest: "javascript-typescript",
+  rails: "ruby",
+  laravel: "php",
+  spring: "java-kotlin",
+};
+
+/** Seçilen prototip; `converts`: istenen çerçeve ya da proje tipi ayrı, farklı parçalar istenene çevrilecek. */
+export type PickedPrototype = StoredPrototype & { converts: boolean };
 
 /**
- * SAF: isteğe uyan en iyi prototip ya da null. Parmak izinin birebir aynı olması gerekmez:
- *  - stack biliniyorsa aynı olmalı; bilinmiyorsa (boş proje) istenen dil uymalı;
- *  - istek bir ön yüz (ya da arka uç) çerçevesi adlandırıyorsa prototipinki tam olarak o olmalı;
- *  - proje tipi ikisinde de biliniyorsa aynı olmalı;
- *  - ne stack, ne dil, ne çerçeve biliniyorsa seçim yapılmaz.
- * Uyanlar içinde sıra: çalışan tam proje, ölçü bütünlüğü temiz, istekte adı geçmeyen teknolojisi az, yeni olan.
+ * SAF: isteğe EN YAKIN prototip (Ümit, 2026-12-23: "sıfırdan başlamasın. en uyguna yakınını alsın başlasın"). Çerçeve ya da proje tipi
+ * ayrı olabilir; istenen teknoloji geçerlidir, farklı parçalar çevrilir. Yalnız dil aynı olmalı: başka dilin dosyaları kalırsa MyGort
+ * projenin teknolojisini yanlış tanır, test ve tarama komutları yanlış araçla koşar. O dilde hiç prototip yoksa null.
+ * Sıra: proje tipi, arka uç ve ön yüz çerçevesi, çalışan tam proje, ölçü bütünlüğü temiz, teknoloji farkı az, yeni olan.
  */
 export function selectPrototype(
   wanted: { stack?: string; language?: string; projectType?: string; fingerprint: string },
   stored: readonly StoredPrototype[],
-): StoredPrototype | null {
-  const known = wanted.stack && wanted.stack !== "unknown" ? wanted.stack : null;
-  const lang = wanted.language && wanted.language !== "unspecified" ? wanted.language : null;
-  const type = wanted.projectType && wanted.projectType !== "unknown" ? wanted.projectType : null;
+): PickedPrototype | null {
   const want = new Set(wanted.fingerprint.split("_").slice(1));
-  const only = (all: ReadonlySet<string>, set: ReadonlySet<string>): string => [...set].filter((t) => all.has(t)).sort().join(",");
-  const diff = (p: StoredPrototype): number => {
-    const has = new Set(p.meta.stack.split("_").slice(1));
-    return [...has].filter((t) => !want.has(t)).length + [...want].filter((t) => !has.has(t)).length;
-  };
-  const fits = stored.filter(({ meta }) => {
-    const [base = "", ...rest] = meta.stack.split("_");
-    const has = new Set(rest);
-    if (known ? base !== known : lang !== null && stackLanguage(base) !== lang) return false;
-    if (type && meta.projectType && meta.projectType !== "unknown" && meta.projectType !== type) return false;
-    for (const group of [FRONT_TOKENS, BACK_TOKENS]) {
-      const w = only(group, want);
-      if (w !== "" && w !== only(group, has)) return false;
-    }
-    return known !== null || lang !== null || [...want].some((t) => has.has(t));
+  const isBack = (t: string): boolean => Object.prototype.hasOwnProperty.call(BACK_TOKENS, t);
+  const isFront = (t: string): boolean => FRONT_TOKENS.has(t);
+  const only = (test: (t: string) => boolean, set: ReadonlySet<string>): string => [...set].filter(test).sort().join(",");
+  const back = [...want].find(isBack);
+  const lang =
+    stackLanguage(wanted.stack ?? "unknown") ??
+    (wanted.language && wanted.language !== "unspecified" ? wanted.language : null) ??
+    (back ? BACK_TOKENS[back]! : [...want].some(isFront) ? "javascript-typescript" : null);
+  const type = wanted.projectType && wanted.projectType !== "unknown" ? wanted.projectType : null;
+  const scored = stored
+    .filter(({ meta }) => lang === null || stackLanguage(meta.stack.split("_")[0]!) === lang)
+    .map((p) => {
+      const has = new Set(p.meta.stack.split("_").slice(1));
+      const misses = (test: (t: string) => boolean): number => (only(test, want) !== "" && only(test, want) !== only(test, has) ? 1 : 0);
+      const typeMiss = type && p.meta.projectType && p.meta.projectType !== "unknown" && p.meta.projectType !== type ? 1 : 0;
+      const diff = [...has].filter((t) => !want.has(t)).length + [...want].filter((t) => !has.has(t)).length;
+      const miss = [typeMiss, misses(isBack) + misses(isFront)];
+      return {
+        pick: { ...p, converts: miss.some((x) => x > 0) },
+        rank: [...miss, p.meta.full ? 0 : 1, p.meta.integrityClean ? 0 : 1, diff, -p.meta.createdAt],
+      };
+    });
+  scored.sort((a, b) => {
+    for (let i = 0; i < a.rank.length; i++) if (a.rank[i] !== b.rank[i]) return a.rank[i]! - b.rank[i]!;
+    return a.pick.meta.stack.localeCompare(b.pick.meta.stack);
   });
-  const rank = (p: StoredPrototype): number[] => [p.meta.full ? 0 : 1, p.meta.integrityClean ? 0 : 1, diff(p), -p.meta.createdAt];
-  fits.sort((a, b) => {
-    const x = rank(a);
-    const y = rank(b);
-    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
-    return a.meta.stack.localeCompare(b.meta.stack);
-  });
-  return fits[0] ?? null;
+  return scored[0]?.pick ?? null;
 }
 
 /**
@@ -676,8 +687,9 @@ export async function starterNote(state: Pick<State, "project_root" | "iteration
   if (!(await appliedPrototype(state))) return "";
   return (
     "\n\n## STARTER PROJECT\n" +
-    "The source files already in this project were copied from a finished project of the same technology. They are a starting " +
-    "point, not a requirement; the approved spec decides. Keep and adapt what the spec needs instead of writing it again. " +
+    "The source files already in this project were copied from the closest finished project. They are a starting " +
+    "point, not a requirement; the approved spec decides. Where the spec asks for another framework or kind of application, convert " +
+    "those parts to what the spec asks for and leave nothing of the replaced one. Keep and adapt what the spec needs instead of writing it again. " +
     "What the spec does not ask for must not stay in the new application: pages, routes, menu entries, API endpoints, form fields, " +
     "database columns and texts of the old project. A structure plan marks a file nothing needs any more as `delete`, and every " +
     "file that imports it as `modify`; a code-writing agent removes the leftovers inside the files it is allowed to edit. " +
@@ -688,7 +700,7 @@ export async function starterNote(state: Pick<State, "project_root" | "iteration
 
 /**
  * IMPURE: Faz 4 onayından sonra, yapı planından ÖNCE çağrılır (plan kopyalanan dosyaları görsün; yoksa aynı işi yapan ikinci
- * dosyalar planlardı). Projede kaynak yoksa isteğe uyan prototipi kopyalar (var olan dosya EZİLMEZ). Uyan yoksa ya da kopya
+ * dosyalar planlardı). Projede kaynak yoksa isteğe en yakın prototipi kopyalar (var olan dosya EZİLMEZ). İstenen dilde kayıtlı prototip yoksa ya da kopya
  * düşerse proje sıfırdan başlar ve bu sohbette ve kayıtta görünür. Throw etmez.
  * @returns uygulandı mı.
  */
@@ -714,7 +726,7 @@ export async function applyPrototype(state: State): Promise<boolean> {
       { stack: state.stack, language: state.requested_language, projectType: state.project_type, fingerprint: wantedPrint },
       stored,
     );
-    if (!pick) return await none(`istenen ${wantedPrint}, kayıtlı olanlar: ${stored.map((x) => x.meta.stack).join(", ") || "yok"}`);
+    if (!pick) return await none(`istenen dilde kayıtlı proje yok; istenen ${wantedPrint}, kayıtlı olanlar: ${stored.map((x) => x.meta.stack).join(", ") || "yok"}`);
     const { meta, dir } = pick;
     const files = (await collectAllFiles(dir)).filter(isStarterFile);
     if (files.length === 0) return await none(`${meta.stack} boş`);
@@ -731,14 +743,14 @@ export async function applyPrototype(state: State): Promise<boolean> {
       phase: state.current_phase,
       event: "prototype-cache-applied",
       caller: "mygort-orchestrator",
-      detail: `stack=${meta.stack} clean=${clean} files=${files.length} wanted=${wantedPrint}`,
+      detail: `stack=${meta.stack} clean=${clean} files=${files.length} wanted=${wantedPrint} converts=${pick.converts}`,
     });
     const ageDays = Math.floor((Date.now() - meta.createdAt) / (24 * 60 * 60 * 1000));
     const stale = isStale(meta, Date.now()) ? ` ⚠️ ${ageDays} günlük; bağımlılıkları eskimiş olabilir.` : "";
     const unclean = clean ? "" : " Ölçü bütünlüğü ölçülmemiş; bu yüzden bütün dosyaları yeni kod gibi incelenecek.";
     emitChatMessage(
       "system",
-      `📦 Proje sıfırdan değil, hazır projeden başlıyor: ${meta.stack} (${files.length} dosya). Şartnamede olmayan sayfa ve API'ler kaldırılacak.${unclean}${stale}`,
+      `📦 Proje sıfırdan değil, hazır projeden başlıyor: ${meta.stack} (${files.length} dosya). Şartnamede olmayan sayfa ve API'ler kaldırılacak.${pick.converts ? " Birebir uyan yoktu, en yakını seçildi; farklı parçalar istenen teknolojiye çevrilecek." : ""}${unclean}${stale}`,
     );
     return true;
   } catch (err) {

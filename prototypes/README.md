@@ -16,8 +16,8 @@ prototypes/<tam-stack>/            # ör. node-npm_typescript_react/
 prototypes/<tam-stack>.meta.json   # stack, tarih, dosya sayısı, full, modül listesi
 ```
 
-`<tam-stack>` = base stack + spec'ten dil/framework. Yeni projede şartname onaylanınca, dosya planı yapılmadan önce isteğe uyan
-hazır proje kopyalanır; parmak izinin birebir aynı olması gerekmez, istenen çerçeve, dil ve proje tipi uymalıdır. Sır ve veritabanı
+`<tam-stack>` = base stack + spec'ten dil/framework. Yeni projede şartname onaylanınca, dosya planı yapılmadan önce isteğe en
+yakın hazır proje kopyalanır; dil aynı olmalıdır, çerçeve ya da proje tipi ayrıysa farklı parçalar istenene çevrilir. Sır ve veritabanı
 dosyaları, eski testler, `devs/`, `features/` ve belgeler kopyalanmaz.
 
 Kod: [orchestrator/src/prototype-cache.ts](../orchestrator/src/prototype-cache.ts)

@@ -1,5 +1,9 @@
 ## 2026-12-24
 
+- **fix(ilk adım): kabul edilmeyen cevap olduğu gibi kayda yazılır.** Bir ölçümde Swift'in ilk cevabı reddedildi, nedeni kayıtta yoktu; her ret bir tur daha demek.
+  - `trace.log`: ham cevap (en çok 20 bin karakter), neden ve model. Eskiden yalnız son 300 karakter vardı, doğrulama reddinde o da yoktu.
+  - Kabul edilen kararda cevaba karışan Çince, Japonca ve Korece sözcükler de yazılır (`foreign_words`); yalnız sayılır, karar değişmez.
+  - Kural 14: ikinci deneme ve hata yolu aynı. Kural 15: yeni modül yok. Doğrulama: `cli-orchestrator.test.ts`.
 - **feat(önceden okuma): yerel modelin üç uzun talimatı iş yokken bir kez okutulur.** İlk adım, Faz 5 ve Faz 8; ötekiler 8 bin token'ın altında.
   - Proje açılınca iş yoksa başlar. Tek token üretilir, okunan metin llama-server'ın disk önbelleğinde kalır (`readAhead`, kayıt: `~/.mygort/local-read-ahead.json`).
   - Anahtar metnin kendisinden çıkar: talimat, araçlar ya da model değişirse yeniden okunur, değişmezse MyGort'ün sürümü değişse de okunmaz.
@@ -8,7 +12,7 @@
   - Önceden okunan metin ile gerçek istek aynı işlevlerden kurulur (`requestHead`, `withAgentRules`, `phase5Instruction`, `phase8Instruction`, `fixedAgentPrompt`).
   - Faz 8'in geliştirme komutu talimatın içinden "Dev command" bölümüne taşındı; talimat artık teknolojiye göre değişmez. Bu, Claude'a giden metinde de geçerlidir; bilgi aynı, yeri değişti.
   - Kural 14: bulut modelde ve kısa talimatlarda akış aynı. Kural 15: kullanıcının onayladığı hız işi; yeni modül yok, `local-models.ts` ve `index.ts` genişledi. Kayıt dosyası yeni; bozulursa ya da silinirse talimat yalnız bir kez daha okunur.
-  - Doğrulama: `read-ahead.test.ts`, `job-parts.test.ts`.
+  - Doğrulama: `read-ahead.test.ts`, `job-parts.test.ts` ve linux-ev ölçümü (Swift): Faz 5'in 17.181 token'ı ilk okumada 6,7 dakika, Faz 8'in 15.678 token'ı 5,5 dakika. Sunucu kapatılıp açıldıktan sonra farklı istekle ve sahte proje yoluyla 70 ve 68 token okundu, 5 ve 4 saniye sürdü. Gerçek işte daha koşulmadı.
 - **fix(önbellek): yerel modelde sabit talimat baştan okunmaz; işe göre değişen kısımlar ilk mesajın başına geçer.**
   - Bulgu (linux-ev, Swift, 24 bin token): talimat harfi harfine aynıyken diskten yüklenip 58 token okundu. Karar okunamayınca ikinci deneme talimatın sonuna uyarı ekledi ve hepsi baştan okunmaya başladı.
   - Neden: llama-server bu modellerde okunmuş metni yalnız kullanıcı mesajının başladığı yerden sürdürebiliyor. Talimatta tek harf değişse baştan okuyor.

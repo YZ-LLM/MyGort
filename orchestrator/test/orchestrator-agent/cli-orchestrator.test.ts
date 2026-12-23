@@ -24,7 +24,9 @@ import {
   extractDecisionJson,
   CliOrchestratorBackend,
   CliOrchestratorError,
+  foreignWords,
 } from "../../src/orchestrator-agent/cli-orchestrator.js";
+import { log } from "../../src/logger.js";
 
 function fence(obj: unknown): string {
   return "```json\n" + JSON.stringify(obj) + "\n```";
@@ -130,6 +132,18 @@ describe("CliOrchestratorBackend.respond", () => {
     expect(dec.action).toBe("run_phase");
     expect(dec.target_phase).toBe(16);
     expect(runClaudeCliMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("reddedilen ham cevap ve nedeni kayda yazılır; karışan yabancı sözcük sayılır", async () => {
+    const warn = vi.mocked(log.warn);
+    warn.mockClear();
+    const bad = fence({ action: "böyle bir karar yok", reason: "x" });
+    runClaudeCliMock.mockResolvedValueOnce({ ok: true, text: "JSON'suz cevap" }).mockResolvedValueOnce({ ok: true, text: bad });
+    await expect(new CliOrchestratorBackend(makeConfig(), state).respond("selam")).rejects.toThrow();
+    const logged = warn.mock.calls.map((c) => c[2] as { reason: string; raw: string });
+    expect(logged.map((l) => l.raw)).toEqual(["JSON'suz cevap", bad]);
+    expect(logged.every((l) => l.reason.length > 0)).toBe(true);
+    expect(foreignWords("işi başlatıyorum起步. Türkçe metin")).toEqual(["起步"]);
   });
 
   it("iki deneme de başarısız → CliOrchestratorError fırlatır", async () => {

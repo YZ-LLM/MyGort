@@ -105,6 +105,14 @@ const STRICT_NUDGE = `
 Bu sefer SADECE tek bir \`\`\`json ... \`\`\` bloğu yaz (action + reason zorunlu); başka
 hiçbir metin yazma. Geçerli JSON olduğundan emin ol.`;
 
+/** Reddedilen ham cevabın kayda giren en uzun hâli (karakter). */
+const MAX_LOGGED_ANSWER = 20_000;
+
+/** SAF: Türkçe cevaba karışan Çince, Japonca ya da Korece sözcükler. */
+export function foreignWords(text: string): string[] {
+  return text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu) ?? [];
+}
+
 /** İlk adımın isteğinin sabit kısmı (önceden okuma). */
 export async function orchestratorFixedRequest(config: MyGortConfig): Promise<FixedRequest> {
   const system = splitJobParts((await fixedAgentPrompt()) + ORCHESTRATOR_TAIL + DECISION_OUTPUT_INSTRUCTION).fixed;
@@ -222,7 +230,9 @@ export class CliOrchestratorBackend {
         lastErr = "karar JSON bloğu bulunamadı/parse edilemedi";
         log.warn("cli-orchestrator", "decision json not found", {
           attempt,
-          text_tail: res.text.slice(-300),
+          model: modelId,
+          reason: lastErr,
+          raw: res.text.slice(0, MAX_LOGGED_ANSWER),
         });
         continue;
       }
@@ -232,6 +242,8 @@ export class CliOrchestratorBackend {
           attempt,
           model: modelId,
           action: decision.action,
+          // Yerel model bazen cevaba Çince sözcük karıştırıyor (linux-ev 2026-12-24); yalnız sayılır, karar değişmez.
+          foreign_words: foreignWords(res.text),
         });
         emitAgentEvent({
           sub: "decision",
@@ -241,7 +253,12 @@ export class CliOrchestratorBackend {
         return decision;
       } catch (err) {
         lastErr = `parseAgentDecision: ${String(err)}`;
-        log.warn("cli-orchestrator", "decision validation failed", { attempt, error: lastErr });
+        log.warn("cli-orchestrator", "decision validation failed", {
+          attempt,
+          model: modelId,
+          reason: lastErr,
+          raw: res.text.slice(0, MAX_LOGGED_ANSWER),
+        });
         continue;
       }
     }

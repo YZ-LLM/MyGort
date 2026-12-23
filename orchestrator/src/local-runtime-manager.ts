@@ -187,10 +187,12 @@ export function shQuote(s: string): string {
  * Gemma 4: şablonunda düşünme varsayılan olarak kapalıdır, llama-server ise açar; açıkken doğru cevabı bulduktan sonra da dakikalarca
  * yeniden kontrol ediyor (linux-ev, 6 zor görev: açık 16 dakikada 0, kapalı 10 dakikada 6).
  * Muse Glimmer: düşünmesi tamamen kapanmaz; `xhigh` düzeyinde tek soru 40 dakika sürdü, en düşükte 6 görevin 6'sı 20 dakikada doğru.
+ * MiniCPM5 ve Cascade 3: ekibe düşünme kapalı ölçülerek girdiler, llama-server ise açık başlatıyordu. Bir güvenlik okuması 4 ile 17 dakika
+ * sürdü (1300 ile 6600 token); düşünme kapalıyken sınavda cevap başına 50 ile 160 token yazıyor (linux-ev, 2026-12-23).
  */
 export function thinkingFlag(entry: GgufEntry): string {
   const is = (name: string): boolean => [entry.id, entry.stem].some((x) => normalizeModelKey(x).includes(name));
-  if (is("gemma4")) return " --reasoning off";
+  if (is("gemma4") || is("minicpm") || is("cascade")) return " --reasoning off";
   if (is("museglimmer")) return " --reasoning-effort low";
   return "";
 }

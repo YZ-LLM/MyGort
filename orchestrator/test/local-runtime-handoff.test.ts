@@ -298,6 +298,8 @@ describe("çalıştırıcı geçişi", () => {
     const flag = (stem: string): string => thinkingFlag({ id: stem.toLowerCase(), path: `./${stem}.gguf`, size: 1, folder: "", stem });
     expect(flag("Muse-Glimmer-1.5-30B-INT4-Q4_K")).toBe(" --reasoning-effort low");
     expect(flag("gemma-4-26B-A4B-it")).toBe(" --reasoning off");
+    expect(flag("MiniCPM5-15B-A2.5B-Q6_K")).toBe(" --reasoning off"); // düşünme kapalı ölçüldü; ayar ölçümle aynı kalmalı
+    expect(flag("cascade-3-Q4_K_M")).toBe(" --reasoning off");
     expect(flag("Qwen4-35B-A3B")).toBe("");
   });
 

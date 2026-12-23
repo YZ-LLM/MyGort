@@ -1,5 +1,10 @@
 ## 2026-12-23
 
+- **fix(yerel model): MiniCPM5 ile Cascade 3 düşünme kapalı başlatılır.**
+  - İkisi de sınavda düşünme kapalı ölçülüp ekibe girdi; MyGort ise bayrak vermediği için düşünme açık açılıyordu. Hazır projenin güvenlik incelemesinde MiniCPM5 bir parçayı 4 ile 17 dakikada okudu.
+  - Kural 14: Gemma ve Muse ayarları aynı; öteki modeller bayraksız başlar. Kural 15: var olan `thinkingFlag` genişledi, yeni mekanizma yok.
+  - Bilinen bedel: sınavda MiniCPM5, düşünme kapalıyken yanlış yaptığı üç güvenlik sorusunun ikisini düşünme açıkken doğru yapmıştı.
+  - Doğrulama: `local-runtime-handoff.test.ts`. Önceki sürümün (34df371) Mac derlemesi GitHub'da denenmedi: makine bulunamadığı için iptal oldu.
 - **feat(harita): MyGort her zaman proje haritasıyla çalışır; yerel modeller de haritaya sorar.** Kullanıcı kararı: "haritasız kullanma. hep haritalı".
   - Harita (codebase-memory 0.9.0) yalnız Claude komut satırı yoluna bağlıydı ve varsayılan kapalıydı. `features.codebase_memory_mcp` ayarı kaldırıldı; kapatan ayar yok.
   - Yeni araç `CodeMap`: arama aracı (Grep) olan her yerel çağrıya sunulur. Yer, kullananlar ve kullandıkları döner; kod dönmez. Yalnız ad benzerliğinden kurulan bağlar atılır (denemede sunucuyu ön yüzün kayıt dosyasına bağlamıştı).

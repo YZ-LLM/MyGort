@@ -1,8 +1,10 @@
 ## 2026-12-23
 
-- **fix(yerel model): MiniCPM5 ile Cascade 3 düşünme kapalı başlatılır.**
+- **fix(yerel model): modeller sınavda ölçüldükleri ayarla başlatılır.**
   - İkisi de sınavda düşünme kapalı ölçülüp ekibe girdi; MyGort ise bayrak vermediği için düşünme açık açılıyordu. Hazır projenin güvenlik incelemesinde MiniCPM5 bir parçayı 4 ile 17 dakikada okudu.
-  - Kural 14: Gemma ve Muse ayarları aynı; öteki modeller bayraksız başlar. Kural 15: var olan `thinkingFlag` genişledi, yeni mekanizma yok.
+  - Örnekleme de farklıydı: Cyber v4 0,6 yerine 1,0, Cascade 3 1,0 yerine 0,8 sıcaklıkla çalışıyordu; MiniCPM5 ile Cascade 3'te `top_k` ve `min_p`, Cyber v4'te `min_p` sınavdakiyle aynı değildi. Artık ölçülen değerler verilir.
+  - Swift, Gemma ve Mistral karşılaştırıldı: düşünme düzeyi ve örnekleme zaten aynı. Bağlam sınavda 16384, MyGort'te 32768; Mistral'da bellek yüzünden 8192.
+  - Kural 14: Gemma ve Muse ayarları aynı; öteki modeller bayraksız başlar. Kural 15: var olan `thinkingFlag` genişledi ve adı `measuredFlags` oldu, yeni mekanizma yok.
   - Bilinen bedel: sınavda MiniCPM5, düşünme kapalıyken yanlış yaptığı üç güvenlik sorusunun ikisini düşünme açıkken doğru yapmıştı.
   - Doğrulama: `local-runtime-handoff.test.ts`. Önceki sürümün (34df371) Mac derlemesi GitHub'da denenmedi: makine bulunamadığı için iptal oldu.
 - **feat(harita): MyGort her zaman proje haritasıyla çalışır; yerel modeller de haritaya sorar.** Kullanıcı kararı: "haritasız kullanma. hep haritalı".

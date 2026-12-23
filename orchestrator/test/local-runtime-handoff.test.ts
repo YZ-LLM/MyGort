@@ -18,7 +18,7 @@ import {
   llamaStartScript,
   LLAMA_STOP_SCRIPT,
   prepareLocalRuntime,
-  thinkingFlag,
+  measuredFlags,
   type CommandRunner,
 } from "../src/local-runtime-manager.js";
 import { approxTokens, fitLocalContext, localInputBudgetTokens, setActiveLocalModelsConfig } from "../src/local-models.js";
@@ -294,12 +294,16 @@ describe("çalıştırıcı geçişi", () => {
     expect(LLAMA_STOP_SCRIPT).toContain("[ $i -lt 120 ]");
   });
 
-  it("Muse Glimmer en düşük düşünmeyle, ölçülmemiş model bayraksız başlar", () => {
-    const flag = (stem: string): string => thinkingFlag({ id: stem.toLowerCase(), path: `./${stem}.gguf`, size: 1, folder: "", stem });
+  it("model sınavda ölçüldüğü ayarla, varsayılanı aynı olan ya da ölçülmemiş model bayraksız başlar", () => {
+    const flag = (stem: string): string => measuredFlags({ id: stem.toLowerCase(), path: `./${stem}.gguf`, size: 1, folder: "", stem });
     expect(flag("Muse-Glimmer-1.5-30B-INT4-Q4_K")).toBe(" --reasoning-effort low");
     expect(flag("gemma-4-26B-A4B-it")).toBe(" --reasoning off");
-    expect(flag("MiniCPM5-15B-A2.5B-Q6_K")).toBe(" --reasoning off"); // düşünme kapalı ölçüldü; ayar ölçümle aynı kalmalı
-    expect(flag("cascade-3-Q4_K_M")).toBe(" --reasoning off");
+    expect(flag("MiniCPM5-15B-A2.5B-Q6_K")).toBe(" --reasoning off --temp 1.0 --top-p 0.95 --top-k 0 --min-p 0"); // düşünme kapalı ölçüldü; ayar ölçümle aynı kalmalı
+    expect(flag("cascade-3-Q4_K_M")).toBe(" --reasoning off --temp 1.0 --top-p 0.95 --top-k 0 --min-p 0");
+    expect(flag("Qwen4-35B-A3B-Cyber-v4-Q4_K_M")).toBe(" --reasoning-effort high --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0");
+    expect(measuredFlags({ id: "qwen4-cyber-v4", path: "./x.gguf", size: 1, folder: "", stem: "x" })).toContain("--temp 0.6");
+    expect(flag("Swift-Qwen4-35B-A3B-IQ4_XS")).toBe("");
+    expect(flag("Concise-NemoChonk-Nano-95B")).toBe("");
     expect(flag("Qwen4-35B-A3B")).toBe("");
   });
 

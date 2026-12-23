@@ -183,16 +183,20 @@ export function shQuote(s: string): string {
 }
 
 /**
- * SAF: modelin düşünme bayrağı; ölçülmemiş modelde boş (şablonun kendi ayarı).
+ * SAF: modelin sınavda ölçüldüğü düşünme ve örnekleme ayarı; boşsa model dosyasının kendi varsayılanı geçerlidir (MyGort istekle ayar göndermez).
+ * Swift ve Mistral boş: sınav ayarları dosyalarındaki varsayılanla aynı (düşünme düzeyi `high`). Gemma'nın örneklemesi de aynı.
  * Gemma 4: şablonunda düşünme varsayılan olarak kapalıdır, llama-server ise açar; açıkken doğru cevabı bulduktan sonra da dakikalarca
  * yeniden kontrol ediyor (linux-ev, 6 zor görev: açık 16 dakikada 0, kapalı 10 dakikada 6).
  * Muse Glimmer: düşünmesi tamamen kapanmaz; `xhigh` düzeyinde tek soru 40 dakika sürdü, en düşükte 6 görevin 6'sı 20 dakikada doğru.
  * MiniCPM5 ve Cascade 3: ekibe düşünme kapalı ölçülerek girdiler, llama-server ise açık başlatıyordu. Bir güvenlik okuması 4 ile 17 dakika
  * sürdü (1300 ile 6600 token); düşünme kapalıyken sınavda cevap başına 50 ile 160 token yazıyor (linux-ev, 2026-12-23).
+ * Bu ikisinde ve Cyber v4'te dosyanın varsayılan örneklemesi sınavdakinden farklıydı (Cyber 0,6 yerine 1,0 sıcaklıkla çalışıyordu); ölçülen değerler verilir.
  */
-export function thinkingFlag(entry: GgufEntry): string {
+export function measuredFlags(entry: GgufEntry): string {
   const is = (name: string): boolean => [entry.id, entry.stem].some((x) => normalizeModelKey(x).includes(name));
-  if (is("gemma4") || is("minicpm") || is("cascade")) return " --reasoning off";
+  if (is("gemma4")) return " --reasoning off";
+  if (is("minicpm") || is("cascade")) return " --reasoning off --temp 1.0 --top-p 0.95 --top-k 0 --min-p 0";
+  if (is("cyberv4")) return " --reasoning-effort high --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0";
   if (is("museglimmer")) return " --reasoning-effort low";
   return "";
 }
@@ -238,7 +242,7 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
       ? [`if "$BIN" --help 2>/dev/null | grep -q -- ${LLAMA_DRAFT_TYPE}; then set -- "$@" --spec-type ${LLAMA_DRAFT_TYPE}; else echo "taslaklı yazma yok"; fi`]
       : []),
     "GGML_OP_OFFLOAD_MIN_BATCH=" + LLAMA_OFFLOAD_MIN_BATCH + ' nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
-      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + thinkingFlag(entry) + ' "$@" >' + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
+      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + measuredFlags(entry) + ' "$@" >' + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
     'echo "started $! $BIN"',
   ].join("\n");
 }

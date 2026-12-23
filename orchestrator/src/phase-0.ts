@@ -421,7 +421,7 @@ export class Phase0Controller {
 
     // "Kaliteli hız": debug kök-neden akıl yürütmesi KALİTE-kritik → strong tier seçilir + chat'te gösterilir.
     // YZLLM 2026-07-01: yalnız-değişince yaz (döngüde her iterasyonda aynı satır gürültüsü önlenir).
-    const modelChoice = withPhase0Override(this.state, this.config, selectModelForTask("debug", this.config.selected_models.model_tiers));
+    const modelChoice = withPhase0Override(this.config, selectModelForTask("debug", this.config.selected_models.model_tiers));
     const debugModelLine = modelChoiceLineIfChanged("phase-0", formatModelChoice("debug", modelChoice));
     if (debugModelLine) emitChatMessage("system", debugModelLine);
     const toolCtx: ToolContext = {
@@ -921,7 +921,7 @@ Alanlar AYNEN şu şemaya uy (kind hariç): ${schema}`;
   }
 }
 
-function withPhase0Override(state: State, config: MyGortConfig, base: ReturnType<typeof selectModelForTask>) {
-  const id = resolvePhaseModel(config, 0, base.modelId, state);
+function withPhase0Override(config: MyGortConfig, base: ReturnType<typeof selectModelForTask>) {
+  const id = resolvePhaseModel(config, 0, base.modelId);
   return id === base.modelId ? base : { ...base, modelId: id };
 }

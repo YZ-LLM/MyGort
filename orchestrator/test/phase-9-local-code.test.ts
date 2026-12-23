@@ -164,7 +164,7 @@ describe("testleri ayrı model inceler", () => {
   it("test modeli düşerse inceleme kısmi sayılır", async () => {
     h.answer = (c) => (c.modelId === MISTRAL ? { ok: false, text: "", error: "kapalı" } : none());
     const r = await runDebateReview("/p", LOCAL, undefined, ctx(code(), { testReview: await plan(MISTRAL) }));
-    expect(r).toMatchObject({ ok: true, axisOk: 6, axisCount: 7 });
+    expect(r).toMatchObject({ ok: false, axisOk: 6, axisCount: 7 }); // testleri okunmamış inceleme "kısmi" geçmez
   });
 
   it("ayar boşsa, test yoksa ya da liste hesaplanamadıysa mercek koşmaz", async () => {
@@ -176,10 +176,10 @@ describe("testleri ayrı model inceler", () => {
 
 describe("iki denetçi (2026-12-23)", () => {
   const MINI = "llama:minicpm5";
-  const CASCADE = "llama:cascade-3";
+  const CASCADE = "llama:cascade-3"; // ayarda olmayan üçüncü model
   const MUSE = "llama:muse-glimmer";
   const real = (is_real: boolean) => ok({ kind: "verdict", is_real, reason: "r" });
-  const run = (more: Partial<DebateReviewContext> = {}) => runDebateReview("/p", LOCAL, undefined, ctx(code(), { moreReviewers: [MINI, CASCADE], ...more }));
+  const run = (more: Partial<DebateReviewContext> = {}) => runDebateReview("/p", LOCAL, undefined, ctx(code(), { moreReviewers: [MINI], ...more }));
   const testReview = { modelId: MUSE, paths: ["test/y.test.ts"], finderCode: code(), validatorCode: code() };
 
   it("iki model de bütün merceklerle okur; ikincisi birincinin bulgularını görür; bulguyu onu bulmayan sınar", async () => {
@@ -198,13 +198,15 @@ describe("iki denetçi (2026-12-23)", () => {
     expect(h.calls.some((c) => c.modelId === CASCADE)).toBe(false);
   });
 
-  it("açılamayan denetçinin yerine yedek okur ve bu kayda geçer; iki okuyan kalmazsa inceleme koşmuş sayılmaz", async () => {
-    h.answer = (c) => (c.modelId === MINI ? { ok: false, text: "", error: "kapalı" } : none());
-    expect(await run()).toMatchObject({ ok: true, axisOk: 12, replaced: [{ from: MINI, to: CASCADE }] });
-    h.answer = (c) => (c.modelId === LOCAL ? none() : { ok: false, text: "", error: "kapalı" });
-    const r = await run();
-    expect(r.ok).toBe(false);
-    expect(r.reason).toContain("iki denetçi ister");
+  it("iki denetçiden biri okuyamazsa yerine başka model geçmez, inceleme koşmuş sayılmaz", async () => {
+    for (const down of [LOCAL, MINI]) {
+      h.calls.length = 0;
+      h.answer = (c) => (c.modelId === down ? { ok: false, text: "", error: "kapalı" } : none());
+      const r = await run();
+      expect(r.ok, down).toBe(false);
+      expect(r.reason).toContain(`okuyamayan: ${down}`);
+      expect(h.calls.some((c) => c.modelId === CASCADE)).toBe(false);
+    }
   });
 
   it("test bulgusunu tek denetçi düşüremez; ikisi de yanlış derse düşer; hüküm okunamazsa kalır", async () => {
@@ -220,11 +222,15 @@ describe("iki denetçi (2026-12-23)", () => {
     expect(h.calls.filter((c) => !isFinder(c)).map((c) => c.modelId).sort()).toEqual([LOCAL, MINI]);
   });
 
-  it("yalnız test değiştiyse kod mercekleri koşmaz; test okunamazsa yedeği okur, o da okuyamazsa temiz sayılmaz", async () => {
+  it("yalnız test değiştiyse kod mercekleri koşmaz; testler okunamazsa inceleme (kod okunmuş olsa da) temiz sayılmaz", async () => {
     expect(await run({ testsOnly: true, testReview })).toMatchObject({ ok: true, axisOk: 1, axisCount: 1 });
     expect(h.calls.map((c) => c.modelId)).toEqual([MUSE]);
     h.answer = (c) => (c.modelId === MUSE ? { ok: false, text: "", error: "kapalı" } : none());
-    expect(await run({ testsOnly: true, testReview: { ...testReview, backup: LOCAL } })).toMatchObject({ ok: true, replaced: [{ from: MUSE, to: LOCAL }] });
-    expect((await run({ testsOnly: true, testReview })).ok).toBe(false);
+    for (const testsOnly of [true, false]) {
+      const r = await run({ testsOnly, testReview });
+      expect(r.ok, String(testsOnly)).toBe(false);
+      expect(r.reason).toContain("testler okunamadı");
+    }
+    expect(h.calls.some((c) => c.modelId !== MUSE)).toBe(true);
   });
 });

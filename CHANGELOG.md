@@ -1,5 +1,23 @@
 ## 2026-12-23
 
+- **perf(yerel model): uzun konuşmada geçmiş toplu kısaltılır; model her adımda konuşmayı baştan okumaz.**
+  - Neden: bağlam dolunca her adımda bir eski mesaj daha kısaltılıyordu. İstemin başı her adımda değiştiği için sunucunun sakladığı metin işe yaramıyor, kalanı baştan okunuyordu.
+  - `fitLocalContext`: bütçe aşılınca geçmişe kalan yerin yarısına kadar kısaltır; sonraki adımlarda kısaltma yeri değişmez. Yer saklanmaz, geçmişten her adımda aynı biçimde hesaplanır.
+  - Kısaltılan adımda dosya yolu gibi kısa alanlar kalır; model hangi dosyayı okuduğunu ve yazdığını bilir. Uzun içerik "gerekirse yeniden oku" notuna döner.
+  - Token tahmini (`approxTokens`) karakter / 3 yerine karakter türüne göre: 61 gerçek dosya parçasında gerçeğin 0,91 ile 1,12 katı; eskisi 0,74 ile 1,46 arasındaydı.
+  - linux-ev ölçümü (Swift, aynı konuşma, küçültülmüş bütçe, ilk istekten sonraki yedi adım): 550 → 224 saniye.
+  - Kural 14: ilk mesaj ve son dört mesaj yine olduğu gibi kalır, sığan geçmişe dokunulmaz, kısaltınca da sığmayan istemde sunucunun hatası görünür. Bulut modelde geçmiş aynen gider.
+  - Kural 15: yeni modül yok; var olan işlev yeniden yazıldı.
+  - Doğrulama: `local-runtime-handoff.test.ts`. Gerçek bir işte koşulmadı.
+
+- **refactor(fazlar): yedek modeller kaldırıldı; açılamayan model işi görünür biçimde durdurur.**
+  - Neden (Ümit): yedek model fikrinden vazgeçildi. Her yedek ayrı bir "kim yazdı, kim denetledi" birleşimi doğuruyordu; kuralları bunların hepsinde tutmak kodu ve ayarı büyütüyordu.
+  - Fazın modeli açılamazsa ya da Faz 9 ve 13'ün denetçisi okuyamazsa iş "model açılamadı" iletisiyle durur (`stopIfModelUnavailable`, kayıtta `phase-model-unavailable`): hata analizi, onarım, kendiliğinden yeniden koşma ve başka modele geçiş yok.
+  - `phase_backups`, `BACKUP_MODEL_EVENT`, `backupStep` ve ekrandaki yedek seçicisi silindi. `backupViolations` yerine `reviewerViolations`: Faz 9'a kodu yazmamış iki ayrı aile kalmıyorsa ayar kaydedilmez.
+  - Kural 14, eski davranış → şimdi: ilk denemesi geçmeyen fazı yedek devralırdı → her zamanki hata analizi ve onarım yolu. Model açılmazsa yedek geçerdi → iş durur. Okuyamayan kod denetçisinin yerine yedek okurdu → Faz 9 durur. Testler okunamazsa inceleme kısmi geçebiliyordu → durur. Faz 13'te yerel göz okuyamazsa yedek yoksa sonsuza dek beklenirdi → altı denemeden sonra durur; bulut modelde bekleme sürer. Eski ayar dosyasındaki `phase_backups` okunmaz ve ilk kayıtta düşer. Eski maliyet kayıtlarındaki `backup` alanı artık gösterilmez.
+  - Kural 15: yeni modül yok; silinen satır eklenenden çok.
+  - Doğrulama: `reviewer-independence.test.ts` (eski `phase-backup.test.ts`), `phase-9-local-code.test.ts`, `security-review.test.ts`, `persist-selected-models.test.ts`. Gerçek modelle koşulmadı.
+
 - **fix(yerel model): belleğe sığan modeller 32768 bağlamla açılır; istem bütçesi modelin gerçek bağlamından hesaplanır.**
   - Neden: llama-server her modeli 16384 ile açıyordu, geçmişi kırpan kod ise ayardaki 32768'e bakıyordu. Faz 5'in ilk isteği 17-18 bin token (todo denemesi, 2026-12-21), yani daha başta sığmıyordu; yedek model de aynı sınırla açılıyordu.
   - 32 GiB'a kadar olan modelde sınır 32768 (`LLAMA_MAX_CTX`), daha büyüğünde (Mistral) 16384 (`LLAMA_CPU_MAX_CTX`).

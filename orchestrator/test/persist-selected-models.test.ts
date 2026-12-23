@@ -62,12 +62,10 @@ describe("persistSelectedModels", () => {
     expect((await readSelectedModels())?.[key]).toBeUndefined();
   });
 
-  it("phase_backups yazılır, eksik yükte korunur, gelen harita bütünüyle geçer", async () => {
-    await persistSelectedModels({ ...base, phase_backups: { "5": "llama:a", "8": "llama:b" } });
-    await persistSelectedModels(base);
-    expect((await readSelectedModels())?.phase_backups).toEqual({ "5": "llama:a", "8": "llama:b" });
-    await persistSelectedModels({ ...base, phase_backups: { "5": "llama:c", "8": undefined } });
-    expect((await readSelectedModels())?.phase_backups).toEqual({ "5": "llama:c" });
+  it("eski dosyadaki yedek modeller okunmaz, kaydedince dosyadan düşer; öteki alanlar kalır", async () => {
+    await persistSelectedModels({ ...base, phase_models: { "5": "llama:a" }, phase_backups: { "5": "llama:b" } } as never);
+    expect(await readSelectedModels()).toMatchObject({ phase_models: { "5": "llama:a" } });
+    expect(await readSelectedModels()).not.toHaveProperty("phase_backups");
   });
 
   it("temizleme YALNIZ istenen alanı siler — diğerleri korunur", async () => {

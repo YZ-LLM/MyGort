@@ -80,14 +80,14 @@ function pickCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
   opts = {
     ...opts,
     // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
-    modelId: cloudIfLocalPassive(resolvePhaseModel(opts.config, codeWriterPhase(opts.phaseId), opts.modelId, opts.state)),
+    modelId: cloudIfLocalPassive(resolvePhaseModel(opts.config, codeWriterPhase(opts.phaseId), opts.modelId)),
     systemPrompt:
       opts.systemPrompt +
       mainAgentLanguageRule(isTurkishMode(opts.config)) +
       (overEng ? OVER_ENGINEERING_CONTROL_RULE : "") +
       (writes ? FILE_TOOLS_RULE + HAND_KEPT_VALUE_RULE : ""),
   };
-  // 2026-12-23: kod yazan her modelin izi; denetçi bunların hepsinden farklı seçilir (yedek devredeyken de).
+  // 2026-12-23: kod yazan her modelin izi; denetçi bunların hepsinden farklı seçilir.
   if (writes && opts.state?.project_root) {
     void appendAudit(opts.state.project_root, { ts: Date.now(), phase: opts.phaseId, event: CODE_WRITER_EVENT, caller: "mygort-orchestrator", detail: `model=${opts.modelId}` })
       .catch((e: unknown) => log.warn("codegen-backend", "yazan model kaydedilemedi", e));

@@ -39,9 +39,6 @@ const PHASE_ROWS: ReadonlyArray<{ key: keyof PhaseModels; label: string; note: s
 interface Props {
   config: LocalModelsConfig;
   phaseModels: PhaseModels;
-  /** Faz → yedek model (asıl model açılmazsa ya da ilk denemesi geçmezse). */
-  backups?: PhaseModels;
-  onChangeBackup?: (phaseKey: keyof PhaseModels, modelId: string) => void;
   claudeModels: ModelInfo[];
   onChangeConfig: (next: LocalModelsConfig) => void;
   onChangePhaseModel: (phaseKey: keyof PhaseModels, modelId: string) => void;
@@ -67,8 +64,6 @@ export function LocalModelsSettings({
   section,
   config,
   phaseModels,
-  backups,
-  onChangeBackup,
   claudeModels,
   onChangeConfig,
   onChangePhaseModel,
@@ -139,23 +134,6 @@ export function LocalModelsSettings({
             ))}
           </div>
           <Hint>Faz 6 · UI İnceleme doğrudan model çağırmaz (kullanıcı kararını bekler).</Hint>
-        </Section>
-      )}
-      {section === "phases" && onChangeBackup && (
-        <Section icon="🔁" title="Yedek modeller" desc="Asıl model açılmazsa ya da ilk denemesi denetimden geçmezse fazı o istekte yedek model yapar. Yedek de geçemezse iş durur. Boş bırakılan fazda yedek yoktur.">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(520px, 1fr))", gap: "10px 24px" }}>
-            {PHASE_ROWS.map((row) => (
-              <PhaseModelRow
-                key={row.key}
-                row={{ ...row, note: "yedek" }}
-                emptyLabel="— Yedek yok —"
-                value={backups?.[row.key] ?? ""}
-                ollamaLive={ollamaLive}
-                claudeOnly={claudeOnly}
-                onChange={(id) => onChangeBackup(row.key, id)}
-              />
-            ))}
-          </div>
         </Section>
       )}
     </div>
@@ -347,14 +325,12 @@ function LlamaServerCard() {
 /** Faz bazlı seçimin bir satırı: Ollama ve Claude grupları; kayıtlı değer listelerde yoksa korunur. */
 function PhaseModelRow({
   row,
-  emptyLabel = "— Varsayılan (katman) —",
   value: val,
   ollamaLive,
   claudeOnly,
   onChange,
 }: {
   row: { key: string; label: string; note: string };
-  emptyLabel?: string;
   value: string;
   ollamaLive?: OllamaModelsState | null;
   claudeOnly: ModelInfo[];
@@ -373,7 +349,7 @@ function PhaseModelRow({
         <span className="mg-hint" style={{ fontSize: 12 }}>{row.note}</span>
       </span>
       <select className="mg-mono" value={val} onChange={(e) => onChange(e.target.value)} style={{ minWidth: 0, color: val ? "var(--fg-bright)" : "var(--fg-dim)" }}>
-        <option value="">{emptyLabel}</option>
+        <option value="">— Varsayılan (katman) —</option>
         <LocalOptGroups ollama={ollamaLive} selected={val} />
         <optgroup label="Claude (Uzak)">
           {claudeOnly.map((m) => (
@@ -514,9 +490,9 @@ export function useLocalModelsDraft(
   return { phaseModelsSel, setPhaseModelsSel, localModelsSel, setLocalModelsSel, setPhaseModel };
 }
 
-export const NO_TEAM: TeamModels = { review_second_model: "", security_arbiter_model: "", phase_backups: {} };
+export const NO_TEAM: TeamModels = { review_second_model: "", security_arbiter_model: "" };
 
-/** Ayarlar taslağı: ikinci denetçi, hakem ve yedekler; kayıtlı değer gelince yenilenir. */
+/** Ayarlar taslağı: ikinci denetçi ve hakem; kayıtlı değer gelince yenilenir. */
 export function useTeamDraft(current: TeamModels | undefined) {
   const draft = useState<TeamModels>(current ?? NO_TEAM);
   const set = draft[1];

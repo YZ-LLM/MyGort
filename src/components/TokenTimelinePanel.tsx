@@ -53,7 +53,6 @@ export function PhaseModels({ c }: { c: CostRecord }) {
         </div>
       ))}
       {c.load_ms ? <div>yerel modelin açılması: {fmtDur(c.load_ms)}</div> : null}
-      {c.backup ? <div>🔁 yedek devraldı: {c.backup}</div> : null}
     </div>
   );
 }

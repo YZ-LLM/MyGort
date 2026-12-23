@@ -5,7 +5,7 @@
 // session sahibi.
 
 import { applyAdvisorAndSave, maybeAutoRunAdvisor, runAdvisorScanFromButton } from "./llm-advisor/wire.js";
-import { backupViolations, pairViolations, type AdvisorPicks } from "./llm-advisor/select.js";
+import { reviewerViolations, pairViolations, type AdvisorPicks } from "./llm-advisor/select.js";
 import { App, type IncomingCommand } from "./app.js";
 import { IpcRouter } from "./ipc-router.js";
 import {
@@ -34,6 +34,7 @@ import {
   readLlamaUrl,
   readSelectedModels,
   orchestratorModelId,
+  codeWriterPhase,
   resolvePhaseModel,
   type AgentBackends,
   type ApiKeys,
@@ -208,7 +209,6 @@ import { decideTaskCompletion, e2eSetupRecheckStep, fileStateEvidenceFiles, late
 import { WRITE_EVENTS } from "./fix/scope.js";
 import {
   askqWaitTotalMs,
-  activeCostPhase,
   beginPhaseCost,
   costRecordOf,
   registerWorkIndependentAskq,
@@ -547,7 +547,6 @@ import {
   recordUiReviewBase,
 } from "./git.js";
 import { compactPostReviewDiff, lineRanges, postReviewFiles, postReviewTests } from "./phase-9-tech-debt.js";
-import { BACKUP_MODEL_EVENT, backupStep, withBackupPhase } from "./escalation.js";
 import { realAppGateDecision, buildRealAppVerifyMarker, decideFullDevelopGate } from "./realapp-gate-signal.js";
 import { setAgentTraceRoot } from "./agent-trace.js";
 import { buildTouchpointSummary } from "./fix/touch-map.js";
@@ -1225,7 +1224,7 @@ interface FailReasonHolder {
   // blokladı — repro-first/AC/tech-debt gibi; testler kırmızı/bozuk DEĞİL)? Faz 8 set eder. Döngü-kırıcı oto-cevap
   // oto-kabul'ü YALNIZ true iken yapar (bozuk kodu sessizce "tamam" saymaz). Tanımsız → güvensiz (park).
   lastFailSuiteGreen?: boolean;
-  /** Faz 9: denetçiler (yedekleri dahil) okuyamadı. */
+  /** Denetçiler (Faz 9) ya da güvenliğin gözü (Faz 13) okuyamadı. */
   lastFailReviewers?: boolean;
   // 4c (çift-inceleme dedup, YZLLM zaman-kaybı planı): gate-loop mahkemesi bu bulguyu ZATEN inceleyip escalate
   // ettiyse + outcome DEĞİŞMEDİYSE (fixRan=false) → failPhase aynı bulguyu YENİDEN incelemesin (redundant Sonnet
@@ -2559,7 +2558,7 @@ async function beginRequestIdentity(task: { id: string; requestTs?: number } | u
 function phaseRunsLocal(phase: number): boolean {
   const c = runtime.config;
   if (!c) return false;
-  return isLocalModel(resolvePhaseModel(c, phase, orchestratorModelId(c.selected_models), runtime.state ?? undefined));
+  return isLocalModel(resolvePhaseModel(c, phase, orchestratorModelId(c.selected_models)));
 }
 
 function phaseBudgetIterKey(): string {
@@ -2644,60 +2643,38 @@ async function failIfPhaseBudgetExceeded(n: PhaseId, evidence: string): Promise<
 }
 
 /**
- * 2026-12-23 (Ümit): asıl model açılmazsa ya da ilk denemesi denetimden geçmezse fazı bu istekte yedek model yapar; yedek de geçemezse
- * iş durur ve bunu ekranda söyler. Bulut modele kendiliğinden geçilmez. Yedek ayarlı değilse false (bugünkü yol aynen).
- * true → düşüş burada ele alındı (yedekle yeniden koştu ya da iş durdu).
+ * 2026-12-23 (Ümit: yedek modeller kalktı): fazın modeli açılamadıysa ya da denetçiler okuyamadıysa iş görünür biçimde durur. Bu,
+ * projenin hatası değildir: hata analizi, onarım, kendiliğinden yeniden koşma ve başka modele geçiş yok. true → düşüş burada ele alındı.
  */
-async function handleWithBackupModel(n: PhaseId, reason: string, ctrl?: FailReasonHolder): Promise<boolean> {
-  if (!runtime.state || !runtime.config) return false;
-  let step = backupStep(runtime.state, runtime.config, n);
-  if (n === 9) {
-    // Denetçinin yedeği incelemenin İÇİNDE devreye girer; buraya yalnız yedekler de okuyamayınca gelinir. Düzeltme dağıtımının düşüşü
-    // denetçiyle ilgili değildir (bugünkü yol).
-    if (!ctrl?.lastFailReviewers || !runtime.config.selected_models.review_second_model) return false;
-    step = { kind: "stop", from: "Faz 9'un denetçileri", to: "yedek denetçi" };
-  }
-  // Faz 13'te bulgu çıkması modelin başarısızlığı değildir (açık kapatılır, inceleme sürer); yedek yalnız göz okuyamayınca gelir.
-  if (step.kind === "none" || (n === 13 && !ctrl?.lastFailReviewers)) return false;
-  // Kapı fazlarında modelin denemesi kapı içi düzeltmedir; Oto-cevap kapalıyken o hiç koşmaz, karar kullanıcınındır.
-  if (n >= 10 && n !== 13 && !autoAnswerSuggested()) return false;
-  const last = reason.replace(/\s+/g, " ").trim().slice(0, 300);
-  const root = runtime.state.project_root;
+async function stopIfModelUnavailable(n: PhaseId, cfg: MyGortConfig, reason: string, ctrl?: FailReasonHolder): Promise<boolean> {
+  if (!runtime.state) return false;
+  // Kapı fazlarında model yalnız kapı içi düzeltmede çalışır; Oto-cevap kapalıyken o hiç koşmaz, eski bir açılış hatası sayılmaz.
+  const usesModel = n < 10 || n === 13 || autoAnswerSuggested();
+  const ids = usesModel ? [n, codeWriterPhase(n)].map((p) => resolvePhaseModel(cfg, p, cfg.selected_models.model_tiers?.balanced ?? "")) : [];
+  const closed = ids.find((id) => id && localModels.openFailure(id) !== undefined);
+  const unread = ctrl?.lastFailReviewers === true && (n === 13 || (n === 9 && !!cfg.selected_models.review_second_model));
+  if (!closed && !unread) return false;
+  const what = closed ? `${closed} modeli açılamadı` : n === 9 ? "denetçiler okuyamadı" : "güvenlik incelemesi yapılamadı";
+  const last = (closed ? localModels.openFailure(closed)! : reason).replace(/\s+/g, " ").trim().slice(0, 300);
   await closeAutoRepair(n, false, reason);
-  await appendAuditModule(root, {
+  await appendAuditModule(runtime.state.project_root, {
     ts: Date.now(),
     phase: n,
-    event: step.kind === "switch" ? BACKUP_MODEL_EVENT : "phase-backup-failed",
+    event: "phase-model-unavailable",
     caller: "mygort-orchestrator",
-    detail: `from=${step.from} to=${step.to} reason=${last}`,
-  }).catch((e) => log.warn("orchestrator", "yedek model kaydı yazılamadı", e));
-  if (step.kind === "switch") {
-    const next: State = { ...withBackupPhase(runtime.state, n), updated_at: Date.now() };
-    runtime.state = next;
-    await saveState(next);
-    emitChatMessage("system", `🔁 Faz ${n}: ${step.from} bu işi geçiremedi; yedek model ${step.to} devralıyor.`, { detail: last });
-    if (n === 1) await runPhase1InOrder();
-    else await startPhase(n, "backup-model");
-    return true;
-  }
+    detail: `${what}: ${last}`,
+  }).catch((e) => log.warn("orchestrator", "açılamayan model kaydı yazılamadı", e));
   emitChatMessage(
     "error",
-    `⛔ Faz ${n}: ${n === 9 ? "denetçiler ve yedekleri kodu okuyamadı" : `yedek model ${step.to} de geçiremedi`}; iş durdu. Başka modele kendiliğinden geçmiyorum. ` +
-      'Son durum aşağıda; "Tekrar Dene" ile yeniden başlatabilirsin.',
+    `⛔ Faz ${n}: ${what}; iş durdu. Bu, projenin hatası değil: kodda düzeltme yapmadım, başka modele de geçmedim. ` +
+      'Neden aşağıda; "Tekrar Dene" ile yeniden başlatabilirsin.',
     { detail: last },
   );
   if (runtime.currentTaskId || runtime.currentBatch) {
-    _pendingStopReason = `Faz ${n}: asıl model de yedek model de geçiremedi: ${last.slice(0, 160)}`;
+    _pendingStopReason = `Faz ${n}: ${what}: ${last.slice(0, 160)}`;
     _pendingNoAutoRetry = true;
   }
   return true;
-}
-
-/** Yerel model açılamadıysa bu, projenin ortam hatası gibi görünür (bağlantı reddi vb.) ama çaresi yedek modeldir. */
-async function backupIfModelDidNotOpen(n: PhaseId, cfg: MyGortConfig, state: State, ctrl?: FailReasonHolder): Promise<boolean> {
-  const id = resolvePhaseModel(cfg, n, "", state);
-  const why = id ? localModels.openFailure(id) : undefined;
-  return why !== undefined && (await handleWithBackupModel(n, `${id} açılamadı: ${why}`, ctrl));
 }
 
 const API_OVERLOADED_TEXT =
@@ -2834,7 +2811,7 @@ async function failPhase(
     armLlmOutageWait("API 529 Overloaded", makePhaseOutageResume(n));
     return; // STOP — oto-çözüm/debug/tweak YOK (geçici API yükü); devam zamanlayıcısı kuruldu.
   }
-  if (await backupIfModelDidNotOpen(n, runtime.config, runtime.state, ctrl)) return;
+  if (await stopIfModelUnavailable(n, runtime.config, ctrl?.lastFailReason ?? message, ctrl)) return;
   // GENEL ORTAM hatası (YZLLM 2026-06-11, E2BIG-döngüsü logu): E2BIG/port-dolu/komut-yok/spawn → PROJE hatası DEĞİL,
   // model zayıflığı DEĞİL. Debug/oto-çözüm döngüsü (proje kodunu kurcalar) ANLAMSIZ + ajan döngüye girer (logda
   // AC-marker'ı stub/yorumla geçmeye çalışıp sahte-yeşile kaydı). DUR + ortama-özel net rehber; tırmanma/analiz/fix YOK.
@@ -2901,8 +2878,6 @@ async function failPhase(
       // return YOK → mahkeme reproduce-first + error-analysis + Faz 0 D1 devralır (errCtx zenginleştirildi).
     }
   }
-  // 2026-12-23: asıl modelin denemesi geçmedi → yedek model; o da geçmediyse iş durur. Süre bütçesi aşıldıysa aşağıdaki bütçe yolu.
-  if (!opts?.forceFresh && phaseBudgetExceededNow() === null && (await handleWithBackupModel(n, ctrl?.lastFailReason ?? message, ctrl))) return;
   // qa-askq (Faz 1/2/9 niyet/hassasiyet/risk) KEŞİF ZAMAN BÜTÇESİ aşımı (zaman-kaybı planı YZLLM 2026-07-07): ajan
   // projede çok arama yaptı, sonuçlandıramadı → PROJE/KOD hatası DEĞİL. error-analysis/derin-çözüm ANLAMSIZ
   // (düzeltilecek kod yok) + boşa ~6×15dk yakar VEYA mahkeme "escalate"iyle BOŞ NİYET ilerletebilir. DUR + net rehber
@@ -4871,12 +4846,12 @@ async function handleSaveSelectedModels(
         return;
       }
     }
-    // 2026-12-23: aynı kural yedekler devredeyken de tutmalı; kayıttan sonraki hâl bütünüyle denetlenir.
+    // 2026-12-23: Faz 9'a kodu yazmamış iki aile kalmalı; kayıttan sonraki hâl bütünüyle denetlenir.
     const after = { ...((await readSelectedModels()) ?? {}), ...Object.fromEntries(Object.entries(sel).filter(([, v]) => v !== undefined && v !== "")) } as SelectedModels;
     for (const k of clear) delete after[k];
-    const uncovered = backupViolations({ ...after, phase_models: cleanPhaseModels(after.phase_models ?? {}), phase_backups: cleanPhaseModels(after.phase_backups ?? {}) });
+    const uncovered = reviewerViolations({ ...after, phase_models: cleanPhaseModels(after.phase_models ?? {}) });
     if (uncovered.length > 0) {
-      emitError(`Ayarlar kaydedilmedi: yedek devreye girince kural bozuluyor. ${uncovered.slice(0, 3).join("; ")}`, null);
+      emitError(`Ayarlar kaydedilmedi: bağımsız denetçi kalmıyor. ${uncovered.join("; ")}`, null);
       return;
     }
     await persistSelectedModels(sel as SelectedModels, { clear });
@@ -5184,7 +5159,7 @@ async function handleReadSelectedModels(): Promise<void> {
       // v15.13: auto-model katmanları + tasarım fan-out flag'leri — Settings seçicileri için.
       model_tiers: sel?.model_tiers,
       plan_model: sel?.plan_model, security_second_model: sel?.security_second_model, test_review_model: sel?.test_review_model,
-      team: { review_second_model: sel?.review_second_model ?? "", security_arbiter_model: sel?.security_arbiter_model ?? "", phase_backups: sel?.phase_backups ?? {} },
+      team: { review_second_model: sel?.review_second_model ?? "", security_arbiter_model: sel?.security_arbiter_model ?? "" },
       design_workflow: flags.design_workflow ?? "off",
       cache_ttl: flags.cache_ttl ?? "5m",
       phase_models: sel?.phase_models ?? {},
@@ -6783,8 +6758,7 @@ async function executeDispatchedIntent(
       emitError("Faz 0 başlayamıyor: çalışma ortamı hazır değil", null);
       return;
     }
-    const makePhase0 = (state: State, config: MyGortConfig) => new Phase0Controller({ state, config, spec, bugReport: text, priorAnalysis });
-    let phase0 = makePhase0(runtime.state, runtime.config);
+    const phase0 = new Phase0Controller({ state: runtime.state, config: runtime.config, spec, bugReport: text, priorAnalysis });
     // Token çizelgesi (YZLLM 2026-06-17): Faz 0 (Debug) loop DIŞINDA → cost-bucket'ı burada set et.
     await flushActivePhaseCost(runtime.state.project_root); // prompt 208: önceki kova ezilmeden kayda
     beginPhaseCost(0, runtime.state.iteration_count ?? 1);
@@ -6792,17 +6766,9 @@ async function executeDispatchedIntent(
     let result: "complete" | "fail" = "fail";
     try {
       result = await phase0.run(text);
-      // 2026-12-23: hatayı bulan asıl model açılamadı ya da sonuç veremedi → bir kez yedek model.
-      const step = backupStep(runtime.state, runtime.config, 0);
-      if (result === "fail" && step.kind === "switch" && !isUserInitiatedAbort()) {
-        const { project_root } = runtime.state;
-        await appendAuditModule(project_root, { ts: Date.now(), phase: 0, event: BACKUP_MODEL_EVENT, caller: "mygort-orchestrator", detail: `from=${step.from} to=${step.to} reason=kök neden bulunamadı` });
-        emitChatMessage("system", `🔁 Faz 0: ${step.from} hatanın nedenini bulamadı; yedek model ${step.to} devralıyor.`);
-        phase0 = makePhase0(withBackupPhase(runtime.state, 0), runtime.config);
-        runtime.controller = phase0 as unknown as AnyPhaseController;
-        result = await phase0.run(text);
-        if (result === "fail") emitChatMessage("error", `⛔ Faz 0: yedek model ${step.to} de bulamadı; iş durdu.`);
-      }
+      const id0 = resolvePhaseModel(runtime.config, 0, "");
+      const closed0 = result === "fail" && id0 ? localModels.openFailure(id0) : undefined;
+      if (closed0) emitChatMessage("error", `⛔ Faz 0: ${id0} modeli açılamadı; hatanın nedeni aranmadı.`, { detail: closed0 });
     } finally {
       runtime.controller = null;
     }
@@ -12519,15 +12485,6 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
 /** Tam-pipeline (1..17) token+süre öngörüsünü cost.jsonl geçmişinden hesapla + frontend'e yolla.
  * Faz 0 (debug) pipeline-dışı. Cost değişiminde (faz-sonu + load_costs) çağrılır. Best-effort (fail → sessiz geç,
  * öngörü kritik değil). Naif avg×17 yerine per-faz medyan + eksik-faz genel-medyan (cost-forecast.ts). */
-/** Etkin fazı bu istekte yedek model devraldıysa kim kimin yerine, neden (var olan iz kaydından). */
-async function phaseBackupNote(projectRoot: string): Promise<string | undefined> {
-  const phase = activeCostPhase();
-  if (phase === null) return undefined;
-  const since = runtime.state?.iteration_started_at ?? 0;
-  const events = await readAuditLog(projectRoot).catch(() => []);
-  return events.filter((e) => e.event === BACKUP_MODEL_EVENT && e.phase === phase && (e.ts ?? 0) >= since).at(-1)?.detail;
-}
-
 /**
  * Etkin faz maliyet kovasını kayda yazar ve temizler (kova yoksa ya da süzgeç yazmıyorsa yalnız temizler). Prompt 208: yeni kova
  * açan her yer (`beginPhaseCost`) ondan ÖNCE bunu çağırır — eskiden yalnız ana döngü başı yazıyordu; Faz 0 kendi kovasını açınca
@@ -12538,7 +12495,7 @@ async function flushActivePhaseCost(projectRoot: string): Promise<void> {
   // Faz başlangıcında beginPhaseCost set edildi; burada flush + cost.jsonl.
   // YZLLM 2026-06-20 (canlı bulgu: "Token çizelgesinde Faz 9 sonrası yok"): MEKANİK fazlar (10-17)
   // claude-token ÜRETMEZ ama GERÇEK SÜRE alır (gate'ler/Sızma Testi) → kullanıcı tüm pipeline'ı görmeli.
-  const costRec = costRecordOf(takePhaseCost(), await phaseBackupNote(projectRoot));
+  const costRec = costRecordOf(takePhaseCost());
   if (costRec) {
     await appendCost(projectRoot, costRec).catch((err) =>
       log.warn("orchestrator", "cost write failed (non-blocking)", err),

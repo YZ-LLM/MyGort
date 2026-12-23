@@ -400,7 +400,7 @@ export function takePhaseCost(): PhaseCostBucket | null {
  * SAF: kovadan cost.jsonl satırı; yazılmayacaksa null. Kesin kapılar (Faz 10+) ve kullanıcı incelemesi (Faz 6) modelsiz de yazılır,
  * `calls` boş listedir ("model yok"). Öteki fazlar yalnız model çağrıldıysa (düşen çağrı dahil) yazılır.
  */
-export function costRecordOf(b: PhaseCostBucket | null, backup?: string): CostRecord | null {
+export function costRecordOf(b: PhaseCostBucket | null): CostRecord | null {
   if (!b || !(b.turns > 0 || b.input_tokens > 0 || b.ledger.calls.length > 0 || b.phase >= 10 || b.phase === 6)) return null;
   const mu = b.model_usage;
   // F1: birincil model = en çok token üreten.
@@ -422,7 +422,6 @@ export function costRecordOf(b: PhaseCostBucket | null, backup?: string): CostRe
     ...(mu ? { model_usage: mu } : {}),
     calls: b.ledger.calls,
     ...(b.ledger.load_ms >= 1000 ? { load_ms: b.ledger.load_ms } : {}),
-    ...(backup ? { backup } : {}),
   };
 }
 

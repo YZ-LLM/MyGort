@@ -42,7 +42,7 @@ export interface ModelCallStat {
   failed: number;
   /** Çağrıların toplam süresi (ms); yerel modelin açılışı `load_ms`tedir. */
   ms: number;
-  /** Son başarısız çağrının nedeni (yedeğin neden devraldığı buradan görünür). */
+  /** Son başarısız çağrının nedeni. */
   last_error?: string;
 }
 

@@ -4,7 +4,7 @@
 // Phase9Controller → Phase 9 = Risk review.
 
 import { codeReviewers, conflicts, phaseWriters } from "./llm-advisor/select.js";
-import { BACKUP_MODEL_EVENT, breakerWriters, codeWriters, escalatedModelEffort, lastPhase8Writer, resolveRiskReviewer, reviewerChoiceLine, riskReviewers } from "./escalation.js";
+import { breakerWriters, codeWriters, escalatedModelEffort, lastPhase8Writer, resolveRiskReviewer, reviewerChoiceLine, riskReviewers } from "./escalation.js";
 import { lastDiscoveredModels } from "./model-discovery.js";
 import { readFile } from "node:fs/promises";
 import { appendAudit, readAuditLog } from "./audit.js";
@@ -28,7 +28,7 @@ import {
   type RegressionInputs,
 } from "./phase-9-tech-debt.js";
 import { type ToolDef } from "./claude-api.js";
-import { backendForRole, phaseOnBackup, type MyGortConfig } from "./config.js";
+import { backendForRole, type MyGortConfig } from "./config.js";
 import {
   runDebateReview,
   DEBATE_AXES,
@@ -330,7 +330,7 @@ export class Phase9Controller {
   private base: QaAskqBackend | null = null;
   /** Fail durumunda kullanıcıya gösterilecek mesaj için error context. */
   public lastFailReason?: string;
-  /** İnceleme denetçiler (yedekleri dahil) okuyamadığı için düştü: başka deneme yok, iş durur. */
+  /** İnceleme denetçiler okuyamadığı için düştü: başka deneme yok, iş durur. */
   public lastFailReviewers?: boolean;
   public statePatch: Partial<State> = {};
   /**
@@ -391,7 +391,7 @@ export class Phase9Controller {
   }
 
   /** Yerel modele verilecek kod: değişen üretim dosyaları ve (gerileme merceği için) onların ve eski testlerin farkı. */
-  /** Faz 9'un denetçileri: ikinci denetçi ayarlıysa iki model ve yedekleri, değilse tek model. null → iki aile yok, faz düşer. */
+  /** Faz 9'un denetçileri: ikinci denetçi ayarlıysa iki model, değilse tek model. null → iki aile yok, faz düşer. */
   private async chooseReviewers(iterAudit: Awaited<ReturnType<typeof readAuditLog>>, iterSince: number) {
     let escMe = escalatedModelEffort(this.state, this.config, "risk-review");
     // Prompt 160 (Ümit'in isteği): denetçi kodu yazan Faz 8 modelinden farklı olsun. Yalnız bu yinelemede Faz 8 kod yazdıysa
@@ -399,7 +399,7 @@ export class Phase9Controller {
     const p8 = await phase8WroteCodeThisIteration(this.state);
     // 2026-12-23: ikinci denetçi ayarlıysa işe katkısı olan HERKESTEN (yarım kalan ilk deneme dahil) başka aileden iki model okur.
     const written = codeWriters(iterAudit, iterSince);
-    const configured = (["5", "7", "8"] as const).flatMap((p) => phaseWriters(this.config.selected_models, p, phaseOnBackup(this.state, Number(p))));
+    const configured = (["5", "7", "8"] as const).flatMap((p) => phaseWriters(this.config.selected_models, p));
     const writers =
       this.focus && written.length > 0
         ? written
@@ -637,9 +637,6 @@ export class Phase9Controller {
         this.lastFailReviewers = !this.scopeAborted;
         emitError("Faz 9 inceleme tartışması başarısız", review.reason ?? null);
         return "fail";
-      }
-      for (const r of review.replaced ?? []) {
-        await appendAudit(this.state.project_root, { ts: Date.now(), phase: 9, event: BACKUP_MODEL_EVENT, caller: "mygort-orchestrator", detail: `from=${r.from} to=${r.to} reason=okuyamadı` });
       }
       // Prompt 174 B: gerileme merceğinin "şartname bu değişikliği istiyor" dediği eski testlerin O ANKİ beklenti kayıpları onaylanır
       // (onaylı davranış değişikliğinin eski testi bu hükümle dosyaya ve beklentiye bağlanır; akış sonu emniyeti çıkarır).

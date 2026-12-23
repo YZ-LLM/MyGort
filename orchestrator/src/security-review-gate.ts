@@ -5,7 +5,7 @@ import { withCallRole } from "./agent-cost-context.js";
 import { appendAudit, readAuditLog } from "./audit.js";
 import { isApiAccountError } from "./claude-api.js";
 import { isCliUsageLimitError } from "./cli-rate-limit.js";
-import { phaseBackupModel, phaseOnBackup, resolvePhaseModel, type MyGortConfig } from "./config.js";
+import { resolvePhaseModel, type MyGortConfig } from "./config.js";
 import { currentSpecPath } from "./devs-paths.js";
 import { codeWriters, distinctReviewerModel, resolveRiskReviewer, reviewerPool } from "./escalation.js";
 import { emitChatMessage } from "./ipc.js";
@@ -97,7 +97,7 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
   const mem = _securityMemory.mem;
 
   const risk = resolveRiskReviewer(state, cfg, lastDiscoveredModels()).reviewer;
-  const first = resolvePhaseModel(cfg, 13, risk.modelId, state);
+  const first = resolvePhaseModel(cfg, 13, risk.modelId);
   const second = distinctReviewerModel(first, secondEyeCandidate(cfg, risk.modelId), reviewerPool(cfg, lastDiscoveredModels())).id;
   const models: [string, string] = [first, second];
   if (first === second) emitChatMessage("system", `⚠️ Faz 13: ikinci göz için başka model bulunamadı; iki okuma da ${first} ile.`);
@@ -107,7 +107,7 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
   const arbiter = sel.security_arbiter_model && !isPassiveLocalModel(sel.security_arbiter_model) ? sel.security_arbiter_model : undefined;
   const audit = await readAuditLog(root).catch(() => []);
   const written = codeWriters(audit, state.iteration_started_at ?? 0);
-  const configured = (["5", "7", "8", "11", "12"] as const).flatMap((p) => phaseWriters(sel, p, phaseOnBackup(state, Number(p))));
+  const configured = (["5", "7", "8", "11", "12"] as const).flatMap((p) => phaseWriters(sel, p));
   const scopeText = await reviewScopeText(state, arbiter ? [...models, arbiter] : models);
 
   const p9 = new Phase9Controller({ state, config: cfg, spec: spec9 });
@@ -131,7 +131,6 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
         arbiter,
         writers: [...new Set([...written, ...configured])],
         repairers: mem.reviewedAt === undefined ? [] : codeWriters(audit, mem.reviewedAt),
-        handOver: phaseBackupModel(cfg, 13) !== undefined,
         ask: (o) => Promise.race([withCallRole(o.model === arbiter ? "hakem" : "denetçi", () => ask(o)), stop]),
         scope: () => securityScope(state, securitySay),
         read: projectReader(root),

@@ -599,7 +599,7 @@ async function runTurnOnce(
   const messagesToSend = isLocalRun
     ? fitLocalContext(
         opts.messages,
-        JSON.stringify(systemEffective).length + JSON.stringify(toolsParam ?? []).length,
+        systemEffective.map((b) => b.text).join("\n") + JSON.stringify(toolsParam ?? []),
         localInputBudgetTokens(opts.model),
       )
     : opts.messages;
@@ -786,7 +786,7 @@ export async function runTurn(
         return runTurnOnce(config, apiKey, opts, onEvent);
       })
       .catch((error: unknown) => {
-        if (!opened) trackModelCall(opts.model)({ ok: false, error }); // model hiç açılmadı: yedeğin nedeni kayıtta kalsın
+        if (!opened) trackModelCall(opts.model)({ ok: false, error }); // model hiç açılmadı: nedeni kayıtta kalsın
         throw error;
       });
   }

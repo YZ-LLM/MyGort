@@ -357,7 +357,7 @@ export async function runAdversarialTester(
     return { ran: false, note: "spec yok — düşman testi atlandı" };
   }
   // Prompt 211: düşman testi kodu DENETLER → inceleme iş türü (güçlü sınıf); kodu yazan dengeli modelden ayrı.
-  // 2026-12-23: bu istekte kod yazmış hiçbir modelle aynı aileden değil (yedek devredeyken de).
+  // 2026-12-23: bu istekte kod yazmış hiçbir modelle aynı aileden değil.
   const writers = codeWriters(await readAuditLog(state.project_root).catch(() => []), state.iteration_started_at ?? 0);
   const modelId = cloudIfLocalPassive(breakerModel(config, [...writers, escalatedModelEffort(state, config, "tdd-codegen").modelId]));
   const local = isLocalModel(modelId);

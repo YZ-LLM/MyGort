@@ -40,7 +40,7 @@ import { measureMemoryBandwidth } from "./resources.js";
 import { measureRemoteBandwidth, readAdvisorResources, remoteFreeDiskBytes, remoteOllamaHost, type AdvisorResources } from "./remote-resources.js";
 import type { AdvisorPicks } from "./select.js";
 import { applyAdvisorPicks, runAdvisorScan, type AdvisorDeps, type AdvisorProgress, type AdvisorResult, type AdvisorScan } from "./run.js";
-import { median, backupViolations, pairViolations } from "./select.js";
+import { median, reviewerViolations, pairViolations } from "./select.js";
 
 /** Araç denemesinin aracı: modelin bunu doğru adla ve doğru girdiyle çağırması beklenir. */
 export const PROBE_TOOL = {
@@ -342,7 +342,7 @@ export async function applyAdvisorAndSave(
       patch.phase_models = { ...current, ...patch.phase_models };
       // Katmanlar da birleşir: yalnız biri seçildiyse öteki eski ayarında kalır (kayıt model_tiers'ı bütünüyle değiştirir).
       if (patch.model_tiers) patch.model_tiers = { ...((await readSelectedModels())?.model_tiers ?? {}), ...patch.model_tiers } as SelectedModels["model_tiers"];
-      const violations = [...pairViolations(patch.phase_models), ...backupViolations({ ...((await readSelectedModels()) ?? {}), ...patch } as SelectedModels)];
+      const violations = [...pairViolations(patch.phase_models), ...reviewerViolations({ ...((await readSelectedModels()) ?? {}), ...patch } as SelectedModels)];
       if (violations.length > 0) throw new Error(`Kaydın son hâli kuralı çiğniyor, ayarlar kaydedilmedi: ${violations.join("; ")}`);
       await persistSelectedModels(patch as SelectedModels);
       const versions = Object.fromEntries(result.models.filter((m) => m.digest !== null).map((m) => [m.id, m.digest!]));
@@ -388,7 +388,7 @@ export function validNoTools(
 /** SAF: kullanıcı yerel modelleri zaten kendisi ayarlamış mı (Ollama kimliği herhangi bir alanda). */
 export function hasLocalSetup(sel: Partial<SelectedModels> | null): boolean {
   if (!sel) return false;
-  const ids = [sel.translator, sel.main, sel.orchestrator, sel.plan_model, sel.security_second_model, sel.test_review_model, sel.review_second_model, sel.security_arbiter_model, ...Object.values(sel.model_tiers ?? {}), ...Object.values(sel.phase_models ?? {}), ...Object.values(sel.phase_backups ?? {})];
+  const ids = [sel.translator, sel.main, sel.orchestrator, sel.plan_model, sel.security_second_model, sel.test_review_model, sel.review_second_model, sel.security_arbiter_model, ...Object.values(sel.model_tiers ?? {}), ...Object.values(sel.phase_models ?? {})];
   return ids.some((id) => typeof id === "string" && isLocalModel(id));
 }
 

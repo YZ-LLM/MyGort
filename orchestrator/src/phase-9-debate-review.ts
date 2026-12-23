@@ -1354,40 +1354,30 @@ async function lensRun(o: RunOpts, id: string, prior: DebateFinding[]) {
 }
 
 /**
- * Kodu `need` denetçiye okutur (2026-12-23): ikincisi birincinin bulgularını görerek okur; açılamayan ya da okuyamayanın yerine sıradaki
- * geçer. Yeterince okuyan kalmazsa neden döner (inceleme koşmuş sayılmaz). Yalnız test değiştiyse kod okunmaz.
+ * Kodu `need` denetçiye okutur (2026-12-23): ikincisi birincinin bulgularını görerek okur; biri açılamaz ya da okuyamazsa neden
+ * döner (inceleme koşmuş sayılmaz; yerine başka model geçmez). Yalnız test değiştiyse kod okunmaz.
  */
 async function readCodeWithReviewers(o: RunOpts, order: readonly string[]) {
   const queue = [...order];
   const { need } = o;
   const runs: Array<Awaited<ReturnType<typeof lensRun>>> = [];
-  const replaced: Array<{ from: string; to: string }> = [];
-  const failed: string[] = [];
-  let failedAxisOk = 0;
   const eyes: string[] = o.ctx.testsOnly ? queue.slice(0, need) : [];
   while (!o.ctx.testsOnly && runs.length < need && queue.length > 0) {
     const id = queue.shift()!;
     const run = await lensRun(o, id, runs.flatMap((r) => [...r.wave1.findings, ...r.wave2.findings]));
     if (o.stopped()) return { reason: "risk incelemesi durduruldu", axisOk: 0 };
     if (need > 1 && run.wave1.axisOk === 0) {
-      failed.push(id);
-      failedAxisOk += run.wave2.axisOk;
-      const next = queue[0];
-      emitChatMessage("system", `⚠️ Faz 9: ${id} kodu okuyamadı${next ? `; yerine yedek model ${next} okuyor.` : "."}`);
-      if (next) replaced.push({ from: id, to: next });
-      continue;
+      emitChatMessage("system", `⚠️ Faz 9: ${id} kodu okuyamadı.`);
+      return { reason: `Faz 9 iki denetçi ister; okuyamayan: ${id}${eyes.length > 0 ? `, okuyan: ${eyes.join(", ")}` : ""}`, axisOk: run.wave2.axisOk };
     }
     runs.push(run);
     eyes.push(id);
-  }
-  if (!o.ctx.testsOnly && need > 1 && runs.length < need) {
-    return { reason: `Faz 9 iki denetçi ister; okuyamayan: ${failed.join(", ")}${eyes.length > 0 ? `, okuyan: ${eyes.join(", ")}` : ""}`, axisOk: failedAxisOk };
   }
   const noWave = { findings: [] as DebateFinding[], axisOk: 0, texts: new Map<string, string>() };
   // Eski test hükmü ve yinelenen istek dökümü ilk denetçidendir; bulgular bütün denetçilerin.
   const wave1 = runs[0] ? { ...runs[0].wave1, findings: runs.flatMap((r) => r.wave1.findings), axisOk: runs.reduce((n, r) => n + r.wave1.axisOk, 0) } : noWave;
   const wave2 = runs[0] ? { ...runs[0].wave2, findings: runs.flatMap((r) => r.wave2.findings), axisOk: runs.reduce((n, r) => n + r.wave2.axisOk, 0) } : noWave;
-  return { wave1, wave2, eyes, replaced };
+  return { wave1, wave2, eyes };
 }
 
 /**
@@ -1485,19 +1475,13 @@ async function debateReview(
   // bilsin, tekrar etmesin → daha hızlı/ucuz/temiz). Dalga 1 (temel: correctness/maintainability/
   // performance/regression) PARALEL. Dalga 2 (rafine: error-paths/tech-debt) Dalga-1 bulgularını GÖRÜR + tekrar ETMEZ,
   // yalnız kendi açısının kaçırılan riskini arar. Her bulucu Ajan Takımı popup'ında görünür (withAgentRun).
-  // 2026-12-23: ikinci denetçi birincinin bulgularını görerek okur; açılamayan ya da okuyamayan denetçinin yerine sıradaki geçer.
+  // 2026-12-23: ikinci denetçi birincinin bulgularını görerek okur; biri açılamaz ya da okuyamazsa inceleme koşmuş sayılmaz.
   const run: RunOpts = { projectRoot, effort, ctx, extraEnv, need, stopped };
   const read = await readCodeWithReviewers(run, queue);
   if (read.reason !== undefined) return unusable(read.reason, read.axisOk);
-  const { wave1, wave2, eyes, replaced } = read;
+  const { wave1, wave2, eyes } = read;
   const { userMsg } = viewFor(run, ctx.testReview?.modelId ?? modelId);
-  let testWave = await runTestWave(ctx.testReview, userMsg, extraEnv, projectRoot, effort);
-  if (ctx.testReview?.backup && testWave.axisOk === 0 && !stopped()) {
-    const { modelId: from, backup: to } = ctx.testReview;
-    emitChatMessage("system", `⚠️ Faz 9: ${from} testleri okuyamadı; yerine ${to} okuyor.`);
-    replaced.push({ from, to });
-    testWave = await runTestWave({ ...ctx.testReview, modelId: to }, viewFor(run, to).userMsg, extraEnv, projectRoot, effort);
-  }
+  const testWave = await runTestWave(ctx.testReview, userMsg, extraEnv, projectRoot, effort);
   // Prompt 119/130: dış bulgular (düşman testi, kör nokta merceği) buluculardan bağımsız olarak çürütücüye gider (fail-closed
   // kuralı aşağıda aynen).
   // Prompt 173: değişen ya da silinen eski testler sert sinyal — regression merceğinin açık hükmü yoksa bulgu olur.
@@ -1527,10 +1511,10 @@ async function debateReview(
   // Prompt 288: değişen eski test varken gerileme merceğinin okunabilir hükmü yoksa da Faz 9 geçmez (`regressionVerdictMissing`).
   const failReason = stopped()
     ? "risk incelemesi durduruldu"
+    : (ctx.testsOnly || ctx.testReview) && testWave.axisOk === 0
+      ? `değişen testler okunamadı${ctx.testReview ? ` (${ctx.testReview.modelId})` : ""}`
     : ctx.testsOnly
-      ? testWave.axisOk === 0
-        ? "değişen testler okunamadı"
-        : null
+      ? null
     : wave1.axisOk === 0
       ? "Dalga-1 (temel) bulucular başarısız (CLI hatası?) — boş sonuç 'risk yok' sayılmaz (sahte-yeşil yasağı)"
       : regressionVerdictMissing(regressionText !== undefined, ctx.oldTestChanges);
@@ -1558,7 +1542,6 @@ async function debateReview(
       scopeBlockedCount: 0,
       oldTestApproved,
       duplicateInventory: inv.summary,
-      ...(replaced.length > 0 ? { replaced } : {}),
     };
   }
 
@@ -1674,7 +1657,6 @@ async function debateReview(
     scopeLabel,
     unreadableVerdicts,
     duplicateInventory,
-    ...(replaced.length > 0 ? { replaced } : {}),
   };
 }
 

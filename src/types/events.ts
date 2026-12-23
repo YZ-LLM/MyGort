@@ -668,8 +668,6 @@ export interface CostRecord {
   calls?: Array<{ role: string; model: string; calls: number; failed: number; ms: number; last_error?: string }>;
   /** Yerel modellerin açılmasını beklenen süre (ms). */
   load_ms?: number;
-  /** Fazı yedek model devraldıysa kim kimin yerine, neden. */
-  backup?: string;
 }
 
 /** Token-timeline: faz tamamlanınca CANLI yayınlanan tek-faz cost (realtime). */
@@ -861,8 +859,6 @@ export type OrchestratorCommand =
         test_review_model?: string;
         review_second_model?: string;
         security_arbiter_model?: string;
-        /** Faz → yedek model. */
-        phase_backups?: PhaseModels;
         /** v15.8: rol başına backend (api/cli) — modellerle birlikte kaydedilir. */
         backends?: Partial<AgentBackends>;
         /** v15.13 (auto-model): iş-seviyesi model katmanları — fan-out rolleri için. */
@@ -920,9 +916,8 @@ export type OrchestratorCommand =
   | { kind: "run_context_trim_doctor" }
   | { kind: "start_quality_audit"; data: { questions: string } };
 
-/** Ayarlar ekranındaki ikinci denetçi, hakem ve faz yedekleri (boş metin = ayarlanmamış). */
+/** Ayarlar ekranındaki ikinci denetçi ve hakem (boş metin = ayarlanmamış). */
 export interface TeamModels {
   review_second_model: string;
   security_arbiter_model: string;
-  phase_backups: PhaseModels;
 }

@@ -31,12 +31,11 @@ describe("model çağrısı dökümü", () => {
     expect(answeredModel(SWIFT)).toBe(SWIFT);
   });
 
-  it("düşen çağrı nedeniyle yazılır; yedek notu kayda girer", () => {
+  it("düşen çağrı nedeniyle yazılır", () => {
     beginPhaseCost(4, 1);
     trackModelCall(SWIFT)({ ok: false, error: new Error("model\naçılmadı") });
-    const rec = costRecordOf(takePhaseCost(), "from=a to=b reason=c")!;
+    const rec = costRecordOf(takePhaseCost())!;
     expect(rec.calls).toEqual([expect.objectContaining({ model: SWIFT, calls: 1, failed: 1, last_error: "model açılmadı" })]);
-    expect(rec.backup).toBe("from=a to=b reason=c");
   });
 
   it("çağrı başladığı faza yazılır; faza ait olmayan iş yazılmaz", () => {

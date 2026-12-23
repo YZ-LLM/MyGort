@@ -25,8 +25,6 @@ export const TEST_REVIEW_AXIS: DebateAxis = {
 
 export interface TestReview {
   modelId: string;
-  /** İnceleyen okuyamazsa yerine geçecek model. */
-  backup?: string;
   /** Bu istekte eklenen ya da değişen test dosyaları. */
   paths: readonly string[];
   /** İnceleyen model yerelse: yalnız testlerin kodu (başka dosyayı `need_files` ile ister). */
@@ -39,13 +37,13 @@ export interface TestReview {
  * SAF: testleri inceleyecek model. Ayar boşsa ya da seçilen yerel model Pasifse null (mercek koşmaz, eski davranış). Seçilen model
  * testleri yazan modelle aynıysa ya da aynı yerel ailedense inceleme kod denetçisine geçer (üreten kendi işini denetleyemez).
  */
-export function testReviewModel(cfg: MyGortConfig, writers: readonly string[], reviewerId: string): { modelId: string; replaced: string | null; backup?: string } | null {
+export function testReviewModel(cfg: MyGortConfig, writers: readonly string[], reviewerId: string): { modelId: string; replaced: string | null } | null {
   const chosen = cfg.selected_models.test_review_model;
   if (!chosen || isPassiveLocalModel(chosen)) return null;
-  // İkinci denetçi ayarlıysa testleri yazmamış ilk iki model: biri okur, öteki onun yedeğidir (2026-12-23).
-  const [first, backup] = cfg.selected_models.review_second_model ? testReaders(cfg.selected_models, writers) : [];
+  // İkinci denetçi ayarlıysa testleri yazmamış ilk model okur (2026-12-23).
+  const [first] = cfg.selected_models.review_second_model ? testReaders(cfg.selected_models, writers) : [];
   const modelId = first ?? (writers.some((w) => conflicts(w, chosen)) ? reviewerId : chosen);
-  return { modelId, replaced: modelId === chosen ? null : chosen, ...(backup ? { backup } : {}) };
+  return { modelId, replaced: modelId === chosen ? null : chosen };
 }
 
 /** Test incelemesini hazırlar ve sohbete yazar; koşmayacaksa undefined (nedeni görünür). `code` yerel modele verilecek üretim kodudur. */
@@ -72,8 +70,8 @@ export async function planTestReview(o: {
     emitChatMessage("system", `⚠️ Faz 9: testleri incelemesi için seçilen ${pick.replaced}, testleri yazan modelle aynı aileden; testleri ${pick.modelId} inceliyor.`);
   }
   emitChatMessage("system", `🧪 Faz 9: ${o.tests.length} test dosyasını ${pick.modelId} ayrıca inceliyor.`, { detail: o.tests.join("\n") });
-  const base = { modelId: pick.modelId, paths: o.tests, ...(pick.backup ? { backup: pick.backup } : {}) };
-  if (![pick.modelId, pick.backup, o.reviewerId, o.cfg.selected_models.review_second_model].some((id) => id && isLocalModel(id))) return base;
+  const base = { modelId: pick.modelId, paths: o.tests };
+  if (![pick.modelId, o.reviewerId, o.cfg.selected_models.review_second_model].some((id) => id && isLocalModel(id))) return base;
   const code = await o.code();
   const files: Array<{ path: string; text: string }> = [];
   const unread: string[] = [];

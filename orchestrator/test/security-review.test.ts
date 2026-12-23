@@ -290,16 +290,20 @@ describe("iki göz ayrı seçilmişse (2026-12-23)", () => {
     expect(gate.indexOf("askSecurityStandoff(state, stuck)")).toBeLessThan(gate.indexOf("tryNextRepairApproach(13"));
   });
 
-  it("birinci göz okuyamazsa kodu yazanın ailesinden göz tek başına okumaz: beklenir; yedek ayarlıysa devredilir", async () => {
-    const down = (more: Partial<SecurityReviewDeps>) => {
-      const r = rig({ "src/a.ts": "kod" }, (c, n) => (c.model === FIRST && n <= 8 ? { ok: false, text: "", error: "kapalı" } : findings()));
-      Object.assign(r.d, { models: [FIRST, CYBER], strict: true, writers: [SWIFT], ...more });
+  it("birinci göz okuyamazsa kodu yazanın ailesinden göz tek başına okumaz: yerel modelde altı denemeden sonra görünür durulur, bulut model beklenir", async () => {
+    const down = (first: string) => {
+      const r = rig({ "src/a.ts": "kod" }, (c, n) => (c.model === first && n <= 8 ? { ok: false, text: "", error: "kapalı" } : findings()));
+      Object.assign(r.d, { models: [first, CYBER], strict: true, writers: [SWIFT] });
       return r;
     };
-    const wait = down({});
-    await runSecurityReview(wait.d, newSecurityMemory());
-    expect(wait.calls.slice(0, 9).every((c) => c.model === FIRST)).toBe(true);
-    await expect(runSecurityReview(down({ handOver: true }).d, newSecurityMemory())).rejects.toBeInstanceOf(SecurityReviewUnavailable);
+    const cloud = down("claude-opus-5");
+    await runSecurityReview(cloud.d, newSecurityMemory());
+    expect(cloud.calls.slice(0, 9).every((c) => c.model === "claude-opus-5")).toBe(true);
+    const local = down("llama:aday-minicpm");
+    const mem = newSecurityMemory();
+    await expect(runSecurityReview(local.d, mem)).rejects.toBeInstanceOf(SecurityReviewUnavailable);
+    expect(local.calls).toHaveLength(6);
+    expect(mem.reviewedAt).toBeUndefined(); // okunmamış kod incelenmiş sayılmaz
   });
 
   it("hüküm verecek göz açılamazsa bulan göz kendi bulgusunu sınamaz; bulgu kalır", async () => {

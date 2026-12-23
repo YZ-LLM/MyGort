@@ -150,7 +150,7 @@ export class LocalSlotManager {
     await timeModelLoad(() => this.noteOpen(modelId, () => this.prepareRuntime(modelId)));
   }
 
-  /** Modelin açılışı düştüyse nedeni; sonraki başarılı açılış siler (yedek model kararı bunu okur). */
+  /** Modelin açılışı düştüyse nedeni; sonraki başarılı açılış siler (görünür durma kararı bunu okur: `stopIfModelUnavailable`). */
   private readonly openFailures = new Map<string, string>();
   openFailure(modelId: string): string | undefined {
     return this.openFailures.get(modelId);
@@ -404,52 +404,72 @@ export function localTurnMaxTokens(requested: number): number {
 
 /** Bağlamda cevaba bırakılan pay (token): istem en çok bağlam eksi bu kadar olur. */
 export const LOCAL_OUTPUT_RESERVE_TOKENS = 8192;
-const OMITTED_NOTE = "[older output removed to fit the local model's context window]";
+const OMITTED_NOTE = "[older output removed to fit the context window; read the file again if you need it]";
+/** Kırpılan araç girdisinde bu uzunluğa kadar olan alanlar kalır (dosya yolu, kısa komut): model hangi dosyayı okuduğunu ve yazdığını bilir. */
+const KEPT_INPUT_CHARS = 200;
 
-/** SAF: metnin yaklaşık token sayısı (karakter / 3: kod ve Türkçe için temkinli). */
-export function approxTokens(chars: number): number {
-  return Math.ceil(chars / 3);
+/**
+ * SAF: metnin yaklaşık token sayısı. Karakter sınıfı başına ağırlık: MyGort'un 61 gerçek dosya parçasında (8 dil) Qwen 4'ün kendi
+ * sayacına uyduruldu (2026-12-23): tahmin gerçeğin 0,91 ile 1,12 katı. Eski "karakter / 3" 0,74 (JSON) ile 1,46 (İngilizce) arasındaydı.
+ */
+export function approxTokens(text: string): number {
+  const n = (re: RegExp): number => text.match(re)?.length ?? 0;
+  return Math.ceil(
+    0.93 * n(/[A-Za-z]+/g) + 0.86 * n(/[A-Za-z]{7,}/g) + 1.8 * n(/\d/g) + 0.49 * n(/[^\sA-Za-z\d\x80-\uffff]/g) + 1.14 * n(/[\x80-\uffff]/g) + 0.51 * n(/\n/g) + 1.84 * n(/[ \t]{2,}/g),
+  );
+}
+/** İçeriğin token tahmini: JSON kaçışları istemde yoktur, sayılmaz. */
+const contentTokens = (content: unknown): number => approxTokens(JSON.stringify(content ?? "").replace(/\\n/g, "\n").replace(/\\(["\\])/g, "$1"));
+
+type AgentBlock = { type?: string; content?: unknown; input?: unknown };
+/** SAF: eski turun kısa hâli: araç çıktısı nota döner, araç girdisinin uzun alanları nota döner, kısa alanları (dosya yolu) kalır. */
+function trimOldTurn(content: unknown): unknown {
+  if (!Array.isArray(content)) return content;
+  return content.map((b: AgentBlock) => {
+    if (b?.type === "tool_result" && JSON.stringify(b.content ?? "").length > OMITTED_NOTE.length + 2) return { ...b, content: OMITTED_NOTE };
+    if (b?.type === "tool_use" && JSON.stringify(b.input ?? {}).length > KEPT_INPUT_CHARS) {
+      const input = Object.entries((b.input ?? {}) as Record<string, unknown>);
+      return { ...b, input: Object.fromEntries(input.map(([k, v]) => [k, JSON.stringify(v ?? null).length > KEPT_INPUT_CHARS ? OMITTED_NOTE : v])) };
+    }
+    return b;
+  });
 }
 
 /**
  * SAF: yerel modelin bağlamına sığmayan ajan geçmişini kırpar. Canlı bulgu 2026-12-21 (todo, Faz 5 Splash'ta): kod yazma döngüsü
  * her turda geçmişi büyütüyordu, istem 32797 token ile modelin 32767 sınırını aştı ve faz düştü (bulut modelin bağlamı büyük
- * olduğu için bu sorun görünmüyordu). En eski turlardan başlayarak araç çıktıları (`tool_result`) ve araç girdileri (`tool_use`,
- * örneğin yazılan dosyanın içeriği) kısa bir notla değiştirilir; ilk kullanıcı mesajı (görev) ve son 4 mesaj olduğu gibi kalır.
- * Yapı bozulmaz (her tool_use'un tool_result'ı yerinde kalır). Kırpınca da sığmıyorsa geçmiş kırpılmış haliyle gider ve sunucunun
- * görünür "prompt is too long" hatası sürer (sessiz kesme yok). Girdi değiştirilmez; kırpılmadıysa aynı dizi döner.
+ * olduğu için bu sorun görünmüyordu). En eski turlardan başlayarak araç çıktıları ve uzun araç girdileri kısa bir notla değiştirilir
+ * (`trimOldTurn`); ilk kullanıcı mesajı (görev) ve son 4 mesaj olduğu gibi kalır. Yapı bozulmaz (her tool_use'un tool_result'ı
+ * yerinde kalır). Kırpınca da sığmıyorsa geçmiş kırpılmış haliyle gider ve sunucunun görünür "prompt is too long" hatası sürer
+ * (sessiz kesme yok). Girdi değiştirilmez; kırpılmadıysa aynı dizi döner.
+ *
+ * Blok hâlinde (2026-12-23): bütçe aşılınca geçmişe kalan yerin yarısına kadar kırpılır, sonraki turlarda kırpma yeri değişmez.
+ * Eskiden her turda bir mesaj daha kırpılıyordu; istemin başı her turda değiştiği için sunucu geri kalanı baştan okuyordu. Kırpma
+ * yeri saklanmaz: geçmiş yalnız sona eklenerek büyüdüğünden baştan yürütülerek her turda aynı yer bulunur.
  */
-export function fitLocalContext<M extends { role: string; content: unknown }>(
-  messages: M[],
-  fixedChars: number,
-  budgetTokens: number,
-): M[] {
-  const size = (ms: M[]) => fixedChars + ms.reduce((n, m) => n + JSON.stringify(m.content).length, 0);
-  if (approxTokens(size(messages)) <= budgetTokens) return messages;
-  const out = messages.map((m) => ({ ...m }));
-  const keepFrom = Math.max(1, out.length - 4);
-  for (let i = 1; i < keepFrom && approxTokens(size(out)) > budgetTokens; i++) {
-    const c = out[i].content;
-    if (!Array.isArray(c)) continue;
-    out[i] = {
-      ...out[i],
-      content: c.map((b: { type?: string; content?: unknown; input?: unknown }) => {
-        if (b?.type === "tool_result" && JSON.stringify(b.content ?? "").length > OMITTED_NOTE.length + 2) {
-          return { ...b, content: OMITTED_NOTE };
-        }
-        if (b?.type === "tool_use" && JSON.stringify(b.input ?? {}).length > 200) {
-          return { ...b, input: { omitted: OMITTED_NOTE } };
-        }
-        return b;
-      }),
-    };
+export function fitLocalContext<M extends { role: string; content: unknown }>(messages: M[], fixedText: string, budgetTokens: number): M[] {
+  if (messages.length === 0) return messages;
+  const full = messages.map((m) => contentTokens(m.content));
+  const fixed = approxTokens(fixedText) + full[0]!;
+  const target = fixed + Math.max(0, budgetTokens - fixed) / 2;
+  const short = messages.map((m, i) => (i === 0 ? m.content : trimOldTurn(m.content)));
+  const saved = short.map((c, i) => full[i]! - (c === messages[i]!.content ? full[i]! : contentTokens(c)));
+  let total = fixed;
+  let cut = 1; // bundan önceki mesajlar (ilki hariç) kırpık
+  for (let end = 2; end <= messages.length; end++) {
+    total += full[end - 1]!;
+    const asked = messages[end - 1]!.role === "user"; // modele yalnız kullanıcı (araç sonucu) mesajından sonra sorulur
+    if (!asked || total <= budgetTokens) continue;
+    for (const keepFrom = Math.max(1, end - 4); cut < keepFrom && total > target; cut++) total -= saved[cut]!;
   }
+  if (cut === 1) return messages;
   log.warn("local-models", "ajan geçmişi yerel bağlama sığsın diye kırpıldı", {
-    before_tokens: approxTokens(size(messages)),
-    after_tokens: approxTokens(size(out)),
+    before_tokens: approxTokens(fixedText) + full.reduce((a, b) => a + b, 0),
+    after_tokens: Math.round(total),
     budget_tokens: budgetTokens,
+    trimmed_messages: cut - 1,
   });
-  return out;
+  return messages.map((m, i) => (i > 0 && i < cut ? { ...m, content: short[i] } : m));
 }
 
 /** Yerel modelin istem bütçesi (token): sunucunun o modele gerçekten açtığı bağlam eksi cevap payı. */

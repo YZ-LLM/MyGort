@@ -146,14 +146,12 @@ export function conflicts(a: string, b: string): boolean {
 }
 
 // ───────── Denetçi seçimi (2026-12-23) ─────────
-// Ümit'in iki kuralı: kimse kendi ya da ailesinin işini tek başına denetlemez (yedek devredeyken de); kodu yazanın ailesinden bir
+// Ümit'in iki kuralı: kimse kendi ya da ailesinin işini tek başına denetlemez (yazan kim olursa olsun); kodu yazanın ailesinden bir
 // model güvenlik bulgusunu tek başına düşüremez. Çalışma anındaki seçim ve ayar kaydındaki denetim AYNI işlevleri çağırır.
 
 /** Denetçi seçiminin okuduğu ayarlar (`SelectedModels` bunu karşılar). */
 export interface TeamModels {
   phase_models?: PhaseModels;
-  /** Faz → yedek model. */
-  phase_backups?: PhaseModels;
   review_second_model?: string;
   test_review_model?: string;
   subagent_models?: { verifier?: string };
@@ -171,10 +169,10 @@ export function independentOf(order: ReadonlyArray<string | undefined>, writers:
   return out;
 }
 
-const reviewOrder = (t: TeamModels): Array<string | undefined> => [t.phase_models?.["9"], t.review_second_model, t.phase_backups?.["9"]];
+const reviewOrder = (t: TeamModels): Array<string | undefined> => [t.phase_models?.["9"], t.review_second_model];
 
-/** SAF: kodu okuyabilecek denetçiler, sırayla: Faz 9'un modeli, ikinci denetçi, Faz 9'un yedeği (yazanlar çıkarılmış). */
-export const codeReviewers = (t: TeamModels, writers: readonly string[]): string[] => independentOf(reviewOrder(t), writers, 3);
+/** SAF: kodu okuyabilecek denetçiler, sırayla: Faz 9'un modeli, ikinci denetçi (yazanlar çıkarılmış). */
+export const codeReviewers = (t: TeamModels, writers: readonly string[]): string[] => independentOf(reviewOrder(t), writers, 2);
 
 /** SAF: testleri okuyabilecek modeller, sırayla: test denetçisi, sonra kod denetçileri (testleri yazanlar çıkarılmış). */
 export const testReaders = (t: TeamModels, writers: readonly string[]): string[] => independentOf([t.test_review_model, ...reviewOrder(t)], writers, 4);
@@ -187,58 +185,21 @@ export const specReader = (t: TeamModels, writers: readonly string[]): string | 
 export const codeBreaker = (t: TeamModels, writers: readonly string[]): string | undefined =>
   independentOf([t.model_tiers?.strong, t.test_review_model, ...reviewOrder(t)], writers)[0];
 
-/** SAF: fazın işini bu istekte yapmış olabilecek modeller: yedek devredeyse asıl modelin yarım işi de kalmış olabilir, ikisi de sayılır. */
-export function phaseWriters(t: TeamModels, phase: ModelUsingPhaseKey, onBackup: boolean): string[] {
-  return [t.phase_models?.[phase], onBackup ? t.phase_backups?.[phase] : undefined].filter((x): x is string => !!x);
+/** SAF: fazın işini yapan model (ayarlanmamışsa boş). */
+export function phaseWriters(t: TeamModels, phase: ModelUsingPhaseKey): string[] {
+  const id = t.phase_models?.[phase];
+  return id ? [id] : [];
 }
 
 const CODE_PHASES: readonly ModelUsingPhaseKey[] = ["5", "7", "8"];
 const LATE_PHASES: readonly ModelUsingPhaseKey[] = ["10", "11", "12", "8", "14", "15", "16", "17"];
 
-/** SAF: yedekler devreye girince denetçisiz kalan işler (boşsa ayar her birleşimde sağlam). Yedek ayarlanmamışsa boş. */
-export function backupViolations(t: TeamModels): string[] {
-  const b = t.phase_backups ?? {};
-  const out = new Set<string>();
-  const name = (p: ModelUsingPhaseKey): string => `Faz ${p}`;
-  for (const p of Object.keys(b) as ModelUsingPhaseKey[]) {
-    if (b[p] && b[p] === t.phase_models?.[p]) out.add(`${name(p)}: yedek model asıl modelin aynısı (${b[p]})`);
-  }
-  const combos = (phases: readonly ModelUsingPhaseKey[], visit: (writers: string[], on: ModelUsingPhaseKey[]) => void): void => {
-    const withBackup = phases.filter((p) => b[p]);
-    for (let bits = 0; bits < 1 << withBackup.length; bits++) {
-      const on = withBackup.filter((_, i) => bits & (1 << i));
-      visit(phases.flatMap((p) => phaseWriters(t, p, on.includes(p))), on);
-    }
-  };
-  const label = (on: readonly ModelUsingPhaseKey[]): string => (on.length > 0 ? `yedek devredeyken (${on.map(name).join(", ")})` : "asıl modellerle");
-  combos(["1", "2"], (_w, on) => {
-    const reader = on.includes("2") ? b["2"] : t.phase_models?.["2"];
-    const writers = phaseWriters(t, "1", on.includes("1"));
-    if (on.length > 0 && reader && writers.some((w) => conflicts(reader, w))) out.add(`Faz 2, Faz 1'in işini denetliyor; ${label(on)} ikisi aynı aileden`);
-  });
-  if (t.review_second_model) {
-    for (const phases of [CODE_PHASES, LATE_PHASES]) {
-      combos(phases, (w, on) => {
-        if (codeReviewers(t, w).length < 2) out.add(`Faz 9 iki denetçi ister; ${label(on)} kodu yazmamış iki aile kalmıyor`);
-      });
-    }
-  }
-  if (b["4"]) {
-    combos(["4"], (w, on) => {
-      if (!specReader(t, w)) out.add(`Şartnameyi okuyacak başka aileden model yok; ${label(on)}`);
-    });
-  }
-  combos(["8"], (w, on) => {
-    const breaker = codeBreaker(t, w);
-    if (on.length > 0 && !breaker) out.add(`Faz 8'in kodunu kırmaya çalışacak başka aileden model yok; ${label(on)}`);
-    if (t.test_review_model && testReaders(t, breaker ? [...w, breaker] : w).length === 0 && b["8"]) out.add(`Faz 9'da testleri okuyacak model yok; ${label(on)}`);
-  });
-  if (t.test_review_model) {
-    combos(["14", "15", "16"], (w, on) => {
-      if (on.length > 0 && testReaders(t, w).length === 0) out.add(`Son incelemede testleri okuyacak model yok; ${label(on)}`);
-    });
-  }
-  return [...out];
+/** SAF: ikinci denetçi ayarlıysa kodu yazmamış iki aile kalıyor mu; kalmayan iş, okunur cümle olarak (boşsa sağlam). */
+export function reviewerViolations(t: TeamModels): string[] {
+  if (!t.review_second_model) return [];
+  return ([["Faz 5, 7 ve 8", CODE_PHASES], ["Faz 8 ve 10-17", LATE_PHASES]] as const)
+    .filter(([, phases]) => codeReviewers(t, phases.flatMap((p) => phaseWriters(t, p))).length < 2)
+    .map(([name]) => `Faz 9 iki denetçi ister; ${name} için kodu yazmamış iki aile kalmıyor`);
 }
 
 /** SAF: kuralı çiğneyen çiftler, okunur cümle olarak (boşsa kural sağlanıyor). */

@@ -38,7 +38,7 @@ const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs"
 const FROZEN = [
   [1229, "orchestrator/src/index.ts", "advanceToNextPhaseInner"],
   [931, "orchestrator/src/index.ts", "handleAskqAnswer"],
-  [513, "orchestrator/src/index.ts", "failPhase"],
+  [512, "orchestrator/src/index.ts", "failPhase"],
   [373, "orchestrator/src/index.ts", "executeAgentDecision"],
   [342, "orchestrator/src/index.ts", "handleOpenProjectInner"],
   [269, "orchestrator/src/index.ts", "dispatchRiskFixes"],
@@ -47,7 +47,7 @@ const FROZEN = [
   [443, "orchestrator/src/phase-0.ts", "Phase0Controller.runD1"],
   [366, "orchestrator/src/phase-8.ts", "Phase8Controller.runAttempt"],
   [396, "orchestrator/src/gate-autofix.ts", "runGateAutofix"],
-  [296, "orchestrator/src/phase-9.ts", "Phase9Controller.run"],
+  [293, "orchestrator/src/phase-9.ts", "Phase9Controller.run"],
   [279, "orchestrator/src/base/qa-askq-controller.ts", "QaAskqBaseController.run"],
   [255, "orchestrator/src/living-docs.ts", "updateLivingDocs"],
   [256, "orchestrator/src/error-analysis.ts", "analyzeError"],

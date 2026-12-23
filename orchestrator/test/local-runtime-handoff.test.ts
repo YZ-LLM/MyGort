@@ -21,7 +21,7 @@ import {
   thinkingFlag,
   type CommandRunner,
 } from "../src/local-runtime-manager.js";
-import { localInputBudgetTokens, setActiveLocalModelsConfig } from "../src/local-models.js";
+import { approxTokens, fitLocalContext, localInputBudgetTokens, setActiveLocalModelsConfig } from "../src/local-models.js";
 import type { FetchLike } from "../src/ollama.js";
 
 const LLAMA = "http://192.168.1.172:8080";
@@ -166,6 +166,34 @@ describe("GGUF kataloğu", () => {
     expect(llamaLaunchPlan(30 * GIB, 32768)).toEqual({ binary: "vk", ctx: 32768 });
     expect(llamaLaunchPlan(30 * GIB, 4096)).toEqual({ binary: "vk", ctx: 4096 });
     expect(llamaLaunchPlan(35 * GIB, 32768)).toEqual({ binary: "cpu", ctx: 16384 });
+  });
+
+  it("uzun geçmiş blok hâlinde kırpılır: kırpma yeri turlar boyunca aynı kalır, dosya adları ve son adımlar durur", () => {
+    const code = (n: number) => `const value${n} = compute(${n});\n`.repeat(60);
+    const all: Array<{ role: string; content: unknown }> = [{ role: "user", content: "görev" }];
+    const cuts: number[] = [];
+    let before: Array<{ role: string; content: unknown }> = [];
+    let sameStart = 0;
+    for (let i = 0; i < 40; i++) {
+      all.push({ role: "assistant", content: [{ type: "tool_use", id: `t${i}`, name: "write", input: { path: `src/f${i}.ts`, content: code(i) } }] });
+      all.push({ role: "user", content: [{ type: "tool_result", tool_use_id: `t${i}`, content: code(i) }] });
+      const raw = JSON.stringify(all);
+      const sent = fitLocalContext(all, "sistem", 20_000);
+      expect(JSON.stringify(all)).toBe(raw); // girdi değişmez
+      expect(approxTokens(JSON.stringify(sent))).toBeLessThan(21_500);
+      expect(sent[0]).toBe(all[0]);
+      expect(sent.slice(-4)).toEqual(all.slice(-4));
+      const cut = sent.filter((m) => JSON.stringify(m).includes("older output removed")).length;
+      if (cut === (cuts.at(-1) ?? 0) && JSON.stringify(sent.slice(0, before.length)) === JSON.stringify(before)) sameStart++;
+      cuts.push(cut);
+      before = sent;
+    }
+    expect(new Set(cuts).size).toBeLessThanOrEqual(8); // 40 turda en çok yedi kırpma; eskiden her turda bir
+    expect(sameStart).toBeGreaterThanOrEqual(32);
+    expect(JSON.stringify(before[1])).toContain("src/f0.ts");
+    expect(before.every((m, i) => (m.content as unknown[]).length === (all[i]!.content as unknown[]).length)).toBe(true);
+    const short = all.slice(0, 3);
+    expect(fitLocalContext(short, "sistem", 20_000)).toBe(short);
   });
 
   it("istem bütçesi sunucunun o modele açtığı bağlamdan hesaplanır, tek bir ortak sayıdan değil", async () => {

@@ -85,7 +85,7 @@ export class SecurityReviewStopped extends Error {
 /** Hesap, oturum ya da kota hatası: burada beklenmez; var olan "bekle ve devam et" yolu (`failPhase`) fazı kendiliğinden sürdürür. */
 export class SecurityReviewAccountError extends Error {}
 
-/** Göz okuyamadı ve Faz 13'ün yedeği ayarlı: beklemek yerine yedek devralır. */
+/** Yerel göz açılamadı ya da okuyamadı: sonsuza dek beklenmez, iş görünür biçimde durur (temiz sayılmaz). */
 export class SecurityReviewUnavailable extends Error {}
 
 export interface SecurityReviewDeps {
@@ -102,8 +102,6 @@ export interface SecurityReviewDeps {
   writers?: readonly string[];
   /** Son incelemeden beri kod yazanlar: açık bulguyu onlar onarmış olabilir; onların ailesi kapanışa tanık sayılmaz. */
   repairers?: readonly string[];
-  /** Göz okuyamayınca işi devralacak yedek var: sonsuza dek beklenmez. */
-  handOver?: boolean;
   ask: (o: { model: string; system: string; user: string }) => Promise<AskResult>;
   /** İncelenecek dosyalar (projeye göreli) ve modelin isteyebileceği bütün kaynak dosyalar. */
   scope: () => Promise<{ review: string[]; allowed: string[] }>;
@@ -222,7 +220,7 @@ class Review {
       if (o.canSplit && (isTooBigError(res.error) || unreadable >= 2)) return "split";
       if (isTooBigError(res.error)) unreadable++; // aynı istem yine sığmaz
       if (o.giveUp !== undefined && (o.onlyPrimary ? failures : unreadable) >= o.giveUp) return null;
-      if (this.d.handOver && !o.giveUp && failures >= 6) throw new SecurityReviewUnavailable(`güvenlik incelemesi yapılamadı: ${model} ${res.ok ? "okunur cevap vermedi" : (res.error ?? "yanıt vermedi")}`);
+      if (isLocalModel(o.primary) && !o.giveUp && failures >= 6) throw new SecurityReviewUnavailable(`güvenlik incelemesi yapılamadı: ${model} ${res.ok ? "okunur cevap vermedi" : (res.error ?? "yanıt vermedi")}`);
       const why = res.ok ? "cevabı okunamadı" : (res.error ?? "bilinmeyen hata").replace(/\s+/g, " ").slice(0, 200);
       const waitMs = retryWaitMs(failures);
       const key = `${model}|${why}`;

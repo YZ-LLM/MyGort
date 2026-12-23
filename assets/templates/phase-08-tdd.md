@@ -445,7 +445,7 @@ page. (A server that GENERATES the page sends the policy as a response header �
 
 ## The app runs as a whole — MANDATORY when a backend exists
 
-The project's dev command — **{{DEV_COMMAND}}**, the command MyGort runs to open the app — starts the UI AND
+The project's dev command — the one in the section **"Dev command"**, the command MyGort runs to open the app — starts the UI AND
 the server TOGETHER (one command; e.g. a process combiner such as `concurrently` or `npm-run-all` in Node,
 a root `Procfile` (`web:`) in any other ecosystem, or the framework's own dev server when it serves both).
 The UI's API target (the dev proxy or the base address it calls) is the SAME port the server listens on.
@@ -600,7 +600,7 @@ Before declaring done, confirm with evidence you actually observed:
   `@fastify/helmet` — çalışma zamanı bağımlılıklarında, ya da elle). Faz 13 güvenlik
   başlıkları kapısı bunu denetler; eksikse faz düşer.
 - **Uygulama bütün hâlinde çalışır (arka uç varsa)**: projenin geliştirme komutu
-  ({{DEV_COMMAND}}) arayüzü ve sunucuyu birlikte başlatır; arayüzün API hedefi sunucunun
+  ("Dev command" bölümündeki komut) arayüzü ve sunucuyu birlikte başlatır; arayüzün API hedefi sunucunun
   dinlediği kapıdır. MyGort bu fazdan sonra uygulamayı yeniden başlatıp giriş sayfasının veri
   isteklerini ölçer; bağlanamayan, 5xx ya da 404 dönen istek fazı düşürür.
 - **Clean supersession (iteration > 1)**: when this iteration replaces prior
@@ -669,7 +669,11 @@ only; if it is unavailable you'll be told to proceed with your best judgment.)
 - **Zero technical debt mandatory** — see policy section above. The phase
   cannot complete while the gate-time scan finds any debt in your files.
 
-<!--mygort:job-->## Project root
+<!--mygort:job-->## Dev command
+
+{{DEV_COMMAND}}
+
+## Project root
 
 `{{PROJECT_ROOT}}`
 

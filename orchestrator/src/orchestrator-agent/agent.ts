@@ -89,6 +89,9 @@ KURALLAR (mutlak):
   konuşmaya gönderme yapar; bağı KOPARMA, baştan tahmin etme.
 - Kod YAZMA/DEĞİŞTİRME (zaten salt-okunursun). Yalnız açıkla, ders çıkar, özetle.`;
 
+/** Orkestratör talimatının değişmeyen sonu. */
+export const ORCHESTRATOR_TAIL = `\n\n---\n\n${VERIFY_BEFORE_CLAIM}\n\n---\n\n${DECISION_PRINCIPLES}`;
+
 /**
  * Orkestratör system prompt'unu kur: base agent prompt + (v15.6) recurring-topic
  * dedup notu. SDK (decide_action tool) ve CLI (text-JSON karar) yolları AYNI
@@ -112,10 +115,9 @@ export async function buildOrchestratorSystemPrompt(
   });
   // YZLLM 2026-06-12: orkestratör BEYİN de "önce sessizce kanıtla, sonra konuş" disiplinine uyar — kullanıcıya
   // kanıtlamadığı kök-neden/iddia sunmaz (gözlemlenen yanlış-teşhisin — gerçek testleri okumadan E2BIG demek — önlemi).
-  systemPrompt += `\n\n---\n\n${VERIFY_BEFORE_CLAIM}`;
   // Parça 3 (karar-çerçevesi): YZLLM'in karar-ilkeleri (varsayma-yok / no-silent-fallback / kuşkuda-fail-closed
   // / kalite-sabit / correct-by-construction) — ajan "YZLLM gibi" karar versin (tek-seferlik talimat değil).
-  systemPrompt += `\n\n---\n\n${DECISION_PRINCIPLES}`;
+  systemPrompt += ORCHESTRATOR_TAIL;
   if (opts?.questionMode) {
     systemPrompt += `\n\n---\n\n${QUESTION_MODE_INSTRUCTION}`;
   }

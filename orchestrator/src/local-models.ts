@@ -12,6 +12,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { answeredModel, timeModelLoad, trackModelCall } from "./agent-cost-context.js";
 import { emitChatMessage, recordTokenUsage } from "./ipc.js";
 import { log } from "./logger.js";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { globalConfigFile } from "./paths.js";
 import { WALL_CLOCK_MAX_MS, type CliRunOpts, type CliRunResult } from "./cli-run.js";
 import {
   getActiveOllamaUrl,
@@ -151,6 +154,7 @@ export class LocalSlotManager {
    * çalışır: llama-server yüklemesi (≤180 sn) SDK süresinden sayılmaz.
    */
   async prepareRuntimeFor(modelId: string): Promise<void> {
+    if (this.reading && this.reading.modelId !== modelId) this.reading.ctrl.abort(); // başka model isteniyor: önceden okuma yol verir
     if (isLocalModel(modelId)) {
       const refusal = refusalForUrl(localBaseUrl(modelId));
       if (refusal) throw new Error(`${modelId} çalıştırılmadı: ${refusal}`);
@@ -158,6 +162,9 @@ export class LocalSlotManager {
     if (!isOllamaModel(modelId) && !isLlamaModel(modelId)) return;
     await timeModelLoad(() => this.noteOpen(modelId, () => this.prepareRuntime(modelId)));
   }
+
+  /** Süren önceden okuma (`readAhead`). */
+  reading: { modelId: string; ctrl: AbortController } | null = null;
 
   /** Modelin açılışı düştüyse nedeni; sonraki başarılı açılış siler (görünür durma kararı bunu okur: `stopIfModelUnavailable`). */
   private readonly openFailures = new Map<string, string>();
@@ -528,6 +535,74 @@ export function withJobParts(job: string, message: string): string {
   return job ? `# Details for this job (continuation of your instructions)\n\n${job}\n\n---\n\n# Message\n\n${message}` : message;
 }
 
+// ── Uzun sabit talimatın önceden okunması ──
+/** Bir isteğin işten işe değişmeyen başı: model, sabit talimat, araçlar. */
+export interface FixedRequest {
+  modelId: string;
+  system: string | Array<Anthropic.TextBlockParam>;
+  tools?: Anthropic.Tool[];
+}
+/** Bundan kısa talimat için ne önceden okuma ne bildirim yapılır (17 fazda yalnız ilk adım, Faz 5 ve Faz 8 aşıyor). */
+export const LONG_FIXED_TOKENS = 8000;
+const fixedText = (r: FixedRequest): string =>
+  (typeof r.system === "string" ? r.system : r.system.map((b) => b.text).join("\n")) + (r.tools?.length ? JSON.stringify(r.tools) : "");
+/** SAF: anahtar metnin kendisinden çıkar; MyGort'ün sürümü ya da model değişip metin aynı kaldıysa yeniden okunmaz. */
+export function fixedRequestKey(r: FixedRequest): string {
+  return createHash("sha256").update(`${r.modelId}\n${fixedText(r)}`).digest("hex").slice(0, 24);
+}
+export function isLongFixed(r: FixedRequest): boolean {
+  return isLlamaModel(r.modelId) && approxTokens(fixedText(r)) >= LONG_FIXED_TOKENS;
+}
+const readMarksPath = (): string => globalConfigFile("local-read-ahead.json");
+function readMarks(): Record<string, number> {
+  if (!existsSync(readMarksPath())) return {};
+  try {
+    return JSON.parse(readFileSync(readMarksPath(), "utf-8")) as Record<string, number>;
+  } catch (e) {
+    log.warn("local-models", "önceden okuma kaydı bozuk, talimatlar okunmamış sayılıyor", e);
+    return {};
+  }
+}
+function mark(r: FixedRequest): void {
+  const newest = Object.entries({ ...readMarks(), [fixedRequestKey(r)]: Date.now() }).sort((a, b) => b[1] - a[1]);
+  writeFileSync(readMarksPath(), JSON.stringify(Object.fromEntries(newest.slice(0, 50))));
+}
+export function alreadyRead(r: FixedRequest): boolean {
+  return fixedRequestKey(r) in readMarks();
+}
+/** Gerçek çağrı: uzun talimat baştan okunuyorsa sohbete yazar. Sunucunun bildirdiği okunan token kaydı doğrular ya da çürütür. */
+export async function noticeFixedRead<T>(r: FixedRequest, call: () => Promise<T>, inputTokens: (result: T) => number | undefined): Promise<T> {
+  if (!isLongFixed(r)) return call();
+  const known = alreadyRead(r);
+  const name = llamaModelName(r.modelId);
+  if (!known) emitChatMessage("system", `📖 Talimat baştan okunuyor: ${name} bu uzun talimatı ilk kez görüyor. Birkaç dakika sürer, sonraki işlerde diskten gelir.`);
+  const result = await call();
+  if (known && (inputTokens(result) ?? 0) >= LONG_FIXED_TOKENS) {
+    emitChatMessage("system", `📖 ${name} uzun talimatı yeniden baştan okudu: diskteki kaydı artık yoktu ya da kullanılamadı.`);
+  }
+  mark(r);
+  return result;
+}
+/** Talimatı iş yokken okutur: tek token üretilir, okunan llama-server'ın önbelleğinde kalır. Durdurulursa okunmamış sayılır. */
+export async function readAhead(r: FixedRequest, ctrl: AbortController, manager: LocalSlotManager = localModels): Promise<number> {
+  const { signal } = ctrl;
+  const cfg = activeLocalModelsConfig;
+  return manager.withModel(r.modelId, cfg, async () => {
+    signal.throwIfAborted();
+    manager.reading = { modelId: r.modelId, ctrl };
+    try {
+      const client = makeLocalAnthropicClient(r.modelId, cfg, { timeoutMs: WALL_CLOCK_MAX_MS, maxRetries: 0, manager });
+      const done = await client.messages
+        .stream({ model: r.modelId, max_tokens: 1, system: r.system, ...(r.tools?.length ? { tools: r.tools } : {}), messages: [{ role: "user", content: "." }] }, { signal })
+        .finalMessage();
+      mark(r);
+      return done.usage.input_tokens;
+    } finally {
+      manager.reading = null;
+    }
+  });
+}
+
 /** Bağlamda cevaba bırakılan pay (token): istem en çok bağlam eksi bu kadar olur. */
 export const LOCAL_OUTPUT_RESERVE_TOKENS = 8192;
 const OMITTED_NOTE = "[older output removed to fit the context window; read the file again if you need it]";
@@ -625,16 +700,16 @@ export async function runLocalSingleShot(
 ): Promise<CliRunResult> {
   const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
   const timeoutMs = localSingleShotTimeoutMs(opts);
+  const { fixed, job } = splitJobParts(opts.systemPrompt ?? "");
   let end: ReturnType<typeof trackModelCall> | undefined;
   try {
     return await manager.withModel(opts.modelId, cfg, async () => {
       end = trackModelCall(opts.modelId, opts.sideTask); // kuyrukta ve açılışta geçen süre sayılmaz
       const client = makeLocalAnthropicClient(opts.modelId, cfg, { timeoutMs, maxRetries: 0, manager });
-      const { fixed, job } = splitJobParts(opts.systemPrompt ?? "");
       // Akışlı: yerel model uzun düşünürken de bağlantıya parça gelir. Akışsız istekte cevap bitene kadar hiç bayt gelmez ve
       // Node'un ağ katmanı (undici başlık süresi, 5 dk) isteği keser: canlı bulgu 2026-12-20, LLM önerisinin seçici modeli
       // 5 dakikayı geçince "Request timed out".
-      const resp = await onceMoreAfterGpuTimeout(() =>
+      const ask = () => onceMoreAfterGpuTimeout(() =>
         client.messages
           .stream({
             model: opts.modelId,
@@ -644,6 +719,7 @@ export async function runLocalSingleShot(
           })
           .finalMessage(),
       );
+      const resp = await noticeFixedRead({ modelId: opts.modelId, system: fixed }, ask, (m) => m.usage.input_tokens);
       const usage = {
         input_tokens: resp.usage.input_tokens,
         output_tokens: resp.usage.output_tokens,

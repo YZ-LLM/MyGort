@@ -1,11 +1,19 @@
 ## 2026-12-24
 
+- **feat(önceden okuma): yerel modelin üç uzun talimatı iş yokken bir kez okutulur.** İlk adım, Faz 5 ve Faz 8; ötekiler 8 bin token'ın altında.
+  - Proje açılınca iş yoksa başlar. Tek token üretilir, okunan metin llama-server'ın disk önbelleğinde kalır (`readAhead`, kayıt: `~/.mygort/local-read-ahead.json`).
+  - Anahtar metnin kendisinden çıkar: talimat, araçlar ya da model değişirse yeniden okunur, değişmezse MyGort'ün sürümü değişse de okunmaz.
+  - İş her zaman önce gelir: istek yazılınca, faz başlayınca ya da başka model istenince durur. Yalnız ilk adımın talimatı okunuyorsa bitirilir, çünkü gelen istek zaten onu bekler.
+  - Sessiz kalmaz: iş sırasında uzun talimat baştan okunuyorsa ya da diskteki kayıt tutmadıysa sohbete yazılır.
+  - Önceden okunan metin ile gerçek istek aynı işlevlerden kurulur (`requestHead`, `withAgentRules`, `phase5Instruction`, `phase8Instruction`, `fixedAgentPrompt`).
+  - Faz 8'in geliştirme komutu talimatın içinden "Dev command" bölümüne taşındı; talimat artık teknolojiye göre değişmez. Bu, Claude'a giden metinde de geçerlidir; bilgi aynı, yeri değişti.
+  - Kural 14: bulut modelde ve kısa talimatlarda akış aynı. Kural 15: kullanıcının onayladığı hız işi; yeni modül yok, `local-models.ts` ve `index.ts` genişledi. Kayıt dosyası yeni; bozulursa ya da silinirse talimat yalnız bir kez daha okunur.
+  - Doğrulama: `read-ahead.test.ts`, `job-parts.test.ts`.
 - **fix(önbellek): yerel modelde sabit talimat baştan okunmaz; işe göre değişen kısımlar ilk mesajın başına geçer.**
   - Bulgu (linux-ev, Swift, 24 bin token): talimat harfi harfine aynıyken diskten yüklenip 58 token okundu. Karar okunamayınca ikinci deneme talimatın sonuna uyarı ekledi ve hepsi baştan okunmaya başladı.
   - Neden: llama-server bu modellerde okunmuş metni yalnız kullanıcı mesajının başladığı yerden sürdürebiliyor. Talimatta tek harf değişse baştan okuyor.
   - İlk adımda proje durumu ve ikinci deneme uyarısı, Faz 5 ile Faz 8'de proje klasörü ve spec yolu işaretlendi. Hiçbir metin silinmedi, yeri değişti.
   - Kural 14: Claude'a giden metin aynı, yalnız işaretler silinir. Kural 15: yeni modül yok (`splitJobParts`, `placeJobParts`).
-  - Bilinen sınır: Faz 8 talimatındaki geliştirme komutu teknolojiye göre değişir; başka teknolojiye geçince o talimat bir kez baştan okunur.
   - Doğrulama: `job-parts.test.ts` ve linux-ev ölçümü (ilk adım, Swift): talimat ilk kez okunurken 12,3 dakika (kartsız ölçüldü); sunucu yeniden açıldıktan sonra iki farklı istekle 1,1 ve 1,2 dakika, her birinde 390 kadar token okundu. Faz 5 ve Faz 8 gerçek işte daha koşulmadı.
 - **fix(Gemma): okuma işi ekran kartına verilmez; uzun istemde sunucu artık çökmüyor.** Kart zaman aşımına uğruyor, bozuk sonuç sunucuyu düşürüyordu.
   - linux-ev, aynı 20.600 token'lık metin, birer koşu: eski ayar 18.552 token'dan sonra çöktü (2 zaman aşımı); kart ve `-ub 512` ile 15,1 dakika; kartsız 11,6 dakika. Son ikisinde zaman aşımı yok.

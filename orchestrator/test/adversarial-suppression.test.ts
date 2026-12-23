@@ -62,7 +62,7 @@ describe("1. yasak metni tek kaynaktan düşman testi ajanına da gider", () => 
     });
     expect(out).toContain(`- **No rule-suppression markers** — ${RULE_SUPPRESSION_BAN}\n`);
     const p8 = oneLine(src("phase-8.ts"));
-    expect(p8).toContain("SPEC_PATH: currentSpecRelPath(this.state), RULE_SUPPRESSION_BAN,");
+    expect(p8).toContain("SPEC_PATH: currentSpecRelPath(state), RULE_SUPPRESSION_BAN,");
     for (const f of ["phase-8.ts", "adversarial-test.ts", "gate-autofix.ts", "phase-5.ts"]) {
       expect(src(f)).not.toContain("coverage-ignore comments and the like");
       expect(src(f)).not.toContain('"- ruff BLE001 (broad except)');

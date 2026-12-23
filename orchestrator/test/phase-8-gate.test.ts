@@ -442,8 +442,9 @@ describe("Faz 8 şablonu — uygulama bütün hâlinde çalışır maddesi", () 
       // Prompt 238: susturma yasağı tek kaynaktan.
       RULE_SUPPRESSION_BAN,
     });
-    expect(out).toContain("The project's dev command — **`npm run dev`**, the command MyGort runs to open the app");
-    expect(out).toContain("projenin geliştirme komutu\n  (`npm run dev`)");
+    expect(out).toContain('The project\'s dev command — the one in the section **"Dev command"**, the command MyGort runs to open the app');
+    expect(out).toContain('projenin geliştirme komutu\n  ("Dev command" bölümündeki komut)');
+    expect(out).toContain("## Dev command\n\n`npm run dev`\n");
     expect(out).not.toMatch(/\{\{\s*DEV_COMMAND/);
   });
   it("Node'da profilde komut yoksa açık tarif", () => {

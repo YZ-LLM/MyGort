@@ -181,6 +181,11 @@ interface PendingAskq {
   options_tr: string[];
 }
 
+/** SAF: ajana gerçekten sunulan araçlar. */
+export function grantedTools(opts: Pick<CodegenRunOpts, "tools" | "allowed_tool_names">): CodegenRunOpts["tools"] {
+  return opts.allowed_tool_names ? opts.tools.filter((t) => toolGranted(t.name, opts.allowed_tool_names!)) : opts.tools;
+}
+
 export class CodegenBaseController {
   private aborted = false;
   // v15.8 (2026-05-31): doubt-driven eskalasyon — codegen (Faz 5/8) kritik,
@@ -230,9 +235,7 @@ export class CodegenBaseController {
 
     // PhaseSpec.allowed_tools enforcement — verildiyse SDK'ya yalnız izinli
     // tool tanımları gönderilir. Claude ek tool çağıramaz; geriye gönderilmez.
-    const tools = opts.allowed_tool_names
-      ? opts.tools.filter((t) => toolGranted(t.name, opts.allowed_tool_names!))
-      : opts.tools;
+    const tools = grantedTools(opts);
     log.info(opts.tag, "tools resolved", {
       requested: opts.tools.map((t) => t.name),
       allowed: opts.allowed_tool_names ?? null,

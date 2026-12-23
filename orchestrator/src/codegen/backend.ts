@@ -15,6 +15,7 @@
 import { runAs, writerRole } from "../agent-cost-context.js";
 import {
   CodegenBaseController,
+  grantedTools,
   type CodegenOutcome,
   type CodegenRunOpts,
 } from "../base/codegen-controller.js";
@@ -22,13 +23,13 @@ import { CliCodegenBackend, isClaudeAvailable } from "./cli-backend.js";
 import { FILE_TOOLS_RULE, HAND_KEPT_VALUE_RULE, mainAgentLanguageRule, OVER_ENGINEERING_CONTROL_RULE } from "../agent-language.js";
 import { isTurkishMode } from "../config.js";
 import { autoBackendPair } from "../cli-rate-limit.js";
-import { isApiAccountError } from "../claude-api.js";
+import { fixedRequestOf, isApiAccountError } from "../claude-api.js";
 import { backendForRole, codeWriterPhase, isAutoMode, cliMissingRemedy, resolvePhaseModel } from "../config.js";
 import { appendAudit } from "../audit.js";
 import { CODE_WRITER_EVENT } from "../escalation.js";
 import { emitChatMessage, emitError } from "../ipc.js";
 import { log } from "../logger.js";
-import { isLocalModel } from "../local-models.js";
+import { isLocalModel, type FixedRequest } from "../local-models.js";
 import { cloudIfLocalPassive } from "../local-models-passive.js";
 
 export interface CodegenBackend {
@@ -70,14 +71,18 @@ export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
   return runAs(pickCodegenBackend(opts), () => (opts.tag === "verify-feature" ? "yardımcı" : writerRole(opts.phaseId, opts.tag === "gate-autofix")));
 }
 
-function pickCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
+type RuledOpts = Pick<CodegenRunOpts, "config" | "phaseId" | "modelId" | "systemPrompt" | "tools" | "allowed_tool_names">;
+const canWrite = (o: RuledOpts): boolean => !o.allowed_tool_names || o.allowed_tool_names.some((t) => t === "Write" || t === "Edit");
+
+/** SAF: fazın modeli ve her kod ajanına eklenen kurallar. */
+function withAgentRules<O extends RuledOpts>(opts: O): O {
   // v15.11: main ajan yalnız İngilizce yazar (genel kural, CLI+SDK). Çevirmen hariç.
   // v15.14: Over Engineering Kontrolü açıksa gereksiz-mühendislik eleme talimatını da ekle.
   const overEng = opts.config?.features?.over_engineering_control === true;
   // Prompt 220: dosya yazabilen ajana (araç listesi verilmemiş ya da Write/Edit içeriyor) "proje dosyasını dosya araçlarıyla
   // yaz" kuralı. Yazma aracı olmayan araştırma ajanı (Faz 0 kök neden) kuralı almaz.
-  const writes = !opts.allowed_tool_names || opts.allowed_tool_names.some((t) => t === "Write" || t === "Edit");
-  opts = {
+  const writes = canWrite(opts);
+  return {
     ...opts,
     // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
     modelId: cloudIfLocalPassive(resolvePhaseModel(opts.config, codeWriterPhase(opts.phaseId), opts.modelId)),
@@ -87,6 +92,17 @@ function pickCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
       (overEng ? OVER_ENGINEERING_CONTROL_RULE : "") +
       (writes ? FILE_TOOLS_RULE + HAND_KEPT_VALUE_RULE : ""),
   };
+}
+
+/** Yerel modelde bir fazın ilk isteğinin sabit kısmı (önceden okuma). `run` ile aynı kurallardan ve araçlardan kurulur. */
+export function codegenFixedRequest(raw: RuledOpts & Pick<CodegenRunOpts, "effortOverride">): FixedRequest {
+  const opts = withAgentRules(raw);
+  return fixedRequestOf(opts.config, { system: opts.systemPrompt, model: opts.modelId, tools: grantedTools(opts), effortOverride: opts.effortOverride });
+}
+
+function pickCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
+  opts = withAgentRules(opts);
+  const writes = canWrite(opts);
   // 2026-12-23: kod yazan her modelin izi; denetçi bunların hepsinden farklı seçilir.
   if (writes && opts.state?.project_root) {
     void appendAudit(opts.state.project_root, { ts: Date.now(), phase: opts.phaseId, event: CODE_WRITER_EVENT, caller: "mygort-orchestrator", detail: `model=${opts.modelId}` })

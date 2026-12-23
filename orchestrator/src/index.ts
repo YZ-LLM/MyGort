@@ -48,7 +48,7 @@ import { listOllamaModels } from "./ollama.js";
 import { installSplash, splashState } from "./splash.js";
 import { getActiveLlamaUrl } from "./llama.js";
 import { isLocalModelCrash, listLlamaModelsWithCatalog, localCrashChatText, type LlamaCatalogResult } from "./local-runtime-manager.js";
-import { isLocalModel, isRemovedMagnitudeId, localModels, type LocalModelsConfig, type PhaseModels } from "./local-models.js";
+import { alreadyRead, isLocalModel, isLongFixed, isRemovedMagnitudeId, localModels, localModelsActive, readAhead, type LocalModelsConfig, type PhaseModels } from "./local-models.js";
 import { loadOrInit, save as saveState } from "./state.js";
 import { ensurePendingIterationDir, currentSpecPath, specRequiredMessage } from "./devs-paths.js";
 import { readSpecForGate, saveApprovedSpec, verifyApprovedSpec } from "./phase-artifacts.js";
@@ -397,7 +397,7 @@ import {
   type RiskFixPass,
   type RoutedRiskFix,
 } from "./risk-fix-routing.js";
-import { isUiTweakRun, Phase5Controller, uiTweakStaleOnEnter } from "./phase-5.js";
+import { isUiTweakRun, phase5FixedRequest, Phase5Controller, uiTweakStaleOnEnter } from "./phase-5.js";
 import {
   blankScreenGate,
   classifyUiImpact,
@@ -425,7 +425,8 @@ import {
   type PlanProposal,
 } from "./plan-mode.js";
 import { Phase7Controller } from "./phase-7.js";
-import { Phase8Controller, adversarialRedTestsSince, backendOutputTail, probeStrengthenFor } from "./phase-8.js";
+import { orchestratorFixedRequest } from "./orchestrator-agent/cli-orchestrator.js";
+import { phase8FixedRequest, Phase8Controller, adversarialRedTestsSince, backendOutputTail, probeStrengthenFor } from "./phase-8.js";
 import { stripAnsi } from "./strip-ansi.js";
 import { ADVERSARIAL_TEST_AXIS, Phase9Controller, riskFixScopeBoundary } from "./phase-9.js";
 import {
@@ -1161,6 +1162,7 @@ async function runController<T>(
   fn: () => Promise<T>,
   runningLabel?: string,
 ): Promise<T> {
+  yieldReadAhead();
   runtime.controller = controller;
   // YZLLM: "çalışırken ne yaptığını söylesin her zaman." Faz controller'ı çalıştığı SÜRECE
   // sticky banner (⏳ + ne yaptığı). try/finally ile zorunlu kapanış (takılı spinner yok).
@@ -3627,6 +3629,66 @@ async function maybeAskIntegrationRestart(path: string, integrate: boolean): Pro
   return true;
 }
 
+/** Süren önceden okuma; `first`: isteği ilk karşılayan talimat okunuyor. */
+interface ReadAheadRun {
+  ctrl: AbortController;
+  first: boolean;
+  stopping: boolean;
+}
+let _readAhead: ReadAheadRun | null = null;
+
+/**
+ * İş başlıyor: önceden okuma yol verir. İlk karşılayanın talimatı okunuyorsa kesilmez, çünkü gelen istek önce o talimatı isteyecek;
+ * kesmek okunanı boşa atardı. Ondan sonrakiler başlamaz.
+ */
+function yieldReadAhead(): void {
+  if (!_readAhead) return;
+  _readAhead.stopping = true;
+  if (!_readAhead.first) _readAhead.ctrl.abort();
+}
+
+const jobActive = (): boolean => _handlingUserMessage || _draining || _pipelineDepth > 0 || runtime.controller !== null;
+
+/**
+ * İş yokken yerel modelin üç uzun talimatını (ilk adım, Faz 5, Faz 8) bir kez okutur; llama-server okuduğunu diskte saklar.
+ * Metin ya da model değişince yeniden okutur. İş süresine girmez.
+ */
+async function readInstructionsAhead(config: MyGortConfig, state: State): Promise<void> {
+  if (_readAhead || jobActive() || !localModelsActive()) return;
+  const run: ReadAheadRun = { ctrl: new AbortController(), first: true, stopping: false };
+  _readAhead = run;
+  const steps = [
+    { name: "ilk adım", build: () => orchestratorFixedRequest(config) },
+    { name: "Faz 5", build: () => phase5FixedRequest(getSpec(5)!, state, config) },
+    { name: "Faz 8", build: () => phase8FixedRequest(getSpec(8)!, state, config) },
+  ];
+  const read: string[] = [];
+  try {
+    for (const [i, step] of steps.entries()) {
+      const req = await step.build();
+      if (!isLocalModel(req.modelId) || !isLongFixed(req) || alreadyRead(req)) continue;
+      if (run.stopping) break;
+      run.first = i === 0;
+      if (read.length === 0) {
+        emitChatMessage("system", "📖 Boştayken modelin uzun talimatlarını önceden okutuyorum (ilk adım, Faz 5, Faz 8). Bir kez yapılır, birkaç dakika sürer. Bu arada isteğini yazabilirsin.");
+      }
+      const t0 = Date.now();
+      const tokens = await readAhead(req, run.ctrl);
+      log.info("orchestrator", "talimat önceden okundu", { step: step.name, model: req.modelId, tokens, ms: Date.now() - t0 });
+      read.push(`${step.name} ${((Date.now() - t0) / 60_000).toFixed(1).replace(".", ",")} dk`);
+    }
+  } catch (err) {
+    if (run.ctrl.signal.aborted) log.info("orchestrator", "önceden okuma işe yol verdi", { read });
+    else {
+      log.warn("orchestrator", "talimat önceden okunamadı", err);
+      emitChatMessage("system", `⚠️ Uzun talimatlar önceden okunamadı; iş sırasında baştan okunacak. Neden: ${String(err).slice(0, 300)}`);
+    }
+  } finally {
+    _readAhead = null;
+    if (read.length > 0) emitChatMessage("system", `✓ Önceden okunan talimatlar: ${read.join(", ")}.${run.stopping ? " İş başladığı için kalanı durdu, sonraki proje açılışında okunur." : ""}`);
+  }
+}
+
 async function handleOpenProject(path: string, integrate = false): Promise<void> {
   // Prompt 70: kuyruk sürücüsü bir adım koşarken (iş başlatma, kapı listesi derleme, paralel küme) proje değiştirilmez —
   // o akış süreç genelindeki durumu (`runtime.state`, iş kimliği) okuyup yazmaya devam eder ve YENİ projenin niyetini
@@ -3646,6 +3708,7 @@ async function handleOpenProject(path: string, integrate = false): Promise<void>
   if (!_openStatusHandledInline) {
     await emitOpenStatusSummary().catch((e) => log.warn("orchestrator", "açılış durum özeti başarısız", { error: String(e) }));
   }
+  if (runtime.config && runtime.state) void readInstructionsAhead(runtime.config, runtime.state);
 }
 
 /**
@@ -5672,6 +5735,7 @@ async function handleUserMessage(text: string, opts?: { keepRunning?: boolean })
     }
     return;
   }
+  yieldReadAhead();
   _handlingUserMessage = true;
   try {
     await handleUserMessageInner(text);

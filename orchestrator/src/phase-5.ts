@@ -26,7 +26,7 @@ import {
 } from "./code-map.js";
 import { currentSpecPath, currentSpecRelPath } from "./devs-paths.js";
 import { verifyApprovedSpec } from "./phase-artifacts.js";
-import { createCodegenBackend, type CodegenBackend } from "./codegen/backend.js";
+import { codegenFixedRequest, createCodegenBackend, type CodegenBackend } from "./codegen/backend.js";
 import { cspFixHints, scanCspViolations, ensureCspMeta } from "./csp-compliance.js";
 import { runVisualDesignAgent } from "./visual-design-agent.js";
 import { runDesignFanout } from "./design-fanout.js";
@@ -82,6 +82,7 @@ import { filterAgentAuthored } from "./task-completion.js";
 import { inNonSourceDir } from "./file-classify.js";
 import { replaceActiveWatcher } from "./runtime-error-watcher.js";
 import { ensureViteRuntimeInjection, viteSourceEditAllowed } from "./vite-runtime-injector.js";
+import type { FixedRequest } from "./local-models.js";
 import { log } from "./logger.js";
 import { substitute } from "./template-engine.js";
 import { isWriteAllowedRel, TOOLS_CODEGEN, type ToolContext } from "./tool-handlers.js";
@@ -325,6 +326,23 @@ export function phase5GateStep(failed: boolean, gate: Phase5Gate, tried: Readonl
  * hangi fazın düştüğünü bilmediği için kural koşullu cümleyle her rötuşa eklenir (e2e testine dokunmayan rötuşta etkisiz).
  */
 const E2E_TWEAK_NOTE = `\n\nIf you write or edit an end-to-end test (mygort-e2e/), follow these data rules:\n${E2E_UNIQUE_DATA_RULES}`;
+
+/** Faz 5'in talimatı (şablon dolu). */
+async function phase5Instruction(spec: PhaseSpec, state: State, config: MyGortConfig): Promise<string> {
+  return substitute(await readFile(spec.prompt_template_path!, "utf-8"), {
+    PROJECT_ROOT: state.project_root,
+    // v15.7 (2026-05-25): Playwright kapalıysa şablon "install ETME" diyecek (PLAYWRIGHT_ENABLED=false).
+    PLAYWRIGHT_ENABLED: config.features.playwright_enabled === false ? "false" : "true",
+    SPEC_PATH: currentSpecRelPath(state),
+  });
+}
+
+/** Faz 5'in ilk isteğinin sabit kısmı (önceden okuma; rötuş değil, tam yazım). */
+export async function phase5FixedRequest(spec: PhaseSpec, state: State, config: MyGortConfig): Promise<FixedRequest> {
+  const me = escalatedModelEffort(state, config, "ui-codegen");
+  const systemPrompt = (await phase5Instruction(spec, state, config)) + CODE_MAP_REPORT_INSTRUCTION;
+  return codegenFixedRequest({ config, phaseId: 5, modelId: me.modelId, effortOverride: me.effort, systemPrompt, tools: TOOLS_CODEGEN as unknown as ToolDef[], allowed_tool_names: spec.allowed_tools });
+}
 
 export class Phase5Controller {
   public statePatch: Partial<State> = {};
@@ -601,16 +619,7 @@ export class Phase5Controller {
 
     let systemPrompt: string;
     try {
-      const tmpl = await readFile(this.spec.prompt_template_path!, "utf-8");
-      // v15.7 (2026-05-25): Feature flag inject — Playwright kapalıysa
-      // template "install ETME" diyecek (PLAYWRIGHT_ENABLED=false).
-      const playwrightEnabled =
-        this.config.features.playwright_enabled === false ? "false" : "true";
-      systemPrompt = substitute(tmpl, {
-        PROJECT_ROOT: this.state.project_root,
-        PLAYWRIGHT_ENABLED: playwrightEnabled,
-        SPEC_PATH: currentSpecRelPath(this.state),
-      });
+      systemPrompt = await phase5Instruction(this.spec, this.state, this.config);
     } catch (err) {
       log.error("phase-5", "template load failed", err);
       emitError("Şablon yüklenemedi", String(err));

@@ -25,10 +25,11 @@ import { effortBaseForModel, requireReceiverModelId, tierUltracodeForModel, type
 import { modelForTier, selectEffortForTask } from "../model-catalog.js";
 import { emitAgentEvent, emitChatMessage } from "../ipc.js";
 import { isLocalModelCrash } from "../local-runtime-manager.js";
-import { jobPart } from "../local-models.js";
+import { jobPart, splitJobParts, type FixedRequest } from "../local-models.js";
 import { log } from "../logger.js";
 import type { State } from "../types.js";
-import { buildOrchestratorSystemPrompt } from "./agent.js";
+import { buildOrchestratorSystemPrompt, ORCHESTRATOR_TAIL } from "./agent.js";
+import { fixedAgentPrompt } from "./context-builder.js";
 import { parseAgentDecision, type AgentDecision } from "./decision.js";
 
 /** Orkestratör araştırma araçları (auto-approve). Bash dahil — tam araştırma yetkisi. */
@@ -103,6 +104,12 @@ const STRICT_NUDGE = `
 ## UYARI: ÖNCEKİ ÇIKTIDA GEÇERLİ JSON KARAR BULUNAMADI
 Bu sefer SADECE tek bir \`\`\`json ... \`\`\` bloğu yaz (action + reason zorunlu); başka
 hiçbir metin yazma. Geçerli JSON olduğundan emin ol.`;
+
+/** İlk adımın isteğinin sabit kısmı (önceden okuma). */
+export async function orchestratorFixedRequest(config: MyGortConfig): Promise<FixedRequest> {
+  const system = splitJobParts((await fixedAgentPrompt()) + ORCHESTRATOR_TAIL + DECISION_OUTPUT_INSTRUCTION).fixed;
+  return { modelId: requireReceiverModelId(config.selected_models), system };
+}
 
 /**
  * Serbest metinden karar JSON'unu çıkar: "action" taşıyan son top-level nesne

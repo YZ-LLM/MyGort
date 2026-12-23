@@ -33,14 +33,14 @@ describe("işe göre değişen parçalar", () => {
   });
   it.each(["phase-05-ui.md", "phase-08-tdd.md"])("%s: iki projenin sabit talimatı aynı, yollar iş kısmında", (file) => {
     const tmpl = readFileSync(new URL(`../../assets/templates/${file}`, import.meta.url), "utf-8");
-    const render = (root: string): string =>
+    const render = (root: string, dev: string): string =>
       substitute(tmpl, {
         PROJECT_ROOT: root, SPEC_PATH: `${root}/spec.md`, PLAYWRIGHT_ENABLED: "true",
-        RULE_SUPPRESSION_BAN: "r", DEV_COMMAND: "d", NO_WALL_CLOCK_TEST_RULE: "n",
+        RULE_SUPPRESSION_BAN: "r", DEV_COMMAND: dev, NO_WALL_CLOCK_TEST_RULE: "n",
       });
-    const [a, b] = [splitJobParts(render("/a")), splitJobParts(render("/b"))];
+    const [a, b] = [splitJobParts(render("/a", "npm run dev")), splitJobParts(render("/b", "Procfile"))];
     expect(a.fixed).toBe(b.fixed);
     expect(a.job).toContain("/a/spec.md");
-    expect(stripJobMarks(render("/a"))).not.toContain("mygort:job");
+    expect(stripJobMarks(render("/a", "d"))).not.toContain("mygort:job");
   });
 });

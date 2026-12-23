@@ -41,7 +41,7 @@ import {
 } from "./test-validity.js";
 import { adversarialTimingDetail, attemptedRemovals, runAdversarialTester, type AdversarialResult } from "./adversarial-test.js";
 import { gateFixReproExemptPhase, trialSkipsPhase9 } from "./resume-decision.js";
-import { createCodegenBackend, type CodegenBackend } from "./codegen/backend.js";
+import { codegenFixedRequest, createCodegenBackend, type CodegenBackend } from "./codegen/backend.js";
 import { isClaudeAvailable } from "./codegen/cli-backend.js";
 import { backendForRole, type MyGortConfig, cliMissingRemedy } from "./config.js";
 import {
@@ -90,6 +90,7 @@ import {
 } from "./behavior-baseline.js";
 import { escalatedModelEffort, PHASE8_WRITER_EVENT } from "./escalation.js";
 import { modelChoiceLineIfChanged } from "./model-catalog.js";
+import type { FixedRequest } from "./local-models.js";
 import { log } from "./logger.js";
 import { substitute } from "./template-engine.js";
 import type { ToolDef } from "./claude-api.js";
@@ -2437,6 +2438,34 @@ export function sliceEndDetail(p: {
   return `slice=${p.index}/${p.total} plan=${p.planKey} acs=${p.acs.join(",")} ${lines} tries=${p.tries} status=${p.status} ms=${p.ms}`;
 }
 
+/** Faz 8'in talimatı (şablon dolu). */
+async function phase8Instruction(spec: PhaseSpec, state: State): Promise<string> {
+  const tmpl = await readFile(spec.prompt_template_path!, "utf-8");
+  const knownStack = state.stack ?? detectStack(state.project_root);
+  // Prompt 100: stack bilinmiyor ama istenen dil biliniyorsa o dilin varsayılan stack'inin sözleşmesi (yoksa bugünkü
+  // iki sözleşmeli metin).
+  const stackId = devCommandStack(String(knownStack), state.requested_language);
+  const profile = await loadProfile(stackId as StackId).catch(() => null);
+  return substitute(tmpl, {
+      PROJECT_ROOT: state.project_root,
+      SPEC_PATH: currentSpecRelPath(state),
+      // Prompt 238: susturma yasağı tek kaynaktan (düşman testi ajanı aynı metni alır).
+      RULE_SUPPRESSION_BAN,
+      DEV_COMMAND: templateDevCommand(
+        String(stackId),
+        profile ? (resolveCommand(profile, "dev") ?? resolveCommand(profile, "run")) : null,
+      ),
+      NO_WALL_CLOCK_TEST_RULE,
+    });
+}
+
+/** Faz 8'in ilk isteğinin sabit kısmı (önceden okuma). */
+export async function phase8FixedRequest(spec: PhaseSpec, state: State, config: MyGortConfig): Promise<FixedRequest> {
+  const me = escalatedModelEffort(state, config, "tdd-codegen");
+  const systemPrompt = (await phase8Instruction(spec, state)) + CODE_MAP_REPORT_INSTRUCTION;
+  return codegenFixedRequest({ config, phaseId: 8, modelId: me.modelId, effortOverride: me.effort, systemPrompt, tools: TOOLS_CODEGEN as unknown as ToolDef[], allowed_tool_names: spec.allowed_tools });
+}
+
 export class Phase8Controller {
   public statePatch: Partial<State> = {};
   private base: CodegenBackend | null = null;
@@ -3430,25 +3459,7 @@ export class Phase8Controller {
   ): Promise<"complete" | "fail"> {
     let systemPrompt: string;
     try {
-      const tmpl = await readFile(this.spec.prompt_template_path!, "utf-8");
-      const knownStack = this.state.stack ?? detectStack(this.state.project_root);
-      // Prompt 100: stack bilinmiyor ama istenen dil biliniyorsa o dilin varsayılan stack'inin sözleşmesi (yoksa bugünkü
-      // iki sözleşmeli metin).
-      const stackId = devCommandStack(String(knownStack), this.state.requested_language);
-      const profile = await loadProfile(stackId as StackId).catch(() => null);
-      const render = (): string =>
-        substitute(tmpl, {
-          PROJECT_ROOT: this.state.project_root,
-          SPEC_PATH: currentSpecRelPath(this.state),
-          // Prompt 238: susturma yasağı tek kaynaktan (düşman testi ajanı aynı metni alır).
-          RULE_SUPPRESSION_BAN,
-          DEV_COMMAND: templateDevCommand(
-            String(stackId),
-            profile ? (resolveCommand(profile, "dev") ?? resolveCommand(profile, "run")) : null,
-          ),
-          NO_WALL_CLOCK_TEST_RULE,
-        });
-      systemPrompt = render();
+      systemPrompt = await phase8Instruction(this.spec, this.state);
     } catch (err) {
       log.error("phase-8", "template load failed", err);
       emitError("Şablon yüklenemedi", String(err));

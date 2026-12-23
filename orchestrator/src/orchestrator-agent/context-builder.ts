@@ -515,6 +515,34 @@ export function renderActiveAskqSection(askq: ActiveAskqSnapshot | null): string
   return lines.join("\n");
 }
 
+/** Orkestratör talimatının işten işe değişmeyen başı (kullanıcının yönergeleri ve genel dersler değişince değişir). */
+export async function fixedAgentPrompt(): Promise<string> {
+  const [staticPart, directives, commGuide, globalLessons] = await Promise.all([
+    loadStaticSystemPrompt(),
+    // YZLLM 2026-06-26 (req 4): kullanıcının orkestra panelinden benimsettiği KALICI YÖNERGELER (~/.mygort/directives.md).
+    readUserDirectives().catch(() => ""),
+    // YZLLM 2026-06-27: kullanıcının iletişim rehberi (müfettiş.md) — orkestratör kullanıcıyla KONUŞAN ajan,
+    // bu ilkelere TAM uyar (sade Türkçe, varsayım tuzağı, görünür filtre, anti-sycophancy, tek soru/tur...).
+    loadCommunicationGuide(),
+    // SIZDIRMASIZ ÖĞRENME DÖNGÜSÜ (YZLLM 2026-07-16): başka projelerden damıtılmış GENEL dersler —
+    // proje verisi içermez (leakGate garantisi); ders=iddia, orkestratör uygularken yine doğrular.
+    readGlobalLessons().catch(() => []),
+  ]);
+  // Kalıcı yönergeler BELİRGİN olmalı (kullanıcının çapası) → staticPart'ın hemen ardında, her işte uyulur.
+  const directivesSection = directives.trim()
+    ? `\n\n---\n\n## KULLANICI KALICI YÖNERGELERİ (kullanıcının benimsettiği çapalar — her işte UY)\n${directives.trim()}`
+    : "";
+  // İletişim rehberi BELİRGİN olmalı → staticPart'ın hemen ardından (en-statik içerik; kullanıcıyla her konuşmada uy).
+  const commGuideSection = commGuide.trim()
+    ? `\n\n---\n\n## KULLANICI İLETİŞİM REHBERİ (müfettiş.md — kullanıcıyla konuşurken bu ilkelere UY)\n${commGuide.trim()}`
+    : "";
+  // Genel dersler İDDİA niteliğindedir (uygula ama kanıtla doğrula) — proje verisi içermez (leakGate).
+  const globalLessonsSection = globalLessons.length > 0
+    ? `\n\n---\n\n## GENEL DERSLER (başka projelerden sızdırmasız damıtılmış ilkeler — öneri, hakikat değil; uygularken kanıtla doğrula)\n${formatGlobalLessonsTR(globalLessons)}`
+    : "";
+  return `${staticPart}${commGuideSection}${directivesSection}${globalLessonsSection}`;
+}
+
 /**
  * Komple agent system prompt — static asset + dinamik context section.
  *
@@ -529,10 +557,10 @@ export async function buildAgentSystemPrompt(
   userMessage?: string,
   opts?: { hideActiveAskq?: boolean },
 ): Promise<string> {
-  const staticPart = await loadStaticSystemPrompt();
   // Doğru-karar/recall: userMessage varsa relevance-tabanlı geri-çağırmayı da paralel
   // çek (ekstra gecikme gizlenir). Boş/triviyal → "" (bölüm eklenmez). Fail-safe.
-  const [ctx, conv, relevantRecall, facts, directives, commGuide, globalLessons] = await Promise.all([
+  const [fixedPart, ctx, conv, relevantRecall, facts] = await Promise.all([
+    fixedAgentPrompt(),
     buildAgentContext(state),
     buildConversationContext(config, state),
     userMessage
@@ -544,30 +572,10 @@ export async function buildAgentSystemPrompt(
       log.error("context-builder", "proje-gerçekleri (dil/framework/paket) kurulamadı — bağlam EKSİK", { error: String(e) });
       return null;
     }),
-    // YZLLM 2026-06-26 (req 4): kullanıcının orkestra panelinden benimsettiği KALICI YÖNERGELER (~/.mygort/directives.md).
-    readUserDirectives().catch(() => ""),
-    // YZLLM 2026-06-27: kullanıcının iletişim rehberi (müfettiş.md) — orkestratör kullanıcıyla KONUŞAN ajan,
-    // bu ilkelere TAM uyar (sade Türkçe, varsayım tuzağı, görünür filtre, anti-sycophancy, tek soru/tur...).
-    loadCommunicationGuide(),
-    // SIZDIRMASIZ ÖĞRENME DÖNGÜSÜ (YZLLM 2026-07-16): başka projelerden damıtılmış GENEL dersler —
-    // proje verisi içermez (leakGate garantisi); ders=iddia, orkestratör uygularken yine doğrular.
-    readGlobalLessons().catch(() => []),
   ]);
   // Override verildiyse (otonom-cevap) cevaplanmakta olan askq'yi göster; yoksa askqStack tepesi (eski davranış).
   const askqSection = opts?.hideActiveAskq ? "" : renderActiveAskqSection(getActiveAskq());
   const convSection = renderConversationSection(conv);
   const factsSection = facts?.summary ? `\n\n### Proje gerçekleri\n${facts.summary}` : "";
-  // Kalıcı yönergeler BELİRGİN olmalı (kullanıcının çapası) → staticPart'ın hemen ardında, her işte uyulur.
-  const directivesSection = directives.trim()
-    ? `\n\n---\n\n## KULLANICI KALICI YÖNERGELERİ (kullanıcının benimsettiği çapalar — her işte UY)\n${directives.trim()}`
-    : "";
-  // İletişim rehberi BELİRGİN olmalı → staticPart'ın hemen ardından (en-statik içerik; kullanıcıyla her konuşmada uy).
-  const commGuideSection = commGuide.trim()
-    ? `\n\n---\n\n## KULLANICI İLETİŞİM REHBERİ (müfettiş.md — kullanıcıyla konuşurken bu ilkelere UY)\n${commGuide.trim()}`
-    : "";
-  // Genel dersler İDDİA niteliğindedir (uygula ama kanıtla doğrula) — proje verisi içermez (leakGate).
-  const globalLessonsSection = globalLessons.length > 0
-    ? `\n\n---\n\n## GENEL DERSLER (başka projelerden sızdırmasız damıtılmış ilkeler — öneri, hakikat değil; uygularken kanıtla doğrula)\n${formatGlobalLessonsTR(globalLessons)}`
-    : "";
-  return `${staticPart}${commGuideSection}${directivesSection}${globalLessonsSection}${jobPart(`\n${renderContextSection(ctx)}${factsSection}${convSection}${relevantRecall}${askqSection}`)}`;
+  return `${fixedPart}${jobPart(`\n${renderContextSection(ctx)}${factsSection}${convSection}${relevantRecall}${askqSection}`)}`;
 }

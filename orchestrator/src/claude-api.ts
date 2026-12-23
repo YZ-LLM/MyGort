@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
-import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient, noteGpuRetry, splitJobParts, stripJobMarks, withJobParts } from "./local-models.js";
+import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient, noteGpuRetry, noticeFixedRead, type FixedRequest, splitJobParts, stripJobMarks, withJobParts } from "./local-models.js";
 import { isGpuTimeout } from "./local-runtime-manager.js";
 import { answeredModel, trackModelCall } from "./agent-cost-context.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
@@ -504,6 +504,53 @@ export function thinkingConfigFor(
   return { max_tokens: baseMaxTokens, dropTemperature: false };
 }
 
+/** SAF: isteğin başı (sistem blokları, araçlar). Gerçek çağrı ve önceden okuma aynı metni buradan alır. */
+function requestHead(config: MyGortConfig, opts: RunTurnOptions, effort: string | undefined): { system: Array<Anthropic.TextBlockParam>; tools: Anthropic.Tool[] | undefined } {
+  // Prompt caching: caller string verirse otomatik tek text block'a sarıp
+  // cache_control:ephemeral ekle. Sonraki turn'lerde aynı system → cache hit.
+  // Bu hesaplamalar attempt'lere bağımlı değil, dış scope'ta bir kez.
+  const systemParam: Array<Anthropic.TextBlockParam> = typeof opts.system === "string"
+    ? [
+        {
+          type: "text" as const,
+          text: opts.system,
+          cache_control: buildCacheControl(config.claude_code_flags),
+        },
+      ]
+    : opts.system;
+
+  // Tools cache_control: Anthropic kuralı — son tool'a cache_control koyunca
+  // tüm tools listesi tek block olarak cache'lenir. Tools listesi faz boyunca
+  // sabit olduğu için cache invalidate olmaz; system'le birlikte refresh.
+  const toolsParam: Anthropic.Tool[] | undefined = opts.tools && opts.tools.length > 0
+    ? (opts.tools.map((t, i) =>
+        i === opts.tools!.length - 1
+          ? { ...t, cache_control: buildCacheControl(config.claude_code_flags) }
+          : t,
+      ) as unknown as Anthropic.Tool[])
+    : undefined;
+
+  const system: Array<Anthropic.TextBlockParam> =
+    effort === "ultracode"
+      ? [
+          ...systemParam,
+          {
+            type: "text" as const,
+            text:
+              "Ultracode mode is ON: reason deeply and exhaustively before acting. " +
+              "Prefer thoroughness, correctness, and full edge-case coverage over speed.",
+          },
+        ]
+      : systemParam;
+  return { system, tools: toolsParam };
+}
+
+/** Bir ajan döngüsünün ilk çağrısındaki sabit kısım: önceden okuma ve bildirim bunu kullanır. */
+export function fixedRequestOf(config: MyGortConfig, opts: Omit<RunTurnOptions, "messages">): FixedRequest {
+  const local = placeJobParts({ ...opts, messages: [{ role: "user", content: "." }] }, true);
+  return { modelId: opts.model, ...requestHead(config, local, opts.effortOverride ?? effortBaseForModel(config, opts.model)) };
+}
+
 /**
  * Tek bir API turunu stream eder. Tool_use yayılırsa caller tool_result
  * yazıp aynı conversation history ile tekrar çağırarak multi-turn devam eder.
@@ -535,30 +582,6 @@ async function runTurnOnce(
 
   const startTs = Date.now();
 
-  // Prompt caching: caller string verirse otomatik tek text block'a sarıp
-  // cache_control:ephemeral ekle. Sonraki turn'lerde aynı system → cache hit.
-  // Bu hesaplamalar attempt'lere bağımlı değil, dış scope'ta bir kez.
-  const systemParam: Array<Anthropic.TextBlockParam> = typeof opts.system === "string"
-    ? [
-        {
-          type: "text" as const,
-          text: opts.system,
-          cache_control: buildCacheControl(config.claude_code_flags),
-        },
-      ]
-    : opts.system;
-
-  // Tools cache_control: Anthropic kuralı — son tool'a cache_control koyunca
-  // tüm tools listesi tek block olarak cache'lenir. Tools listesi faz boyunca
-  // sabit olduğu için cache invalidate olmaz; system'le birlikte refresh.
-  const toolsParam: Anthropic.Tool[] | undefined = opts.tools && opts.tools.length > 0
-    ? (opts.tools.map((t, i) =>
-        i === opts.tools!.length - 1
-          ? { ...t, cache_control: buildCacheControl(config.claude_code_flags) }
-          : t,
-      ) as unknown as Anthropic.Tool[])
-    : undefined;
-
   // Effort/thinking (F3): Opus 4.7+ → adaptive thinking + output_config.effort (eski
   // budget_tokens yolu Opus 4.8'de 400 verir); eski modeller → legacy budget yolu. Forced
   // tool_choice (any/tool) → thinking YOK (mevcut davranış). ultracode → effort:"max" + reminder.
@@ -572,18 +595,7 @@ async function runTurnOnce(
     isLocalModel(opts.model) ? localTurnMaxTokens(opts.max_tokens ?? 4096) : (opts.max_tokens ?? 4096),
     modelSupportsAdaptive(opts.model),
   );
-  const systemEffective: Array<Anthropic.TextBlockParam> =
-    effort === "ultracode"
-      ? [
-          ...systemParam,
-          {
-            type: "text" as const,
-            text:
-              "Ultracode mode is ON: reason deeply and exhaustively before acting. " +
-              "Prefer thoroughness, correctness, and full edge-case coverage over speed.",
-          },
-        ]
-      : systemParam;
+  const { system: systemEffective, tools: toolsParam } = requestHead(config, opts, effort);
 
   // Prompt 196: girdi ve düşünceler iz kaydına (agent-trace.modelCallLog; CLI ile aynı kayıt). Sistem istemi konuşmanın
   // ilk turunda yazılır (sonraki turlar aynısını yeniden gönderir); kullanıcı iletisi son iletinin metnidir (araç sonucu
@@ -805,13 +817,15 @@ export async function runTurn(
 ): Promise<TurnResult> {
   // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
   if (opts.model !== cloudIfLocalPassive(opts.model)) opts = { ...opts, model: cloudIfLocalPassive(opts.model) };
+  const first = opts.messages.length === 1 && isLocalModel(opts.model) ? fixedRequestOf(config, opts) : null;
   opts = placeJobParts(opts, isLocalModel(opts.model));
   if (isLocalModel(opts.model)) {
     let opened = false;
+    const once = () => runTurnOnce(config, apiKey, opts, onEvent);
     return localModels
       .withModel(opts.model, config.local_models, () => {
         opened = true;
-        return runTurnOnce(config, apiKey, opts, onEvent);
+        return first ? noticeFixedRead(first, once, (r) => r.usage.input_tokens) : once();
       })
       .catch((error: unknown) => {
         if (!opened) trackModelCall(opts.model)({ ok: false, error }); // model hiç açılmadı: nedeni kayıtta kalsın

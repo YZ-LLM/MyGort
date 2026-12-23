@@ -6,9 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { extractKindBlock } from "./cli-json.js";
-import { isLlamaModel } from "./llama.js";
-import { isLocalModel, localInputBudgetTokens, LOCAL_OUTPUT_RESERVE_TOKENS } from "./local-models.js";
-import { LLAMA_MAX_CTX } from "./local-runtime-manager.js";
+import { isLocalModel, localInputBudgetTokens } from "./local-models.js";
 import type { DebateFinding } from "./phase-9-debate-review.js";
 
 export interface CodePiece {
@@ -176,10 +174,9 @@ export function codeForFinding(f: DebateFinding, files: ReadonlyArray<{ path: st
 /** Bir çağrının süre sınırı: uzun düşünen yerel model yarıda kesilmesin. */
 export const ASK_TIMEOUT_MS = 20 * 60_000;
 
-/** Yerel modelin istem payı (token): llama-server bağlamı ayardakinden kısa olabilir (en çok `LLAMA_MAX_CTX`). */
+/** Aynı kodu okuyacak yerel modellerden bağlamı en kısa olanın istem payı (token). */
 function inputTokensOf(models: readonly string[]): number {
-  const capped = models.some((m) => isLlamaModel(m)) ? LLAMA_MAX_CTX - LOCAL_OUTPUT_RESERVE_TOKENS : Infinity;
-  return Math.min(localInputBudgetTokens(), capped);
+  return Math.min(...models.filter((m) => isLocalModel(m)).map((m) => localInputBudgetTokens(m)));
 }
 
 /** İsteme konacak kodun karakter sınırı: yerel modelde bağlamdan sabit metin düşülür (kalanı bölme çözer), bulutta 120 bin. */

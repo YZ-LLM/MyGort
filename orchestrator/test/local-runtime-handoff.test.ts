@@ -11,6 +11,7 @@ import {
   clearGgufCatalogCache,
   findGguf,
   listLlamaModelsWithCatalog,
+  llamaContextTokens,
   llamaLaunchPlan,
   GGUF_LIST_SCRIPT,
   parseGgufListing,
@@ -20,6 +21,7 @@ import {
   thinkingFlag,
   type CommandRunner,
 } from "../src/local-runtime-manager.js";
+import { localInputBudgetTokens, setActiveLocalModelsConfig } from "../src/local-models.js";
 import type { FetchLike } from "../src/ollama.js";
 
 const LLAMA = "http://192.168.1.172:8080";
@@ -35,7 +37,7 @@ const LISTING = [
 ].join("\n");
 
 interface Sim {
-  llama: { state: "down" | "loading" | "ready"; models: string[]; alias?: string };
+  llama: { state: "down" | "loading" | "ready"; models: string[]; alias?: string; ctx?: number };
   ollama: string[];
   ssh: Array<{ target: string | null; script: string }>;
   http: string[];
@@ -60,6 +62,7 @@ function fakeFetch(sim: Sim): FetchLike {
         return sim.llama.state === "ready" ? json({ status: "ok" }) : json({ error: { message: "Loading model" } }, 503);
       }
       if (sim.llama.state === "loading") return json({ error: "Loading model" }, 503);
+      if (url.endsWith("/props")) return sim.llama.ctx ? json({ default_generation_settings: { n_ctx: sim.llama.ctx } }) : json({}, 404);
       return json({ data: sim.llama.models.map((id) => ({ id })) });
     }
     if (url.endsWith("/api/ps")) return json({ models: sim.ollama.map((name) => ({ name })) });
@@ -159,10 +162,23 @@ describe("GGUF kataloğu", () => {
   });
 
   it("boyuta göre başlatma planı", () => {
-    expect(llamaLaunchPlan(16 * GIB, 32768)).toEqual({ binary: "vk", ctx: 16384 });
-    expect(llamaLaunchPlan(30 * GIB, 32768)).toEqual({ binary: "vk", ctx: 16384 });
+    expect(llamaLaunchPlan(16 * GIB, 32768)).toEqual({ binary: "vk", ctx: 32768 });
+    expect(llamaLaunchPlan(30 * GIB, 32768)).toEqual({ binary: "vk", ctx: 32768 });
     expect(llamaLaunchPlan(30 * GIB, 4096)).toEqual({ binary: "vk", ctx: 4096 });
     expect(llamaLaunchPlan(35 * GIB, 32768)).toEqual({ binary: "cpu", ctx: 16384 });
+  });
+
+  it("istem bütçesi sunucunun o modele açtığı bağlamdan hesaplanır, tek bir ortak sayıdan değil", async () => {
+    expect(llamaContextTokens("llama:gemma4-26b", 32768)).toBe(16384); // liste okunmadı, boyut bilinmiyor
+    await listLlamaModelsWithCatalog(LLAMA, deps(simOf()));
+    expect(llamaContextTokens("llama:gemma4-26b", 32768)).toBe(32768);
+    expect(llamaContextTokens("llama:qwen3-coder-next", 32768)).toBe(16384);
+    expect(llamaContextTokens("llama:gemma4-26b", 8192)).toBe(8192);
+    setActiveLocalModelsConfig({ n_ctx: 32768 });
+    expect(localInputBudgetTokens("llama:qwen4-35b-a3b")).toBe(32768 - 8192); // Faz 5'in ilk isteği (17-18 bin) sığar
+    expect(localInputBudgetTokens("llama:qwen3-coder-next")).toBe(16384 - 8192);
+    expect(localInputBudgetTokens("ollama:qwen")).toBe(32768 - 8192);
+    setActiveLocalModelsConfig(null);
   });
 
   it("sunucu kapalıyken diskteki modeller listelenir", async () => {
@@ -213,7 +229,7 @@ describe("çalıştırıcı geçişi", () => {
     const s = starts(sim)[0]!.script;
     expect(s).toContain("gemma4-26b/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf");
     expect(s).toContain("--alias 'gemma4-26b'");
-    expect(s).toContain("-c 16384");
+    expect(s).toContain("-c 32768");
     expect(s).toContain("GGML_OP_OFFLOAD_MIN_BATCH=256 nohup");
     expect(s).toContain("-ngl 0 -t 6 -ub 2048 -lm mmap -lzm on --reasoning off");
     expect(s).not.toContain("-dev none");
@@ -260,7 +276,7 @@ describe("çalıştırıcı geçişi", () => {
     expect(s).toContain("00001-of-00002.gguf");
     expect(s).toContain("-ngl 0");
     expect(s).not.toContain("--reasoning");
-    expect(s).toContain("-c 16384");
+    expect(s).toContain("-c 32768");
     expect(s).not.toContain("-dev none");
   });
 
@@ -281,6 +297,16 @@ describe("çalıştırıcı geçişi", () => {
     await prepareLocalRuntime("llama:gemma4-26b", deps(sim));
     expect(starts(sim)).toEqual([]);
     expect(stops(sim)).toEqual([]);
+  });
+
+  it("aynı model kısa bağlamla açık kalmış: bir kez yeniden açılır, sonra dokunulmaz", async () => {
+    const sim = simOf({ llama: { state: "ready", models: ["xing4"], ctx: 16384 } });
+    await prepareLocalRuntime("llama:xing4", deps(sim));
+    expect(stops(sim)).toHaveLength(1);
+    expect(starts(sim)[0]!.script).toContain("-c 32768");
+    sim.llama.ctx = 20000; // sunucu istenenden az bildirse de bu sürecin açtığı sunucu döngüye girmez
+    await prepareLocalRuntime("llama:xing4", deps(sim));
+    expect(starts(sim)).toHaveLength(1);
   });
 
   it("llama → llama farklı model: eski durur, yeni başlar", async () => {

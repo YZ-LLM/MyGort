@@ -32,7 +32,10 @@ export const LLAMA_THREADS = 6;
 export const LLAMA_UBATCH = 2048;
 /** Bu boydan büyük okuma yığını, ağırlıklar işlemcideyken de Vulkan'da hesaplanır. */
 export const LLAMA_OFFLOAD_MIN_BATCH = 256;
-export const LLAMA_MAX_CTX = 16384;
+/** Belleğe sığan modelin en uzun bağlamı: Faz 5'in ilk isteği 17-18 bin token, 16384'e sığmıyordu (todo denemesi, 2026-12-21). */
+export const LLAMA_MAX_CTX = 32768;
+/** Belleğe sığmayan (yalnız işlemci) modelin en uzun bağlamı: Concise Mistral 95B bununla ölçüldü. */
+export const LLAMA_CPU_MAX_CTX = 16384;
 export const LLAMA_START_TIMEOUT_MS = 180_000;
 export const LLAMA_LOG_PATH = "/tmp/mygort-llama-server.log";
 /** Okunan istemlerin diskte saklandığı klasör: model değişip geri gelince aynı metin baştan okunmaz. Dolunca en eskisi silinir.
@@ -151,15 +154,27 @@ export interface LlamaLaunchPlan {
 
 /**
  * SAF: model boyutuna ve ayardaki bağlama göre llama-server başlatma seçimi.
- * Ağırlıklar her zaman işlemcide (-ngl 0). ≤32 GiB: Vulkan derlemesi, istem okuma ekran kartında; >32 GiB: yalnız işlemci. Bağlam ikisinde de ≤16384
- * (Concise Mistral 95B linux-ev'de bu bağlamla ölçüldü, 2026-12-22; 8192'de çıktı payı düşünce isteme yer kalmıyordu).
+ * Ağırlıklar her zaman işlemcide (-ngl 0). ≤32 GiB: Vulkan derlemesi, istem okuma ekran kartında; >32 GiB: yalnız işlemci. Bağlam ayardaki kadar,
+ * en çok `LLAMA_MAX_CTX`; yalnız işlemcide en çok `LLAMA_CPU_MAX_CTX` (8192'de çıktı payı düşünce isteme yer kalmıyordu).
  * Değerler linux-ev (paylaşımlı bellekli Iris Xe) ölçümüdür: katmanları ekran kartına koymak yazmayı yarıya indirdi (Qwen4 15 → 8,
  * Fable 15 → 8,8 token/sn). Kendi belleği olan güçlü bir ekran kartında bu ayar yavaş kalır.
  */
 export function llamaLaunchPlan(sizeBytes: number, nCtx: unknown): LlamaLaunchPlan {
-  const want = typeof nCtx === "number" && nCtx > 0 ? nCtx : LLAMA_MAX_CTX;
-  if (sizeBytes > LLAMA_CPU_MIN_BYTES) return { binary: "cpu", ctx: Math.min(want, LLAMA_MAX_CTX) };
-  return { binary: "vk", ctx: Math.min(want, LLAMA_MAX_CTX) };
+  const cpu = sizeBytes > LLAMA_CPU_MIN_BYTES;
+  const max = cpu ? LLAMA_CPU_MAX_CTX : LLAMA_MAX_CTX;
+  return { binary: cpu ? "cpu" : "vk", ctx: typeof nCtx === "number" && nCtx > 0 ? Math.min(nCtx, max) : max };
+}
+
+/**
+ * `llama:` modelinin sunucuda açıldığı bağlam (token): başlatma planıyla aynı hesap, ayrı tutulan bir sayı yok. Model listesi henüz
+ * okunmadıysa boyut bilinmez, kısa sınır sayılır (istem sığmamaktansa fazla kırpılır).
+ */
+export function llamaContextTokens(modelId: string, nCtx: unknown): number {
+  for (const { entries } of catalogCache.values()) {
+    const e = findGguf(entries, llamaModelName(modelId));
+    if (e) return llamaLaunchPlan(e.size, nCtx).ctx;
+  }
+  return llamaLaunchPlan(Infinity, nCtx).ctx;
 }
 
 /** SAF: kabuk için tek tırnaklı güvenli metin. */
@@ -359,6 +374,18 @@ async function llamaState(c: Ctx): Promise<LlamaState> {
   }
 }
 
+/** Çalışan sunucunun bir isteğe ayırdığı bağlam; okunamazsa null. */
+async function servedContext(c: Ctx): Promise<number | null> {
+  try {
+    const res = await c.f(c.llamaUrl + "/props", { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    const n = ((await res.json()) as { default_generation_settings?: { n_ctx?: unknown } }).default_generation_settings?.n_ctx;
+    return typeof n === "number" && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 async function healthOk(c: Ctx): Promise<"ok" | "loading" | "down"> {
   try {
     const res = await c.f(c.llamaUrl + "/health", { signal: AbortSignal.timeout(3000) });
@@ -454,12 +481,21 @@ async function catalogFor(c: Ctx): Promise<GgufEntry[]> {
   return discoverGgufCatalog({ run: c.run, llamaUrl: c.llamaUrl, fetchImpl: c.f, now: c.now });
 }
 
+/** Bu sürecin en son açtığı llama.cpp modeli: bağlamı zaten plandaki kadar istendi, her çağrıda yeniden sorulmaz. */
+let startedHere: string | null = null;
+
 async function prepareLlama(c: Ctx, modelId: string): Promise<void> {
   const wanted = llamaModelName(modelId);
   const st = await llamaState(c);
   // Katalog önbellekten: çalışan sunucunun adı (--alias ya da yol) istenen adla klasör üzerinden eşleşebilir.
   const entry = findGguf(await catalogFor(c), wanted);
-  if (st.kind === "ready" && servesName(st.models, wanted, entry)) return;
+  const plan = entry ? llamaLaunchPlan(entry.size, c.nCtx) : null;
+  if (st.kind === "ready" && servesName(st.models, wanted, entry)) {
+    // MyGort'ün önceki sürümünden ya da elle kısa bağlamla açılmış sunucu: istem sığmazdı, yeniden açılır. Bu sürecin açtığına bakılmaz.
+    const served = plan && startedHere !== entry?.id ? await servedContext(c) : null;
+    if (!plan || served === null || served >= plan.ctx) return;
+    log.info("local-runtime", "llama-server kısa bağlamla açık, yeniden başlatılıyor", { model: wanted, served, want: plan.ctx });
+  }
   if (st.kind === "loading") {
     // Yükleniyor: bizim başlattığımız ya da kullanıcının başlattığı sunucu. Hazır olunca adı denetlenir.
     await waitLlamaReady(c, entry ?? { id: wanted, path: "", size: 0, folder: "", stem: wanted });
@@ -468,12 +504,12 @@ async function prepareLlama(c: Ctx, modelId: string): Promise<void> {
   }
   await unloadOllama(c, null, 8000);
   if (st.kind !== "down" || (await llamaProcessRunning(c))) await stopLlama(c);
-  if (!entry) throw new Error("llama.cpp modeli " + wanted + " için ~/models altında GGUF bulunamadı");
-  const plan = llamaLaunchPlan(entry.size, c.nCtx);
+  if (!entry || !plan) throw new Error("llama.cpp modeli " + wanted + " için ~/models altında GGUF bulunamadı");
   const out = await remote(c, llamaStartScript(entry, plan, llamaPort(c.llamaUrl)));
   log.info("local-runtime", "llama-server starting", { model: entry.id, path: entry.path, plan, out: out.trim() });
   await c.sleep(1000);
   await waitLlamaReady(c, entry);
+  startedHere = entry.id;
   log.info("local-runtime", "llama-server ready", { model: entry.id });
 }
 

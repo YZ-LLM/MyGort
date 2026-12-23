@@ -27,7 +27,7 @@ import {
 } from "./ollama.js";
 import { defaultSplashOps, isBelowMinQuantBits, isSplashModel, splashModelName, type SplashOps } from "./splash.js";
 import { getActiveLlamaUrl, isLlamaModel, llamaModelName } from "./llama.js";
-import { prepareLocalRuntime } from "./local-runtime-manager.js";
+import { llamaContextTokens, prepareLocalRuntime } from "./local-runtime-manager.js";
 
 export const LOCAL_DEFAULT_N_CTX = 16384;
 export const LOCAL_VALID_N_CTX = [8192, 16384, 32768, 65536, "auto"] as const;
@@ -452,9 +452,10 @@ export function fitLocalContext<M extends { role: string; content: unknown }>(
   return out;
 }
 
-/** Yerel modelin istem bütçesi (token): etkin bağlam penceresi eksi cevap payı. */
-export function localInputBudgetTokens(): number {
-  return contextTokensOf(activeLocalModelsConfig) - LOCAL_OUTPUT_RESERVE_TOKENS;
+/** Yerel modelin istem bütçesi (token): sunucunun o modele gerçekten açtığı bağlam eksi cevap payı. */
+export function localInputBudgetTokens(modelId: string): number {
+  const ctx = contextTokensOf(activeLocalModelsConfig);
+  return (isLlamaModel(modelId) ? llamaContextTokens(modelId, ctx) : ctx) - LOCAL_OUTPUT_RESERVE_TOKENS;
 }
 
 /**

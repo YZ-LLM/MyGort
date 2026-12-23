@@ -600,7 +600,7 @@ async function runTurnOnce(
     ? fitLocalContext(
         opts.messages,
         JSON.stringify(systemEffective).length + JSON.stringify(toolsParam ?? []).length,
-        localInputBudgetTokens(),
+        localInputBudgetTokens(opts.model),
       )
     : opts.messages;
 

@@ -1,5 +1,13 @@
 ## 2026-12-23
 
+- **fix(yerel model): belleğe sığan modeller 32768 bağlamla açılır; istem bütçesi modelin gerçek bağlamından hesaplanır.**
+  - Neden: llama-server her modeli 16384 ile açıyordu, geçmişi kırpan kod ise ayardaki 32768'e bakıyordu. Faz 5'in ilk isteği 17-18 bin token (todo denemesi, 2026-12-21), yani daha başta sığmıyordu; yedek model de aynı sınırla açılıyordu.
+  - 32 GiB'a kadar olan modelde sınır 32768 (`LLAMA_MAX_CTX`), daha büyüğünde (Mistral) 16384 (`LLAMA_CPU_MAX_CTX`).
+  - Bütçe modele göre (`localInputBudgetTokens(model)`), başlatma planıyla aynı hesaptan (`llamaContextTokens`); ayrıca tutulan sayı yok.
+  - Aynı model önceden kısa bağlamla açık kalmışsa sunucu bir kez yeniden açılır.
+  - Kural 14: ayardaki bağlam daha küçükse o geçerli. Mistral'ın açılışı aynı, ama geçmişi artık sunucuya sığacak kadar kırpılır. Gemma ve Muse incelemede bir seferde daha çok kod okur.
+  - Doğrulama: `local-runtime-handoff.test.ts`.
+
 - **feat(kayıt): her fazda hangi görevi hangi modelin yaptığı kayda ve ekrana yazılır.**
   - Neden (Ümit): "her aşamada kullanılan LLM model adını kaydetsinler". Eskiden faz başına yalnız model adı ve jeton vardı; görev yoktu, modelsiz faz boş kalıyordu, yerel denetçi ve merceklerin tek atışlık çağrıları hiç yazılmıyordu.
   - `.mygort/cost.jsonl` satırına `calls` eklendi: görev (yapan, onarım, denetçi, hakem, mercek, kırıcı test, hata analizi, orkestratör, çeviri, yardımcı), model, çağrı sayısı, süre, başarısız çağrı ve nedeni. Model adı ayardan değil, cevabı veren sunucunun bildirdiği addan gelir; ad gelmezse istenen model yazılır. Boş liste "model yok" demektir.

@@ -245,17 +245,10 @@ export interface FeatureFlags {
    */
   layer_cost_report?: boolean;
   /**
-   * codebase-memory-mcp (YZLLM 2026-07-13): hedef-proje YAPISAL kod grafiği (158 tree-sitter + 12 dil LSP) — codegen
-   * ajanları grep yerine deterministik çağrı-zinciri/import/route/ölü-kod sorgular (~%99 token tasarrufu). Stdio MCP
-   * server, Claude Code CLI'ye `--mcp-config` ile bağlanır (yalnız CLI backend; SDK yolu bu yoldan almaz). Opt-in
-   * default KAPALI (dış bağımlılık; kurulamazsa görünür fallback → grep, KATI #4). Kurulum: `ensureCodebaseMemoryMcp`.
-   */
-  codebase_memory_mcp?: boolean;
-  /**
    * cognee kalıcı çapraz-oturum hafızası (YZLLM 2026-07-13, Phase B): remember/recall/forget bilgi grafiği (gömülü
    * SQLite+Kuzu+LanceDB, Docker'sız); codegen ajanına --mcp-config ile bağlanır; LLM = MyGort sağlayıcısı
    * (anthropic — yalnız Claude). Opt-in default KAPALI (AĞIR: kaynak-klon+uv sync; salt-abonelik modunda key yok → görünür
-   * fallback, KATI #4). Kurulum: `ensureCognee`. codebase-memory-mcp'nin (yapısal) semantik-kalıcı kardeşi.
+   * fallback, KATI #4). Kurulum: `ensureCognee`. proje haritasının (`codebase-memory-setup.ts`, yapısal) semantik-kalıcı kardeşi.
    */
   cognee_memory?: boolean;
   /**
@@ -309,7 +302,6 @@ const DEFAULT_FEATURES: FeatureFlags = {
   phase_contribution_report: true,
   advisor_enabled: false, // opt-in (ek maliyet — kullanıcı kral); Ayarlar'dan açılır.
   layer_cost_report: true, // deterministik + ucuz (LLM yok); katman-maliyet görünürlüğü — kullanıcı budamayı KENDİ yapar.
-  codebase_memory_mcp: false, // opt-in (dış bağımlılık: codebase-memory-mcp binary); Ayarlar'dan açılır, kurulamazsa grep fallback.
   cognee_memory: false, // opt-in (AĞIR dış bağımlılık: cognee Python kaynak+uv); Ayarlar'dan açılır, key/kurulum yoksa görünür fallback.
   parallel_task_batching: false, // opt-in (makine yükü + abonelik limiti); Ayarlar'dan açılır — fail-closed sıralı fallback.
   turkish: true, // prompt 157: varsayılan AÇIK — çevirmen atlanır, ajanlar kullanıcıya Türkçe yazar.

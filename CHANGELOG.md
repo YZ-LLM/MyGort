@@ -1,5 +1,19 @@
 ## 2026-12-23
 
+- **feat(harita): MyGort her zaman proje haritasıyla çalışır; yerel modeller de haritaya sorar.** Kullanıcı kararı: "haritasız kullanma. hep haritalı".
+  - Harita (codebase-memory 0.9.0) yalnız Claude komut satırı yoluna bağlıydı ve varsayılan kapalıydı. `features.codebase_memory_mcp` ayarı kaldırıldı; kapatan ayar yok.
+  - Yeni araç `CodeMap`: arama aracı (Grep) olan her yerel çağrıya sunulur. Yer, kullananlar ve kullandıkları döner; kod dönmez. Yalnız ad benzerliğinden kurulan bağlar atılır (denemede sunucuyu ön yüzün kayıt dosyasına bağlamıştı).
+  - Her fazdan ve her sorudan önce tazelenir (0,1 saniye). Kayıt olayı: `project-map`.
+  - Faz 9: değişen dosyalara doğrudan bağlı olanlar haritadan da listeye girer; modele sorulmaz.
+  - Açılmazsa bir kez yeniden kurulur, yine olmazsa faz başlamaz ve iş görünür durur. Eskiden sessizce aramaya düşüyordu.
+  - Kurulum: paketin kendi betiği kullanılmıyor, çünkü sağlama listesine ulaşamayınca uyarmadan kuruyordu. Arşiv doğrudan indirilir ve koddaki sabit sağlamayla karşılaştırılır.
+  - Kural 14: Claude yolu aynı haritayı kullanmayı sürdürür. Kural 15: kullanıcı bu mekanizmayı istedi; yeni modül yok, var olan `codebase-memory-setup.ts` genişledi.
+  - Doğrulama: `codebase-memory-setup.test.ts`; gerçek program bir proje kopyasında denendi. Gerçek işte daha koşulmadı.
+- **fix(hazır proje): seçim sırası, seçilme nedeni ve güvenlik incelemesi.**
+  - Sıra (kullanıcı onayladı): aynı teknoloji, aynı tür, işlevce en benzer; eşitlikte küçük ve temiz olan. Neden seçildiği ve farkı sohbete ve kayda yazılır.
+  - Hazır projeler klasörü boşsa, okunamıyorsa ya da kopya yarıda kalırsa sıfırdan başlanmaz; yarım kopya silinir ve iş görünür durur.
+  - Bilgi dosyasına güvenlik incelemesinin tarihi ve içerik özeti girer; dosyalar değişince inceleme geçersiz olur ve MyGort uyarır.
+
 - **fix(hazır proje): yeni proje aynı teknolojideki bitmiş projeden başlar; bu yol bugüne kadar hiç uygulanamıyordu.**
   - Neden: `applyPrototype` üç yerde sessizce vazgeçiyordu. Teknolojiyi `.mygort/spec.md` dosyasından okuyordu, ama yeni projede şartname başka yerde; o dosya varsa da proje "var olan" sayılıyordu; boş projede stack `unknown` olduğu için hiç bakmıyordu.
   - Seçim: parmak izinin birebir aynı olması gerekmez (`selectPrototype`). En yakını seçilir: önce proje tipi ve çerçeve, sonra çalışan ve ölçü bütünlüğü temiz olan. Çerçeve ayrıysa farklı parçalar istenene çevrilir. Yalnız dil aynı olmalı: başka dilin dosyaları projenin teknolojisini yanlış tanıtır. O dilde proje yoksa sohbette ve kayıtta (`prototype-cache-none`) görünür, proje sıfırdan yazılır.

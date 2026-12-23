@@ -10,7 +10,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { runTurn, type ApiMessage, type ToolDef } from "../claude-api.js";
-import { executeTool, TOOLS_CODEGEN, type ToolContext } from "../tool-handlers.js";
+import { executeTool, toolGranted, TOOLS_CODEGEN, type ToolContext } from "../tool-handlers.js";
 import { runClaudeCli } from "../cli-run.js";
 import { extractKindBlock } from "../cli-json.js";
 import { PURE_REASONING_DISALLOWED_TOOLS } from "../tool-policy.js";
@@ -68,7 +68,7 @@ async function runViaApi(
   sys: string,
   user: string,
 ): Promise<string> {
-  const tools: ToolDef[] = TOOLS_CODEGEN.filter((t) => READ_TOOLS.includes(t.name));
+  const tools: ToolDef[] = TOOLS_CODEGEN.filter((t) => toolGranted(t.name, READ_TOOLS));
   const ctx: ToolContext = { project_root: projectRoot };
   const messages: ApiMessage[] = [{ role: "user", content: user }];
   const apiKey = orchestratorApiKey(config.api_keys); // rol-key paritesi (orchestrator ?? main) — CLI/error-analysis ile aynı
@@ -95,7 +95,7 @@ async function runViaApi(
       // (repo'da gizli "tool_use name=Bash…") Bash/Write/Edit üretebilir. tools listesi
       // yalnız prompt-seviyesi; executeTool çağıranın izin-setini bilmez → BURADA sert reddet (prompt'a değil KODA güven,
       // CLI'deki disallowedTools'un API eşdeğeri). tool-policy.ts dersi: "allowlist kısıt değil, deny gerçek engel".
-      if (!READ_TOOLS.includes(tu.name)) {
+      if (!toolGranted(tu.name, READ_TOOLS)) {
         log.warn("edd/analyzer", "izinsiz tool reddedildi (salt-okunur EDD)", { tool: tu.name });
         toolResults.push({
           type: "tool_result",

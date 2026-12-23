@@ -19,6 +19,7 @@ import { hasSourceExt } from "./fix/evidence.js";
 import { isGitRepo, statusChangesSinceIterationBase, type StatusChange } from "./git.js";
 import { resolveWorkBase, workChangedFiles, workBaseLabel } from "./fix/scope.js";
 import { buildReverseImportGraph, getAffected, type DependencyGraph } from "./fix/dep-graph/index.js";
+import { mapDependents } from "./codebase-memory-setup.js";
 import { inNonSourceDir } from "./file-classify.js";
 import { log } from "./logger.js";
 import { appliedPrototype } from "./prototype-cache.js";
@@ -320,6 +321,8 @@ export interface RegressionInputs {
   deletedProd: string[];
   /** Değişen ama içe aktarma grafiğinde olmayan üretim dosyaları (bunları import edenler hesaplanmadı). Boş/undefined = yok. */
   untracedSeeds?: string[];
+  /** Proje haritasından bağlı dosyalar alınamadı (nedeni); liste yalnız içe aktarma grafiğinden. */
+  mapError?: string;
   /** null → hesaplanamadı (neden `oldTestsReason`). */
   oldTests: OldTestChange[] | null;
   oldTestsReason?: string;
@@ -361,6 +364,21 @@ export function selectDependents(
     .map((a) => a.module)
     .filter((m) => !changed.has(m) && !inNonSourceDir(m));
   return { list: all.slice(0, MAX_DEPENDENTS), truncated: all.length > MAX_DEPENDENTS, ...(untraced.length > 0 ? { untraced } : {}) };
+}
+
+/**
+ * SAF: içe aktarma grafiğinin listesine proje haritasının bulduklarını ekler (tekrarsız, değişen ve kaynak dışı dosyalar hariç, aynı
+ * tavan). Grafik hesaplanamadıysa (null) ve harita da boşsa "hesaplanamadı" korunur.
+ */
+export function mergeMapDependents(
+  own: readonly string[] | null,
+  fromMap: readonly string[],
+  changed: readonly string[],
+): { list: string[] | null; truncated: boolean } {
+  const extra = fromMap.filter((f) => !changed.includes(f) && !inNonSourceDir(f) && !(own ?? []).includes(f));
+  if (own === null && extra.length === 0) return { list: null, truncated: false };
+  const all = [...(own ?? []), ...extra];
+  return { list: all.slice(0, MAX_DEPENDENTS), truncated: all.length > MAX_DEPENDENTS };
 }
 
 /** SAF: istek tabanında var olan test dosyalarından değişen (M) ya da silinen (D) olanlar; yeni eklenen test (A) girmez. */
@@ -436,6 +454,7 @@ export async function collectRegressionInputs(
   let dependentsReason: string | undefined = changedReason;
   let dependentsTruncated = false;
   let untracedSeeds: string[] | undefined;
+  let mapError: string | undefined;
   if (changedAll !== null) {
     const seeds = changedAll.filter((f) => isProdSource(f) && existsSync(join(root, f)));
     try {
@@ -447,6 +466,15 @@ export async function collectRegressionInputs(
     } catch (err) {
       dependentsReason = `bağımlılık grafiği kurulamadı: ${String(err).slice(0, 120)}`;
     }
+    // Proje haritası: değişenlere doğrudan bağlı dosyalar listeye eklenir (kendi grafiğimizin çözemediği diller dahil).
+    try {
+      const m = mergeMapDependents(dependents, await mapDependents(root, seeds), changedAll);
+      dependents = m.list;
+      dependentsTruncated ||= m.truncated;
+    } catch (err) {
+      mapError = String(err).slice(0, 160);
+      log.warn("phase-9-tech-debt", "proje haritasından bağımlılar alınamadı", err);
+    }
   }
   return {
     dependents,
@@ -454,6 +482,7 @@ export async function collectRegressionInputs(
     dependentsTruncated,
     deletedProd,
     untracedSeeds,
+    ...(mapError ? { mapError } : {}),
     oldTests,
     oldTestsReason,
     changedTests: changedAll?.filter((f) => isTestPath(f) && hasSourceExt(f) && existsSync(join(root, f))) ?? null,
@@ -485,6 +514,7 @@ export function renderRegressionInputs(r: RegressionInputs): string {
       : "\n> Changed production files the import graph does NOT cover (no analyzer for the language, or graph file cap) — their " +
         "importers were NOT computed; search for them yourself:\n" +
         r.untracedSeeds.map((d) => `- ${d}`).join("\n");
+  const mapNote = r.mapError ? `\n> NOTE: the project map could not be asked (${r.mapError}); files it would add are missing here.` : "";
   const deleted =
     r.deletedProd.length === 0
       ? ""
@@ -498,7 +528,7 @@ export function renderRegressionInputs(r: RegressionInputs): string {
         ? "(none)"
         : r.oldTests.map((t) => `- ${t.path} — ${lineCounts(t)}`).join("\n");
   return (
-    `${DEPENDENTS_HEADING} (importers up to 2 levels; untouched code that may rely on what changed)\n---\n${dep}${untraced}${deleted}\n---\n\n` +
+    `${DEPENDENTS_HEADING} (importers up to 2 levels; untouched code that may rely on what changed)\n---\n${dep}${untraced}${mapNote}${deleted}\n---\n\n` +
     `${OLD_TESTS_HEADING} (they existed before this request)\n---\n` +
     (r.oldTestsBaseRef
       ? `Request-start version of each: \`git show ${r.oldTestsBaseRef}:./<path>\` (compare with that, NOT HEAD — HEAD is not this request's start)\n`

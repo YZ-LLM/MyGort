@@ -13,7 +13,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { runTurn, type ApiMessage } from "./claude-api.js";
-import { executeTool, TOOLS_CODEGEN, type ToolContext } from "./tool-handlers.js";
+import { executeTool, toolGranted, TOOLS_CODEGEN, type ToolContext } from "./tool-handlers.js";
 import type { MyGortConfig } from "./config.js";
 import { log } from "./logger.js";
 
@@ -35,7 +35,8 @@ export function selectTools(names: readonly string[]): {
   unknown: string[];
 } {
   const catalog = new Map(TOOLS_CODEGEN.map((t) => [(t as { name: string }).name, t]));
-  const tools = names.map((n) => catalog.get(n)).filter((t): t is CatalogTool => Boolean(t));
+  const wanted = toolGranted("CodeMap", names) && !names.includes("CodeMap") ? [...names, "CodeMap"] : names;
+  const tools = wanted.map((n) => catalog.get(n)).filter((t): t is CatalogTool => Boolean(t));
   const unknown = names.filter((n) => !catalog.has(n));
   return { tools, unknown };
 }

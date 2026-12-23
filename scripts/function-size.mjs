@@ -36,11 +36,11 @@ const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs"
 // Her giriş: [tavan, dosya, ad]. Eşleşme dosya yolu ve adla yapılır, satır numarasıyla değil.
 // İlk tavanlar bu betiğin `0ad9813` sürümündeki ölçümüdür.
 const FROZEN = [
-  [1229, "orchestrator/src/index.ts", "advanceToNextPhaseInner"],
+  [1228, "orchestrator/src/index.ts", "advanceToNextPhaseInner"],
   [931, "orchestrator/src/index.ts", "handleAskqAnswer"],
   [512, "orchestrator/src/index.ts", "failPhase"],
   [373, "orchestrator/src/index.ts", "executeAgentDecision"],
-  [342, "orchestrator/src/index.ts", "handleOpenProjectInner"],
+  [338, "orchestrator/src/index.ts", "handleOpenProjectInner"],
   [269, "orchestrator/src/index.ts", "dispatchRiskFixes"],
   [260, "orchestrator/src/index.ts", "runRealAppGateAtPipelineEnd"],
   [801, "orchestrator/src/phase-5.ts", "Phase5Controller.runInner"],

@@ -13,7 +13,8 @@ const executeToolMock = vi.fn();
 vi.mock("../src/claude-api.js", () => ({
   runTurn: (...a: unknown[]) => runTurnMock(...a),
 }));
-vi.mock("../src/tool-handlers.js", () => ({
+vi.mock("../src/tool-handlers.js", async (orig) => ({
+  toolGranted: (await orig<typeof import("../src/tool-handlers.js")>()).toolGranted,
   executeTool: (...a: unknown[]) => executeToolMock(...a),
   TOOLS_CODEGEN: [
     { name: "Read", description: "", input_schema: {} },

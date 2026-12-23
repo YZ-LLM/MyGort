@@ -344,12 +344,12 @@ import {
   verifyModelCallable,
 } from "./model-discovery.js";
 import { ensureAgentSkills } from "./skills-setup.js";
-import { ensureCodebaseMemoryMcp } from "./codebase-memory-setup.js";
+import { prepareProjectMap } from "./codebase-memory-setup.js";
 import { ensureCognee } from "./cognee-setup.js";
 import { fixChangedFiles, fixHeld, installAfterFixIfNeeded, runGateAutofix, runOldTestGuard, runRequestIntegrityGuard, type GateAutofixResult } from "./gate-autofix.js";
 import { courtGateStep, courtTimeoutText, failPhaseCourtStep, inspectGateFinding, mahkemeRuling, inspectClarify, recordMahkemeLesson, INSPECTOR_MODEL_DEFAULT, type MahkemeAction, type MahkemeRuling } from "./inspector.js";
 import { Phase0Controller } from "./phase-0.js";
-import { appliedPrototype, applyPrototype, snapshotPrototype } from "./prototype-cache.js";
+import { appliedPrototype, applyPrototype, PrototypeUnavailable, snapshotPrototype } from "./prototype-cache.js";
 import { runPhaseContributionReport } from "./phase-contribution.js";
 import { runLayerCostReport } from "./layer-cost-report.js";
 import {
@@ -1226,6 +1226,8 @@ interface FailReasonHolder {
   lastFailSuiteGreen?: boolean;
   /** Denetçiler (Faz 9) ya da güvenliğin gözü (Faz 13) okuyamadı. */
   lastFailReviewers?: boolean;
+  /** Proje haritası açılamadı; faz başlamadı. */
+  lastFailProjectMap?: boolean;
   // 4c (çift-inceleme dedup, YZLLM zaman-kaybı planı): gate-loop mahkemesi bu bulguyu ZATEN inceleyip escalate
   // ettiyse + outcome DEĞİŞMEDİYSE (fixRan=false) → failPhase aynı bulguyu YENİDEN incelemesin (redundant Sonnet
   // agentik pass + Bash repro). #1'in hükmü buraya taşınır; failPhase reuse eder. YALNIZ escalate taşınır
@@ -2643,6 +2645,23 @@ async function failIfPhaseBudgetExceeded(n: PhaseId, evidence: string): Promise<
 }
 
 /**
+ * Her fazdan önce proje haritası tazelenir (Ümit, 2026-12-23: "haritasız kullanma. hep haritalı"). Açılamazsa faz başlamaz, iş görünür
+ * durur. Boş harita (yeni proje, tanınmayan dil) hata değildir; kayda düğüm sayısı yazılır.
+ */
+async function projectMapReady(root: string, n: PhaseId): Promise<boolean> {
+  const r = await prepareProjectMap(root);
+  if ("error" in r) {
+    // Doğrudan durma yolu: `failPhase` indirme hatasını model sağlayıcısının kesintisi sanıp beklemeye geçebilir.
+    if (runtime.config) await stopIfModelUnavailable(n, runtime.config, r.error, { lastFailReason: r.error, lastFailProjectMap: true });
+    return false;
+  }
+  await appendAuditModule(root, { ts: Date.now(), phase: n, event: "project-map", caller: "mygort-orchestrator", detail: `nodes=${r.nodes}` }).catch(
+    (e) => log.warn("orchestrator", "harita kaydı yazılamadı", e),
+  );
+  return true;
+}
+
+/**
  * 2026-12-23 (Ümit: yedek modeller kalktı): fazın modeli açılamadıysa ya da denetçiler okuyamadıysa iş görünür biçimde durur. Bu,
  * projenin hatası değildir: hata analizi, onarım, kendiliğinden yeniden koşma ve başka modele geçiş yok. true → düşüş burada ele alındı.
  */
@@ -2653,9 +2672,10 @@ async function stopIfModelUnavailable(n: PhaseId, cfg: MyGortConfig, reason: str
   const ids = usesModel ? [n, codeWriterPhase(n)].map((p) => resolvePhaseModel(cfg, p, cfg.selected_models.model_tiers?.balanced ?? "")) : [];
   const closed = ids.find((id) => id && localModels.openFailure(id) !== undefined);
   const unread = ctrl?.lastFailReviewers === true && (n === 13 || (n === 9 && !!cfg.selected_models.review_second_model));
-  if (!closed && !unread) return false;
-  const what = closed ? `${closed} modeli açılamadı` : n === 9 ? "denetçiler okuyamadı" : "güvenlik incelemesi yapılamadı";
-  const last = (closed ? localModels.openFailure(closed)! : reason).replace(/\s+/g, " ").trim().slice(0, 300);
+  const noMap = ctrl?.lastFailProjectMap === true;
+  if (!closed && !unread && !noMap) return false;
+  const what = noMap ? "proje haritası açılamadı" : closed ? `${closed} modeli açılamadı` : n === 9 ? "denetçiler okuyamadı" : "güvenlik incelemesi yapılamadı";
+  const last = (closed && !noMap ? localModels.openFailure(closed)! : reason).replace(/\s+/g, " ").trim().slice(0, 300);
   await closeAutoRepair(n, false, reason);
   await appendAuditModule(runtime.state.project_root, {
     ts: Date.now(),
@@ -4160,14 +4180,9 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
       log.warn("orchestrator", "agent-skills kurulum hatası (non-fatal)", e),
     );
 
-    // codebase-memory-mcp AUTO-KURULUM (YZLLM 2026-07-13): YALNIZ flag AÇIKKEN (opt-in dış bağımlılık) — yoksa pinli
-    // versiyondan arka planda kur → cli-backend --mcp-config ile codegen ajanlarına bağlar (yapısal kod grafiği; grep
-    // yerine ucuz sorgu). Non-blocking, fail görünür (KATI #4: kurulamazsa grep fallback).
-    if (runtime.config?.features.codebase_memory_mcp) {
-      void ensureCodebaseMemoryMcp().catch((e: unknown) =>
-        log.warn("orchestrator", "codebase-memory-mcp kurulum hatası (non-fatal)", e),
-      );
-    }
+    // Proje haritası (her zaman açık): program yoksa arka planda kurulur, harita çıkarılır. Açılamazsa ileti sohbette; fazlar
+    // haritasız başlamaz (`projectMapReady`).
+    if (runtime.state) void prepareProjectMap(runtime.state.project_root);
     // cognee kalıcı hafıza AUTO-KURULUM (YZLLM 2026-07-13, Phase B): YALNIZ flag AÇIKKEN (opt-in AĞIR dış bağımlılık).
     // Kaynak-klon+uv sync (dakikalar) arka planda → cli-backend --mcp-config ile remember/recall/forget bağlar. LLM=MyGort
     // sağlayıcısı. Non-blocking, fail görünür (KATI #4: key/kurulum yoksa cognee devre dışı, MyGort mevcut hafızayla sürer).
@@ -9894,6 +9909,8 @@ export async function advanceToNextPhase(fromIn: PhaseId, via = "phase-closed", 
         // Faz 13 model incelemesi sürerken durdurma: "temiz" sayılmaz, faz kapanmaz; bugünkü durdurma yolu.
         // Hesap ya da kota hatası: `failPhase` aboneliğe geçer ya da erişim gelince Faz 13'ten kendiliğinden sürer.
         if (e instanceof SecurityReviewAccountError) return failPhase(13 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false });
+        // Hazır proje deposu kullanılamıyor: sıfırdan yazılmaz, Faz 5 başlamadan görünür durulur.
+        if (e instanceof PrototypeUnavailable) return failPhase(5 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false });
         if (e instanceof SecurityReviewUnavailable) return failPhase(13 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false, lastFailReviewers: true });
         if (!(e instanceof SecurityReviewStopped)) throw e;
         if (isUserInitiatedAbort()) await failPhase(13 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false });
@@ -11042,6 +11059,8 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
       break;
     }
 
+    if (!(await projectMapReady(state.project_root, next))) return;
+
     // Prompt 167: Faz 6 onayından çıkarken onay anının ağacı kaydedilir; Faz 9 bitip Faz 10 başlamadan arayüz onaydan sonra
     // değişti mi bakılır (Faz 5 kapsam dışıysa Faz 6 bir kez yeniden açılır; koştuysa yalnız ölçülür).
     if (cur === 6 && next === 7) {
@@ -11116,10 +11135,8 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
     // tespit (ucuz + idempotent); çözülünce kalıcı. Mevcut projelerde (FIX/DEV)
     // zaten doğru tespit edilir → no-op.
     // Prompt 85: tek yer `redetectStackIfUnknown` (Faz 8 çapadan önce de çağırır).
-    {
-      const freshStack = redetectStackIfUnknown(state, `phase ${next}`);
-      if (freshStack) state = { ...state, stack: freshStack };
-    }
+    const freshStack = redetectStackIfUnknown(state, `phase ${next}`);
+    if (freshStack) state = { ...state, stack: freshStack };
     runtime.state = state;
     await saveState(state);
     // v15.6: faz değişti — NDJSON metadata bağlamını da güncelle

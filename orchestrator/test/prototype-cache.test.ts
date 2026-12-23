@@ -24,6 +24,10 @@ import {
   type StoredPrototype,
   snapshotPrototype,
   applyPrototype,
+  listPrototypes,
+  functionalSimilarity,
+  prototypeHash,
+  PrototypeUnavailable,
   composeStackFingerprint,
   type PrototypeMeta,
 } from "../src/prototype-cache.js";
@@ -239,21 +243,36 @@ describe("prototype-cache · snapshot + apply round-trip (MYGORT_HOME izole)", (
     expect(reg.deletedProd).toEqual([]);
   });
 
-  it("uyan yoksa sıfırdan başlandığı kayda yazılır", async () => {
+  it("istenen dilde proje yoksa sıfırdan başlandığı kayda yazılır", async () => {
+    await seedSourceProject();
+    await appendAudit(src, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" });
+    await snapshotPrototype(fakeState(src, "node-npm"));
     await mkdir(join(target, ".mygort"), { recursive: true });
     await writeFile(join(target, ".mygort", "spec.md"), "Django site");
     expect(await applyPrototype(fakeState(target, "unknown", 4))).toBe(false);
     expect(await readFile(join(target, ".mygort", "audit.log"), "utf-8")).toContain("prototype-cache-none");
   });
 
-  it("apply: stack için cache yoksa → false (no-op)", async () => {
-    const applied = await applyPrototype(fakeState(target, "rust", 5));
-    expect(applied).toBe(false);
+  it("hazır proje deposu boşsa sıfırdan başlamaz: görünür hata", async () => {
+    await expect(applyPrototype(fakeState(target, "unknown", 5))).rejects.toBeInstanceOf(PrototypeUnavailable);
   });
 
-  it("apply: stack unknown → false", async () => {
-    const applied = await applyPrototype(fakeState(target, "unknown", 5));
-    expect(applied).toBe(false);
+  it("neden seçildiği ve güvenlik incelemesinin geçerliliği kayda yazılır; dosya değişince inceleme düşer", async () => {
+    await seedSourceProject();
+    await appendAudit(src, { ts: Date.now(), phase: 17, event: "phase-17-complete", caller: "mygort-orchestrator" });
+    await snapshotPrototype(fakeState(src, "node-npm"));
+    const [stored] = await listPrototypes();
+    const metaFile = `${stored!.dir}.meta.json`;
+    const hash = await prototypeHash(stored!.dir);
+    await writeFile(metaFile, JSON.stringify({ ...stored!.meta, security: { reviewedAt: 1, hash } }));
+    const log = () => readFile(join(target, ".mygort", "audit.log"), "utf-8");
+    expect(await applyPrototype(fakeState(target, "node-npm", 5))).toBe(true);
+    expect(await log()).toMatch(/security=true \| .*işlev benzerliği/);
+    await rm(target, { recursive: true, force: true });
+    await mkdir(target, { recursive: true });
+    await writeFile(join(stored!.dir, "package.json"), "{}");
+    expect(await applyPrototype(fakeState(target, "node-npm", 5))).toBe(true);
+    expect(await log()).toContain("security=false");
   });
 
   it("apply: mevcut (greenfield-olmayan) projeye uygulaMAZ → false", async () => {
@@ -271,6 +290,16 @@ describe("prototype-cache · snapshot + apply round-trip (MYGORT_HOME izole)", (
 });
 
 describe("prototype-cache · selectPrototype", () => {
+  it("işlev benzerliği: şartnamedeki sözcüklerin kaynakta geçen payı", () => {
+    expect(functionalSimilarity("Tasks can be completed", "function completed(task) {}")).toBe(100);
+    expect(functionalSimilarity("vehicle rental", "const chores = []")).toBe(0);
+  });
+  it("aynı yığında işlevce benzer olan, eşitlikte küçük olan", () => {
+    const from = [p("node-npm_react_express", { fileCount: 9 }), p("node-npm_typescript_react_express", { fileCount: 5 })];
+    const w = { fingerprint: "unknown_react_express" };
+    expect(selectPrototype(w, from)?.meta.fileCount).toBe(5);
+    expect(selectPrototype({ ...w, similarity: (x) => (x.meta.fileCount === 9 ? 40 : 10) }, from)?.meta.fileCount).toBe(9);
+  });
   const p = (stack: string, meta: Partial<PrototypeMeta> = {}): StoredPrototype => ({
     dir: `/p/${stack}`,
     meta: { stack, createdAt: 1, nodeVersion: "v22", fileCount: 1, full: true, ...meta },

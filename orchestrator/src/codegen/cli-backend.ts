@@ -897,7 +897,7 @@ export class CliCodegenBackend implements CodegenBackend {
     // MCP server'ları (opt-in): codebase-memory (yapısal) + cognee (kalıcı hafıza). Hint'ler TEK --append-system-prompt'a,
     // config'ler TEK --mcp-config'e birleştirilir — çift-bayrak son-kazanır tuzağı YOK (mahkeme CRITICAL 2026-07-13).
     const mcpServers: Array<{ configPath: string; hint: string }> = [];
-    const cbmCfg = resolveCodebaseMemoryMcpConfig(opts.config);
+    const cbmCfg = resolveCodebaseMemoryMcpConfig();
     if (cbmCfg) mcpServers.push({ configPath: cbmCfg, hint: CODEBASE_MEMORY_HINT });
     const cogneeCfg = resolveCogneeMcpConfig(opts.config);
     if (cogneeCfg) mcpServers.push({ configPath: cogneeCfg, hint: COGNEE_HINT });
@@ -951,10 +951,10 @@ export class CliCodegenBackend implements CodegenBackend {
     if (skillsDir) {
       args.push("--plugin-dir", skillsDir);
     }
-    // codebase-memory-mcp opt-in (YZLLM 2026-07-13): flag AÇIK + binary kurulu ise MCP server'ını --mcp-config ile bağla
+    // Proje haritası (codebase-memory, her zaman açık): program kuruluysa MCP server'ını --mcp-config ile bağla
     // (deterministik: yalnız MyGort'in config'i; `--strict-mcp-config` prompt 222'den beri her durumda yukarıda
     // toolLaunchArgs'tan gelir, kullanıcının global MCP'sine bağımlı DEĞİL). Prompt ipucu YUKARIDA systemPrompt'a birleştirildi (ikinci --append-system-prompt faz
-    // talimatını ezerdi — mahkeme CRITICAL). null → eklenmez (grep fallback; KATI #4 görünür uyarı ensure'da verildi).
+    // talimatını ezerdi — mahkeme CRITICAL). null olmaz: harita açılmadan faz başlamaz (`prepareProjectMap`).
     args.push(...cbm.mcpArgs);
     // Prompt 219 (D): ultracode ve efor bayrağı üç çalıştırıcıyla aynı kaynaktan. Sınıf ultracode'u kod yazan ajana VERİLMEZ
     // (tierUltracodeAllowed("codegen") → hayır): yazma kanıtı ve ret kayıtları ajanın akıştaki kendi araç olaylarından okunur,

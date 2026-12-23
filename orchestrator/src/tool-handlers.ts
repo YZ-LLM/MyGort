@@ -19,6 +19,7 @@ import { AGENT_INSTRUCTION_DIRS, AGENT_INSTRUCTION_FILES } from "./agent-sandbox
 import { getActiveOverlay } from "./gate-overlay/compile.js";
 import { buildGuardRules, decideWrite, isWriteTool, writeToolTargetPath } from "./gate-overlay/decide.js";
 import { isPendingDevsRel } from "./devs-paths.js";
+import { askProjectMap } from "./codebase-memory-setup.js";
 import { log } from "./logger.js";
 import { getRecordPhase } from "./record-context.js";
 import { safeEnv } from "./safe-env.js";
@@ -536,6 +537,22 @@ export async function handleGrep(
   }
 }
 
+async function handleCodeMap(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const query = String(input.query ?? "").trim();
+  if (!query) return { content: "query required", is_error: true };
+  try {
+    return { content: await askProjectMap(ctx.project_root, query), is_error: false };
+  } catch (err) {
+    log.warn("tool-handlers", "proje haritası cevap vermedi", err);
+    return { content: `project map failed: ${String(err).slice(0, 200)}. Use Grep for this search.`, is_error: true };
+  }
+}
+
+/** SAF: araç bu izin listesinde sunulur mu. Harita, dosya arayabilen (Grep) her çağrıya açıktır; ayrıca listelenmez. */
+export function toolGranted(name: string, allowed: readonly string[]): boolean {
+  return allowed.includes(name) || (name === "CodeMap" && allowed.includes("Grep"));
+}
+
 /* ============================================================
  * Tool definitions (Anthropic SDK formatı)
  * ============================================================ */
@@ -615,6 +632,17 @@ export const TOOLS_CODEGEN = [
         path: { type: "string" },
         output_mode: { type: "string", enum: ["files_with_matches", "content"] },
       },
+    },
+  },
+  {
+    // Proje haritası (codebase-memory). Arama aracı olan her çağrıda sunulur (`toolGranted`).
+    name: "CodeMap",
+    description:
+      "Find where code is, without opening files. Returns file:lines, what uses it and what it uses. Ask it before Grep; then Read only those lines.",
+    input_schema: {
+      type: "object",
+      required: ["query"],
+      properties: { query: { type: "string", description: "A symbol name or a few English words." } },
     },
   },
   {
@@ -702,6 +730,8 @@ export async function executeTool(
       return handleGlob(input, ctx);
     case "Grep":
       return handleGrep(input, ctx);
+    case "CodeMap":
+      return handleCodeMap(input, ctx);
     default:
       return { content: `unknown tool: ${name}`, is_error: true };
   }

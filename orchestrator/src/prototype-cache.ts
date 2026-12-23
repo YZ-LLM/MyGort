@@ -16,6 +16,7 @@
 // (isExistingProject=false) + stack biliniyor + cache var. Conservative allowlist →
 // feature kodu prototipe SIZMAZ (yeni projeleri kirletmez). Çapraz-platform (mac+linux).
 
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { constants as fsConstants, existsSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
@@ -121,7 +122,15 @@ export interface PrototypeMeta {
    * `true` olan prototip, ondan kopyalanan dosyaların ölçü tabanı olur; işaretli koşunun içeriği sonraki projede taban sayılmaz.
    */
   integrityClean?: boolean;
+  /**
+   * Baştan sona güvenlik incelemesinden geçtiği an ve o andaki içeriğin özeti (`prototypeHash`). Faz 13 yalnız değişeni okur; bu inceleme
+   * kopyanın geri kalanını örter. Özet tutmuyorsa (dosyalar değişmiş) inceleme geçersizdir.
+   */
+  security?: { reviewedAt: number; hash: string };
 }
+
+/** Hazır proje deposu kullanılamıyor: sıfırdan başlanmaz, iş görünür durur. */
+export class PrototypeUnavailable extends Error {}
 
 /** Prompt 176 B: akış sonu ölçü bütünlüğü emniyetinin olayları (gate-autofix.ts'teki adlarla aynı). */
 const INTEGRITY_GUARD_FAIL = /^(?:rule-suppression|check-config)-guard-fail$/;
@@ -340,17 +349,27 @@ const BACK_TOKENS: Readonly<Record<string, string>> = {
   spring: "java-kotlin",
 };
 
-/** Seçilen prototip; `converts`: istenen çerçeve ya da proje tipi ayrı, farklı parçalar istenene çevrilecek. */
-export type PickedPrototype = StoredPrototype & { converts: boolean };
+/** Seçilen prototip; `converts`: istenen çerçeve ya da proje tipi ayrı, farklı parçalar istenene çevrilecek. `why`: seçilme nedeni. */
+export type PickedPrototype = StoredPrototype & { converts: boolean; why: string };
+
+/** SAF: şartnamedeki sözcüklerin (4 harf ve üstü) yüzde kaçı hazır projenin kaynağında da geçiyor (işlev yakınlığı). */
+export function functionalSimilarity(specText: string, sourceText: string): number {
+  const words = (t: string): Set<string> =>
+    new Set((t.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().match(/[\p{L}]{4,}/gu) ?? []).map((w) => w.replace(/s$/, "")));
+  const want = words(specText);
+  const has = words(sourceText);
+  return want.size === 0 ? 0 : Math.round((100 * [...want].filter((w) => has.has(w)).length) / want.size);
+}
 
 /**
  * SAF: isteğe EN YAKIN prototip (Ümit, 2026-12-23: "sıfırdan başlamasın. en uyguna yakınını alsın başlasın"). Çerçeve ya da proje tipi
  * ayrı olabilir; istenen teknoloji geçerlidir, farklı parçalar çevrilir. Yalnız dil aynı olmalı: başka dilin dosyaları kalırsa MyGort
  * projenin teknolojisini yanlış tanır, test ve tarama komutları yanlış araçla koşar. O dilde hiç prototip yoksa null.
- * Sıra: proje tipi, arka uç ve ön yüz çerçevesi, çalışan tam proje, ölçü bütünlüğü temiz, teknoloji farkı az, yeni olan.
+ * Sıra (Ümit onayladı): aynı yığın, aynı proje tipi, işlevce en benzer; eşitlikte küçük ve ölçü bütünlüğü temiz olan. Bitmemiş
+ * (yalnız iskelet) kayıt, aynı çerçevedeki bitmiş projenin önüne geçmez.
  */
 export function selectPrototype(
-  wanted: { stack?: string; language?: string; projectType?: string; fingerprint: string },
+  wanted: { stack?: string; language?: string; projectType?: string; fingerprint: string; similarity?: (p: StoredPrototype) => number },
   stored: readonly StoredPrototype[],
 ): PickedPrototype | null {
   const want = new Set(wanted.fingerprint.split("_").slice(1));
@@ -369,11 +388,18 @@ export function selectPrototype(
       const has = new Set(p.meta.stack.split("_").slice(1));
       const misses = (test: (t: string) => boolean): number => (only(test, want) !== "" && only(test, want) !== only(test, has) ? 1 : 0);
       const typeMiss = type && p.meta.projectType && p.meta.projectType !== "unknown" && p.meta.projectType !== type ? 1 : 0;
-      const diff = [...has].filter((t) => !want.has(t)).length + [...want].filter((t) => !has.has(t)).length;
-      const miss = [typeMiss, misses(isBack) + misses(isFront)];
+      const missing = [...want].filter((t) => !has.has(t));
+      const extra = [...has].filter((t) => !want.has(t));
+      const stackMiss = misses(isBack) + misses(isFront);
+      const alike = wanted.similarity?.(p) ?? 0;
+      const why =
+        `${stackMiss ? "çerçevesi farklı" : "aynı teknoloji"}, ${typeMiss ? `proje tipi farklı (${p.meta.projectType})` : "proje tipi uyuyor"}, ` +
+        `işlev benzerliği %${alike}` +
+        (missing.length ? `; istenip onda olmayan: ${missing.join(", ")}` : "") +
+        (extra.length ? `; onda olup istenmeyen: ${extra.join(", ")}` : "");
       return {
-        pick: { ...p, converts: miss.some((x) => x > 0) },
-        rank: [...miss, p.meta.full ? 0 : 1, p.meta.integrityClean ? 0 : 1, diff, -p.meta.createdAt],
+        pick: { ...p, converts: stackMiss + typeMiss > 0, why },
+        rank: [stackMiss, p.meta.full ? 0 : 1, [...missing, ...extra].filter((t) => t !== "typescript").length, typeMiss, -alike, p.meta.fileCount, p.meta.integrityClean ? 0 : 1],
       };
     });
   scored.sort((a, b) => {
@@ -719,42 +745,73 @@ export async function applyPrototype(state: State): Promise<boolean> {
   };
   // Yalnız kaynağı olmayan proje. `.mygort/` altındaki dosyalar kaynak sayılmaz (`isExistingProject` sayıyordu).
   if (await hasProjectSource(root)) return false;
+  const wantedPrint = await stackFingerprint(state);
+  const stored = (await listPrototypes()).filter((x) => existsSync(x.dir));
+  if (stored.length === 0) throw new PrototypeUnavailable(`Hazır projeler klasörü boş ya da okunamıyor (${prototypeRoots().join(", ")}).`);
+  const spec = await readSpecText(state);
+  const source = new Map<StoredPrototype, string>();
+  for (const x of stored) source.set(x, (await starterContents(x.dir)).map(([rel, data]) => `${rel}\n${data.toString("utf-8")}`).join("\n"));
+  const pick = selectPrototype(
+    {
+      stack: state.stack,
+      language: state.requested_language,
+      projectType: state.project_type,
+      fingerprint: wantedPrint,
+      similarity: (x) => functionalSimilarity(spec, source.get(x) ?? ""),
+    },
+    stored,
+  );
+  if (!pick) return await none(`istenen dilde kayıtlı proje yok; istenen ${wantedPrint}, kayıtlı olanlar: ${stored.map((x) => x.meta.stack).join(", ")}`);
+  const { meta, dir } = pick;
+  const files = (await collectAllFiles(dir)).filter(isStarterFile);
+  if (files.length === 0) throw new PrototypeUnavailable(`Seçilen hazır proje boş: ${dir}`);
+  const copied: string[] = [];
   try {
-    const wantedPrint = await stackFingerprint(state);
-    const stored = (await listPrototypes()).filter((x) => existsSync(x.dir));
-    const pick = selectPrototype(
-      { stack: state.stack, language: state.requested_language, projectType: state.project_type, fingerprint: wantedPrint },
-      stored,
-    );
-    if (!pick) return await none(`istenen dilde kayıtlı proje yok; istenen ${wantedPrint}, kayıtlı olanlar: ${stored.map((x) => x.meta.stack).join(", ") || "yok"}`);
-    const { meta, dir } = pick;
-    const files = (await collectAllFiles(dir)).filter(isStarterFile);
-    if (files.length === 0) return await none(`${meta.stack} boş`);
     for (const rel of files) {
       const dest = join(root, rel);
       await fs.mkdir(dirname(dest), { recursive: true });
-      await fs.copyFile(join(dir, rel), dest, fsConstants.COPYFILE_EXCL).catch((e: { code?: string }) => {
-        if (e.code !== "EEXIST") throw e;
-      });
+      await fs.copyFile(join(dir, rel), dest, fsConstants.COPYFILE_EXCL).then(
+        () => copied.push(dest),
+        (e: { code?: string }) => {
+          if (e.code !== "EEXIST") throw e;
+        },
+      );
     }
-    const clean = meta.integrityClean === true;
-    await appendAudit(root, {
-      ts: Date.now(),
-      phase: state.current_phase,
-      event: "prototype-cache-applied",
-      caller: "mygort-orchestrator",
-      detail: `stack=${meta.stack} clean=${clean} files=${files.length} wanted=${wantedPrint} converts=${pick.converts}`,
-    });
-    const ageDays = Math.floor((Date.now() - meta.createdAt) / (24 * 60 * 60 * 1000));
-    const stale = isStale(meta, Date.now()) ? ` ⚠️ ${ageDays} günlük; bağımlılıkları eskimiş olabilir.` : "";
-    const unclean = clean ? "" : " Ölçü bütünlüğü ölçülmemiş; bu yüzden bütün dosyaları yeni kod gibi incelenecek.";
-    emitChatMessage(
-      "system",
-      `📦 Proje sıfırdan değil, hazır projeden başlıyor: ${meta.stack} (${files.length} dosya). Şartnamede olmayan sayfa ve API'ler kaldırılacak.${pick.converts ? " Birebir uyan yoktu, en yakını seçildi; farklı parçalar istenen teknolojiye çevrilecek." : ""}${unclean}${stale}`,
-    );
-    return true;
   } catch (err) {
-    log.error("prototype-cache", "prototip uygulanamadı", { error: String(err) });
-    return await none(`kopyalama hatası: ${String(err).slice(0, 160)}`);
+    // Yarım kopya bırakılmaz: kalsaydı proje sonraki denemede "var olan" sayılırdı. Yalnız bu çağrının koyduğu dosyalar silinir.
+    for (const f of copied) await fs.rm(f, { force: true });
+    throw new PrototypeUnavailable(`Hazır proje kopyalanamadı: ${String(err).slice(0, 200)}`);
   }
+  const clean = meta.integrityClean === true;
+  const secure = meta.security !== undefined && meta.security.hash === (await prototypeHash(dir));
+  await appendAudit(root, {
+    ts: Date.now(),
+    phase: state.current_phase,
+    event: "prototype-cache-applied",
+    caller: "mygort-orchestrator",
+    detail: `stack=${meta.stack} clean=${clean} files=${files.length} wanted=${wantedPrint} converts=${pick.converts} security=${secure} | ${pick.why}`,
+  });
+  const ageDays = Math.floor((Date.now() - meta.createdAt) / (24 * 60 * 60 * 1000));
+  emitChatMessage(
+    "system",
+    `📦 Proje sıfırdan değil, hazır projeden başlıyor: ${meta.stack} (${files.length} dosya). Neden bu: ${pick.why}. ` +
+      `Şartnamede olmayan sayfa ve API'ler kaldırılacak${pick.converts ? ", farklı parçalar istenen teknolojiye çevrilecek" : ""}.` +
+      (clean ? "" : " Ölçü bütünlüğü ölçülmemiş; bu yüzden bütün dosyaları yeni kod gibi incelenecek.") +
+      (secure || !clean ? "" : " ⚠️ Bu hazır proje güvenlik incelemesinden geçmemiş (ya da sonra değişmiş); değişmeyen dosyalarını Faz 13 okumaz.") +
+      (isStale(meta, Date.now()) ? ` ⚠️ ${ageDays} günlük; bağımlılıkları eskimiş olabilir.` : ""),
+  );
+  return true;
+}
+
+/** Kopyalanacak dosyalar ve içerikleri, yola göre sıralı. */
+async function starterContents(dir: string): Promise<Array<[string, Buffer]>> {
+  const files = (await collectAllFiles(dir)).filter(isStarterFile).sort();
+  return Promise.all(files.map(async (rel) => [rel, await fs.readFile(join(dir, rel))] as [string, Buffer]));
+}
+
+/** Kopyalanacak içeriğin özeti (SHA-256): güvenlik incelemesi bu içeriğe bağlıdır. */
+export async function prototypeHash(dir: string): Promise<string> {
+  const h = createHash("sha256");
+  for (const [rel, data] of await starterContents(dir)) h.update(`${rel}\0${data.length}\0`).update(data);
+  return h.digest("hex");
 }

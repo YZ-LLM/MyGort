@@ -139,7 +139,7 @@ describe("akış kablolaması", () => {
   it("Faz 6'dan çıkışta onay ağacı; Faz 9 → 10 arasında karar; yeniden açılınca Faz 6'nın var olan yolu", () => {
     const a = idx.indexOf("if (cur === 6 && next === 7) {");
     const b = idx.indexOf("if (cur === 9 && next === 10) {");
-    const adv = idx.indexOf("state = { ...state, current_phase: next }; {");
+    const adv = idx.indexOf("state = { ...state, current_phase: next };");
     expect(a).toBeGreaterThan(0);
     expect(b).toBeGreaterThan(a);
     expect(adv).toBeGreaterThan(b);

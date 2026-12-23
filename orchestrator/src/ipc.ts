@@ -613,6 +613,7 @@ export function describeStep(opts: { sub: ClaudeStreamSub; tool_name?: string; t
     return f ? `\`${baseName(f)}\` üzerinde çalışılıyor` : "komut çalıştırılıyor";
   }
   if (t === "Glob" || t === "Grep") return `\`${String(inp.pattern ?? inp.query ?? "").slice(0, 50)}\` aranıyor`;
+  if (t === "CodeMap") return `haritada \`${String(inp.query ?? "").slice(0, 50)}\` aranıyor`;
   return `${t} aracı kullanılıyor`;
 }
 

@@ -1,34 +1,88 @@
-// codebase-memory-setup — flag gate + fallback testi (YZLLM 2026-07-13, Phase A). Opt-in dış bağımlılık:
-// flag KAPALI → hiç bağlanmaz; flag AÇIK ama binary yok → null (grep fallback, KATI #4 sessiz-fallback değil).
+// Proje haritası: sağlama denetimi, cevabın biçimi, Faz 9 bağımlıları, aracın kimlere sunulduğu. Program ve indirme koşulmaz.
 
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  archiveMatches,
   CODEBASE_MEMORY_PINNED_VERSION,
-  resolveCodebaseMemoryBinary,
-  resolveCodebaseMemoryMcpConfig,
+  directDependents,
+  isSureLink,
+  mapDependents,
+  prepareProjectMap,
+  renderMapAnswer,
 } from "./codebase-memory-setup.js";
 import { applyMcpServerArgs } from "./codegen/cli-backend.js";
-import type { MyGortConfig } from "./config.js";
+import { MAX_DEPENDENTS, mergeMapDependents, renderRegressionInputs } from "./phase-9-tech-debt.js";
+import { selectTools } from "./sdk-read-loop.js";
+import { executeTool, toolGranted } from "./tool-handlers.js";
 
-function cfg(on: boolean): MyGortConfig {
-  return { features: { codebase_memory_mcp: on } } as unknown as MyGortConfig;
-}
-
-describe("codebase-memory-setup — flag gate + fallback (opt-in)", () => {
-  it("flag KAPALI → null (--mcp-config EKLENMEZ; binary'ye bile bakmaz)", () => {
-    expect(resolveCodebaseMemoryMcpConfig(cfg(false))).toBeNull();
+describe("proje haritası — kurulum", () => {
+  it("sağlaması tutmayan arşiv kabul edilmez", () => {
+    const data = new TextEncoder().encode("arşiv");
+    const sha = createHash("sha256").update(data).digest("hex");
+    expect(archiveMatches(data, sha)).toBe(true);
+    expect(archiveMatches(new TextEncoder().encode("arşiv!"), sha)).toBe(false);
   });
-
-  it("flag AÇIK ama binary kurulu DEĞİLSE → null (grep fallback; görünür uyarı ensure'da verilir)", () => {
-    // Kurulu olsa/olmasa ROBUST: yalnız 'binary yoksa config de null' değişmezini doğrula.
-    const bin = resolveCodebaseMemoryBinary();
-    const resolved = resolveCodebaseMemoryMcpConfig(cfg(true));
-    if (!bin) expect(resolved).toBeNull();
-    else expect(typeof resolved === "string" || resolved === null).toBe(true); // config yazılıysa yol, değilse null
-  });
-
-  it("pinli versiyon sabit + semver (supply-chain: denetlenebilir/tekrarlanabilir)", () => {
+  it("sürüm sabit", () => {
     expect(CODEBASE_MEMORY_PINNED_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+  it("birim testinde indirme ve program koşusu yok", async () => {
+    expect(await prepareProjectMap("/yok")).toEqual({ nodes: 0 });
+    expect(await mapDependents("/yok", ["a.ts"])).toEqual([]);
+  });
+});
+
+describe("proje haritası — cevap", () => {
+  const hit = (name: string, file: string) => ({ name, qualified_name: `p.${name}`, label: "Function", file_path: file, start_line: 3, end_line: 9 });
+  it("yer, kullananlar ve kullandıkları; gizli dosyalar ve dilin yerleşik adları yazılmaz", () => {
+    const t = renderMapAnswer(
+      [hit("ekle", "src/b.py")],
+      [["p.ekle", "iki", "src/c.py"], ["p.ekle", "iki", "src/c.py"], ["p.ekle", "gizli", ".mygort/k.ts"], ["p.baska", "x", "src/x.py"]],
+      [["p.ekle", "len", "<python-builtins>"], ["p.ekle", "kaydet", "src/d.py"]],
+      4,
+    );
+    expect(t).toBe("src/b.py:3-9 Function ekle\n  used by: iki (src/c.py)\n  uses: kaydet (src/d.py)\n(3 more; use more specific words)");
+  });
+  it("sonuç yoksa Grep'e yönlendirir", () => {
+    expect(renderMapAnswer([], [], [], 0)).toContain("Grep");
+  });
+});
+
+describe("proje haritası — Faz 9", () => {
+  it("yalnız ad benzerliğinden kurulan bağ sayılmaz", () => {
+    expect(isSureLink("", "")).toBe(true);
+    expect(isSureLink("lsp_ts_import", "0.95")).toBe(true);
+    expect(isSureLink("import_map_suffix", "0.85")).toBe(true);
+    expect(isSureLink("unique_name", "0.75")).toBe(true);
+    expect(isSureLink("unique_name", "0.38")).toBe(false);
+    expect(isSureLink("qualified_suffix", "0.90")).toBe(false);
+  });
+  it("yalnız değişene doğrudan bağlı olanlar; değişenin kendisi ve gizli dosyalar değil", () => {
+    const edges = [["src/App.jsx", "src/a.js"], ["src/a.js", "src/a.js"], [".mygort/x.ts", "src/a.js"], ["src/z.js", "src/b.js"], ["src/A2.jsx", "src/a.js"]];
+    expect(directDependents(edges, ["src/a.js"])).toEqual(["src/A2.jsx", "src/App.jsx"]);
+  });
+  it("grafiğin listesine ekler; grafik yoksa haritanınkini verir, ikisi de yoksa hesaplanamadı kalır", () => {
+    expect(mergeMapDependents(["src/x.ts"], ["src/x.ts", "src/y.py", "src/d.ts"], ["src/d.ts"])).toEqual({ list: ["src/x.ts", "src/y.py"], truncated: false });
+    expect(mergeMapDependents(null, ["src/y.py"], [])).toEqual({ list: ["src/y.py"], truncated: false });
+    expect(mergeMapDependents(null, [], [])).toEqual({ list: null, truncated: false });
+    expect(mergeMapDependents([], Array.from({ length: MAX_DEPENDENTS + 1 }, (_, i) => `src/${i}.ts`), []).truncated).toBe(true);
+  });
+  it("harita sorulamadıysa bulucu bunu görür", () => {
+    const r = renderRegressionInputs({ dependents: [], dependentsTruncated: false, deletedProd: [], oldTests: [], changedTests: [], mapError: "zaman aşımı" });
+    expect(r).toContain("project map could not be asked (zaman aşımı)");
+  });
+});
+
+describe("CodeMap aracı", () => {
+  it("arama yapabilen her çağrıya sunulur, araçsız çağrıya sunulmaz", () => {
+    expect(toolGranted("CodeMap", ["Read", "Grep"])).toBe(true);
+    expect(toolGranted("CodeMap", ["Read"])).toBe(false);
+    expect(toolGranted("Write", ["Read", "Grep"])).toBe(false);
+    expect(selectTools(["Read", "Grep"]).tools.map((t) => t.name)).toEqual(["Read", "Grep", "CodeMap"]);
+    expect(selectTools([]).tools).toEqual([]);
+  });
+  it("boş soru hata döner", async () => {
+    expect((await executeTool("CodeMap", { query: " " }, { project_root: "/yok" })).is_error).toBe(true);
   });
 });
 

@@ -22,7 +22,7 @@ import { emitAskq, emitChatMessage, emitClaudeStream, emitError } from "../ipc.j
 import { appendAudit } from "../audit.js";
 import { autoAnswerPick } from "../auto-answer.js";
 import { log } from "../logger.js";
-import { executeTool, type ToolContext } from "../tool-handlers.js";
+import { executeTool, toolGranted, type ToolContext } from "../tool-handlers.js";
 import { translate } from "../translator.js";
 import type { PhaseId, State } from "../types.js";
 
@@ -231,7 +231,7 @@ export class CodegenBaseController {
     // PhaseSpec.allowed_tools enforcement — verildiyse SDK'ya yalnız izinli
     // tool tanımları gönderilir. Claude ek tool çağıramaz; geriye gönderilmez.
     const tools = opts.allowed_tool_names
-      ? opts.tools.filter((t) => opts.allowed_tool_names!.includes(t.name))
+      ? opts.tools.filter((t) => toolGranted(t.name, opts.allowed_tool_names!))
       : opts.tools;
     log.info(opts.tag, "tools resolved", {
       requested: opts.tools.map((t) => t.name),

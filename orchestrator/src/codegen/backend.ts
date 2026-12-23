@@ -22,7 +22,7 @@ import { FILE_TOOLS_RULE, HAND_KEPT_VALUE_RULE, mainAgentLanguageRule, OVER_ENGI
 import { isTurkishMode } from "../config.js";
 import { autoBackendPair } from "../cli-rate-limit.js";
 import { isApiAccountError } from "../claude-api.js";
-import { backendForRole, isAutoMode, cliMissingRemedy, resolvePhaseModel } from "../config.js";
+import { backendForRole, codeWriterPhase, isAutoMode, cliMissingRemedy, resolvePhaseModel } from "../config.js";
 import { appendAudit } from "../audit.js";
 import { CODE_WRITER_EVENT } from "../escalation.js";
 import { emitChatMessage, emitError } from "../ipc.js";
@@ -75,7 +75,7 @@ export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
   opts = {
     ...opts,
     // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
-    modelId: cloudIfLocalPassive(resolvePhaseModel(opts.config, opts.phaseId, opts.modelId, opts.state)),
+    modelId: cloudIfLocalPassive(resolvePhaseModel(opts.config, codeWriterPhase(opts.phaseId), opts.modelId, opts.state)),
     systemPrompt:
       opts.systemPrompt +
       mainAgentLanguageRule(isTurkishMode(opts.config)) +

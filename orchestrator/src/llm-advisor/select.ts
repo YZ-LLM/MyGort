@@ -193,7 +193,7 @@ export function phaseWriters(t: TeamModels, phase: ModelUsingPhaseKey, onBackup:
 }
 
 const CODE_PHASES: readonly ModelUsingPhaseKey[] = ["5", "7", "8"];
-const LATE_PHASES: readonly ModelUsingPhaseKey[] = ["10", "11", "12", "13", "14", "15", "16", "17"];
+const LATE_PHASES: readonly ModelUsingPhaseKey[] = ["10", "11", "12", "8", "14", "15", "16", "17"];
 
 /** SAF: yedekler devreye girince denetçisiz kalan işler (boşsa ayar her birleşimde sağlam). Yedek ayarlanmamışsa boş. */
 export function backupViolations(t: TeamModels): string[] {

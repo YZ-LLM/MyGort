@@ -790,6 +790,12 @@ export function phaseOnBackup(state: BackupState | undefined, phaseId: number): 
 }
 export type BackupState = Pick<State, "backup_phases" | "iteration_started_at">;
 
+/**
+ * SAF: fazda kodu yazan modelin seçildiği faz. Faz 13'ün modeli açığı arayan gözdür; onarımı kendisi yazarsa kendi işine "kapandı" der.
+ * Bu yüzden Faz 13'ün onarımını Faz 8'in modeli yazar (Faz 8 yedeğe geçtiyse yedeği). Öteki fazlar kendi modeliyle yazar.
+ */
+export const codeWriterPhase = (phaseId: number): number => (phaseId === 13 ? 8 : phaseId);
+
 /** Faz N için seçili modeli döner; faz ayarı boşsa verilen fallback modeli kullanılır. `state` verilirse devredeki yedek önce gelir. */
 export function resolvePhaseModel(
   config: Pick<MyGortConfig, "selected_models">,

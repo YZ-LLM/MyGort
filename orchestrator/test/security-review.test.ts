@@ -1,8 +1,9 @@
 // Faz 13 model incelemesi (security-review.ts): iki göz, çürütme, durmayan yeniden deneme, yalnız değişen dosyayı yeniden okuma.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEBATE_AXES } from "../src/phase-9-debate-review.js";
 import type { MyGortConfig } from "../src/config.js";
-import { secondEyeCandidate } from "../src/security-review-gate.js";
+import { secondEyeCandidate, standoffText } from "../src/security-review-gate.js";
 import { countBlockingSecurityFindings } from "../src/security-convergence.js";
 import {
   changedSinceSecurityReview,
@@ -12,6 +13,7 @@ import {
   runSecurityReview,
   SECURITY_AXES,
   securityReviewBlock,
+  securityStandoff,
   SecurityReviewAccountError,
   SecurityReviewStopped,
   SecurityReviewUnavailable,
@@ -187,6 +189,60 @@ describe("iki göz ayrı seçilmişse (2026-12-23)", () => {
     r.calls.length = 0;
     expect((await runSecurityReview(r.d, mem)).findings).toEqual([]);
     expect(judges(r)).toEqual([CYBER, FIRST]);
+  });
+
+  it("gerçek ekipte iki göz de kodun bir yerini yazan ailelerdendir; ikisi birlikte yok derse bulgu yine kapanır, tek aile kapatamaz", async () => {
+    const run = async (second: string) => {
+      const answers: Record<string, boolean> = { [second]: true, [FIRST]: true };
+      const r = strict(answers, { models: [FIRST, second], writers: [SWIFT, FIRST] });
+      const mem = newSecurityMemory();
+      await runSecurityReview(r.d, mem);
+      answers[second] = answers[FIRST] = false;
+      return (await runSecurityReview(r.d, mem)).findings.length;
+    };
+    expect(await run(CYBER)).toBe(0);
+    expect(await run("llama:mistral-small")).toBe(1);
+  });
+
+  it("iki göz üç onarımdan sonra hâlâ anlaşamıyorsa iş durup sorulur; ikisi de gerçek diyorsa sınır yok", async () => {
+    const rounds = async (cyber: boolean, first: boolean) => {
+      const answers: Record<string, boolean> = { [CYBER]: true, [FIRST]: true };
+      const r = strict(answers);
+      const mem = newSecurityMemory();
+      await runSecurityReview(r.d, mem);
+      answers[CYBER] = cyber;
+      answers[FIRST] = first;
+      const stuck: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const block = securityReviewBlock((await runSecurityReview(r.d, mem)).findings) ?? "";
+        stuck.push(securityStandoff(mem.open, block).length);
+      }
+      return { stuck, mem };
+    };
+    const a = await rounds(false, true);
+    expect(a.stuck).toEqual([0, 0, 1, 1]);
+    expect(a.mem.open[0]!.dispute).toMatchObject({ real: { model: FIRST }, gone: { model: CYBER } });
+    expect(standoffText(a.mem.open)).toMatch(/Açık duruyor diyen llama:concise[^]*Açık yok diyen llama:qwen4-cyber/);
+    // Bulan göz "artık yok" diyor, öteki "duruyor": bu da anlaşmazlıktır.
+    const b = await rounds(true, false);
+    expect(b.stuck).toEqual([0, 0, 1, 1]);
+    expect(b.mem.open[0]!.dispute).toMatchObject({ real: { model: CYBER }, gone: { model: FIRST } });
+    expect((await rounds(true, true)).stuck).toEqual([0, 0, 0, 0]);
+    // Araç taraması da bulgu verdiyse ya da anlaşılmış bir bulgu da açıksa onarım sürer.
+    const block = securityReviewBlock(a.mem.open)!;
+    expect(securityStandoff(a.mem.open, `${block}\n\n---\n\n2 Code Findings`)).toEqual([]);
+    const both = [...a.mem.open, { ...a.mem.open[0]!, risk: "öteki", dispute: undefined }];
+    expect(securityStandoff(both, securityReviewBlock(both)!)).toEqual([]);
+  });
+
+  it("akış: anlaşmazlıkta onarım başlamaz, oto-cevap yanıtlamaz, bulguyu yok sayan seçenek yoktur", () => {
+    const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8");
+    const ask = index.slice(index.indexOf("async function askSecurityStandoff("), index.indexOf("async function handleSecurityGateFail("));
+    expect(ask).toContain("const options = [OPT_REANALYZE, OPT_STOP_MANUAL];");
+    expect(ask).toContain("protected: true");
+    expect(index).toContain("!gateAutofixTried.has(13) && securityStandoffOf(state, outcome.stderr).length === 0 &&");
+    const gate = index.slice(index.indexOf("async function handleSecurityGateFail("));
+    expect(gate.indexOf("askSecurityStandoff(state, stuck)")).toBeLessThan(gate.indexOf("tryNextRepairApproach(13"));
   });
 
   it("birinci göz okuyamazsa kodu yazanın ailesinden göz tek başına okumaz: beklenir; yedek ayarlıysa devredilir", async () => {

@@ -33,6 +33,7 @@ import {
   SecurityReviewStopped,
   securitySay,
   securityScope,
+  securityStandoff,
   type SecurityMemory,
   type SecurityReviewResult,
 } from "./security-review.js";
@@ -156,6 +157,18 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
     await reportReview(root, r, open, models);
     return securityReviewBlock(open);
   });
+}
+
+/** Kapıyı düşüren tek şey iki gözün onarımlardan sonra süren anlaşmazlığıysa o bulgular (yoksa boş). */
+export function securityStandoffOf(state: State, stderr: string): DebateFinding[] {
+  return _securityMemory?.key === securityMemoryKey(state) ? securityStandoff(_securityMemory.mem.open, stderr) : [];
+}
+
+/** SAF: anlaşmazlıkta kullanıcıya gösterilen metin: bulgu ve iki modelin gerekçesi. */
+export function standoffText(stuck: readonly DebateFinding[]): string {
+  return stuck
+    .map((f, i) => `${i + 1}. ${f.risk}\n• Açık duruyor diyen ${f.dispute?.real.model}: ${f.dispute?.real.reason || "(gerekçe yazmadı)"}\n• Açık yok diyen ${f.dispute?.gone.model}: ${f.dispute?.gone.reason || "(gerekçe yazmadı)"}`)
+    .join("\n\n");
 }
 
 /** Bu istekte Faz 13 incelendikten sonra içeriği değişen ürün dosyaları. İnceleme hiç koşmadıysa (faz atlandı) boş. */

@@ -1,5 +1,16 @@
 ## 2026-12-23
 
+- **fix(Faz 13): açığı arayan model kendi onarımını okumaz, iki göz anlaşamazsa iş sonsuza dek dönmez; karar merceği kararı verenden ayrı.**
+  - Neden: kural "kimse kendi işini tek başına denetlemez". Faz 13'ün onarımını Faz 13'ün modeli yazıyor, sonra "kapandı" diyordu. Karar merceği de yerel ekipte kararı veren güçlü sınıfın modeliyle koşuyordu.
+  - Onarımı artık Faz 8'in modeli yazar (`codeWriterPhase`), Faz 8 yedeğe geçtiyse yedeği. Yeni ayar yok.
+  - Hata düzeltmesi: iki göz de kodun bir yerini yazan ailelerdense (Mistral Faz 7, Swift Faz 8) hiçbir bulgu kapanamıyordu, iş sonsuza dek dönerdi. Artık iki ayrı aile birlikte "yok" derse kapanır; tek aile yine kapatamaz.
+  - Sınır: Faz 13'ün süre bütçesi yok ve döngü kırıcı onu kapsamaz. Kapıyı düşüren tek şey iki gözün anlaşmazlığıysa üç onarımdan sonra (`STANDOFF_REPAIRS`) yeni onarım başlamaz; iki modelin gerekçesi gösterilip kullanıcıya sorulur ("Tekrar analiz et" ya da "Dur"). Bulguyu yok sayan seçenek yoktur, oto-cevap bu soruyu yanıtlamaz.
+  - Faz 13'te "Tekrar analiz et" artık güvenlik kapısı olarak sorar; önceden "çözmeden devam et" seçeneği çıkabiliyordu.
+  - Karar merceği: rolün modeli yerelse Faz 1'in modeli, o da aynı ailedense dengeli sınıf okur. Şartname merceği değişmedi.
+  - Kural 14: iki gözün de gerçek dediği bulguda onarım eskisi gibi sınırsız sürer; araç taraması da bulgu verdiyse sınır işlemez. Bulut mercek modelinde karar merceği aynı. İkinci göz ayrıca seçilmemişse sınır ve kapanma kuralı değişmez, onarım yine Faz 8'in modeline geçer.
+  - Kural 15: yeni modül, denetçi ya da ayar yok; var olan inceleme ve soru yolu genişledi.
+  - Doğrulama: `security-review.test.ts`, `phase-backup.test.ts`. Gerçek modelle koşulmadı.
+
 - **feat(yerel model): llama-server okuduğu metni diskte saklar; model değişip geri gelince aynı baş yeniden okunmaz.**
   - Neden: fazlar arasında model değişiyor, her dönüşte aynı uzun metin baştan okunuyordu.
   - linux-ev ölçümü (6-8 bin tokenlik istem, ilk okuma → model kapanıp açıldıktan sonra aynı istem, toplam süre, açılış hariç): Swift 101 → 4 saniye, Gemma 170 → 5, Mistral 463 → 16. Yalnız başı aynıysa: Swift 42, Gemma 64, Mistral 169 saniye.

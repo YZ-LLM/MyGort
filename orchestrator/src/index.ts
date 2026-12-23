@@ -436,9 +436,9 @@ import {
   resetPhaseBudgets,
 } from "./phase-budget.js";
 import type { MechanicalConfig } from "./types.js";
-import { SecurityReviewAccountError, SecurityReviewStopped, SecurityReviewUnavailable } from "./security-review.js";
-import { runSecurityReviewGate, securityReviewStale, type SecurityGateHost } from "./security-review-gate.js";
-import { RISK_FIX_HARDENING_BOUNDARY, scopeQuestionCounts, scopeQuestionRecords, type ScopeQuestionCounts } from "./phase-9-debate-review.js";
+import { SecurityReviewAccountError, SecurityReviewStopped, SecurityReviewUnavailable, STANDOFF_REPAIRS } from "./security-review.js";
+import { runSecurityReviewGate, securityReviewStale, securityStandoffOf, standoffText, type SecurityGateHost } from "./security-review-gate.js";
+import { RISK_FIX_HARDENING_BOUNDARY, scopeQuestionCounts, scopeQuestionRecords, type DebateFinding, type ScopeQuestionCounts } from "./phase-9-debate-review.js";
 import { getSpecSectionMarkdown } from "./relevance/injectors.js";
 import { getSpec, PHASE_SPECS, PHASE_TRANSITIONS } from "./phase-registry.js";
 import type { DispatchOutcome, IntentKind } from "./intent-router/types.js";
@@ -1000,6 +1000,22 @@ function isSecurityFailure(n: PhaseId, root: string | undefined): boolean {
 }
 
 /**
+ * İki güvenlik gözü üç onarımdan sonra hâlâ anlaşamıyor (2026-12-23): yeni onarım başlamaz, iki modelin gerekçesi gösterilip kullanıcıya
+ * sorulur. "Yok say" seçeneği yoktur (prompt 271 eki: güvenlik bulgusu kabul edilerek geçilmez). Oto-cevap bu soruyu yanıtlamaz.
+ */
+async function askSecurityStandoff(state: State, stuck: readonly DebateFinding[]): Promise<void> {
+  const en = standoffText(stuck);
+  const text = runtime.config ? await translate(runtime.config, en, "en-to-tr").then((r) => r.text, () => en) : en;
+  runtime.findingQueue = null;
+  _repairApproaches.delete(13);
+  await appendAuditModule(state.project_root, { ts: Date.now(), phase: 13, event: "security-review-standoff", caller: "mygort-orchestrator", detail: `count=${stuck.length} ${stuck[0].risk}`.slice(0, 300) }).catch(() => {});
+  const options = [OPT_REANALYZE, OPT_STOP_MANUAL];
+  runtime.pendingErrorAnalysis = { id: `error_analysis_${randomUUID()}`, phase: 13, blocking: true, options, solutions_tr: [text] };
+  emitChatMessage("error", `🔴 Faz 13: ${STANDOFF_REPAIRS} onarımdan sonra iki güvenlik gözü hâlâ anlaşamıyor. Yeni onarım başlatmıyorum, karar senin.\n\n${text}`);
+  emitAskq({ id: runtime.pendingErrorAnalysis.id, question: "Faz 13: iki model bu güvenlik bulgusunda anlaşamıyor. Nasıl ilerleyelim?", options, protected: true });
+}
+
+/**
  * Prompt 271 eki (Ümit: "kullanıcı güvenlik bulgusunu kabul et geç diyemez"; "çözülemezse diye bişey yok. çözülecek"): Faz 13
  * güvenlik kapısı, fazın kendi içindeki düzeltme denemelerinden sonra hâlâ düşük. Bulgu kabul edilmez, ertelenmez, bırakılmaz.
  * MyGort'in kendi projesinde (ya da "Oto-cevap" açıkken) o bulgunun sıradaki yaklaşımı denenir; sıra bitince tutmayanların
@@ -1010,6 +1026,8 @@ function isSecurityFailure(n: PhaseId, root: string | undefined): boolean {
 async function handleSecurityGateFail(state: State, stderr: string, regressionStopped: boolean): Promise<void> {
   await closeAutoRepair(13, false, stderr);
   if (await failIfPhaseBudgetExceeded(13 as PhaseId, stderr)) return;
+  const stuck = securityStandoffOf(state, stderr);
+  if (stuck.length > 0) return askSecurityStandoff(state, stuck);
   // ENTEGRE opt-in (YZLLM 2026-07-09): yabancı projede "Oto-cevap" açık + bulgular azalıyorsa emin düzeltme otomatik uygulanır.
   // Prompt 64: sağlayıcıya ulaşılamayan tur yakınsama adımı sayılmaz (aşağıda geri alınır).
   const secBefore = { prevFindings: _securityFindingsPrev, noProgress: _securityNoProgress };
@@ -11981,7 +11999,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
         if (
           outcome.kind === "fail" &&
           autoAnswerSuggested() &&
-          !gateAutofixTried.has(13) &&
+          !gateAutofixTried.has(13) && securityStandoffOf(state, outcome.stderr).length === 0 &&
           runtime.state &&
           runtime.config
         ) {
@@ -12038,7 +12056,7 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
             }
             outcome = reOutcome; // hâlâ fail → güncel çıktı (sonraki deneme ya da analiz yolu bunu kullanır)
             const cur13 = countBlockingSecurityFindings(outcome.stderr);
-            if (securityAutofixNext({ attempts: sec13Attempts, prevCount: sec13Prev, curCount: cur13 }) === "try") {
+            if (securityStandoffOf(state, outcome.stderr).length === 0 && securityAutofixNext({ attempts: sec13Attempts, prevCount: sec13Prev, curCount: cur13 }) === "try") {
               emitChatMessage(
                 "system",
                 `🔁 Faz 13 düzeltmesi: kapıyı düşüren bulgu ${sec13Prev} → ${cur13} azaldı, bir deneme daha (${sec13Attempts + 1}/${SECURITY_AUTOFIX_MAX}).`,
@@ -13617,7 +13635,7 @@ export async function handleAskqAnswer(
       const errCtx: ErrorContext = {
         phase: cached.phase,
         message: `Faz ${cached.phase} hatası için yeniden analiz istendi.`,
-        detail: cached.solutions_tr.join("\n"),
+        detail: cached.solutions_tr.join("\n"), ...(isSecurityFailure(cached.phase, runtime.state.project_root) ? { securityGate: true } : {}),
       };
       const reanalysis = await analyzeAndAskError(runtime.state, runtime.config, errCtx).catch(() => null);
       if (isAnalysisProviderUnreachable(reanalysis)) {

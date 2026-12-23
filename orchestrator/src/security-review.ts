@@ -164,6 +164,8 @@ export function securityFinderPrompt(axis: DebateAxis): string {
 
 class Review {
   private allowed: string[] = [];
+  /** Son hükmün gerekçesi (anlaşmazlık sorusunda kullanıcıya gösterilir). */
+  lastReason = "";
   constructor(private readonly d: SecurityReviewDeps) {}
 
   setAllowed(files: string[]): void {
@@ -257,6 +259,7 @@ class Review {
 
   /** Bulguyu onu bulmayan model sınar. Hüküm hiç okunamıyorsa bulgu GERÇEK sayılır (güvenlikte kuşkuda düşürme yok). */
   async refute(f: DebateFinding, model: string, code: string, onlyPrimary = false): Promise<DebateFinding | null> {
+    this.lastReason = "";
     const r = await this.askUntil({
       primary: model,
       system: validatorSystemPrompt(f, this.d.scopeText) + `\n\n${NEED_FILES_RULE}`,
@@ -269,9 +272,11 @@ class Review {
       onlyPrimary,
     });
     if (r === null || r === "split") {
+      this.lastReason = "hükmü okunamadı, bulgu gerçek sayıldı";
       this.d.say(`⚠️ Bir güvenlik bulgusunun doğrulama hükmü okunamadı; bulgu düşürülmedi, gerçek sayılıyor: ${f.risk.slice(0, 160)}`);
       return f;
     }
+    this.lastReason = String(r.reason ?? "").trim().slice(0, 600);
     const applied = applyValidatorVerdict(f, r);
     if (!applied) {
       log.info("security-review", "yanlış alarm elendi", { risk: f.risk.slice(0, 80), reason: String(r.reason ?? "").slice(0, 300) });
@@ -292,6 +297,18 @@ export interface SecurityReviewResult {
   findings: DebateFinding[];
   reviewedFiles: number;
   recheckedFindings: number;
+}
+
+/** İki gözün anlaşamadığı bulguda bu kadar onarımdan sonra karar kullanıcıya sorulur (danışman kararı 2026-12-23). */
+export const STANDOFF_REPAIRS = 3;
+
+/**
+ * SAF: iş anlaşmazlıkta mı kaldı — açık bulguların HEPSİNDE iki göz en az `STANDOFF_REPAIRS` onarımdan sonra hâlâ ayrı düşünüyor ve
+ * kapıyı düşüren tek şey bu inceleme (`stderr` yalnız inceleme bloğu). İki gözün de gerçek dediği bulgu varsa boş döner: onarım sürer.
+ */
+export function securityStandoff(open: readonly DebateFinding[], stderr: string): DebateFinding[] {
+  const stuck = open.length > 0 && open.every((f) => f.dispute && (f.rechecks ?? 0) >= STANDOFF_REPAIRS);
+  return stuck && stderr.trim() === securityReviewBlock(open)?.trim() ? [...open] : [];
 }
 
 /** İncelemeyi koşar. Bellek yalnız inceleme SONUNA kadar gidince güncellenir (durdurulan koşu dosyayı incelenmiş saymaz). */
@@ -321,16 +338,31 @@ export async function runSecurityReview(d: SecurityReviewDeps, mem: SecurityMemo
   for (const f of [...all.filter((x) => !bySecondEye(x)), ...all.filter(bySecondEye)]) {
     const code = codeForFinding(f, files, d.codeChars);
     const checker = bySecondEye(f) ? first : second;
+    const other = checker === first ? second : first;
+    const recheck = prior.includes(f);
+    const rechecks = recheck ? (f.rechecks ?? 0) + 1 : 0;
+    let dispute: DebateFinding["dispute"];
     let kept = await review.refute(f, checker, code, d.strict);
+    const checkerSays = { model: checker, reason: review.lastReason };
     if (!kept && d.strict) {
       // Tek "yanlış" düşürmez. Önceki koşudan kalan bulgu düzeltilmiş olabilir: öteki göz de "yok" derse kapanır; yeni bulguda hakem.
       const arbiter = d.arbiter && !d.models.includes(d.arbiter) ? d.arbiter : undefined;
-      const judge = prior.includes(f) ? (first === second ? undefined : checker === first ? second : first) : arbiter;
-      if (!judge || (review.writesCode(checker) && review.writesCode(judge))) {
+      const judge = recheck ? (first === second ? undefined : other) : arbiter;
+      // Kodu yazan aile tek başına düşüremez; iki AYRI aile aynı şeyi söylüyorsa, ikisi de kodun bir yerini yazmış olsa da tek başına değildir.
+      if (!judge || (review.writesCode(checker) && review.writesCode(judge) && conflicts(checker, judge))) {
         d.say(`ℹ️ Faz 13: iki göz anlaşamadı; bulgu düşürülmedi, gerçek sayılıyor: ${f.risk.slice(0, 160)}`);
         kept = f;
-      } else kept = await review.refute(f, judge, code, true);
+        if (recheck) dispute = { real: { model: other, reason: f.detail ?? "" }, gone: checkerSays };
+      } else {
+        kept = await review.refute(f, judge, code, true);
+        if (kept && recheck) dispute = { real: { model: judge, reason: review.lastReason }, gone: checkerSays };
+      }
+    } else if (kept && d.strict && first !== second && rechecks >= STANDOFF_REPAIRS) {
+      // Bulan göz "artık yok" diyor olabilir: bunu yalnız sınıra gelince sorarız (her turda bir okuma daha pahalı).
+      const still = await review.refute(f, other, code, true);
+      if (!still) dispute = { real: checkerSays, gone: { model: other, reason: review.lastReason } };
     }
+    if (kept && d.strict) kept = { ...kept, rechecks, dispute };
     if (kept) confirmed.push(kept);
   }
   for (const f of files) mem.reviewed.set(f.path, hashOf(f.text));

@@ -47,6 +47,10 @@ export interface DebateFinding {
    * (`attachScopeAsk`). Öteki bulgularda yok.
    */
   scope_ask?: ScopeAsk;
+  /** Faz 13: bulgu açıkken kaç kez onarımdan sonra yeniden sınandı. */
+  rechecks?: number;
+  /** Faz 13: son sınamada iki göz ayrı düşündüyse kimin ne dediği. */
+  dispute?: { real: { model: string; reason: string }; gone: { model: string; reason: string } };
   /** Bulguyu bulan model (iki denetçiyle koşarken; bulguyu bulan onu sınamaz). */
   by?: string;
 }

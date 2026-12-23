@@ -2,7 +2,7 @@
 // kullanılan işlevlerle sınanır: kimse kendi ya da ailesinin işini tek başına denetlemez.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { resolvePhaseModel, type MyGortConfig } from "../src/config.js";
+import { codeWriterPhase, orchestratorModelId, resolvePhaseModel, type MyGortConfig } from "../src/config.js";
 import {
   backupStep,
   BREAKER_WRITER_EVENT,
@@ -94,20 +94,43 @@ describe("kural: kimse kendi ya da ailesinin işini tek başına denetlemez", ()
     expect(breakerModel(cfg, wrote([8], [8]))).toBe(MUSE);
   });
 
+  it("Faz 13: onaran, açığı arayan modellerden biri değildir ve bulguyu kapatan iki göz tek aile değildir; yedek yazarken de", () => {
+    const eyes = [resolvePhaseModel(cfg, 13, SWIFT, base), TEAM.security_second_model];
+    expect(clash(eyes[0]!, [eyes[1]!])).toBe(false);
+    for (const on of combos([8])) {
+      const fixer = resolvePhaseModel(cfg, codeWriterPhase(13), SWIFT, onBackup(on));
+      expect(fixer).toBe(on.length > 0 ? GEMMA : SWIFT);
+      expect(eyes).not.toContain(fixer);
+      expect(eyes.some((e) => !conflicts(e, fixer)), String(on)).toBe(true);
+    }
+    expect([5, 8, 10, 14, 17].map(codeWriterPhase)).toEqual([5, 8, 10, 14, 17]);
+    const backend = readFileSync(new URL("../src/codegen/backend.ts", import.meta.url), "utf-8");
+    expect(backend).toContain("resolvePhaseModel(opts.config, codeWriterPhase(opts.phaseId), opts.modelId, opts.state)");
+  });
+
+  it("karar merceği: kararı veren güçlü sınıfın ailesinden değil; kırıcı testleri yazan testleri okuyamaz (yedekler dahil)", () => {
+    expect(clash(lensModel(cfg, "decision")!, [orchestratorModelId(cfg.selected_models)])).toBe(false);
+    for (const on of combos([8])) {
+      const breaker = breakerModel(cfg, wrote([8], on));
+      expect(clash(testReviewModel(cfg, [...wrote([8], on), breaker], GEMMA)!.modelId, [breaker]), String(on)).toBe(false);
+    }
+    const muse = breakerModel(cfg, wrote([8], [8]));
+    expect([muse, testReviewModel(cfg, [...wrote([8], [8]), muse], MINI)!.modelId]).toEqual([MUSE, MINI]);
+  });
+
   it("son inceleme: Faz 10-17'de yazan herkesten ayrı iki aile; değişen testleri onaran okumaz", () => {
-    const late = [10, 11, 12, 13, 14, 15, 16, 17];
+    const late = [8, 10, 11, 12, 14, 15, 16, 17]; // Faz 13'ün onarımını Faz 8'in modeli yazar
     let n = 0;
-    for (const on of combos(late.filter((p) => p !== 13))) {
+    for (const on of combos(late)) {
       n++;
-      // Son incelemeye giden düzeltmeyi Faz 8'in modeli de yazmış olabilir.
-      const code = [...wrote(late, on), SWIFT];
+      const code = wrote(late, on);
       const eyes = riskReviewers(cfg, code)!;
       expect(eyes.tooFew, String(on)).toBe(false);
       for (const e of eyes.ids) expect(clash(e, code)).toBe(false);
       const testsBy = wrote([14, 15, 16], on);
       expect(clash(testReviewModel(cfg, testsBy, eyes.ids[0]!)!.modelId, testsBy), String(on)).toBe(false);
     }
-    expect(n).toBe(128);
+    expect(n).toBe(256);
     expect(testReviewModel(cfg, wrote([14], [14]), GEMMA)!.modelId).toBe(GEMMA);
   });
 
@@ -169,10 +192,12 @@ describe("son incelemenin testleri ve mercek modeli", () => {
   it("değişen testler ayıklanır; silinen ve test olmayan girmez", () => {
     expect(postReviewTests(["src/a.ts", "test/b.test.ts", "test/c.test.ts", "test/b.test.ts"], (f) => f !== "test/c.test.ts")).toEqual(["test/b.test.ts"]);
   });
-  it("yavaş yerel mercek modeli yalnız şartnameyi okur; karar merceği güçlü sınıfta kalır", () => {
-    expect(lensModel(cfg, "decision")).toBe(GEMMA);
+  it("yavaş yerel mercek modeli yalnız şartnameyi okur; kararı veren kendi kararını okumaz", () => {
+    expect(lensModel(cfg, "decision")).toBe(SWIFT);
     expect(lensModel(cfg, "spec" as never)).toBeUndefined();
-    expect(lensModel({ selected_models: { ...TEAM, subagent_models: undefined } } as unknown as MyGortConfig, "decision")).toBeUndefined();
+    // Mercek ayrıca seçilmemişse rol güçlü sınıfa düşer; o da kararı verenin kendisidir → yine başka aile okur.
+    expect(lensModel({ selected_models: { ...TEAM, subagent_models: undefined } } as unknown as MyGortConfig, "decision")).toBe(SWIFT);
+    expect(lensModel({ selected_models: { ...TEAM, subagent_models: { verifier: "claude-opus-5" } } } as unknown as MyGortConfig, "decision")).toBeUndefined();
   });
 });
 

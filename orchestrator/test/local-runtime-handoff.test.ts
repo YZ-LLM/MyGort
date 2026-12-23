@@ -258,7 +258,8 @@ describe("çalıştırıcı geçişi", () => {
     expect(s).toContain("gemma4-26b/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf");
     expect(s).toContain("--alias 'gemma4-26b'");
     expect(s).toContain("-c 32768");
-    expect(s).toContain("GGML_OP_OFFLOAD_MIN_BATCH=256 nohup");
+    // Gemma'nın okuması kartta zaman aşımına uğrayıp sunucuyu çökertiyordu (2026-12-24): işlemcide kalır.
+    expect(s).toContain("GGML_OP_OFFLOAD_MIN_BATCH=999999 nohup");
     expect(s).toContain("-ngl 0 -t 6 -ub 2048 -lm mmap -lzm on --reasoning off");
     expect(s).not.toContain("-dev none");
     expect(s).toContain("build-vk");
@@ -271,6 +272,7 @@ describe("çalıştırıcı geçişi", () => {
   it("okunan istem diske saklanır; desteklemeyen llama-server kayıtsız açılır, kapanışta yazma beklenir", () => {
     const s = llamaStartScript({ id: "m", path: "./m/m.gguf", size: 1, folder: "m", stem: "m" }, { binary: "vk", ctx: 16384 }, 8080);
     expect(s).toContain("grep -q -- --cache-disk-max-size");
+    expect(s).toContain("GGML_OP_OFFLOAD_MIN_BATCH=256 nohup"); // öteki modeller okumada kartı kullanır
     // Taslaklı yazma yalnız ölçülen modelde ve sunucu tanıyorsa.
     expect(s).not.toContain("--spec-type");
     const swift = llamaStartScript({ id: "swift-qwen4-35b-a3b", path: "./s/s.gguf", size: 1, folder: "s", stem: "s" }, { binary: "vk", ctx: 16384 }, 8080);

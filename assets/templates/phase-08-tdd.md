@@ -669,13 +669,13 @@ only; if it is unavailable you'll be told to proceed with your best judgment.)
 - **Zero technical debt mandatory** — see policy section above. The phase
   cannot complete while the gate-time scan finds any debt in your files.
 
-## Project root
+<!--mygort:job-->## Project root
 
 `{{PROJECT_ROOT}}`
 
 ## Spec to implement
 
-The spec is in `{{SPEC_PATH}}`. Start by reading it. The spec contains:
+The spec is in `{{SPEC_PATH}}`. Start by reading it. <!--/mygort:job-->The spec contains:
 - Title
 - Scope (what's in, what's out)
 - Acceptance Criteria (AC1...ACn) — your TDD targets

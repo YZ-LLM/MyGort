@@ -25,6 +25,7 @@ import { effortBaseForModel, requireReceiverModelId, tierUltracodeForModel, type
 import { modelForTier, selectEffortForTask } from "../model-catalog.js";
 import { emitAgentEvent, emitChatMessage } from "../ipc.js";
 import { isLocalModelCrash } from "../local-runtime-manager.js";
+import { jobPart } from "../local-models.js";
 import { log } from "../logger.js";
 import type { State } from "../types.js";
 import { buildOrchestratorSystemPrompt } from "./agent.js";
@@ -154,7 +155,7 @@ export class CliOrchestratorBackend {
     let modelSwitched = false;
     for (let attempt = 0; attempt < 2; attempt++) {
       const systemPrompt =
-        baseSystem + DECISION_OUTPUT_INSTRUCTION + (attempt > 0 ? STRICT_NUDGE : "");
+        baseSystem + DECISION_OUTPUT_INSTRUCTION + (attempt > 0 ? jobPart(STRICT_NUDGE) : "");
       let res = await this.runCli(systemPrompt, userText, modelId);
       // Prompt 215 (deneme 207): güvenlik süzgeci reddi modele özgüdür; aynı modelle ikinci deneme boşa gider. Aynı deneme
       // (aynı istem) dengeli sınıfın modeliyle yinelenir; değişim deneme hakkı harcamaz (en kötü durumda üç CLI çağrısı).

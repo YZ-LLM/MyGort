@@ -784,5 +784,5 @@ is itself a failure mode. (Escalation surfaces on the SDK backend only.)
   written and package.json is complete. MyGort installs deps, builds, and launches the
   dev server itself; the framework verifies the disk state.
 
-Project root: {{PROJECT_ROOT}}
-Spec file: {{SPEC_PATH}}
+<!--mygort:job-->Project root: {{PROJECT_ROOT}}
+Spec file: {{SPEC_PATH}}<!--/mygort:job-->

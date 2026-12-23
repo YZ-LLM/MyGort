@@ -30,6 +30,7 @@ import {
 } from "../config.js";
 import { emitAgentEvent } from "../ipc.js";
 import { VERIFY_BEFORE_CLAIM, DECISION_PRINCIPLES } from "../agent-language.js";
+import { jobPart } from "../local-models.js";
 import { log } from "../logger.js";
 import { safeEnv } from "../safe-env.js";
 import type { State } from "../types.js";
@@ -119,7 +120,7 @@ export async function buildOrchestratorSystemPrompt(
     systemPrompt += `\n\n---\n\n${QUESTION_MODE_INSTRUCTION}`;
   }
   if (recurring.recurring) {
-    systemPrompt +=
+    systemPrompt += jobPart(
       `\n\n---\n\n## BU KONU TEKRAR EDİYOR (v15.6 dedup)\n\n` +
       `Current user mesajı geçmiş bir agent kararıyla semantic olarak ` +
       `benzer (score=${recurring.similarity_score}/10).\n` +
@@ -128,7 +129,8 @@ export async function buildOrchestratorSystemPrompt(
       `**Karar**: \`save_memory_proposal\` action'ını DÜŞÜN. ` +
       `memory_proposal alanını topic_slug = \`${recurring.previous_topic_slug}\` ` +
       `kullanarak doldur. Hafıza kaydı onaylanırsa SONRASINDA kullanıcının ` +
-      `asıl niyetini execute edersin (bir sonraki agent turn'unda).`;
+      `asıl niyetini execute edersin (bir sonraki agent turn'unda).`,
+    );
   }
   log.info("orchestrator-agent", "system prompt built", {
     recurring: recurring.recurring,

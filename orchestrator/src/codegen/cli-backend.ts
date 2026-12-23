@@ -87,6 +87,7 @@ import { appendAudit } from "../audit.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "../ipc.js";
 import { resolveCodebaseMemoryMcpConfig } from "../codebase-memory-setup.js";
 import { resolveCogneeMcpConfig } from "../cognee-setup.js";
+import { stripJobMarks } from "../local-models.js";
 import { log } from "../logger.js";
 import { CLI_THINKING_DISPLAY_ARGS, modelCallLog, type ModelCallLog } from "../agent-trace.js";
 import { globalConfigDir } from "../paths.js";
@@ -518,7 +519,7 @@ export class CliCodegenBackend implements CodegenBackend {
       source: "cli-codegen",
       model: opts.modelId,
       effort,
-      system: opts.systemPrompt,
+      system: stripJobMarks(opts.systemPrompt),
       user: opts.initialUserMessage,
     });
     emitClaudeStream({
@@ -901,7 +902,7 @@ export class CliCodegenBackend implements CodegenBackend {
     if (cbmCfg) mcpServers.push({ configPath: cbmCfg, hint: CODEBASE_MEMORY_HINT });
     const cogneeCfg = resolveCogneeMcpConfig(opts.config);
     if (cogneeCfg) mcpServers.push({ configPath: cogneeCfg, hint: COGNEE_HINT });
-    const cbm = applyMcpServerArgs(opts.systemPrompt, mcpServers);
+    const cbm = applyMcpServerArgs(stripJobMarks(opts.systemPrompt), mcpServers);
     // Faz EN system prompt + EN task — translator zaten EN üretti (mimari sınır).
     // v15.12: user mesajına İngilizce-çıktı hatırlatması (recency, belt-and-suspenders).
     const args: string[] = [

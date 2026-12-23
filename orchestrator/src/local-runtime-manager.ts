@@ -32,6 +32,8 @@ export const LLAMA_THREADS = 6;
 export const LLAMA_UBATCH = 2048;
 /** Bu boydan büyük okuma yığını, ağırlıklar işlemcideyken de Vulkan'da hesaplanır. */
 export const LLAMA_OFFLOAD_MIN_BATCH = 256;
+/** Hiçbir yığın bu boya ulaşmaz (`-ub` en çok 2048): okuma işlemcide kalır. */
+export const LLAMA_OFFLOAD_NEVER = 999_999;
 /** Belleğe sığan modelin en uzun bağlamı: Faz 5'in ilk isteği 17-18 bin token, 16384'e sığmıyordu (todo denemesi, 2026-12-21). */
 export const LLAMA_MAX_CTX = 32768;
 /** Belleğe sığmayan (yalnız işlemci) modelin en uzun bağlamı: Concise Mistral 95B bununla ölçüldü. */
@@ -201,6 +203,15 @@ export function measuredFlags(entry: GgufEntry): string {
   return "";
 }
 
+/**
+ * SAF: bu boydan büyük okuma yığını ekran kartına verilir. Gemma'da kapalı: 18 bin token'dan sonra tümleşik kart zaman aşımına uğruyor ve
+ * sunucu çöküyordu. linux-ev ölçümü (2026-12-24, aynı 20.600 token): kartla çöktü, kart ve `-ub 512` ile 15,1 dakika, kartsız 11,6 dakika.
+ */
+export function offloadMinBatch(entry: GgufEntry): number {
+  const gemma = [entry.id, entry.stem].some((x) => normalizeModelKey(x).includes("gemma4"));
+  return gemma ? LLAMA_OFFLOAD_NEVER : LLAMA_OFFLOAD_MIN_BATCH;
+}
+
 /** Metinde geçen parçaları taslak olarak kullanan yazma ayarı; model her taslağı kendisi doğrular, cevap değişmez. */
 export const LLAMA_DRAFT_TYPE = "ngram-map-k";
 
@@ -242,7 +253,7 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
     ...(usesDraft(entry)
       ? [`if "$BIN" --help 2>/dev/null | grep -q -- ${LLAMA_DRAFT_TYPE}; then set -- "$@" --spec-type ${LLAMA_DRAFT_TYPE}; else echo "taslaklı yazma yok"; fi`]
       : []),
-    "GGML_OP_OFFLOAD_MIN_BATCH=" + LLAMA_OFFLOAD_MIN_BATCH + ' nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
+    "GGML_OP_OFFLOAD_MIN_BATCH=" + offloadMinBatch(entry) + ' nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
       " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + measuredFlags(entry) + ' "$@" >' + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
     'echo "started $! $BIN"',
   ].join("\n");

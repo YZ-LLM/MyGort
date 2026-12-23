@@ -16,7 +16,7 @@ import {
 } from "./gate-overlay/enforce.js";
 import type { PhaseId } from "./types.js";
 import { waitIfPaused } from "./pause.js";
-import { isLocalModel, runLocalSingleShot } from "./local-models.js";
+import { isLocalModel, runLocalSingleShot, stripJobMarks } from "./local-models.js";
 import { cloudIfLocalPassive } from "./local-models-passive.js";
 import {
   noteRateLimitEvent,
@@ -172,7 +172,7 @@ export function buildCliRunArgs(opts: CliRunOpts, overlay: OverlayInjection | nu
     opts.userMessage,
     // Sıfır araç politikası → `--system-prompt` (ajan istemi yerine); öteki politikalarda eskisi gibi ek.
     systemPromptFlag(opts.disallowedTools),
-    opts.systemPrompt,
+    stripJobMarks(opts.systemPrompt),
     "--model",
     opts.modelId,
     "--output-format",
@@ -272,7 +272,7 @@ export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
     source: "cli-run",
     model: opts.modelId,
     effort: opts.effort,
-    system: opts.systemPrompt,
+    system: stripJobMarks(opts.systemPrompt),
     user: opts.userMessage, side: opts.sideTask,
   });
 

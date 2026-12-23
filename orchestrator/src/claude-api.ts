@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
-import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient, noteGpuRetry } from "./local-models.js";
+import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient, noteGpuRetry, splitJobParts, stripJobMarks, withJobParts } from "./local-models.js";
 import { isGpuTimeout } from "./local-runtime-manager.js";
 import { answeredModel, trackModelCall } from "./agent-cost-context.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
@@ -777,6 +777,26 @@ async function runTurnOnce(
  * fallback zinciri artık claude-CLI → claude-API'de biter. Hesap/erişim hatası — kredi/limit/
  * auth — YUKARI fırlatılır; caller görünür hata verir + dürüst durur. Sessiz yutma yok.)
  */
+/** SAF: sistem talimatının işe göre değişen parçaları yerel modelde ilk kullanıcı mesajının başına geçer, bulutta yalnız işaretler silinir. */
+export function placeJobParts(opts: RunTurnOptions, local: boolean): RunTurnOptions {
+  const job: string[] = [];
+  const clean = (text: string): string => {
+    if (!local) return stripJobMarks(text);
+    const parts = splitJobParts(text);
+    if (parts.job) job.push(parts.job);
+    return parts.fixed;
+  };
+  const system = typeof opts.system === "string" ? clean(opts.system) : opts.system.map((b) => ({ ...b, text: clean(b.text) }));
+  if (job.length === 0) return { ...opts, system };
+  const [first, ...rest] = opts.messages;
+  if (first?.role !== "user") throw new Error("yerel model: konuşma kullanıcı mesajıyla başlamıyor, işin ayrıntıları yerleştirilemedi");
+  const content =
+    typeof first.content === "string"
+      ? withJobParts(job.join("\n\n"), first.content)
+      : [{ type: "text" as const, text: withJobParts(job.join("\n\n"), "") }, ...first.content];
+  return { ...opts, system, messages: [{ ...first, content }, ...rest] };
+}
+
 export async function runTurn(
   config: MyGortConfig,
   apiKey: string,
@@ -785,6 +805,7 @@ export async function runTurn(
 ): Promise<TurnResult> {
   // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
   if (opts.model !== cloudIfLocalPassive(opts.model)) opts = { ...opts, model: cloudIfLocalPassive(opts.model) };
+  opts = placeJobParts(opts, isLocalModel(opts.model));
   if (isLocalModel(opts.model)) {
     let opened = false;
     return localModels

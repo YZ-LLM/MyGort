@@ -1,5 +1,17 @@
 ## 2026-12-24
 
+- **fix(önbellek): yerel modelde sabit talimat baştan okunmaz; işe göre değişen kısımlar ilk mesajın başına geçer.**
+  - Bulgu (linux-ev, Swift, 24 bin token): talimat harfi harfine aynıyken diskten yüklenip 58 token okundu. Karar okunamayınca ikinci deneme talimatın sonuna uyarı ekledi ve hepsi baştan okunmaya başladı.
+  - Neden: llama-server bu modellerde okunmuş metni yalnız kullanıcı mesajının başladığı yerden sürdürebiliyor. Talimatta tek harf değişse baştan okuyor.
+  - İlk adımda proje durumu ve ikinci deneme uyarısı, Faz 5 ile Faz 8'de proje klasörü ve spec yolu işaretlendi. Hiçbir metin silinmedi, yeri değişti.
+  - Kural 14: Claude'a giden metin aynı, yalnız işaretler silinir. Kural 15: yeni modül yok (`splitJobParts`, `placeJobParts`).
+  - Bilinen sınır: Faz 8 talimatındaki geliştirme komutu teknolojiye göre değişir; başka teknolojiye geçince o talimat bir kez baştan okunur.
+  - Doğrulama: `job-parts.test.ts`.
+- **fix(Gemma): okuma işi ekran kartına verilmez; uzun istemde sunucu artık çökmüyor.** Kart zaman aşımına uğruyor, bozuk sonuç sunucuyu düşürüyordu.
+  - linux-ev, aynı 20.600 token'lık metin, birer koşu: eski ayar 18.552 token'dan sonra çöktü (2 zaman aşımı); kart ve `-ub 512` ile 15,1 dakika; kartsız 11,6 dakika. Son ikisinde zaman aşımı yok.
+  - Bedel: kısa istem daha yavaş okunur. İlk 4 bin token 64 yerine 108 saniye, ilk 8 bin token 176 yerine 232 saniye.
+  - Öteki modellerin ayarı değişmedi.
+  - Doğrulama: `local-runtime-handoff.test.ts` ve yukarıdaki ölçüm. MyGort'ün kendi işinde daha koşulmadı.
 - **fix(yerel model): ekran kartı cevap sırasında zaman aşımına uğrarsa o cevap sağlam sayılmaz, çağrı bir kez yinelenir.** Bozuk hesap sessizce yanlış karara dönüşebilirdi.
   - Bulgu (linux-ev): Gemma'nın üç çökmesinde de çekirdek aynı anda "Fence expiration time out i915" yazmış; üçüncüsü aynı metinle bilerek yeniden üretildi.
   - Her llama.cpp cevabından sonra model bilgisayarının çekirdek kaydına bakılır (Intel, AMD ve NVIDIA kalıpları). Yeni satır varsa cevap atılır ve neden sohbete yazılır.

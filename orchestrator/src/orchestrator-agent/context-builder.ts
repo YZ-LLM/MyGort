@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { readAuditLogTail, readDecisions, readHandoffs, readWtf } from "../audit.js";
 import type { HandoffRecord, WtfRecord } from "../audit.js";
+import { jobPart } from "../local-models.js";
 import { log } from "../logger.js";
 import { isAutonomouslyAnswerableAskq } from "../auto-answer.js";
 import { peekProjectMap, formatProjectMap } from "../onboarding/project-map.js";
@@ -568,5 +569,5 @@ export async function buildAgentSystemPrompt(
   const globalLessonsSection = globalLessons.length > 0
     ? `\n\n---\n\n## GENEL DERSLER (başka projelerden sızdırmasız damıtılmış ilkeler — öneri, hakikat değil; uygularken kanıtla doğrula)\n${formatGlobalLessonsTR(globalLessons)}`
     : "";
-  return `${staticPart}${commGuideSection}${directivesSection}${globalLessonsSection}\n${renderContextSection(ctx)}${factsSection}${convSection}${relevantRecall}${askqSection}`;
+  return `${staticPart}${commGuideSection}${directivesSection}${globalLessonsSection}${jobPart(`\n${renderContextSection(ctx)}${factsSection}${convSection}${relevantRecall}${askqSection}`)}`;
 }

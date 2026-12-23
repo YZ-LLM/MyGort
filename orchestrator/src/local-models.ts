@@ -500,6 +500,34 @@ export function localTurnMaxTokens(requested: number): number {
   return Math.max(requested, Math.min(LOCAL_MAX_OUTPUT_TOKENS, contextTokensOf(activeLocalModelsConfig)));
 }
 
+// ── İşe göre değişen bölümler ──
+// Sistem talimatının her işte değişen parçaları (proje kökü, spec yolu, bağlam) işaretlenir. Bulut modele işaretler silinip metin
+// aynen gider. Yerel modele bu parçalar ilk kullanıcı mesajının başında gider: llama-server okuduğu istemi yalnız kullanıcı
+// mesajının başladığı yerden sürdürebilir (Qwen4 ve Gemma'nın belleği ortadan geri alınamaz), sistem talimatı bir harf değişse bile
+// baştan okur. linux-ev 2026-12-24: talimat aynıyken 58 token, sonuna uyarı eklenince 24 bin token'ın hepsi yeniden okundu.
+const JOB_OPEN = "<!--mygort:job-->";
+const JOB_CLOSE = "<!--/mygort:job-->";
+export function stripJobMarks(text: string): string {
+  return text.split(JOB_OPEN).join("").split(JOB_CLOSE).join("");
+}
+/** Parçayı işaretler; metnin içinden gelen işaretler (kullanıcı metni) silinir. */
+export function jobPart(text: string): string {
+  return text ? JOB_OPEN + stripJobMarks(text) + JOB_CLOSE : "";
+}
+/** SAF: talimatı sabit kısım ve bu işin parçaları olarak ayırır; hiçbir metin kaybolmaz, parçalar sırasını korur. */
+export function splitJobParts(system: string): { fixed: string; job: string } {
+  const job: string[] = [];
+  const fixed = system.replace(new RegExp(JOB_OPEN + "([\\s\\S]*?)" + JOB_CLOSE, "g"), (_m, part: string) => {
+    job.push(part.trim());
+    return "";
+  });
+  return { fixed: stripJobMarks(fixed), job: job.filter(Boolean).join("\n\n") };
+}
+/** SAF: bu işin parçaları kullanıcı mesajının önüne gelir; parça yoksa mesaj aynen kalır. */
+export function withJobParts(job: string, message: string): string {
+  return job ? `# Details for this job (continuation of your instructions)\n\n${job}\n\n---\n\n# Message\n\n${message}` : message;
+}
+
 /** Bağlamda cevaba bırakılan pay (token): istem en çok bağlam eksi bu kadar olur. */
 export const LOCAL_OUTPUT_RESERVE_TOKENS = 8192;
 const OMITTED_NOTE = "[older output removed to fit the context window; read the file again if you need it]";
@@ -602,6 +630,7 @@ export async function runLocalSingleShot(
     return await manager.withModel(opts.modelId, cfg, async () => {
       end = trackModelCall(opts.modelId, opts.sideTask); // kuyrukta ve açılışta geçen süre sayılmaz
       const client = makeLocalAnthropicClient(opts.modelId, cfg, { timeoutMs, maxRetries: 0, manager });
+      const { fixed, job } = splitJobParts(opts.systemPrompt ?? "");
       // Akışlı: yerel model uzun düşünürken de bağlantıya parça gelir. Akışsız istekte cevap bitene kadar hiç bayt gelmez ve
       // Node'un ağ katmanı (undici başlık süresi, 5 dk) isteği keser: canlı bulgu 2026-12-20, LLM önerisinin seçici modeli
       // 5 dakikayı geçince "Request timed out".
@@ -610,8 +639,8 @@ export async function runLocalSingleShot(
           .stream({
             model: opts.modelId,
             max_tokens: Math.min(LOCAL_MAX_OUTPUT_TOKENS, contextTokensOf(cfg)),
-            ...(opts.systemPrompt ? { system: opts.systemPrompt } : {}),
-            messages: [{ role: "user", content: opts.userMessage }],
+            ...(fixed ? { system: fixed } : {}),
+            messages: [{ role: "user", content: withJobParts(job, opts.userMessage) }],
           })
           .finalMessage(),
       );

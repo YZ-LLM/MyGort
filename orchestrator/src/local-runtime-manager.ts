@@ -35,6 +35,12 @@ export const LLAMA_OFFLOAD_MIN_BATCH = 256;
 export const LLAMA_MAX_CTX = 16384;
 export const LLAMA_START_TIMEOUT_MS = 180_000;
 export const LLAMA_LOG_PATH = "/tmp/mygort-llama-server.log";
+/** Okunan istemlerin diskte saklandığı klasör: model değişip geri gelince aynı metin baştan okunmaz. Dolunca en eskisi silinir.
+ *  Sınır her açılışta boş yerden hesaplanır: kayıtların kendi yeri dahil boş yerin yarısı, en çok 20 GB; disk dolmaz. */
+export const LLAMA_CACHE_DIR = '"$HOME/.cache/mygort-llama"';
+export const LLAMA_CACHE_MAX_MIB = 20480;
+/** llama-server kapanırken okuduğunu diske yazar; bu kadar saniye beklenir, sonra zorla kapatılır. */
+export const LLAMA_STOP_WAIT_S = 60;
 const CATALOG_TTL_MS = 30_000;
 
 // ───────────────────────────── GGUF kataloğu ─────────────────────────────
@@ -195,16 +201,20 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
   return [
     pick,
     '[ -x "$BIN" ] || { echo "llama-server bulunamadı" >&2; exit 3; }',
+    // Eski llama-server bu bayrağı tanımaz ve açılmaz; yalnız destekleyende verilir. Klasör yazılamıyorsa da kayıtsız açılır.
+    'set --; if "$BIN" --help 2>/dev/null | grep -q -- --cache-disk-max-size && mkdir -p -m 700 ' + LLAMA_CACHE_DIR + "; then " +
+      "MAX=$(( ( $(df -Pk " + LLAMA_CACHE_DIR + " | awk 'NR==2{print $4}') + $(du -sk " + LLAMA_CACHE_DIR + " | cut -f1) ) / 2048 )); [ $MAX -gt " + LLAMA_CACHE_MAX_MIB + " ] && MAX=" + LLAMA_CACHE_MAX_MIB +
+      "; set -- --cache-disk " + LLAMA_CACHE_DIR + ' --cache-disk-max-size $MAX; else echo "istem önbelleği diske yazılmayacak"; fi',
     "GGML_OP_OFFLOAD_MIN_BATCH=" + LLAMA_OFFLOAD_MIN_BATCH + ' nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
-      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + thinkingFlag(entry) + " >" + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
+      " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + thinkingFlag(entry) + ' "$@" >' + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
     'echo "started $! $BIN"',
   ].join("\n");
 }
 
-/** SAF: llama-server süreçlerini durduran betik (önce TERM, ~5 sn sonra KILL). Köşeli harf kalıbı betiğin kendisini eşlemez. */
+/** SAF: llama-server süreçlerini durduran betik (önce TERM; okuduğunu diske yazıp kapanması beklenir, sonra KILL). Köşeli harf kalıbı betiğin kendisini eşlemez. */
 export const LLAMA_STOP_SCRIPT = [
   "pkill -TERM -f '[l]lama-server' 2>/dev/null || true",
-  "i=0; while pgrep -f '[l]lama-server' >/dev/null 2>&1 && [ $i -lt 10 ]; do sleep 0.5; i=$((i+1)); done",
+  "i=0; while pgrep -f '[l]lama-server' >/dev/null 2>&1 && [ $i -lt " + LLAMA_STOP_WAIT_S * 2 + " ]; do sleep 0.5; i=$((i+1)); done",
   "if pgrep -f '[l]lama-server' >/dev/null 2>&1; then pkill -KILL -f '[l]lama-server' 2>/dev/null || true; sleep 1; fi",
   "pgrep -f '[l]lama-server' >/dev/null 2>&1 && echo running || echo stopped",
 ].join("\n");
@@ -232,7 +242,7 @@ export interface RuntimeDeps {
 }
 
 const defaultRun: CommandRunner = async (target, script) => {
-  const opts = { timeout: 30_000, maxBuffer: 1 << 20 };
+  const opts = { timeout: 30_000 + LLAMA_STOP_WAIT_S * 1000, maxBuffer: 1 << 20 };
   if (target === null) return (await execFileAsync("bash", ["-c", script], opts)).stdout;
   const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=accept-new", "--", target, script];
   return (await execFileAsync("ssh", args, opts)).stdout;

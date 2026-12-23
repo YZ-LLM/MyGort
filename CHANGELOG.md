@@ -1,5 +1,12 @@
 ## 2026-12-23
 
+- **feat(yerel model): llama-server okuduğu metni diskte saklar; model değişip geri gelince aynı baş yeniden okunmaz.**
+  - Neden: fazlar arasında model değişiyor, her dönüşte aynı uzun metin baştan okunuyordu.
+  - linux-ev ölçümü (6-8 bin tokenlik istem, ilk okuma → model kapanıp açıldıktan sonra aynı istem, toplam süre, açılış hariç): Swift 101 → 4 saniye, Gemma 170 → 5, Mistral 463 → 16. Yalnız başı aynıysa: Swift 42, Gemma 64, Mistral 169 saniye.
+  - `--cache-disk` (en çok 20 GB ve boş yerin en çok yarısı, dolunca en eskisi silinir) yalnız destekleyen sürümde verilir; desteklenmiyorsa ya da klasör yazılamıyorsa eskisi gibi açılır ve nedeni çıktıda yazar.
+  - Kural 14: kapatma artık 5 yerine en çok 60 saniye bekler (diske yazsın diye), sonra eskisi gibi zorla kapatır; ölçümde kapanış en çok 2 saniye sürdü. Öteki başlatma ayarları aynı. Kural 15: yeni modül yok.
+  - Doğrulama: `local-runtime-handoff.test.ts`; ölçüm elle açılan llama-server ile yapıldı, MyGort içinden henüz koşulmadı.
+
 - **feat(faz dağılımı): her faza yedek model, Faz 9'a ikinci kod denetçisi, Faz 13'e hakem; kimse kendi ailesinin işini tek başına denetlemez.**
   - Neden: kullanıcı "Fazlar bu haliyle bütün kurallarımıza uyuyor mu?" diye sordu ve her iş için bir asıl, bir yedek model istedi. Yedek devreye girince denetçi kodu yazanla aynı aileden kalabiliyordu.
   - Yedek (`selected_models.phase_backups`): asıl model açılmazsa ya da ilk denemesi denetimden geçmezse fazı o istekte yedek yapar; geçiş sohbette ve `phase-backup-model` kaydında görünür. Yedek de geçemezse iş durur, buluta kendiliğinden geçilmez. Faz 13'te bulgu çıkması başarısızlık sayılmaz, yedek yalnız göz okuyamayınca gelir. Oto-cevap kapalıyken Faz 10 ve sonrasında karar kullanıcıdadır.

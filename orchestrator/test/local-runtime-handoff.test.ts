@@ -1,6 +1,10 @@
 // local-runtime-handoff — Ollama ↔ llama.cpp otomatik çalıştırıcı geçişi (Ümit 2026-12-21).
 // Sahte HTTP (fetch) ve sahte SSH çalıştırıcı: gerçek sunucuya ya da Linux'a bağlanılmaz.
 
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, beforeEach } from "vitest";
 import {
   GIB,
@@ -11,6 +15,7 @@ import {
   GGUF_LIST_SCRIPT,
   parseGgufListing,
   llamaStartScript,
+  LLAMA_STOP_SCRIPT,
   prepareLocalRuntime,
   thinkingFlag,
   type CommandRunner,
@@ -217,6 +222,28 @@ describe("çalıştırıcı geçişi", () => {
     expect(sim.llama.state).toBe("ready");
     // Ollama boşaltması başlatmadan önce
     expect(sim.http.indexOf("POST /api/generate")).toBeLessThan(sim.http.indexOf("GET /health"));
+  });
+
+  it("okunan istem diske saklanır; desteklemeyen llama-server kayıtsız açılır, kapanışta yazma beklenir", () => {
+    const s = llamaStartScript({ id: "m", path: "./m/m.gguf", size: 1, folder: "m", stem: "m" }, { binary: "vk", ctx: 16384 }, 8080);
+    expect(s).toContain("grep -q -- --cache-disk-max-size");
+    expect(s).toContain('set -- --cache-disk "$HOME/.cache/mygort-llama" --cache-disk-max-size $MAX; else echo');
+    // Sınır boş yere bağlı: betiğin o satırı gerçek kabukta, sahte df ve du ile koşar.
+    const line = s.split("\n").find((l) => l.includes("--cache-disk-max-size $MAX"))!;
+    const cap = (freeKb: number, usedKb: number): string => {
+      const home = mkdtempSync(join(tmpdir(), "llama-cache-"));
+      try {
+        const fake = `BIN=echo; echo() { builtin echo --cache-disk-max-size "$@"; }; df() { builtin echo h; builtin echo x 1 1 ${freeKb}; }; du() { printf "${usedKb}\\tx"; }`;
+        return execFileSync("bash", ["-c", `${fake}\n${line}\nbuiltin echo "$4"`], { env: { ...process.env, HOME: home }, encoding: "utf-8" }).trim();
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    };
+    expect(cap(24 * 1024 * 1024, 0)).toBe("12288");
+    expect(cap(14 * 1024 * 1024, 10 * 1024 * 1024)).toBe("12288");
+    expect(cap(200 * 1024 * 1024, 0)).toBe("20480");
+    expect(s).toContain('-lm mmap -lzm on "$@" >');
+    expect(LLAMA_STOP_SCRIPT).toContain("[ $i -lt 120 ]");
   });
 
   it("Muse Glimmer en düşük düşünmeyle, ölçülmemiş model bayraksız başlar", () => {

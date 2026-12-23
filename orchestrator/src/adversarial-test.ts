@@ -4,6 +4,7 @@
 // gerçek bir AC ihlali bulursa bildirir. Bulgular GÖRÜNÜR + audit'lenir (sahte-yeşili bağımsız gözle yakalar).
 // Yazdığı testler projede KALIR (kalıcı düşman-kapsam). Sandbox'lı (cli-run --settings); proje-dışına çıkamaz.
 
+import { withCallRole } from "./agent-cost-context.js";
 import { existsSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { resolveWorkBase, workChangedFiles } from "./fix/scope.js";
@@ -385,7 +386,7 @@ export async function runAdversarialTester(
   };
   let r: { ok: boolean; text: string; error?: string };
   try {
-    r = local ? await runLocalTester({ state, config, modelId, systemPrompt, userMessage, prod: changed?.prod ?? [], observe, onAgent }) : await runClaudeCli({
+    r = await withCallRole("kırıcı test", () => local ? runLocalTester({ state, config, modelId, systemPrompt, userMessage, prod: changed?.prod ?? [], observe, onAgent }) : runClaudeCli({
       systemPrompt,
       userMessage,
       modelId,
@@ -405,7 +406,7 @@ export async function runAdversarialTester(
         observe(tu.name, tu.input as Record<string, unknown> | undefined);
         emitClaudeStream({ sub: "tool_use", tool_name: tu.name, tool_input: tu.input });
       },
-    });
+    }));
   } catch (e) {
     log.warn("adversarial-test", "çağrı başarısız", e);
     return { ran: false, note: "düşman testi ajanı çalışamadı", bashCommands, writtenFiles, ...timing() };

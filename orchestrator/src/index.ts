@@ -75,6 +75,7 @@ import { appendAbandonedIntent } from "./abandoned-intents.js";
 import {
   appendAudit as appendAuditModule,
   appendCost,
+  appendCostSync,
   appendAcceptedFinding,
   auditLogPath,
   acceptedFindingsPath,
@@ -207,7 +208,9 @@ import { decideTaskCompletion, e2eSetupRecheckStep, fileStateEvidenceFiles, late
 import { WRITE_EVENTS } from "./fix/scope.js";
 import {
   askqWaitTotalMs,
+  activeCostPhase,
   beginPhaseCost,
+  costRecordOf,
   registerWorkIndependentAskq,
   clearActiveAskq,
   emit,
@@ -240,6 +243,7 @@ import {
   type ErrorContext,
   OPT_ACCEPT_PERMANENT,
   OPT_STOP_MANUAL,
+  OPT_SECURITY_CLOSED,
   OPT_QUEUE,
   OPT_REANALYZE,
   type PendingErrorAnalysis,
@@ -437,7 +441,7 @@ import {
 } from "./phase-budget.js";
 import type { MechanicalConfig } from "./types.js";
 import { SecurityReviewAccountError, SecurityReviewStopped, SecurityReviewUnavailable, STANDOFF_REPAIRS } from "./security-review.js";
-import { runSecurityReviewGate, securityReviewStale, securityStandoffOf, standoffText, type SecurityGateHost } from "./security-review-gate.js";
+import { closeUnprovenFindings, runSecurityReviewGate, securityReviewStale, securityStandoffOf, standoffText, type SecurityGateHost } from "./security-review-gate.js";
 import { RISK_FIX_HARDENING_BOUNDARY, scopeQuestionCounts, scopeQuestionRecords, type DebateFinding, type ScopeQuestionCounts } from "./phase-9-debate-review.js";
 import { getSpecSectionMarkdown } from "./relevance/injectors.js";
 import { getSpec, PHASE_SPECS, PHASE_TRANSITIONS } from "./phase-registry.js";
@@ -1002,6 +1006,7 @@ function isSecurityFailure(n: PhaseId, root: string | undefined): boolean {
 /**
  * İki güvenlik gözü üç onarımdan sonra hâlâ anlaşamıyor (2026-12-23): yeni onarım başlamaz, iki modelin gerekçesi gösterilip kullanıcıya
  * sorulur. "Yok say" seçeneği yoktur (prompt 271 eki: güvenlik bulgusu kabul edilerek geçilmez). Oto-cevap bu soruyu yanıtlamaz.
+ * İki göz de "yok" diyor ama ikisi de tanık olamıyorsa (biri onaranın ailesinden, öteki baştan inanmamış) kapanışı kullanıcı onaylar.
  */
 async function askSecurityStandoff(state: State, stuck: readonly DebateFinding[]): Promise<void> {
   const en = standoffText(stuck);
@@ -1009,10 +1014,21 @@ async function askSecurityStandoff(state: State, stuck: readonly DebateFinding[]
   runtime.findingQueue = null;
   _repairApproaches.delete(13);
   await appendAuditModule(state.project_root, { ts: Date.now(), phase: 13, event: "security-review-standoff", caller: "mygort-orchestrator", detail: `count=${stuck.length} ${stuck[0].risk}`.slice(0, 300) }).catch(() => {});
-  const options = [OPT_REANALYZE, OPT_STOP_MANUAL];
+  const unproven = stuck.every((f) => f.unproven);
+  const options = unproven ? [OPT_SECURITY_CLOSED, OPT_REANALYZE, OPT_STOP_MANUAL] : [OPT_REANALYZE, OPT_STOP_MANUAL];
+  const [why, question] = unproven
+    ? ["onarımdan sonra iki göz de açık yok diyor, ama biri onarımı yazan aileden, öteki bulguya baştan inanmamıştı. Onların sözüyle kapatmıyorum, karar senin.", "Faz 13: bu güvenlik açığı kapandı mı?"]
+    : [`${STANDOFF_REPAIRS} onarımdan sonra iki güvenlik gözü hâlâ anlaşamıyor. Yeni onarım başlatmıyorum, karar senin.`, "Faz 13: iki model bu güvenlik bulgusunda anlaşamıyor. Nasıl ilerleyelim?"];
   runtime.pendingErrorAnalysis = { id: `error_analysis_${randomUUID()}`, phase: 13, blocking: true, options, solutions_tr: [text] };
-  emitChatMessage("error", `🔴 Faz 13: ${STANDOFF_REPAIRS} onarımdan sonra iki güvenlik gözü hâlâ anlaşamıyor. Yeni onarım başlatmıyorum, karar senin.\n\n${text}`);
-  emitAskq({ id: runtime.pendingErrorAnalysis.id, question: "Faz 13: iki model bu güvenlik bulgusunda anlaşamıyor. Nasıl ilerleyelim?", options, protected: true });
+  emitChatMessage("error", `🔴 Faz 13: ${why}\n\n${text}`);
+  emitAskq({ id: runtime.pendingErrorAnalysis.id, question, options, protected: true });
+}
+
+/** "Açık kapandı": yalnız tanığı olmayan bulgular kapanır; Faz 13 yeniden koşar (araç taramaları ve değişen dosyalar yine okunur). */
+async function closeSecurityByUser(state: State): Promise<void> {
+  const n = await closeUnprovenFindings(state);
+  emitChatMessage("system", n > 0 ? `✅ Faz 13: ${n} bulguyu senin onayınla kapattım; güvenlik kapısı yeniden koşuyor.` : "ℹ️ Faz 13: kapatılacak bulgu bellekte kalmamış; güvenlik incelemesi baştan koşuyor.");
+  await startPhase(13 as PhaseId, "security-user-closed");
 }
 
 /**
@@ -1169,6 +1185,12 @@ function gracefulShutdown(reason: string): never {
   if (!_shuttingDown) {
     _shuttingDown = true;
     log.info("orchestrator", "graceful shutdown", { reason });
+    try {
+      const rec = costRecordOf(takePhaseCost()); // yarım kalan fazın modeli ve süresi de kayda girsin
+      if (rec && runtime.state) appendCostSync(runtime.state.project_root, rec);
+    } catch (e) {
+      log.warn("orchestrator", "shutdown: cost write failed", e);
+    }
     try {
       if (runtime.state) stopActiveDevServer(runtime.state);
     } catch (e) {
@@ -2702,7 +2724,7 @@ async function failPhase(
     emitChatMessage("system", `ℹ️ Önceki durdurma isteği Faz ${staleFor} içindi; Faz ${n}'in bu düşüşü yönlendirme sayılmadı.`);
   }
   if (abortVerdict === "redirect") {
-    clearUserInitiatedAbort();
+    clearUserInitiatedAbort(); if (runtime.state) await flushActivePhaseCost(runtime.state.project_root); // durdurulan fazın model ve süre kaydı kaybolmasın
     emitChatMessage("system", `⏹ Faz ${n} durduruldu (sen yönlendirdin).`);
     // YZLLM 2026-06-11: kullanıcı hedef fazı zaten söyledi → OTOMATİK oradan devam (tekrar yazdırma yok).
     // setTimeout: önce bu (eski) advance-döngüsü tamamen kapansın, sonra yeni faz temiz başlasın.
@@ -12497,49 +12519,27 @@ async function advanceToNextPhaseInner(from: PhaseId): Promise<void> {
 /** Tam-pipeline (1..17) token+süre öngörüsünü cost.jsonl geçmişinden hesapla + frontend'e yolla.
  * Faz 0 (debug) pipeline-dışı. Cost değişiminde (faz-sonu + load_costs) çağrılır. Best-effort (fail → sessiz geç,
  * öngörü kritik değil). Naif avg×17 yerine per-faz medyan + eksik-faz genel-medyan (cost-forecast.ts). */
+/** Etkin fazı bu istekte yedek model devraldıysa kim kimin yerine, neden (var olan iz kaydından). */
+async function phaseBackupNote(projectRoot: string): Promise<string | undefined> {
+  const phase = activeCostPhase();
+  if (phase === null) return undefined;
+  const since = runtime.state?.iteration_started_at ?? 0;
+  const events = await readAuditLog(projectRoot).catch(() => []);
+  return events.filter((e) => e.event === BACKUP_MODEL_EVENT && e.phase === phase && (e.ts ?? 0) >= since).at(-1)?.detail;
+}
+
 /**
  * Etkin faz maliyet kovasını kayda yazar ve temizler (kova yoksa ya da süzgeç yazmıyorsa yalnız temizler). Prompt 208: yeni kova
  * açan her yer (`beginPhaseCost`) ondan ÖNCE bunu çağırır — eskiden yalnız ana döngü başı yazıyordu; Faz 0 kendi kovasını açınca
  * düşen fazın kovası ezilir, süresi ve jetonu (mahkeme ve hata analizi dahil) hiçbir kayda girmezdi.
  */
 async function flushActivePhaseCost(projectRoot: string): Promise<void> {
-  // v15.8 (2026-05-31): Önceki fazın token kovasını yaz (LLM turn'ü olduysa).
+  // v15.8 (2026-05-31): Önceki fazın token kovasını yaz (hangi fazın yazıldığı: `costRecordOf`, ipc.ts).
   // Faz başlangıcında beginPhaseCost set edildi; burada flush + cost.jsonl.
   // YZLLM 2026-06-20 (canlı bulgu: "Token çizelgesinde Faz 9 sonrası yok"): MEKANİK fazlar (10-17)
   // claude-token ÜRETMEZ ama GERÇEK SÜRE alır (gate'ler/Sızma Testi) → kullanıcı tüm pipeline'ı görmeli.
-  // LLM fazları (≤9): token varsa yaz. Mekanik fazlar (≥10): süreleriyle HER ZAMAN yaz (0-token olsa bile).
-  const prevCost = takePhaseCost();
-  if (prevCost && (prevCost.turns > 0 || prevCost.input_tokens > 0 || prevCost.phase >= 10)) {
-    // F1: birincil model = en çok token üreten (model_usage'tan); yalnız TANIMLI
-    // alanları kopyala (USD yoksa undefined → panel token-only; uydurma $ yok).
-    const mu = prevCost.model_usage;
-    const primaryModel = mu
-      ? Object.entries(mu).sort(
-          (a, b) =>
-            b[1].input_tokens + b[1].output_tokens - (a[1].input_tokens + a[1].output_tokens),
-        )[0]?.[0]
-      : undefined;
-    const costRec: CostRecord = {
-      ts: Date.now(),
-      phase: prevCost.phase as PhaseId,
-      iteration: prevCost.iteration,
-      // Faz süresi (ms): kova başlangıcından şimdiye, ANCAK faz-içi askq-bekleme
-      // (kullanıcının soruya cevap verme süresi — MyGort çalışması değil) düşülür
-      // (YZLLM 2026-06-17 token çizelgesi). Math.max(0, …): negatif olmasın (defansif).
-      ...(prevCost.started_at
-        ? { duration_ms: Math.max(0, Date.now() - prevCost.started_at - prevCost.askqWaitMs) }
-        : {}),
-      turns: prevCost.turns,
-      input_tokens: prevCost.input_tokens,
-      output_tokens: prevCost.output_tokens,
-      cache_read_input_tokens: prevCost.cache_read_input_tokens,
-      cache_creation_input_tokens: prevCost.cache_creation_input_tokens,
-      ...(prevCost.total_cost_usd !== undefined
-        ? { total_cost_usd: prevCost.total_cost_usd }
-        : {}),
-      ...(primaryModel ? { model: primaryModel } : {}),
-      ...(mu ? { model_usage: mu } : {}),
-    };
+  const costRec = costRecordOf(takePhaseCost(), await phaseBackupNote(projectRoot));
+  if (costRec) {
     await appendCost(projectRoot, costRec).catch((err) =>
       log.warn("orchestrator", "cost write failed (non-blocking)", err),
     );
@@ -13589,15 +13589,11 @@ export async function handleAskqAnswer(
   // seam'inde runtime.controller fail'den ÖNCE null'a set edilir → cevap geldiğinde
   // controller null; pending eşlemesi olmasaydı "no active controller" hatası düşerdi.
   // Seçenek etiketleri error-analysis.ts'ten import edilen sabitler (string drift yok).
-  if (
-    runtime.pendingErrorAnalysis &&
-    runtime.pendingErrorAnalysis.id === id &&
-    runtime.state &&
-    runtime.config
-  ) {
+  if (runtime.pendingErrorAnalysis && runtime.pendingErrorAnalysis.id === id && runtime.state && runtime.config) {
     const cached = runtime.pendingErrorAnalysis;
     runtime.pendingErrorAnalysis = null;
     const sel = (Array.isArray(selected) ? selected[0] : selected) ?? "";
+    if (sel === OPT_SECURITY_CLOSED) return closeSecurityByUser(runtime.state);
     // YZLLM 2026-07-03 (teker teker sor): bir bulgu-kuyruğu aktifse cevabı KUYRUK-DUYARLI yönlendir — sabit-etiketler
     // YALNIZ BU finding'e uygulanır (fazı TAMAMLAMAZ); somut çözüm → fix dispatch + intercept sonraki finding'e geçirir.
     if (runtime.findingQueue && runtime.findingQueue.phase === cached.phase && runtime.state) {

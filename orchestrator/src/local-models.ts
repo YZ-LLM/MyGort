@@ -9,6 +9,8 @@ import { Agent, fetch as undiciFetch } from "undici";
 //   - Koşu bittiğinde, iptalde veya kapanışta bellek boşaltılır.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { answeredModel, timeModelLoad, trackModelCall } from "./agent-cost-context.js";
+import { recordTokenUsage } from "./ipc.js";
 import { log } from "./logger.js";
 import { WALL_CLOCK_MAX_MS, type CliRunOpts, type CliRunResult } from "./cli-run.js";
 import {
@@ -145,7 +147,7 @@ export class LocalSlotManager {
       if (refusal) throw new Error(`${modelId} çalıştırılmadı: ${refusal}`);
     }
     if (!isOllamaModel(modelId) && !isLlamaModel(modelId)) return;
-    await this.noteOpen(modelId, () => this.prepareRuntime(modelId));
+    await timeModelLoad(() => this.noteOpen(modelId, () => this.prepareRuntime(modelId)));
   }
 
   /** Modelin açılışı düştüyse nedeni; sonraki başarılı açılış siler (yedek model kararı bunu okur). */
@@ -476,8 +478,10 @@ export async function runLocalSingleShot(
 ): Promise<CliRunResult> {
   const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
   const timeoutMs = localSingleShotTimeoutMs(opts);
+  let end: ReturnType<typeof trackModelCall> | undefined;
   try {
     return await manager.withModel(opts.modelId, cfg, async () => {
+      end = trackModelCall(opts.modelId, opts.sideTask); // kuyrukta ve açılışta geçen süre sayılmaz
       const client = makeLocalAnthropicClient(opts.modelId, cfg, { timeoutMs, maxRetries: 0, manager });
       // Akışlı: yerel model uzun düşünürken de bağlantıya parça gelir. Akışsız istekte cevap bitene kadar hiç bayt gelmez ve
       // Node'un ağ katmanı (undici başlık süresi, 5 dk) isteği keser: canlı bulgu 2026-12-20, LLM önerisinin seçici modeli
@@ -490,6 +494,14 @@ export async function runLocalSingleShot(
           messages: [{ role: "user", content: opts.userMessage }],
         })
         .finalMessage();
+      const usage = {
+        input_tokens: resp.usage.input_tokens,
+        output_tokens: resp.usage.output_tokens,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      };
+      // Denetçi, çürütücü ve mercekler bu yoldan geçer; eskiden jetonları hiçbir kayda girmiyordu.
+      recordTokenUsage({ ...usage, model: answeredModel(opts.modelId, resp.model) }, { sideTask: opts.sideTask });
       const text = resp.content
         .filter((b): b is Anthropic.TextBlock => b.type === "text")
         .map((b) => b.text)
@@ -502,21 +514,12 @@ export async function runLocalSingleShot(
         throw new Error(`${opts.modelId} cevabı token sınırında kesildi (${resp.usage.output_tokens} token); cevap yarım kaldı`);
       }
       if (text && opts.onText) opts.onText(text);
-      return {
-        ok: true,
-        text,
-        toolUses,
-        turns: 1,
-        usage: {
-          input_tokens: resp.usage.input_tokens,
-          output_tokens: resp.usage.output_tokens,
-          cache_creation_input_tokens: 0,
-          cache_read_input_tokens: 0,
-        },
-      };
+      end({ ok: true, model: resp.model });
+      return { ok: true, text, toolUses, turns: 1, usage };
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    (end ?? trackModelCall(opts.modelId, opts.sideTask))({ ok: false, error: msg }); // model hiç açılmadıysa da yazılır
     log.error("local-models", "single-shot failed", { modelId: opts.modelId, error: msg });
     return { ok: false, text: "", toolUses: [], turns: 0, error: msg };
   }

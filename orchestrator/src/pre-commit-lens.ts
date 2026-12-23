@@ -12,6 +12,7 @@
 // FAIL-SAFE: mercek hata verirse GÖRÜNÜR kısa not + normal akış SÜRER — komit'i BLOKLAMAZ (mercek
 // non-kritik). Sessiz-fallback yok (hata görünür), ama pipeline'ı durdurmaz.
 
+import { withCallRole } from "./agent-cost-context.js";
 import { runReasoningTurn } from "./design-fanout.js";
 import { extractKindBlock } from "./cli-json.js";
 import { orchestratorModelId, subagentModelId, type MyGortConfig } from "./config.js";
@@ -103,6 +104,18 @@ export function lensModel(config: MyGortConfig, kind: LensArtifactKind): string 
  * Hata → fail-safe LensResult (error dolu; komit bloklanmaz).
  */
 export async function runBlindspotLens(
+  config: MyGortConfig,
+  projectRoot: string,
+  kind: LensArtifactKind,
+  artifactText: string,
+  contextNote?: string,
+  /** Merceği koşacak model; verilmezse `lensModel`. */
+  modelId?: string,
+): Promise<LensResult> {
+  return withCallRole("mercek", () => blindspotLens(config, projectRoot, kind, artifactText, contextNote, modelId));
+}
+
+async function blindspotLens(
   config: MyGortConfig,
   projectRoot: string,
   kind: LensArtifactKind,

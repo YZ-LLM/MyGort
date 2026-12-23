@@ -10,7 +10,7 @@
 // - Event isimleri ASCII safe (TR karakter yok).
 // - caller alanı zorunlu — kim yazdığını belgelemek için.
 
-import { promises as fs } from "node:fs";
+import { appendFileSync, mkdirSync, promises as fs } from "node:fs";
 import { open as openSync } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { enrichRecord } from "./record-context.js";
@@ -320,6 +320,13 @@ export async function appendCost(
   } finally {
     await fh.close();
   }
+}
+
+/** `appendCost`in kapanış anındaki eşi: süreç hemen çıkacağı için eşzamanlı yazar. */
+export function appendCostSync(projectRoot: string, rec: CostRecord): void {
+  const p = join(projectRoot, MYGORT_DIR, COST_FILE);
+  mkdirSync(dirname(p), { recursive: true });
+  appendFileSync(p, JSON.stringify(rec) + "\n");
 }
 
 /**

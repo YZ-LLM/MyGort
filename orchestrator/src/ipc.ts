@@ -11,9 +11,9 @@
 
 import { appendHistory } from "./history-loader.js";
 import { traceAgentEvent } from "./agent-trace.js";
-import { currentAgentRun } from "./agent-cost-context.js";
+import { closeCallLedger, currentAgentRun, openCallLedger, type CallLedger } from "./agent-cost-context.js";
 import { log } from "./logger.js";
-import type { ModelTokenUsage, PhaseId, PhaseStatus, TranslationDir } from "./types.js";
+import type { CostRecord, ModelTokenUsage, PhaseId, PhaseStatus, TranslationDir } from "./types.js";
 
 export type ClaudeStreamSub =
   | "init"
@@ -361,6 +361,8 @@ interface PhaseCostBucket {
   askqWaitMs: number;
   /** O an açık askq'nin emit zamanı (Date.now). Cevap gelince fark askqWaitMs'e eklenir. */
   currentAskqEmitTs?: number;
+  /** Hangi görevi hangi model yaptı ve yerel modellerin açılış süresi. */
+  ledger: CallLedger;
 }
 let activePhaseCost: PhaseCostBucket | null = null;
 
@@ -377,14 +379,51 @@ export function beginPhaseCost(phase: number, iteration: number): void {
     // Faz geçişinde açık askq kalmaz → kova temiz başlar.
     askqWaitMs: 0,
     currentAskqEmitTs: undefined,
+    ledger: openCallLedger(phase),
   };
+}
+
+/** Kovası açık olan faz (yoksa null). */
+export function activeCostPhase(): number | null {
+  return activePhaseCost?.phase ?? null;
 }
 
 /** Aktif kovayı döndürüp temizler (faz tamamlanınca). Kova yoksa null. */
 export function takePhaseCost(): PhaseCostBucket | null {
   const b = activePhaseCost;
   activePhaseCost = null;
+  closeCallLedger();
   return b;
+}
+
+/**
+ * SAF: kovadan cost.jsonl satırı; yazılmayacaksa null. Kesin kapılar (Faz 10+) ve kullanıcı incelemesi (Faz 6) modelsiz de yazılır,
+ * `calls` boş listedir ("model yok"). Öteki fazlar yalnız model çağrıldıysa (düşen çağrı dahil) yazılır.
+ */
+export function costRecordOf(b: PhaseCostBucket | null, backup?: string): CostRecord | null {
+  if (!b || !(b.turns > 0 || b.input_tokens > 0 || b.ledger.calls.length > 0 || b.phase >= 10 || b.phase === 6)) return null;
+  const mu = b.model_usage;
+  // F1: birincil model = en çok token üreten.
+  const primary = mu && Object.entries(mu).sort((x, y) => y[1].input_tokens + y[1].output_tokens - (x[1].input_tokens + x[1].output_tokens))[0]?.[0];
+  return {
+    ts: Date.now(),
+    phase: b.phase as PhaseId,
+    iteration: b.iteration,
+    // Kullanıcının soruya cevap verme beklemesi düşülür (YZLLM 2026-06-17); hâlâ açık sorunun beklemesi de. Negatif olmasın (defansif).
+    // Modelsiz Faz 6'nın süresi yazılmaz: çoğu kullanıcının ekranı incelemesidir, süre tahminlerini şişirirdi.
+    ...(b.phase === 6 && b.turns === 0 ? {} : { duration_ms: Math.max(0, Date.now() - b.started_at - b.askqWaitMs - (b.currentAskqEmitTs === undefined ? 0 : Date.now() - b.currentAskqEmitTs)) }),
+    turns: b.turns,
+    input_tokens: b.input_tokens,
+    output_tokens: b.output_tokens,
+    cache_read_input_tokens: b.cache_read_input_tokens,
+    cache_creation_input_tokens: b.cache_creation_input_tokens,
+    ...(b.total_cost_usd !== undefined ? { total_cost_usd: b.total_cost_usd } : {}),
+    ...(primary ? { model: primary } : {}),
+    ...(mu ? { model_usage: mu } : {}),
+    calls: b.ledger.calls,
+    ...(b.ledger.load_ms >= 1000 ? { load_ms: b.ledger.load_ms } : {}),
+    ...(backup ? { backup } : {}),
+  };
 }
 
 /**

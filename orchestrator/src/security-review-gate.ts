@@ -1,6 +1,7 @@
 // security-review-gate — Faz 13 model incelemesinin akışa bağı: modeller, şartname kapsamı, durdurma ve soru kanalı, rapor.
 // İncelemenin kendisi `security-review.ts`; `index.ts` yalnız bu dosyayı çağırır.
 
+import { withCallRole } from "./agent-cost-context.js";
 import { appendAudit, readAuditLog } from "./audit.js";
 import { isApiAccountError } from "./claude-api.js";
 import { isCliUsageLimitError } from "./cli-rate-limit.js";
@@ -104,7 +105,8 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
   // 2026-12-23: ikinci göz ayrıca seçilmişse sıkı kural; hakem ayarlı değilse anlaşmazlıkta bulgu düşmez.
   const sel = cfg.selected_models;
   const arbiter = sel.security_arbiter_model && !isPassiveLocalModel(sel.security_arbiter_model) ? sel.security_arbiter_model : undefined;
-  const written = codeWriters(await readAuditLog(root).catch(() => []), state.iteration_started_at ?? 0);
+  const audit = await readAuditLog(root).catch(() => []);
+  const written = codeWriters(audit, state.iteration_started_at ?? 0);
   const configured = (["5", "7", "8", "11", "12"] as const).flatMap((p) => phaseWriters(sel, p, phaseOnBackup(state, Number(p))));
   const scopeText = await reviewScopeText(state, arbiter ? [...models, arbiter] : models);
 
@@ -128,8 +130,9 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
         strict: !!sel.security_second_model || !!arbiter,
         arbiter,
         writers: [...new Set([...written, ...configured])],
+        repairers: mem.reviewedAt === undefined ? [] : codeWriters(audit, mem.reviewedAt),
         handOver: phaseBackupModel(cfg, 13) !== undefined,
-        ask: (o) => Promise.race([ask(o), stop]),
+        ask: (o) => Promise.race([withCallRole(o.model === arbiter ? "hakem" : "denetçi", () => ask(o)), stop]),
         scope: () => securityScope(state, securitySay),
         read: projectReader(root),
         scopeText,
@@ -164,10 +167,22 @@ export function securityStandoffOf(state: State, stderr: string): DebateFinding[
   return _securityMemory?.key === securityMemoryKey(state) ? securityStandoff(_securityMemory.mem.open, stderr) : [];
 }
 
-/** SAF: anlaşmazlıkta kullanıcıya gösterilen metin: bulgu ve iki modelin gerekçesi. */
+/** Kullanıcı, iki gözün de "yok" dediği ama tanığı olmayan bulguları kapandı saydı: yalnız onlar kapanır. Kapanan sayısı döner. */
+export async function closeUnprovenFindings(state: State): Promise<number> {
+  if (_securityMemory?.key !== securityMemoryKey(state)) return 0;
+  const mem = _securityMemory.mem;
+  const closed = mem.open.filter((f) => f.unproven);
+  mem.open = mem.open.filter((f) => !f.unproven);
+  await appendAudit(state.project_root, { ts: Date.now(), phase: 13, event: "security-review-user-closed", caller: "user", detail: `count=${closed.length} ${closed.map((f) => f.risk).join(" | ")}`.slice(0, 600) });
+  return closed.length;
+}
+
+/** SAF: soruda gösterilecek metin: bulgu ve iki modelin gerekçesi. */
 export function standoffText(stuck: readonly DebateFinding[]): string {
   return stuck
-    .map((f, i) => `${i + 1}. ${f.risk}\n• Açık duruyor diyen ${f.dispute?.real.model}: ${f.dispute?.real.reason || "(gerekçe yazmadı)"}\n• Açık yok diyen ${f.dispute?.gone.model}: ${f.dispute?.gone.reason || "(gerekçe yazmadı)"}`)
+    .map((f, i) => f.unproven
+      ? `${i + 1}. ${f.risk}\n${f.unproven.map((u) => `• ${u.model} artık yok diyor (${u.repaired ? "onarımı yazan aileden" : "bulguya baştan inanmamıştı"}): ${u.reason || "(gerekçe yazmadı)"}`).join("\n")}`
+      : `${i + 1}. ${f.risk}\n• Açık duruyor diyen ${f.dispute?.real.model}: ${f.dispute?.real.reason || "(gerekçe yazmadı)"}\n• Açık yok diyen ${f.dispute?.gone.model}: ${f.dispute?.gone.reason || "(gerekçe yazmadı)"}`)
     .join("\n\n");
 }
 

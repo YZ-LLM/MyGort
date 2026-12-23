@@ -15,6 +15,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { effortBaseForModel, type AgentRole, type MyGortConfig } from "./config.js";
 import { fitLocalContext, isLocalModel, localInputBudgetTokens, localModels, localTurnMaxTokens, makeLocalAnthropicClient } from "./local-models.js";
+import { answeredModel, trackModelCall } from "./agent-cost-context.js";
 import { emitChatMessage, emitClaudeStream, recordTokenUsage } from "./ipc.js";
 import { cloudIfLocalPassive } from "./local-models-passive.js";
 import { log } from "./logger.js";
@@ -273,14 +274,27 @@ export function resolveLlmClient(
       timeoutMs: opts?.timeoutMs,
       maxRetries: opts?.maxRetries,
     });
-    return { client, model };
+    return { client: trackCreates(client, model), model };
   }
   const client = makeAnthropicClient(apiKey, {
     timeoutMs: opts?.timeoutMs,
     maxRetries: opts?.maxRetries,
     betas: opts?.betas,
   });
-  return { client, model };
+  return { client: trackCreates(client, model), model };
+}
+
+/** Tek atış çağrıları (`messages.create`) faz kaydına yazar; akışlı istek ajan turunda ayrıca yazılır. */
+function trackCreates(client: Anthropic, requested: string): Anthropic {
+  const create = client.messages.create.bind(client.messages) as (...a: unknown[]) => Promise<{ model?: string }>;
+  client.messages.create = ((...args: unknown[]) => {
+    const sent = create(...args);
+    if ((args[0] as { stream?: boolean } | undefined)?.stream) return sent;
+    const end = trackModelCall(requested);
+    sent.then((r) => end({ ok: true, model: r?.model }), (error: unknown) => end({ ok: false, error }));
+    return sent;
+  }) as typeof client.messages.create;
+  return client;
 }
 
 
@@ -645,6 +659,7 @@ async function runTurnOnce(
       const finalMessage = await stream.finalMessage();
       // Prompt 196: düşünce blokları iz kaydına; düşünce gelmediyse nedeni.
       for (const block of finalMessage.content) callLog.block(block);
+      callLog.result({ ok: true, model: finalMessage.model });
       callLog.end();
       stop_reason = finalMessage.stop_reason ?? null;
       // SDK usage shape: prompt-caching beta aktifken cache_creation_input_tokens
@@ -674,7 +689,7 @@ async function runTurnOnce(
       // v15.7 (2026-05-26): Session-wide token totals accumulator (madde 13).
       // F1: model ekle (per-model döküm). API yolu USD vermez → total_cost_usd undefined
       // (uydurma $ yok). cache token'ları zaten usage'da.
-      recordTokenUsage({ ...usage, model: opts.model });
+      recordTokenUsage({ ...usage, model: answeredModel(opts.model, finalMessage.model) });
 
       // Tool_use blocklarını topla.
       for (const block of finalMessage.content) {
@@ -721,6 +736,7 @@ async function runTurnOnce(
       // Kalıcı hata (auth, permission, invalid_request) veya son attempt → fail.
       if (!isTransientError(err) || attempt === MAX_RETRY_ATTEMPTS) {
         log.error("claude-api", "turn failed (final)", err);
+        callLog.result({ ok: false, error: err });
         const userMsg = humanizeAnthropicError(err);
         emitChatMessage("error", userMsg);
         throw new ClaudeApiError(userMsg);
@@ -763,9 +779,16 @@ export async function runTurn(
   // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
   if (opts.model !== cloudIfLocalPassive(opts.model)) opts = { ...opts, model: cloudIfLocalPassive(opts.model) };
   if (isLocalModel(opts.model)) {
-    return localModels.withModel(opts.model, config.local_models, () =>
-      runTurnOnce(config, apiKey, opts, onEvent),
-    );
+    let opened = false;
+    return localModels
+      .withModel(opts.model, config.local_models, () => {
+        opened = true;
+        return runTurnOnce(config, apiKey, opts, onEvent);
+      })
+      .catch((error: unknown) => {
+        if (!opened) trackModelCall(opts.model)({ ok: false, error }); // model hiç açılmadı: yedeğin nedeni kayıtta kalsın
+        throw error;
+      });
   }
   return runTurnOnce(config, apiKey, opts, onEvent);
 }

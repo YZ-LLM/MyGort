@@ -544,7 +544,7 @@ describe("pipeline e2e (Faz 2→17, mock LLM + oto-askq)", () => {
     expect(costs.length).toBeGreaterThanOrEqual(1);
     // YZLLM 2026-06-20: LLM fazları (≤9) token-taşır; mekanik fazlar (≥10) süreleriyle yazılır (0-token
     // olabilir) → token çizelgesinde Faz 10-17 de görünür ("Faz 9 sonrası yok" bug'ı fix).
-    expect(costs.filter((c) => c.phase < 10).every((c) => c.input_tokens > 0)).toBe(true);
+    expect(costs.filter((c) => c.phase < 10 && c.phase !== 6).every((c) => c.input_tokens > 0)).toBe(true);
     expect(costs.some((c) => c.phase >= 10), "mekanik fazlar (10-17) da cost'ta yazılmalı").toBe(true);
     // Headless harness verdict'i: hiçbir gate DÜŞMEMELİ (mock exec code 0) ve pipeline TAMAMLANMALI.
     // Bu, harness-verdict'in GERÇEK pipeline audit'i üzerinde doğru çalıştığının kanıtı.

@@ -52,7 +52,7 @@ export function predictPipelineCost(
   // Faz bazlı grupla (yalnız pipeline fazları; Faz 0 gibi pipeline-dışı kayıtlar öngörüye girmez).
   const byPhase = new Map<number, { totals: number[]; durs: number[] }>();
   for (const c of costs) {
-    if (!ids.has(c.phase)) continue;
+    if (!ids.has(c.phase) || (c.calls && c.phase < 10 && c.turns === 0)) continue; // modelsiz Faz 6 ve hiç cevap alınamayan koşu tahmine girmez
     const e = byPhase.get(c.phase) ?? { totals: [], durs: [] };
     e.totals.push(c.input_tokens + c.output_tokens);
     e.durs.push(c.duration_ms ?? 0);

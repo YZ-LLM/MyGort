@@ -235,10 +235,55 @@ describe("iki göz ayrı seçilmişse (2026-12-23)", () => {
     expect(securityStandoff(both, securityReviewBlock(both)!)).toEqual([]);
   });
 
+  describe("onaran, kendi onarımını tek başına kapattıramaz", () => {
+    /** Bulguyu FIRST bulur, CYBER baştan "yok" der; sonra `repairers` onarır ve FIRST de "yok" der. */
+    const run = async (repairers: string[], more: Partial<SecurityReviewDeps> = {}, answersAfter: Record<string, boolean> = {}) => {
+      const answers: Record<string, boolean> = { [CYBER]: false, [FIRST]: true, [MUSE]: true };
+      const r = strict(answers, more);
+      const mem = newSecurityMemory();
+      await runSecurityReview(r.d, mem);
+      expect(mem.open[0]!.doubtedBy).toEqual([CYBER]);
+      answers[FIRST] = false;
+      Object.assign(answers, answersAfter);
+      r.d.repairers = repairers;
+      const block = securityReviewBlock((await runSecurityReview(r.d, mem)).findings) ?? "";
+      return { r, mem, answers, stuck: securityStandoff(mem.open, block) };
+    };
+
+    it("onarım bulan gözden, öteki baştan inanmamış, hakem yok: kapanmaz ve hemen sorulur", async () => {
+      const a = await run([FIRST]);
+      expect(a.stuck).toHaveLength(1);
+      expect(standoffText(a.stuck)).toMatch(/qwen4-cyber[^\n]*baştan inanmamıştı[^]*concise[^\n]*onarımı yazan aileden/);
+      // Yeniden sorulduğunda onaran unutulmaz (yeni yazan yok ama bulgu hâlâ tanıksız).
+      a.r.d.repairers = [];
+      expect((await runSecurityReview(a.r.d, a.mem)).findings).toHaveLength(1);
+    });
+
+    it("onaran başka aileden ise bulan gözün sözü yeter", async () => {
+      expect((await run([SWIFT])).mem.open).toEqual([]);
+    });
+
+    it("hakem varsa kapanışa o karar verir; onaranın ailesinden hakem sayılmaz", async () => {
+      expect((await run([FIRST], { arbiter: MUSE }, { [MUSE]: false })).mem.open).toEqual([]);
+      const open = (await run([FIRST], { arbiter: MUSE }, { [MUSE]: true })).mem.open;
+      expect(open[0]!.dispute).toMatchObject({ real: { model: MUSE } });
+      expect(open[0]!.unproven).toBeUndefined();
+      expect((await run([FIRST, MUSE], { arbiter: MUSE }, { [MUSE]: false })).stuck).toHaveLength(1);
+    });
+
+    it("baştan inanmayan göz sonradan \"var\" derse tanık sayılır", async () => {
+      const { r, mem, answers } = await run([FIRST], {}, { [CYBER]: true });
+      expect(mem.open[0]!.doubtedBy).toEqual([]);
+      answers[CYBER] = false;
+      await runSecurityReview(r.d, mem);
+      expect(mem.open).toEqual([]);
+    });
+  });
+
   it("akış: anlaşmazlıkta onarım başlamaz, oto-cevap yanıtlamaz, bulguyu yok sayan seçenek yoktur", () => {
     const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8");
     const ask = index.slice(index.indexOf("async function askSecurityStandoff("), index.indexOf("async function handleSecurityGateFail("));
-    expect(ask).toContain("const options = [OPT_REANALYZE, OPT_STOP_MANUAL];");
+    expect(ask).toContain("const options = unproven ? [OPT_SECURITY_CLOSED, OPT_REANALYZE, OPT_STOP_MANUAL] : [OPT_REANALYZE, OPT_STOP_MANUAL];");
     expect(ask).toContain("protected: true");
     expect(index).toContain("!gateAutofixTried.has(13) && securityStandoffOf(state, outcome.stderr).length === 0 &&");
     const gate = index.slice(index.indexOf("async function handleSecurityGateFail("));

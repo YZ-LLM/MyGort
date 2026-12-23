@@ -17,6 +17,7 @@
 // DEĞİL: Bash redirect ile dosya yazabilir. Yalnız kaza-koruması var: Write/Edit +
 // yıkıcı Bash kalıpları (rm/sudo/push/commit/chmod/publish/curl/wget) reddedilir.
 
+import { withCallRole } from "../agent-cost-context.js";
 import { runClaudeCli } from "../cli-run.js";
 import { extractLastJsonObject } from "../cli-json.js";
 import { isCliSafeguardRefusal } from "../cli-rate-limit.js";
@@ -239,7 +240,7 @@ export class CliOrchestratorBackend {
 
   /** Tek CLI çağrısı. Efor, çağrının gerçekten koştuğu modelden çözülür (prompt 213; prompt 215'te model değişebilir). */
   private runCli(systemPrompt: string, userText: string, modelId: string): ReturnType<typeof runClaudeCli> {
-    return runClaudeCli({
+    return withCallRole("orkestratör", () => runClaudeCli({
       systemPrompt,
       userMessage: userText,
       modelId,
@@ -256,6 +257,6 @@ export class CliOrchestratorBackend {
       // Hang-timeout (YZLLM gate-fix #4, 2026-06-19): idle 3dk no-output hang'i yakalar; bu wall-clock
       // cap routing'i 30dk default'una düşürmez (runaway/sonsuz-thinking 30→10dk'ya kesilir).
       wallClockMs: ORCH_WALL_CLOCK_MS,
-    });
+    }));
   }
 }

@@ -20,7 +20,7 @@ import { log } from "./logger.js";
 import { HAND_KEPT_VALUE_FOCUS } from "./agent-language.js";
 import { dedupeFindings } from "./phase-9-debate-dedup.js";
 import { emitAgentEvent, emitChatMessage } from "./ipc.js";
-import { withAgentRun } from "./agent-cost-context.js";
+import { withAgentRun, withCallRole } from "./agent-cost-context.js";
 import { extractFilePaths } from "./fix/evidence.js";
 import { inNonSourceDir } from "./file-classify.js";
 import { isLocalModel } from "./local-models.js";
@@ -51,6 +51,12 @@ export interface DebateFinding {
   rechecks?: number;
   /** Faz 13: son sınamada iki göz ayrı düşündüyse kimin ne dediği. */
   dispute?: { real: { model: string; reason: string }; gone: { model: string; reason: string } };
+  /** Faz 13: bulgu yeniyken "yok" diyen ve o günden beri "var" dememiş gözler. */
+  doubtedBy?: string[];
+  /** Faz 13: bulgu açıldığından beri kod yazan modeller (onu onarmış olabilirler). */
+  fixedBy?: string[];
+  /** Faz 13: iki göz de "yok" diyor ama kapanışa ikisi de tek başına tanık olamaz (onaran aile ya da baştan inanmayan). */
+  unproven?: Array<{ model: string; reason: string; repaired: boolean }>;
   /** Bulguyu bulan model (iki denetçiyle koşarken; bulguyu bulan onu sınamaz). */
   by?: string;
 }
@@ -1450,6 +1456,17 @@ function verdictToApply(f: DebateFinding, all: ReadonlyArray<PromiseSettledResul
  * Yalnız doğrulanan (is_real) bulgular döner. Tüm bulucular patlarsa ok:false (fail-closed).
  */
 export async function runDebateReview(
+  projectRoot: string,
+  modelId: string,
+  effort: string | undefined,
+  ctx: DebateReviewContext,
+  // extraEnv: genel altyapı (bugün çağıranlar geçmez → undefined = claude).
+  extraEnv?: Record<string, string>,
+): Promise<DebateReviewResult> {
+  return withCallRole("denetçi", () => debateReview(projectRoot, modelId, effort, ctx, extraEnv));
+}
+
+async function debateReview(
   projectRoot: string,
   modelId: string,
   effort: string | undefined,

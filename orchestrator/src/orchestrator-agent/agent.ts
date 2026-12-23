@@ -17,6 +17,7 @@
 // ile son karar). Tool_choice="any" ile model her turda en az bir tool çağırır;
 // decide_action çağrıldığında loop sonlanır.
 
+import { withCallRole } from "../agent-cost-context.js";
 import { promises as fs } from "node:fs";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
@@ -158,7 +159,7 @@ export class OrchestratorAgent {
   async respond(userText: string): Promise<AgentDecision> {
     emitAgentEvent({ sub: "started" });
     try {
-      return await this.respondInner(userText);
+      return await withCallRole("orkestratör", () => this.respondInner(userText));
     } finally {
       emitAgentEvent({ sub: "completed" });
     }

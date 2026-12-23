@@ -268,8 +268,8 @@ describe("(g) düşen fazın maliyet kaydı Faz 0'ın kovası açılmadan önce 
   const idx = oneLine(codeText(readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8")));
   it("kayda yazma tek işlevde; döngü başı ve döngü dışındaki her kova açılışı önce onu çağırır", () => {
     expect(idx.split("async function flushActivePhaseCost(").length - 1).toBe(1);
-    expect(idx.split("takePhaseCost()").length - 1).toBe(1);
-    expect(idx).toContain("const prevCost = takePhaseCost(); if (prevCost && (prevCost.turns > 0 || prevCost.input_tokens > 0 || prevCost.phase >= 10)) {");
+    expect(idx.split("takePhaseCost()").length - 1).toBe(2); // ikincisi süreç kapanırken (yarım kalan faz)
+    expect(idx).toContain("const costRec = costRecordOf(takePhaseCost(), await phaseBackupNote(projectRoot)); if (costRec) {");
     expect(idx).toContain("await flushActivePhaseCost(state.project_root); const next = PHASE_TRANSITIONS[cur];");
     expect(idx).toContain("await flushActivePhaseCost(runtime.state.project_root); beginPhaseCost(0, runtime.state.iteration_count ?? 1);");
     expect(idx.split("await flushActivePhaseCost(runtime.state.project_root); beginPhaseCost(1, runtime.state.iteration_count ?? 1);").length - 1).toBe(2);

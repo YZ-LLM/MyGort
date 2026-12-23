@@ -11,6 +11,7 @@
 //   spesifik handling — toplam beklenen worst-case ~93s (3+6+12+24+48s).
 // - Timeout: 30s per attempt, chunked >2000 token
 
+import { withCallRole } from "./agent-cost-context.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveLlmClient } from "./claude-api.js";
 import { isLocalModel } from "./local-models.js";
@@ -285,6 +286,14 @@ async function withExpBackoff<T>(
 }
 
 export async function translate(
+  config: MyGortConfig,
+  text: string,
+  dir: TranslationDir,
+): Promise<TranslateResult> {
+  return withCallRole("çeviri", () => translateText(config, text, dir));
+}
+
+async function translateText(
   config: MyGortConfig,
   text: string,
   dir: TranslationDir,

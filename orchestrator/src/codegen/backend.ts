@@ -12,6 +12,7 @@
 // CodegenBackend interface'ini yapısal olarak karşılar (ekstra wrapper yok,
 // circular import yok — codegen-controller backend'i import ETMEZ).
 
+import { runAs, writerRole } from "../agent-cost-context.js";
 import {
   CodegenBaseController,
   type CodegenOutcome,
@@ -66,6 +67,10 @@ const CLI_ELIGIBLE_TAGS = new Set([
  * tek seferlik uyarı.
  */
 export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
+  return runAs(pickCodegenBackend(opts), () => (opts.tag === "verify-feature" ? "yardımcı" : writerRole(opts.phaseId, opts.tag === "gate-autofix")));
+}
+
+function pickCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
   // v15.11: main ajan yalnız İngilizce yazar (genel kural, CLI+SDK). Çevirmen hariç.
   // v15.14: Over Engineering Kontrolü açıksa gereksiz-mühendislik eleme talimatını da ekle.
   const overEng = opts.config?.features?.over_engineering_control === true;

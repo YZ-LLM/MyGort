@@ -1,5 +1,7 @@
 // Domain tipleri — spec §5.2'den.
 
+import type { ModelCallStat } from "./agent-cost-context.js";
+
 export type PhaseId =
   | 0  // Debug Triage — standalone, pipeline'a girmez
   | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10
@@ -949,6 +951,12 @@ export interface CostRecord {
   model?: string;
   /** Per-model token dökümü (faz birden çok model kullanabilir). */
   model_usage?: Record<string, ModelTokenUsage>;
+  /** Hangi görevi hangi model yaptı (cevabı gerçekten veren model). Boş liste = model yok; eski kayıtlarda undefined. */
+  calls?: ModelCallStat[];
+  /** Yerel modellerin açılmasını beklenen süre (ms); 1 sn altı yazılmaz. */
+  load_ms?: number;
+  /** Fazı yedek model devraldıysa kim kimin yerine, neden. */
+  backup?: string;
 }
 
 // Saf gate fonksiyonu — yan etki yok, sadece karar.

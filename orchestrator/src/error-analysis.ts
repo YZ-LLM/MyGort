@@ -13,6 +13,7 @@
 // hatası ya da blok üretilememesi → görünür hata mesajı + audit + null id döner
 // (caller askq açmaz). Sessiz fallback YOK.
 
+import { withCallRole } from "./agent-cost-context.js";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { resolve as resolvePath, relative as relPath, isAbsolute } from "node:path";
@@ -175,6 +176,8 @@ export const OPT_ACCEPT_CONTINUE = "Kabul et, devam et";
 export const OPT_ACCEPT_PERMANENT = "Kabul et — kalıcı, bir daha sorma";
 // FIX A: loop tükendiğinde "elle inceleyeceğim" — işi park et, aynı soruyu körü körüne tekrarlama.
 export const OPT_STOP_MANUAL = "Dur — elle inceleyeceğim";
+/** Faz 13: iki göz de "yok" diyor ama ikisi de tanık olamıyor; kapanışı kullanıcı onaylar. Açık duran bulguda sunulmaz. */
+export const OPT_SECURITY_CLOSED = "Açık kapandı, devam et";
 
 /**
  * SAF: bu askq bir GÜVENLİK OVERRIDE'ı (bulguyu kabul edip devam / kalıcı kabul) sunuyor mu? Bu seçenekler "hep insan
@@ -803,6 +806,22 @@ export function isAnalysisProviderUnreachable(x: unknown): x is ErrorAnalysisPro
  *   `ErrorAnalysisProviderUnreachable` (çağıran erişim beklemesi kurar; prompt 64) ya da analiz başarısızsa null.
  */
 export async function analyzeAndAskError(
+  state: State,
+  config: MyGortConfig,
+  errCtx: ErrorContext,
+  opts?: {
+    /**
+     * 2026-06-10 (YZLLM): true → askq AÇMA; ajanın best_index çözümünü auto_selected_solution
+     * olarak döndür (failPhase otomatik route eder). Çözüm üretilemediyse askq'ya düşer.
+     * "Kabul et, devam et" (güvenlik override) ASLA otomatik seçilmez — o hep insan kararı.
+     */
+    autoResolve?: boolean;
+  },
+): Promise<PendingErrorAnalysis | ErrorAnalysisProviderUnreachable | null> {
+  return withCallRole("hata analizi", () => analyzeError(state, config, errCtx, opts));
+}
+
+async function analyzeError(
   state: State,
   config: MyGortConfig,
   errCtx: ErrorContext,

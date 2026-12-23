@@ -9,6 +9,7 @@
 // Ajan dosya yazmaz (Read/Grep/Glob/Bash araştırma; Write/Edit disallowed).
 // Abonelik (cli-session API key enjekte etmez).
 
+import { runAs } from "../agent-cost-context.js";
 import { randomUUID } from "node:crypto";
 import { mainAgentLanguageRule, USER_FACING_CLARITY_RULE } from "../agent-language.js";
 import { isTurkishMode } from "../config.js";
@@ -604,6 +605,10 @@ export class CliQaAskqBackend implements QaAskqBackend {
  * + claude → CLI; "cli" ama claude yok → görünür fail (sessiz API YOK); aksi SDK.
  */
 export function createQaAskqBackend(opts: QaAskqRunOpts): QaAskqBackend {
+  return runAs(pickQaAskqBackend(opts), () => (opts.tag === "phase-9" ? "denetçi" : "yapan"));
+}
+
+function pickQaAskqBackend(opts: QaAskqRunOpts): QaAskqBackend {
   // v15.11: main ajan yalnız İngilizce yazar (genel kural, CLI+SDK). Çevirmen hariç.
   opts = {
     ...opts,

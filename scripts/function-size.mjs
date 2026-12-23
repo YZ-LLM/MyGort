@@ -37,7 +37,7 @@ const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs"
 // İlk tavanlar bu betiğin `0ad9813` sürümündeki ölçümüdür.
 const FROZEN = [
   [1229, "orchestrator/src/index.ts", "advanceToNextPhaseInner"],
-  [935, "orchestrator/src/index.ts", "handleAskqAnswer"],
+  [931, "orchestrator/src/index.ts", "handleAskqAnswer"],
   [513, "orchestrator/src/index.ts", "failPhase"],
   [373, "orchestrator/src/index.ts", "executeAgentDecision"],
   [342, "orchestrator/src/index.ts", "handleOpenProjectInner"],
@@ -50,7 +50,7 @@ const FROZEN = [
   [296, "orchestrator/src/phase-9.ts", "Phase9Controller.run"],
   [279, "orchestrator/src/base/qa-askq-controller.ts", "QaAskqBaseController.run"],
   [255, "orchestrator/src/living-docs.ts", "updateLivingDocs"],
-  [256, "orchestrator/src/error-analysis.ts", "analyzeAndAskError"],
+  [256, "orchestrator/src/error-analysis.ts", "analyzeError"],
   [221, "orchestrator/src/verify-feature.ts", "verifyFeatureHandler"],
   [219, "orchestrator/src/phase-4.ts", "Phase4Controller.run"],
   [213, "orchestrator/src/cli-run.ts", "runClaudeCli"],

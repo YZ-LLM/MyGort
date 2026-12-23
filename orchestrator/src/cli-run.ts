@@ -273,7 +273,7 @@ export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
     model: opts.modelId,
     effort: opts.effort,
     system: opts.systemPrompt,
-    user: opts.userMessage,
+    user: opts.userMessage, side: opts.sideTask,
   });
 
   const result = await new Promise<CliRunResult>((resolve) => {
@@ -327,7 +327,7 @@ export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
       // Grubu kapat (artık yalnız claude değil, ajanın bıraktığı alt süreçler de); sonuç yolu bunu sayarak zaten yaptı.
       if (child.pid) killProcessTree(child.pid);
       endAgentRun(); // prompt 136: grubun dışında kalan artık dinleyiciler (son ajan bitince süpürülür)
-      callLog.end(); // prompt 196: düşünce gelmediyse nedeni
+      callLog.result({ ok: r.ok, error: r.error }); callLog.end(); // prompt 196: düşünce gelmediyse nedeni
       log.info("cli-run", "call completed", { completion, model: opts.modelId, ok: r.ok, turns: r.turns, ...extra });
       resolve(r);
     };
@@ -377,7 +377,7 @@ export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
         // v15.12 Auto Mode: abonelik usage-limit + resetsAt sinyali.
         noteRateLimitEvent(ev.rate_limit_info as RateLimitInfo | undefined);
       } else if (type === "assistant") {
-        const msg = ev.message as { content?: unknown[] } | undefined;
+        const msg = ev.message as { content?: unknown[] } | undefined; callLog.message(msg);
         for (const block of Array.isArray(msg?.content) ? msg!.content : []) {
           const b = block as Record<string, unknown>;
           if (b.type === "text" && typeof b.text === "string") {

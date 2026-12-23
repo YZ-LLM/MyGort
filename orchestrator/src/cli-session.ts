@@ -265,7 +265,7 @@ export async function runClaudeCliSession(
       if (wallTimer) clearTimeout(wallTimer);
       try { child.kill("SIGTERM"); } catch { /* zaten bitti */ }
       endAgentRun();
-      callLog.end(); // prompt 196: düşünce gelmediyse nedeni
+      callLog.result({ ok: r.ok, error: r.error }); callLog.end(); // prompt 196: düşünce gelmediyse nedeni
       resolve(r);
     };
 
@@ -335,7 +335,7 @@ export async function runClaudeCliSession(
         // v15.12 Auto Mode: abonelik usage-limit + resetsAt sinyali.
         noteRateLimitEvent(ev.rate_limit_info as RateLimitInfo | undefined);
       } else if (type === "assistant") {
-        const msg = ev.message as { content?: unknown[] } | undefined;
+        const msg = ev.message as { content?: unknown[] } | undefined; callLog.message(msg);
         for (const block of Array.isArray(msg?.content) ? msg!.content : []) {
           const b = block as Record<string, unknown>;
           if (b.type === "text" && typeof b.text === "string") {

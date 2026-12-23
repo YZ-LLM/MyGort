@@ -1,5 +1,21 @@
 ## 2026-12-23
 
+- **feat(kayıt): her fazda hangi görevi hangi modelin yaptığı kayda ve ekrana yazılır.**
+  - Neden (Ümit): "her aşamada kullanılan LLM model adını kaydetsinler". Eskiden faz başına yalnız model adı ve jeton vardı; görev yoktu, modelsiz faz boş kalıyordu, yerel denetçi ve merceklerin tek atışlık çağrıları hiç yazılmıyordu.
+  - `.mygort/cost.jsonl` satırına `calls` eklendi: görev (yapan, onarım, denetçi, hakem, mercek, kırıcı test, hata analizi, orkestratör, çeviri, yardımcı), model, çağrı sayısı, süre, başarısız çağrı ve nedeni. Model adı ayardan değil, cevabı veren sunucunun bildirdiği addan gelir; ad gelmezse istenen model yazılır. Boş liste "model yok" demektir.
+  - Yedek devraldıysa `backup` (kim kimin yerine, neden), yerel modelin açılması beklendiyse `load_ms` yazılır.
+  - Ekran: token çizelgesinde her fazın altında görev ve model satırları.
+  - Kural 14: eski kayıtlar aynen okunur. Yarım kalan faz artık durdurulunca ve uygulama kapanınca da yazılır. Modelsiz Faz 6 süresiz yazılır, süre tahminine girmez. Yerel tek atış çağrıları artık jeton toplamına da girer.
+  - Kural 15: yeni modül ya da kayıt dosyası yok; `agent-cost-context.ts` ve maliyet kaydı genişledi.
+  - Doğrulama: `model-call-ledger.test.ts`. Gerçek modelle koşulmadı.
+
+- **fix(Faz 13): onaran model kendi onarımını tek başına kapattıramaz.**
+  - Neden: bulguya baştan "yok" diyen göz ile onarımı yazan aileden göz birlikte "kapandı" deyince bulgu kapanıyordu; gerçekte karar yalnız onaranındı.
+  - Kapanış için en az bir tanık gerekir: onaranın ailesinden olmayan ve bulguya baştan inanmamış sayılmayan göz (sonradan "var" derse tanık sayılır). Tanık yoksa hakem karar verir; hakem yoksa ya da onaranın ailesindense beklenmeden var olan soru yolundan kullanıcıya sorulur.
+  - Soruya yalnız bu durumda "Açık kapandı, devam et" seçeneği eklenir: iki göz de "yok" diyor, onarılacak bir şey kalmadı. Açık duruyor diyen bir göz varsa bu seçenek yoktur (kural 14: güvenlik bulgusu kabul edilerek geçilmez).
+  - Kural 15: yeni denetçi, kapı ya da ayar yok.
+  - Doğrulama: `security-review.test.ts`. Gerçek modelle koşulmadı.
+
 - **fix(Faz 13): açığı arayan model kendi onarımını okumaz, iki göz anlaşamazsa iş sonsuza dek dönmez; karar merceği kararı verenden ayrı.**
   - Neden: kural "kimse kendi işini tek başına denetlemez". Faz 13'ün onarımını Faz 13'ün modeli yazıyor, sonra "kapandı" diyordu. Karar merceği de yerel ekipte kararı veren güçlü sınıfın modeliyle koşuyordu.
   - Onarımı artık Faz 8'in modeli yazar (`codeWriterPhase`), Faz 8 yedeğe geçtiyse yedeği. Yeni ayar yok.

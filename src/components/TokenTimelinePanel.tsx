@@ -40,6 +40,24 @@ function Badge({ children, strong }: { children: ReactNode; strong?: boolean }) 
   );
 }
 
+/** Fazda hangi görevi hangi model yaptı; eski kayıtta bu bilgi yoktur, satır çıkmaz. */
+export function PhaseModels({ c }: { c: CostRecord }) {
+  if (!c.calls) return null;
+  return (
+    <div style={{ fontSize: 10, color: "var(--fg-dim, #888)", marginTop: 2 }}>
+      {c.calls.length === 0 && <div>model yok</div>}
+      {c.calls.map((m) => (
+        <div key={`${m.role}|${m.model}`} title={m.last_error}>
+          {m.role}: <b>{m.model}</b> · {m.calls} çağrı · {fmtDur(m.ms)}
+          {m.failed > 0 ? ` · ${m.failed} başarısız${m.last_error ? ` (${m.last_error})` : ""}` : ""}
+        </div>
+      ))}
+      {c.load_ms ? <div>yerel modelin açılması: {fmtDur(c.load_ms)}</div> : null}
+      {c.backup ? <div>🔁 yedek devraldı: {c.backup}</div> : null}
+    </div>
+  );
+}
+
 function recTotal(c: CostRecord): number {
   // Cache-read %90 indirimli ama görünür toplamda ham token sayısını gösteririz
   // (kullanıcı "ne kadar token harcandı" görmek ister; maliyet ≠ token sayısı).
@@ -233,6 +251,7 @@ export function TokenTimelinePanel({ open, costs, forecast, onClose }: Props): R
                       ))}
                     </div>
                   )}
+                  <PhaseModels c={c} />
                 </li>
               );
             })}

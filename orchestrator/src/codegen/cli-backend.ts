@@ -579,7 +579,7 @@ export class CliCodegenBackend implements CodegenBackend {
         clearTimeout(idleTimer);
         if (wallTimer) clearTimeout(wallTimer);
         if (graceTimer) clearTimeout(graceTimer);
-        this.callLog?.end(); // prompt 196: düşünce gelmediyse nedeni
+        this.callLog?.result({ ok: outcome.kind !== "failed", error: outcome.kind === "failed" ? outcome.reason : undefined }); this.callLog?.end(); // prompt 196: düşünce gelmediyse nedeni
         log.info("cli-backend", "call completed", { tag: opts.tag, completion, kind: outcome.kind, turns: numTurns, ...extra });
         // Kuyrukta bekleyen yazma kanıtları: `result` gelmeden bittiysek (tavan/abort/spawn hatası)
         // engel bilgisi de yoktur → hepsi kanıt sayılır (bugünkü davranışın aynısı; kanıt kaybolmaz).
@@ -766,7 +766,7 @@ export class CliCodegenBackend implements CodegenBackend {
       return;
     }
     if (type === "assistant") {
-      const msg = ev.message as { content?: unknown[] } | undefined;
+      const msg = ev.message as { content?: unknown[] } | undefined; this.callLog?.message(msg);
       const content = Array.isArray(msg?.content) ? msg!.content : [];
       for (const block of content) {
         const b = block as Record<string, unknown>;

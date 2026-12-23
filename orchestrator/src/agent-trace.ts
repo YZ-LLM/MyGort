@@ -6,7 +6,7 @@
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
-import { currentAgentRun } from "./agent-cost-context.js";
+import { currentAgentRun, trackModelCall } from "./agent-cost-context.js";
 import { log } from "./logger.js";
 
 const TRACE_REL = ".mygort/traces/agents.jsonl";
@@ -70,6 +70,10 @@ export async function readAgentTrace(projectRoot: string): Promise<AgentTraceRec
 export interface ModelCallLog {
   /** Yanıttaki her içerik bloğu; düşünce olmayanlar yok sayılır. */
   block(raw: unknown): void;
+  /** CLI'ın `assistant` iletisi: cevabı gerçekten veren modelin adı buradan okunur. */
+  message(raw: unknown): void;
+  /** Çağrının sonucu faz kaydına yazılır (görev, cevabı veren model, süre, başarısızlık nedeni). */
+  result(r: { ok: boolean; model?: string; error?: unknown }): void;
   /** Çağrı bitti: hiç düşünce metni gelmediyse nedeniyle yazar. İkinci çağrı etkisiz. */
   end(): void;
 }
@@ -101,7 +105,10 @@ export function modelCallLog(input: {
   effort?: string;
   system?: string;
   user?: string;
+  /** Faza ait olmayan iş (sohbet özeti): faz kaydına yazılmaz. */
+  side?: boolean;
 }): ModelCallLog {
+  const result = trackModelCall(input.model, input.side);
   const agent = currentAgentRun()?.label;
   const base = { call: ++modelCallSeq, source: input.source, model: input.model, ...(agent ? { agent } : {}) };
   log.info("model-call", "girdi", { ...base, effort: input.effort, system: input.system, user: input.user });
@@ -109,7 +116,13 @@ export function modelCallLog(input: {
   let empty = 0;
   let hidden = 0;
   let ended = false;
+  let answered: string | undefined;
   return {
+    message(raw) {
+      const m = (raw as { model?: unknown } | null | undefined)?.model;
+      if (typeof m === "string" && m && !m.startsWith("<")) answered ??= m;
+    },
+    result: (r) => result({ ...r, model: r.model ?? answered }),
     block(raw) {
       const b = raw as { type?: unknown; thinking?: unknown } | null | undefined;
       if (b?.type === "redacted_thinking") {

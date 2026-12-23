@@ -664,6 +664,12 @@ export interface CostRecord {
   total_cost_usd?: number;
   model?: string;
   model_usage?: Record<string, ModelTokenUsage>;
+  /** Hangi görevi hangi model yaptı (cevabı gerçekten veren). Boş liste = model yok; eski kayıtlarda undefined. */
+  calls?: Array<{ role: string; model: string; calls: number; failed: number; ms: number; last_error?: string }>;
+  /** Yerel modellerin açılmasını beklenen süre (ms). */
+  load_ms?: number;
+  /** Fazı yedek model devraldıysa kim kimin yerine, neden. */
+  backup?: string;
 }
 
 /** Token-timeline: faz tamamlanınca CANLI yayınlanan tek-faz cost (realtime). */

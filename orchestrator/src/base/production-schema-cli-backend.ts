@@ -11,6 +11,7 @@
 // Custom tool yok (text-JSON) + dosyayı MyGort yazar → ajana Write izni VERİLMEZ
 // (sadece Read/Grep/Glob/Bash araştırma). Abonelik (cli-session API key enjekte etmez).
 
+import { runAs } from "../agent-cost-context.js";
 import { randomUUID } from "node:crypto";
 import { mainAgentLanguageRule } from "../agent-language.js";
 import { isTurkishMode } from "../config.js";
@@ -239,6 +240,10 @@ export class ProductionSchemaCliBackend extends ProductionSchemaSharedCore imple
  * API YOK); aksi halde SDK. Faz controller'ları dönüş tipini (ProductionBackend) bilir.
  */
 export function createProductionSchemaBackend(opts: ProductionRunOpts): ProductionBackend {
+  return runAs(pickProductionSchemaBackend(opts), () => "yapan");
+}
+
+function pickProductionSchemaBackend(opts: ProductionRunOpts): ProductionBackend {
   // v15.11: main ajan yalnız İngilizce yazar (genel kural, CLI+SDK). Çevirmen hariç.
   opts = {
     ...opts,

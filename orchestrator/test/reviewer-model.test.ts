@@ -123,10 +123,11 @@ describe("yazar Faz 8'in gerçekten kullandığı model (düzeltme kipi dahil)",
 describe("kablolama", () => {
   it("Faz 9 yalnız Faz 8 kod yazdıysa uygular; seçim sohbette ve denetim kaydında", () => {
     const p9 = src("../src/phase-9.ts");
-    expect(p9).toContain("const p8 = await phase8WroteCodeThisIteration(this.state);\n    if (p8.wrote) {");
+    expect(p9).toContain("const p8 = await phase8WroteCodeThisIteration(this.state);");
+    expect(p9).toContain("} else if (p8.wrote) {");
     expect(p9).toContain("const r = resolveRiskReviewer(this.state, this.config, lastDiscoveredModels(), p8.writerId);");
     expect(p9).toContain('event: "phase-9-reviewer-model",');
-    expect(p9).toContain("detail: `writer=${r.writerId} reviewer=${r.reviewer.modelId} reason=${r.reason}`,");
+    expect(p9).toContain('detail: `writer=${r.writerId} reviewer=${escMe.modelId} reason=${free ? "other-family" : r.reason}`,');
     // Prompt 211: plan olayı kalktı; denetçi modeli risk incelemesinin kullandığı değişkene yazılır.
     expect(p9.indexOf("escMe = r.reviewer;")).toBeGreaterThan(p9.indexOf('let escMe = escalatedModelEffort(this.state, this.config, "risk-review");'));
     expect(p9).not.toContain("planAppliedDetail");

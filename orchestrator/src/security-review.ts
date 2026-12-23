@@ -24,6 +24,7 @@ import { workChangedFiles } from "./fix/scope.js";
 import { isGitRepo } from "./git.js";
 import { emitChatMessage } from "./ipc.js";
 import { runReasoning } from "./llm-reasoning.js";
+import { conflicts } from "./llm-advisor/select.js";
 import { isLocalModel } from "./local-models.js";
 import { log } from "./logger.js";
 import { dedupeFindings } from "./phase-9-debate-dedup.js";
@@ -84,9 +85,23 @@ export class SecurityReviewStopped extends Error {
 /** Hesap, oturum ya da kota hatası: burada beklenmez; var olan "bekle ve devam et" yolu (`failPhase`) fazı kendiliğinden sürdürür. */
 export class SecurityReviewAccountError extends Error {}
 
+/** Göz okuyamadı ve Faz 13'ün yedeği ayarlı: beklemek yerine yedek devralır. */
+export class SecurityReviewUnavailable extends Error {}
+
 export interface SecurityReviewDeps {
   /** Birinci göz (Faz 13 modeli) ve ikinci göz (Faz 9 denetçisi). */
   models: readonly [string, string];
+  /**
+   * 2026-12-23: iki göz ayrı ayrı seçilmişse açık. Bulguyu tek model düşüremez: bulmayan "yanlış" derse hakem karar verir; hakem yoksa
+   * bulgu gerçek sayılır. Düzeltmeden sonraki kontrolde bulgu ancak iki göz de "yok" derse kapanır.
+   */
+  strict?: boolean;
+  /** Anlaşmazlıkta karar veren üçüncü model. */
+  arbiter?: string;
+  /** Bu istekte kodu yazanlar: onların ailesinden model bir bulguyu tek başına düşüremez, kodu tek başına temiz sayamaz. */
+  writers?: readonly string[];
+  /** Göz okuyamayınca işi devralacak yedek var: sonsuza dek beklenmez. */
+  handOver?: boolean;
   ask: (o: { model: string; system: string; user: string }) => Promise<AskResult>;
   /** İncelenecek dosyalar (projeye göreli) ve modelin isteyebileceği bütün kaynak dosyalar. */
   scope: () => Promise<{ review: string[]; allowed: string[] }>;
@@ -174,8 +189,11 @@ class Review {
     parse: (text: string) => T | null;
     canSplit?: boolean;
     giveUp?: number;
+    /** Hüküm sorusu: öteki modele geçilmez (bulguyu bulan onu sınamaz), her başarısızlık `giveUp`a sayılır. */
+    onlyPrimary?: boolean;
   }): Promise<T | "split" | null> {
-    const other = this.d.models.find((m) => m !== o.primary) ?? o.primary;
+    const second = this.d.models.find((m) => m !== o.primary) ?? o.primary;
+    const other = o.onlyPrimary || this.writesCode(second) ? o.primary : second;
     let shown = "";
     let unreadable = 0;
     for (let failures = 0; ; ) {
@@ -195,7 +213,8 @@ class Review {
       failures++;
       if (o.canSplit && (isTooBigError(res.error) || unreadable >= 2)) return "split";
       if (isTooBigError(res.error)) unreadable++; // aynı istem yine sığmaz
-      if (o.giveUp !== undefined && unreadable >= o.giveUp) return null;
+      if (o.giveUp !== undefined && (o.onlyPrimary ? failures : unreadable) >= o.giveUp) return null;
+      if (this.d.handOver && !o.giveUp && failures >= 6) throw new SecurityReviewUnavailable(`güvenlik incelemesi yapılamadı: ${model} ${res.ok ? "okunur cevap vermedi" : (res.error ?? "yanıt vermedi")}`);
       const why = res.ok ? "cevabı okunamadı" : (res.error ?? "bilinmeyen hata").replace(/\s+/g, " ").slice(0, 200);
       const waitMs = retryWaitMs(failures);
       const key = `${model}|${why}`;
@@ -208,6 +227,11 @@ class Review {
       }
       await this.d.wait(waitMs);
     }
+  }
+
+  /** Model bu istekte kodu yazanların ailesinden mi (yalnız iki göz ayrı seçilmişken sorulur). */
+  writesCode(model: string): boolean {
+    return this.d.strict === true && (this.d.writers ?? []).some((w) => conflicts(w, model));
   }
 
   /** Bir merceği bütün demetlerde koşar; sığmayan ya da okunamayan demet bölünür. */
@@ -232,7 +256,7 @@ class Review {
   }
 
   /** Bulguyu onu bulmayan model sınar. Hüküm hiç okunamıyorsa bulgu GERÇEK sayılır (güvenlikte kuşkuda düşürme yok). */
-  async refute(f: DebateFinding, model: string, code: string): Promise<DebateFinding | null> {
+  async refute(f: DebateFinding, model: string, code: string, onlyPrimary = false): Promise<DebateFinding | null> {
     const r = await this.askUntil({
       primary: model,
       system: validatorSystemPrompt(f, this.d.scopeText) + `\n\n${NEED_FILES_RULE}`,
@@ -242,6 +266,7 @@ class Review {
         return verdictUnreadable(v) ? null : v;
       },
       giveUp: 6,
+      onlyPrimary,
     });
     if (r === null || r === "split") {
       this.d.say(`⚠️ Bir güvenlik bulgusunun doğrulama hükmü okunamadı; bulgu düşürülmedi, gerçek sayılıyor: ${f.risk.slice(0, 160)}`);
@@ -294,7 +319,18 @@ export async function runSecurityReview(d: SecurityReviewDeps, mem: SecurityMemo
   const bySecondEye = (f: DebateFinding): boolean => f.axis === SECOND_EYE_AXIS.key;
   const confirmed: DebateFinding[] = [];
   for (const f of [...all.filter((x) => !bySecondEye(x)), ...all.filter(bySecondEye)]) {
-    const kept = await review.refute(f, bySecondEye(f) ? first : second, codeForFinding(f, files, d.codeChars));
+    const code = codeForFinding(f, files, d.codeChars);
+    const checker = bySecondEye(f) ? first : second;
+    let kept = await review.refute(f, checker, code, d.strict);
+    if (!kept && d.strict) {
+      // Tek "yanlış" düşürmez. Önceki koşudan kalan bulgu düzeltilmiş olabilir: öteki göz de "yok" derse kapanır; yeni bulguda hakem.
+      const arbiter = d.arbiter && !d.models.includes(d.arbiter) ? d.arbiter : undefined;
+      const judge = prior.includes(f) ? (first === second ? undefined : checker === first ? second : first) : arbiter;
+      if (!judge || (review.writesCode(checker) && review.writesCode(judge))) {
+        d.say(`ℹ️ Faz 13: iki göz anlaşamadı; bulgu düşürülmedi, gerçek sayılıyor: ${f.risk.slice(0, 160)}`);
+        kept = f;
+      } else kept = await review.refute(f, judge, code, true);
+    }
     if (kept) confirmed.push(kept);
   }
   for (const f of files) mem.reviewed.set(f.path, hashOf(f.text));

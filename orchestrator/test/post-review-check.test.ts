@@ -216,7 +216,7 @@ describe("bağlantılar", () => {
     const fn = index.slice(index.indexOf("async function runPostReviewCheck("), index.indexOf("function droppedIterationReset("));
     expect(index).toContain("const POST_REVIEW_MAX_ROUNDS = 2;");
     expect(fn).toContain("const p9 = new Phase9Controller({ state, config: cfg, spec: spec9 });");
-    expect(fn).toContain("p9.setPostReviewFocus({ baseRef: base.ref, sinceTs: base.at, files });");
+    expect(fn).toContain("p9.setPostReviewFocus({ baseRef: base.ref, sinceTs: base.at, files, tests });");
     expect(fn).toContain("if (base.rounds >= POST_REVIEW_MAX_ROUNDS) {");
     expect(fn).toContain('await note("none");');
     expect(fn).toContain('if (isUserInitiatedAbort()) { await failPhase(9, p9); return "stopped"; }');

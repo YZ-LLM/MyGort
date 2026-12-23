@@ -522,6 +522,8 @@ export interface PostReviewFocus {
   /** O ağacın kaydedildiği an: bu andan sonraki dış bulgular (düşman testi, kör nokta merceği) bağlama girer. */
   sinceTs: number;
   files: PostReviewFile[];
+  /** Aynı andan bu yana değişen testler (test denetçisi seçiliyse; yalnız test değiştiyse `files` boştur). */
+  tests?: readonly string[];
 }
 
 /** SAF (prompt 200): satır numaralarını sıralı, ardışık aralıklara sıkıştırır (tekrar ve geçersiz numara atılır). */
@@ -553,6 +555,10 @@ export function postReviewFiles(
     .sort()
     .map((path) => ({ path, ranges: lineRanges(lines.get(path) ?? []) }));
 }
+
+/** SAF (2026-12-23): aynı farkın test dosyaları; Faz 9'dan sonra yazılan ya da değişen test de okunmadan kalmaz. */
+export const postReviewTests = (files: readonly string[], exists: (f: string) => boolean): string[] =>
+  [...new Set(files)].filter((f) => isTestPath(f) && hasSourceExt(f) && exists(f)).sort();
 
 /** Odaklı inceleme listesinin başlığı (testler bu metni arar). */
 export const POST_REVIEW_FOCUS_HEADING = "FOCUSED RE-REVIEW";

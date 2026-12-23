@@ -54,12 +54,20 @@ describe("persistSelectedModels", () => {
     expect((await readSelectedModels())?.plan_model).toBeUndefined();
   });
 
-  it.each(["security_second_model", "test_review_model"] as const)("%s yazılır, eksik yükte korunur, açıkça temizlenir", async (key) => {
+  it.each(["security_second_model", "test_review_model", "review_second_model", "security_arbiter_model"] as const)("%s yazılır, eksik yükte korunur, açıkça temizlenir", async (key) => {
     await persistSelectedModels({ ...base, [key]: "llama:m" });
     await persistSelectedModels(base);
     expect((await readSelectedModels())?.[key]).toBe("llama:m");
     await persistSelectedModels(base, { clear: [key] });
     expect((await readSelectedModels())?.[key]).toBeUndefined();
+  });
+
+  it("phase_backups yazılır, eksik yükte korunur, gelen harita bütünüyle geçer", async () => {
+    await persistSelectedModels({ ...base, phase_backups: { "5": "llama:a", "8": "llama:b" } });
+    await persistSelectedModels(base);
+    expect((await readSelectedModels())?.phase_backups).toEqual({ "5": "llama:a", "8": "llama:b" });
+    await persistSelectedModels({ ...base, phase_backups: { "5": "llama:c", "8": undefined } });
+    expect((await readSelectedModels())?.phase_backups).toEqual({ "5": "llama:c" });
   });
 
   it("temizleme YALNIZ istenen alanı siler — diğerleri korunur", async () => {

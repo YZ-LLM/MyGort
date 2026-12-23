@@ -13,12 +13,12 @@ import { readSpecForGate } from "./phase-artifacts.js";
 import { SUBAGENT_SPAWN_TOOLS } from "./tool-policy.js";
 import { backendForRole } from "./config.js";
 import { FILE_TOOLS_RULE, RULE_SUPPRESSION_BAN, SUPPRESSION_FIX_GUIDANCE, VERIFY_BEFORE_CLAIM } from "./agent-language.js";
-import { appendAudit } from "./audit.js";
+import { appendAudit, readAuditLog } from "./audit.js";
 import { emitChatMessage, emitClaudeStream } from "./ipc.js";
 import { log } from "./logger.js";
 import { PLAIN_TEXT_MATCH_RULE } from "./playwright-setup.js";
 import type { MyGortConfig } from "./config.js";
-import { selectModelForTask } from "./model-catalog.js";
+import { BREAKER_WRITER_EVENT, breakerModel, codeWriters, escalatedModelEffort } from "./escalation.js";
 import type { State } from "./types.js";
 import type { CodegenBackend } from "./codegen/backend.js";
 import { CodegenBaseController } from "./base/codegen-controller.js";
@@ -356,12 +356,16 @@ export async function runAdversarialTester(
     return { ran: false, note: "spec yok — düşman testi atlandı" };
   }
   // Prompt 211: düşman testi kodu DENETLER → inceleme iş türü (güçlü sınıf); kodu yazan dengeli modelden ayrı.
-  const modelId = cloudIfLocalPassive(selectModelForTask("review", config.selected_models.model_tiers).modelId);
+  // 2026-12-23: bu istekte kod yazmış hiçbir modelle aynı aileden değil (yedek devredeyken de).
+  const writers = codeWriters(await readAuditLog(state.project_root).catch(() => []), state.iteration_started_at ?? 0);
+  const modelId = cloudIfLocalPassive(breakerModel(config, [...writers, escalatedModelEffort(state, config, "tdd-codegen").modelId]));
   const local = isLocalModel(modelId);
   if (!local && backendForRole(config, "main") !== "cli") {
     // API yolu da desteklenir ama düşman-test Write/Bash gerektirir; şimdilik CLI/abonelik yolunda koşar.
     return { ran: false, note: "düşman testi yalnız CLI/abonelik yolunda (Write/Bash gerekir)" };
   }
+  await appendAudit(state.project_root, { ts: Date.now(), phase: 8, event: BREAKER_WRITER_EVENT, caller: "mygort-orchestrator", detail: `model=${modelId}` })
+    .catch((e: unknown) => log.warn("adversarial-test", "yazan model kaydedilemedi", e));
   emitChatMessage("system", "🧪 Bağımsız düşman testi yazarı — kodu yazan DEĞİL ayrı bir ajan, kodu KIRMAYA çalışan testler yazıp koşuyor…");
   // Prompt 169: bu istekte değişen dosyalar hazır verilir (ajan aramayla başlamasın). Kapsam yalnız istek tabanı ya da
   // düzeltme noktasıyla kesindir; yoksa (HEAD yolu, git yok, hata) bölüm hiç eklenmez → ileti bugünküyle aynı.

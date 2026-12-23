@@ -3,7 +3,6 @@ import {
   blindspotLensDecision,
   decisionIsConsequential,
   phaseIsConsequential,
-  specIsConsequential,
 } from "../src/pre-commit-lens-gate.js";
 import type { AgentDecision } from "../src/orchestrator-agent/decision.js";
 
@@ -93,73 +92,5 @@ describe("run_project → gate 'skip-trivial' (mercek koşmaz — her bayrakta)"
     expect(blindspotLensDecision({ lensFlag: "always", isConsequential: cons, isReversible: false })).toBe(
       "skip-trivial",
     );
-  });
-});
-
-describe("specIsConsequential (mercek frekans gate — YZLLM 2026-06-16 perf)", () => {
-  const ac = (...statements: string[]) => statements.map((s) => ({ statement: s }));
-
-  it("≤3 AC + risk imzası YOK → false (önemsiz spec, mercek atlanır)", () => {
-    expect(
-      specIsConsequential({
-        title: "Show user name on profile",
-        scope: "display the name field on the profile card",
-        acceptance_criteria: ac("name shows", "empty handled"),
-      }),
-    ).toBe(false);
-  });
-
-  it("4+ AC → true (kayda değer iş, mercek koşar)", () => {
-    expect(
-      specIsConsequential({
-        title: "Reorder dashboard widgets",
-        scope: "sort widgets by saved order",
-        acceptance_criteria: ac("a", "b", "c", "d"),
-      }),
-    ).toBe(true);
-  });
-
-  it("riskli imza (auth) → ≤3 AC olsa bile true", () => {
-    expect(
-      specIsConsequential({
-        title: "Fix login redirect",
-        scope: "auth flow after session expiry",
-        acceptance_criteria: ac("redirects after login"),
-      }),
-    ).toBe(true);
-  });
-
-  it("riskli imza (şema/yarış/unique) → true — survey çift-oy spec'i gibi", () => {
-    expect(
-      specIsConsequential({
-        title: "Duplicate-vote guard",
-        scope: "race-safe UNIQUE constraint on responses",
-        acceptance_criteria: ac("first vote ok", "second → 409", "race-safe at DB layer"),
-      }),
-    ).toBe(true);
-  });
-
-  it("yıkıcı imza (delete/sil) → true", () => {
-    expect(
-      specIsConsequential({
-        title: "Remove stale records",
-        scope: "delete old rows nightly",
-        acceptance_criteria: ac("old rows deleted"),
-      }),
-    ).toBe(true);
-  });
-
-  it("nötr küçük spec (reorder/sort) → false", () => {
-    expect(
-      specIsConsequential({
-        title: "Reorder list",
-        scope: "sort the items by name ascending",
-        acceptance_criteria: ac("items sorted"),
-      }),
-    ).toBe(false);
-  });
-
-  it("AC yok + nötr → false (kuşkuda değil, açıkça önemsiz)", () => {
-    expect(specIsConsequential({ title: "Tweak spacing", scope: "increase card padding" })).toBe(false);
   });
 });

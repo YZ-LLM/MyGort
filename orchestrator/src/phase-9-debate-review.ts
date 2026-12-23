@@ -47,6 +47,8 @@ export interface DebateFinding {
    * (`attachScopeAsk`). Öteki bulgularda yok.
    */
   scope_ask?: ScopeAsk;
+  /** Bulguyu bulan model (iki denetçiyle koşarken; bulguyu bulan onu sınamaz). */
+  by?: string;
 }
 
 export interface DebateAxis {
@@ -182,6 +184,13 @@ export interface DebateReviewContext {
   localCode?: LocalReviewCode;
   /** 2026-12-22: bu istekte yazılan testleri inceleyen ikinci model (`planTestReview`). Verilmezse mercek koşmaz. */
   testReview?: TestReview;
+  /**
+   * 2026-12-23: ikinci denetçi ve ondan sonrakiler. Verilirse iki model de bütün merceklerle okur, bulguyu onu bulmayan sınar; listenin
+   * kalanı açılamayan denetçinin yerine geçer. Hepsi yerel ya da bulut olabilir. Verilmezse tek denetçi (eski davranış).
+   */
+  moreReviewers?: readonly string[];
+  /** Yalnız testler değişti: kod mercekleri koşmaz, denetçiler yalnız test bulgularını sınar. */
+  testsOnly?: boolean;
 }
 
 export interface DebateReviewResult {
@@ -220,6 +229,8 @@ export interface DebateReviewResult {
    * Mercek koşmadıysa "not-run", alan yok ya da okunamadıysa "unreadable" (neden ile). Eski çağıranlarda yok.
    */
   duplicateInventory?: DuplicateInventorySummary;
+  /** Açılamayan ya da okuyamayan denetçi → yerine okuyan (Faz 9 denetim kaydına yazar). */
+  replaced?: Array<{ from: string; to: string }>;
   reason?: string;
 }
 
@@ -1295,7 +1306,139 @@ async function runTestWave(
   if (!tests) return { findings: [], axisOk: 0 };
   const { modelId, finderCode } = tests;
   const local = isLocalModel(modelId) && finderCode ? { call: { code: finderCode, modelId, projectRoot, effort }, regressionInputs: "" } : undefined;
-  return runFinderWave([TEST_REVIEW_AXIS], userMsg + testReviewContext(tests), modelId, extraEnv, projectRoot, effort, local);
+  const wave = await runFinderWave([TEST_REVIEW_AXIS], userMsg + testReviewContext(tests), modelId, extraEnv, projectRoot, effort, local);
+  return { ...wave, findings: wave.findings.map((f) => ({ ...f, by: modelId })) };
+}
+
+type Verdict = { ok: boolean; text: string; error?: string };
+interface RunOpts {
+  projectRoot: string;
+  effort: string | undefined;
+  ctx: DebateReviewContext;
+  extraEnv?: Record<string, string>;
+  /** Kaç denetçi okur (1 ya da 2). */
+  need: number;
+  stopped: () => boolean;
+}
+
+/** Denetçiye göre girdi: yerel model kodu istemde, kısaltılmış bağlamla görür; bulut model araçla okur. */
+function viewFor({ projectRoot, effort, ctx }: RunOpts, id: string) {
+  const call: LocalReviewCall | undefined = isLocalModel(id) ? { code: ctx.localCode!, modelId: id, projectRoot, effort } : undefined;
+  const shown = call ? localContext(ctx) : ctx;
+  return {
+    call,
+    shown,
+    local: call ? { call, regressionInputs: fitText(ctx.regressionInputs ?? "", 2_500) } : undefined,
+    userMsg: "Investigate THIS iteration's changed code from your lens and emit the findings JSON block.\n\n" + contextBlock(shown),
+  };
+}
+
+/** Bir denetçinin iki dalgası; ikinci dalga ve sonraki denetçi önceki bulguları görür. */
+async function lensRun(o: RunOpts, id: string, prior: DebateFinding[]) {
+  const { userMsg, local } = viewFor(o, id);
+  const seen = (found: DebateFinding[]) => (local ? fitText(priorFindingsBlock(found), 2_500) : priorFindingsBlock(found));
+  const wave1 = await runFinderWave(WAVE1_AXES, userMsg + seen(prior), id, o.extraEnv, o.projectRoot, o.effort, local);
+  const wave2 = await runFinderWave(WAVE2_AXES, userMsg + seen([...prior, ...wave1.findings]), id, o.extraEnv, o.projectRoot, o.effort, local);
+  const mine = (w: typeof wave1) => (o.need === 1 ? w : { ...w, findings: w.findings.map((f) => ({ ...f, by: id })) });
+  return { wave1: mine(wave1), wave2: mine(wave2) };
+}
+
+/**
+ * Kodu `need` denetçiye okutur (2026-12-23): ikincisi birincinin bulgularını görerek okur; açılamayan ya da okuyamayanın yerine sıradaki
+ * geçer. Yeterince okuyan kalmazsa neden döner (inceleme koşmuş sayılmaz). Yalnız test değiştiyse kod okunmaz.
+ */
+async function readCodeWithReviewers(o: RunOpts, order: readonly string[]) {
+  const queue = [...order];
+  const { need } = o;
+  const runs: Array<Awaited<ReturnType<typeof lensRun>>> = [];
+  const replaced: Array<{ from: string; to: string }> = [];
+  const failed: string[] = [];
+  let failedAxisOk = 0;
+  const eyes: string[] = o.ctx.testsOnly ? queue.slice(0, need) : [];
+  while (!o.ctx.testsOnly && runs.length < need && queue.length > 0) {
+    const id = queue.shift()!;
+    const run = await lensRun(o, id, runs.flatMap((r) => [...r.wave1.findings, ...r.wave2.findings]));
+    if (o.stopped()) return { reason: "risk incelemesi durduruldu", axisOk: 0 };
+    if (need > 1 && run.wave1.axisOk === 0) {
+      failed.push(id);
+      failedAxisOk += run.wave2.axisOk;
+      const next = queue[0];
+      emitChatMessage("system", `⚠️ Faz 9: ${id} kodu okuyamadı${next ? `; yerine yedek model ${next} okuyor.` : "."}`);
+      if (next) replaced.push({ from: id, to: next });
+      continue;
+    }
+    runs.push(run);
+    eyes.push(id);
+  }
+  if (!o.ctx.testsOnly && need > 1 && runs.length < need) {
+    return { reason: `Faz 9 iki denetçi ister; okuyamayan: ${failed.join(", ")}${eyes.length > 0 ? `, okuyan: ${eyes.join(", ")}` : ""}`, axisOk: failedAxisOk };
+  }
+  const noWave = { findings: [] as DebateFinding[], axisOk: 0, texts: new Map<string, string>() };
+  // Eski test hükmü ve yinelenen istek dökümü ilk denetçidendir; bulgular bütün denetçilerin.
+  const wave1 = runs[0] ? { ...runs[0].wave1, findings: runs.flatMap((r) => r.wave1.findings), axisOk: runs.reduce((n, r) => n + r.wave1.axisOk, 0) } : noWave;
+  const wave2 = runs[0] ? { ...runs[0].wave2, findings: runs.flatMap((r) => r.wave2.findings), axisOk: runs.reduce((n, r) => n + r.wave2.axisOk, 0) } : noWave;
+  return { wave1, wave2, eyes, replaced };
+}
+
+/**
+ * Bulgu başına çürütücü hükümleri. İki denetçiyle bulguyu onu BULMAYAN sınar; test bulgusunu bulmayan herkes. Modeller sırayla koşar
+ * (yerel sunucuda aynı anda tek model durur), aynı modelin sınamaları birlikte.
+ */
+async function runRefuters(o: RunOpts, eyes: readonly string[], deduped: readonly DebateFinding[]) {
+  const { projectRoot, effort, ctx, extraEnv, need, stopped } = o;
+  const refutersOf = (f: DebateFinding): string[] => {
+    if (need === 1) return [...eyes];
+    const others = eyes.filter((id) => id !== f.by);
+    return f.axis === TEST_REVIEW_AXIS.key ? others : others.slice(0, 1);
+  };
+  const verdicts: Array<Array<PromiseSettledResult<Verdict>>> = deduped.map(() => []);
+  for (const refuter of eyes) {
+    const { call: localCall, shown: shownCtx } = viewFor(o, refuter);
+    const todo = deduped.map((f, i) => ({ f, i })).filter(({ f }) => refutersOf(f).includes(refuter));
+    const settled = await Promise.allSettled(
+      todo.map(({ f, i }) => {
+        const vLabel = need === 1 ? `Çürütücü ${i + 1} (${f.axis})` : `Çürütücü ${i + 1} (${f.axis}, ${refuter})`;
+        return withAgentRun({ label: vLabel, group: "Faz 9 İnceleme — Çürütücüler", phase: 9 }, async () => {
+          emitAgentEvent({ sub: "started", agent_label: vLabel, agent_group: "Faz 9 İnceleme — Çürütücüler", phase: 9 });
+          try {
+            if (localCall) return { ...(await localRefuter(f.axis === TEST_REVIEW_AXIS.key && ctx.testReview?.refuterCode ? { ...localCall, code: ctx.testReview.refuterCode } : localCall, f, validatorSystemPrompt(f, scopeContextBlock(shownCtx)))), toolUses: [] };
+            const res = await runClaudeCli({
+              systemPrompt: withReadOnlyProject(validatorSystemPrompt(f, scopeContextBlock(ctx))),
+              userMessage:
+                "Re-check the claimed risk against the actual code, then emit the verdict JSON block.",
+              modelId: refuter,
+              extraEnv,
+              cwd: projectRoot,
+              allowedTools: ["Read", "Grep", "Glob", "Bash"],
+              disallowedTools: READ_ONLY_DISALLOWED_TOOLS,
+              effort,
+              timeoutMs: VALIDATOR_TIMEOUT_MS,
+            });
+            // Prompt 190: çürütücünün koşturduğu Bash komutları iz kaydına (yalnız gözlem; hüküm ve akış aynı).
+            log.info("phase-9-debate", "bash komutları", {
+              role: "çürütücü",
+              label: vLabel,
+              ...bashCommandTrace(bashCommandsOf(res.toolUses)),
+            });
+            return res;
+          } finally {
+            emitAgentEvent({ sub: "completed", agent_label: vLabel });
+          }
+        });
+      }),
+    );
+    todo.forEach(({ i }, k) => verdicts[i].push(settled[k]));
+    if (stopped()) break;
+  }
+  return verdicts;
+}
+
+/** SAF: bulguya uygulanacak hüküm; undefined → bulgu kalır (test bulgusunu tek model, hiçbir bulguyu onu bulan düşüremez). */
+function verdictToApply(f: DebateFinding, all: ReadonlyArray<PromiseSettledResult<Verdict>>, need: number): PromiseSettledResult<Verdict> | undefined {
+  if (need === 1 || f.axis !== TEST_REVIEW_AXIS.key) return all[0];
+  const readable = all.filter((x): x is PromiseFulfilledResult<Verdict> => x.status === "fulfilled" && x.value.ok && !verdictUnreadable(extractKindBlock(x.value.text, ["verdict"])));
+  // Doğrulayan hüküm varsa o geçerlidir; yoksa bulgu ancak bulmayan iki modelin okunabilir "yanlış" hükmüyle düşer.
+  return readable.find((x) => applyValidatorVerdict(f, extractKindBlock(x.value.text, ["verdict"]))) ?? (readable.length >= 2 ? readable[0] : undefined);
 }
 
 /**
@@ -1310,44 +1453,40 @@ export async function runDebateReview(
   // extraEnv: genel altyapı (bugün çağıranlar geçmez → undefined = claude).
   extraEnv?: Record<string, string>,
 ): Promise<DebateReviewResult> {
-  const isLocal = isLocalModel(modelId);
-  const axisCount = DEBATE_AXES.length + (ctx.testReview ? 1 : 0);
-  if (isLocal && !ctx.localCode) {
-    const reason = `${modelId} yerel model ve dosya açamaz; değişen kod verilmediği için inceleme koşmadı`;
-    return { ok: false, findings: [], axisCount, axisOk: 0, rawCount: 0, confirmedCount: 0, scopeBlockedCount: 0, reason };
-  }
-  const localCall: LocalReviewCall | undefined = isLocal ? { code: ctx.localCode!, modelId, projectRoot, effort } : undefined;
-  const local = localCall ? { call: localCall, regressionInputs: fitText(ctx.regressionInputs ?? "", 2_500) } : undefined;
-  const shownCtx = local ? localContext(ctx) : ctx;
-  const ctxText = contextBlock(shownCtx);
-  const userMsg =
-    "Investigate THIS iteration's changed code from your lens and emit the findings JSON block.\n\n" + ctxText;
-
+  const queue = [modelId, ...(ctx.moreReviewers ?? [])];
+  const need = ctx.moreReviewers ? 2 : 1;
+  const axisCount = (ctx.testsOnly ? 0 : DEBATE_AXES.length * need) + (ctx.testReview ? 1 : 0);
+  const unusable = (reason: string, axisOk = 0): DebateReviewResult => ({ ok: false, findings: [], axisCount, axisOk, rawCount: 0, confirmedCount: 0, scopeBlockedCount: 0, reason });
+  const blind = queue.find((id) => isLocalModel(id));
+  if (blind && !ctx.localCode) return unusable(`${blind} yerel model ve dosya açamaz; değişen kod verilmediği için inceleme koşmadı`);
+  const stopped = () => blind !== undefined && ctx.localCode?.stopped() === true;
   // 1. BULUCULAR — 2 DALGA (YZLLM 2026-06-30, kullanıcı isteği: örtüşen eksenler sıralı çalışsın, önceki bulguları
   // bilsin, tekrar etmesin → daha hızlı/ucuz/temiz). Dalga 1 (temel: correctness/maintainability/
   // performance/regression) PARALEL. Dalga 2 (rafine: error-paths/tech-debt) Dalga-1 bulgularını GÖRÜR + tekrar ETMEZ,
   // yalnız kendi açısının kaçırılan riskini arar. Her bulucu Ajan Takımı popup'ında görünür (withAgentRun).
-  const wave1 = await runFinderWave(WAVE1_AXES, userMsg, modelId, extraEnv, projectRoot, effort, local);
-  const wave2 = await runFinderWave(
-    WAVE2_AXES,
-    userMsg + (local ? fitText(priorFindingsBlock(wave1.findings), 2_500) : priorFindingsBlock(wave1.findings)),
-    modelId,
-    extraEnv,
-    projectRoot,
-    effort,
-    local,
-  );
-  const testWave = await runTestWave(ctx.testReview, userMsg, extraEnv, projectRoot, effort);
+  // 2026-12-23: ikinci denetçi birincinin bulgularını görerek okur; açılamayan ya da okuyamayan denetçinin yerine sıradaki geçer.
+  const run: RunOpts = { projectRoot, effort, ctx, extraEnv, need, stopped };
+  const read = await readCodeWithReviewers(run, queue);
+  if (read.reason !== undefined) return unusable(read.reason, read.axisOk);
+  const { wave1, wave2, eyes, replaced } = read;
+  const { userMsg } = viewFor(run, ctx.testReview?.modelId ?? modelId);
+  let testWave = await runTestWave(ctx.testReview, userMsg, extraEnv, projectRoot, effort);
+  if (ctx.testReview?.backup && testWave.axisOk === 0 && !stopped()) {
+    const { modelId: from, backup: to } = ctx.testReview;
+    emitChatMessage("system", `⚠️ Faz 9: ${from} testleri okuyamadı; yerine ${to} okuyor.`);
+    replaced.push({ from, to });
+    testWave = await runTestWave({ ...ctx.testReview, modelId: to }, viewFor(run, to).userMsg, extraEnv, projectRoot, effort);
+  }
   // Prompt 119/130: dış bulgular (düşman testi, kör nokta merceği) buluculardan bağımsız olarak çürütücüye gider (fail-closed
   // kuralı aşağıda aynen).
   // Prompt 173: değişen ya da silinen eski testler sert sinyal — regression merceğinin açık hükmü yoksa bulgu olur.
   const oldTestFindings = oldTestSignalFindings(
-    ctx.oldTestChanges ?? [],
+    ctx.testsOnly ? [] : (ctx.oldTestChanges ?? []),
     wave1.texts.get(REGRESSION_AXIS) ?? null,
     wave1.findings.filter((f) => f.axis === REGRESSION_AXIS),
   );
   // Prompt 240: hata ve uç yollar dökümünün korumasız satırları bulguya (eş bulgu yoksa); alan yoksa görünür sayım.
-  const inv = duplicateInventoryStep(wave2.texts.get(ERROR_PATHS_AXIS), wave2.findings, projectRoot);
+  const inv: ReturnType<typeof duplicateInventoryStep> = ctx.testsOnly ? { findings: [], summary: { status: "not-run" } } : duplicateInventoryStep(wave2.texts.get(ERROR_PATHS_AXIS), wave2.findings, projectRoot);
   const raw = [...wave1.findings, ...wave2.findings, ...oldTestFindings, ...(ctx.externalFindings ?? [])];
   raw.push(...inv.findings, ...testWave.findings);
   // Prompt 174 B: "şartname istiyor" hükmü kayda geçsin diye döner (yalnız gerçekten değişen eski testler).
@@ -1365,9 +1504,12 @@ export async function runDebateReview(
   // koşmadıysa — "risk yok" SAYMA, Faz 9 fail etmeli. Dalga 1 essential (correctness temeli); onsuz
   // "temiz" iddiası anlamsız. (Eski "axisOk===0" 2-dalgada Dalga-2'nin tek blip'te sıfırlanmasını kaçırıyordu.)
   // Prompt 288: değişen eski test varken gerileme merceğinin okunabilir hükmü yoksa da Faz 9 geçmez (`regressionVerdictMissing`).
-  const stopped = () => localCall?.code.stopped() === true;
   const failReason = stopped()
     ? "risk incelemesi durduruldu"
+    : ctx.testsOnly
+      ? testWave.axisOk === 0
+        ? "değişen testler okunamadı"
+        : null
     : wave1.axisOk === 0
       ? "Dalga-1 (temel) bulucular başarısız (CLI hatası?) — boş sonuç 'risk yok' sayılmaz (sahte-yeşil yasağı)"
       : regressionVerdictMissing(regressionText !== undefined, ctx.oldTestChanges);
@@ -1395,6 +1537,7 @@ export async function runDebateReview(
       scopeBlockedCount: 0,
       oldTestApproved,
       duplicateInventory: inv.summary,
+      ...(replaced.length > 0 ? { replaced } : {}),
     };
   }
 
@@ -1404,38 +1547,9 @@ export async function runDebateReview(
   const deduped = dedupeFindings(raw);
 
   // 3. ÇÜRÜTÜCÜLER — bulgu başına paralel; yanlış-pozitifleri ele. Ajan Takımı görünürlüğü (mahkeme #4).
-  const valSettled = await Promise.allSettled(
-    deduped.map((f, i) => {
-      const vLabel = `Çürütücü ${i + 1} (${f.axis})`;
-      return withAgentRun({ label: vLabel, group: "Faz 9 İnceleme — Çürütücüler", phase: 9 }, async () => {
-        emitAgentEvent({ sub: "started", agent_label: vLabel, agent_group: "Faz 9 İnceleme — Çürütücüler", phase: 9 });
-        try {
-          if (localCall) return { ...(await localRefuter(f.axis === TEST_REVIEW_AXIS.key && ctx.testReview?.refuterCode ? { ...localCall, code: ctx.testReview.refuterCode } : localCall, f, validatorSystemPrompt(f, scopeContextBlock(shownCtx)))), toolUses: [] };
-          const res = await runClaudeCli({
-            systemPrompt: withReadOnlyProject(validatorSystemPrompt(f, scopeContextBlock(ctx))),
-            userMessage:
-              "Re-check the claimed risk against the actual code, then emit the verdict JSON block.",
-            modelId,
-            extraEnv,
-            cwd: projectRoot,
-            allowedTools: ["Read", "Grep", "Glob", "Bash"],
-            disallowedTools: READ_ONLY_DISALLOWED_TOOLS,
-            effort,
-            timeoutMs: VALIDATOR_TIMEOUT_MS,
-          });
-          // Prompt 190: çürütücünün koşturduğu Bash komutları iz kaydına (yalnız gözlem; hüküm ve akış aynı).
-          log.info("phase-9-debate", "bash komutları", {
-            role: "çürütücü",
-            label: vLabel,
-            ...bashCommandTrace(bashCommandsOf(res.toolUses)),
-          });
-          return res;
-        } finally {
-          emitAgentEvent({ sub: "completed", agent_label: vLabel });
-        }
-      });
-    }),
-  );
+  // 2026-12-23: iki denetçiyle bulguyu onu BULMAYAN sınar; test bulgusunu tek model düşüremez, bulmayan iki model gerekir. Modeller
+  // sırayla koşar (yerel sunucuda aynı anda tek model durur), aynı modelin sınamaları birlikte.
+  const verdicts = await runRefuters(run, need === 1 ? [modelId] : eyes, deduped);
 
   if (stopped()) {
     return { ok: false, findings: [], axisCount, axisOk, rawCount: deduped.length, confirmedCount: 0, scopeBlockedCount: 0, reason: "risk incelemesi durduruldu" };
@@ -1447,8 +1561,13 @@ export async function runDebateReview(
   const unreadableVerdicts: UnreadableVerdict[] = [];
   const generatedRefuted: DuplicateInventoryRefuted[] = [];
   let generatedConfirmed = 0;
-  valSettled.forEach((r, i) => {
+  verdicts.forEach((all, i) => {
     const f = deduped[i];
+    const r = verdictToApply(f, all, need);
+    if (!r) {
+      confirmed.push(f);
+      return;
+    }
     if (r.status !== "fulfilled" || !r.value.ok) {
       // Çürütücü patladı → kuşkuda DÜŞÜR (refute-default; sahte bulguyu kullanıcıya/düzeltmeye taşıma).
       log.warn("phase-9-debate", "çürütücü başarısız → bulgu düşürüldü", {
@@ -1534,6 +1653,7 @@ export async function runDebateReview(
     scopeLabel,
     unreadableVerdicts,
     duplicateInventory,
+    ...(replaced.length > 0 ? { replaced } : {}),
   };
 }
 

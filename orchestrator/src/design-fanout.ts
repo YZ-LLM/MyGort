@@ -27,7 +27,9 @@ import { resolveAdvisorModel } from "./advisor.js";
 import { SUBAGENT_SPAWN_TOOLS } from "./tool-policy.js";
 import { extractKindBlock } from "./cli-json.js";
 import { templatePath } from "./phase-registry.js";
+import { isLocalModel, LOCAL_MAX_OUTPUT_TOKENS } from "./local-models.js";
 import { log } from "./logger.js";
+import { LOCAL_MODEL_BUDGET_FACTOR } from "./phase-budget.js";
 import { emitAgentEvent, recordTokenUsage } from "./ipc.js";
 import { withAgentRun } from "./agent-cost-context.js";
 
@@ -80,9 +82,12 @@ export async function runReasoningTurn(
   role: SubagentRole,
   maxTokens: number,
   projectRoot: string,
+  /** Verilirse rolün modeli yerine bu koşar (şartname merceği: şartnameyi yazmamış model). */
+  modelOverride?: string,
 ): Promise<string> {
   await waitIfPaused(); // Duraklat denetimi: yeni akıl-yürütme turu SINIRI.
-  const model = subagentModelId(config.selected_models, role);
+  const model = modelOverride ?? subagentModelId(config.selected_models, role);
+  const local = isLocalModel(model);
   const backend = backendForRole(config, "main");
   if (backend === "cli") {
     const res = await runClaudeCli({
@@ -93,7 +98,8 @@ export async function runReasoningTurn(
       // Saf akıl yürütme — spec userMessage'da verilir. Yazma KESİN engellenir.
       disallowedTools: [...SUBAGENT_SPAWN_TOOLS, "Write", "Edit", "Bash(rm *)", "Bash(git push *)"], // salt-okunur akıl-yürütme: alt-ajan + yazma + yıkıcı Bash yasak
       timeoutMs: 0, // idle-kill KAPALI — Opus max-efor sentezi uzun sessiz düşünür (yanlış-kill önlenir)
-      wallClockMs: DESIGN_WALL_CLOCK_MS, // gerçek-hang/runaway 8dk'da kesilir
+      // gerçek-hang/runaway 8dk'da kesilir; yerel model yavaş düşünür, 8 dakikada boş dönmesin (2026-12-23)
+      wallClockMs: DESIGN_WALL_CLOCK_MS * (local ? LOCAL_MODEL_BUDGET_FACTOR : 1),
       // Advisor (YZLLM 2026-07-11): strong-ALTI fan-out rolleri (ux/security/data/hypothesis) karar anlarında strong
       // danışmana danışır — kaliteyi düşürmez, karar-anı kalitesini artırır. Gate strong rollerini (architect/verifier/
       // synthesizer) otomatik atlar (executorTier=strong → null). Bu dal zaten CLI → provider gate temiz.
@@ -106,7 +112,7 @@ export async function runReasoningTurn(
   const { client, model: apiModel } = resolveLlmClient(config, "main", config.api_keys.main, model);
   const response = await client.messages.create({
     model: apiModel,
-    max_tokens: maxTokens,
+    max_tokens: local ? Math.max(maxTokens, LOCAL_MAX_OUTPUT_TOKENS) : maxTokens, // yerel modelin düşünmesi de bu sınıra girer
     system: systemPrompt,
     messages: [{ role: "user", content: userMessage }],
   });

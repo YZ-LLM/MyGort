@@ -11,7 +11,7 @@
 //
 // Bu dosya eski kural seçiminin (`selectByRules`: yazan, inceleyen, tercüman) yerine geçer.
 
-import { MODEL_USING_PHASE_KEYS, type ModelUsingPhaseKey, type PhaseModels } from "../local-models.js";
+import { isPassiveLocalModel, MODEL_USING_PHASE_KEYS, type ModelUsingPhaseKey, type PhaseModels } from "../local-models.js";
 import { isOllamaModel, ollamaModelName, OLLAMA_MODEL_PREFIX } from "../ollama.js";
 import { isSplashModel, splashModelName } from "../splash.js";
 import { isLlamaModel, llamaModelName } from "../llama.js";
@@ -96,14 +96,14 @@ export const assignmentKey = (k: AdvisorStepKey): string => (isRoleStep(k) ? k :
 /** Ekranda ve uyarılarda adımın adı. */
 export const stepLabel = (k: AdvisorStepKey): string => (isRoleStep(k) ? ROLE_STEPS[k].name : `Faz ${k}`);
 
-/** Denetleyen faz → denetlediği üretici fazlar. */
+/**
+ * Denetleyen faz → denetlediği üretici fazlar. Faz 14, 15 ve 16 üreticidir (2026-12-23): kapıyı test aracı ölçer, fazın modeli yalnız
+ * kırığı düzeltir. Faz 9'dan sonraki düzeltmeleri akış sonundaki son inceleme, yani Faz 9'un denetçileri okur.
+ */
 export const CHECKS: Readonly<Partial<Record<ModelUsingPhaseKey, readonly ModelUsingPhaseKey[]>>> = {
   "2": ["1"],
-  "9": ["4", "5", "7", "8"],
+  "9": ["4", "5", "7", "8", "10", "11", "12", "14", "15", "16"],
   "13": ["8", "11", "12"],
-  "14": ["8"],
-  "15": ["8"],
-  "16": ["8"],
   "17": ["8", "11", "12"],
 };
 
@@ -127,7 +127,7 @@ function isLocalId(id: string): boolean {
 
 /** Adın içinde aranan bilinen temel aileler; ince ayarlı sürümün adı ailesiyle başlamayabilir ("swift-qwen4", "concise-nemochonk").
  *  Arayüzde aynısı vardır (`LlmAdvicePhaseCard.tsx`); ikisinin aynı sonucu verdiği testte sabittir. */
-const KNOWN_FAMILY = /(?:^|[^a-z])(qwen|gemma|mistral|nemochonk|inkling|muse|glm|deepseek|nemotron|kimi|minimax|nanbeige|ornith|llama|gpt-oss)/i;
+const KNOWN_FAMILY = /(?:^|[^a-z])(qwen|gemma|mistral|nemochonk|inkling|muse|glm|deepseek|nemotron|cascade|kimi|minimax|minicpm|nanbeige|ornith|llama|gpt-oss)/i;
 
 /** SAF: model kimliğinden aile. Yerel: adda geçen ilk bilinen aile ("llama:swift-qwen4-35b-a3b" → "qwen"; NemoChonk = Mistral);
  *  yoksa adın ilk kelimesi. Kapalı: kimliğin kendisi (kapalı modellerde farklı model yeter). */
@@ -136,13 +136,109 @@ export function familyOfId(id: string): string {
   const name = isLlamaModel(id) ? llamaModelName(id) : isSplashModel(id) ? splashModelName(id) : ollamaModelName(id);
   const last = (name.split("/").pop() ?? "").split(":")[0] ?? "";
   const fam = (KNOWN_FAMILY.exec(last)?.[1] ?? /^[a-z]+/i.exec(last)?.[0] ?? last).toLowerCase();
-  return fam === "nemochonk" ? "mistral" : fam;
+  return fam === "nemochonk" ? "mistral" : fam === "cascade" ? "nemotron" : fam;
 }
 
 /** SAF: iki kimlik birbirini denetleyemez mi (aynı model ya da iki yerel modelin aynı ailesi). */
 export function conflicts(a: string, b: string): boolean {
   if (a === b) return true;
   return isLocalId(a) && isLocalId(b) && familyOfId(a) === familyOfId(b);
+}
+
+// ───────── Denetçi seçimi (2026-12-23) ─────────
+// Ümit'in iki kuralı: kimse kendi ya da ailesinin işini tek başına denetlemez (yedek devredeyken de); kodu yazanın ailesinden bir
+// model güvenlik bulgusunu tek başına düşüremez. Çalışma anındaki seçim ve ayar kaydındaki denetim AYNI işlevleri çağırır.
+
+/** Denetçi seçiminin okuduğu ayarlar (`SelectedModels` bunu karşılar). */
+export interface TeamModels {
+  phase_models?: PhaseModels;
+  /** Faz → yedek model. */
+  phase_backups?: PhaseModels;
+  review_second_model?: string;
+  test_review_model?: string;
+  subagent_models?: { verifier?: string };
+  model_tiers?: { strong?: string };
+}
+
+/** SAF: sıradan, işi yapanların hiçbiriyle çakışmayan ilk `n` model (boş, yinelenen ve Pasif yerel kimlikler atlanır). */
+export function independentOf(order: ReadonlyArray<string | undefined>, writers: readonly string[], n = 1): string[] {
+  const out: string[] = [];
+  for (const id of order) {
+    if (out.length >= n) break;
+    if (!id || isPassiveLocalModel(id) || out.includes(id) || writers.some((w) => conflicts(id, w))) continue;
+    out.push(id);
+  }
+  return out;
+}
+
+const reviewOrder = (t: TeamModels): Array<string | undefined> => [t.phase_models?.["9"], t.review_second_model, t.phase_backups?.["9"]];
+
+/** SAF: kodu okuyabilecek denetçiler, sırayla: Faz 9'un modeli, ikinci denetçi, Faz 9'un yedeği (yazanlar çıkarılmış). */
+export const codeReviewers = (t: TeamModels, writers: readonly string[]): string[] => independentOf(reviewOrder(t), writers, 3);
+
+/** SAF: testleri okuyabilecek modeller, sırayla: test denetçisi, sonra kod denetçileri (testleri yazanlar çıkarılmış). */
+export const testReaders = (t: TeamModels, writers: readonly string[]): string[] => independentOf([t.test_review_model, ...reviewOrder(t)], writers, 4);
+
+/** SAF: şartnameyi okuyan model: mercek modeli, sonra güçlü sınıf, sonra Faz 9 denetçileri (şartnameyi yazan çıkarılmış). */
+export const specReader = (t: TeamModels, writers: readonly string[]): string | undefined =>
+  independentOf([t.subagent_models?.verifier, t.model_tiers?.strong, ...reviewOrder(t)], writers)[0];
+
+/** SAF: kodu kırmaya çalışan testleri yazan model: güçlü sınıf, sonra test denetçisi ve Faz 9 denetçileri (kodu yazanlar çıkarılmış). */
+export const codeBreaker = (t: TeamModels, writers: readonly string[]): string | undefined =>
+  independentOf([t.model_tiers?.strong, t.test_review_model, ...reviewOrder(t)], writers)[0];
+
+/** SAF: fazın işini bu istekte yapmış olabilecek modeller: yedek devredeyse asıl modelin yarım işi de kalmış olabilir, ikisi de sayılır. */
+export function phaseWriters(t: TeamModels, phase: ModelUsingPhaseKey, onBackup: boolean): string[] {
+  return [t.phase_models?.[phase], onBackup ? t.phase_backups?.[phase] : undefined].filter((x): x is string => !!x);
+}
+
+const CODE_PHASES: readonly ModelUsingPhaseKey[] = ["5", "7", "8"];
+const LATE_PHASES: readonly ModelUsingPhaseKey[] = ["10", "11", "12", "13", "14", "15", "16", "17"];
+
+/** SAF: yedekler devreye girince denetçisiz kalan işler (boşsa ayar her birleşimde sağlam). Yedek ayarlanmamışsa boş. */
+export function backupViolations(t: TeamModels): string[] {
+  const b = t.phase_backups ?? {};
+  const out = new Set<string>();
+  const name = (p: ModelUsingPhaseKey): string => `Faz ${p}`;
+  for (const p of Object.keys(b) as ModelUsingPhaseKey[]) {
+    if (b[p] && b[p] === t.phase_models?.[p]) out.add(`${name(p)}: yedek model asıl modelin aynısı (${b[p]})`);
+  }
+  const combos = (phases: readonly ModelUsingPhaseKey[], visit: (writers: string[], on: ModelUsingPhaseKey[]) => void): void => {
+    const withBackup = phases.filter((p) => b[p]);
+    for (let bits = 0; bits < 1 << withBackup.length; bits++) {
+      const on = withBackup.filter((_, i) => bits & (1 << i));
+      visit(phases.flatMap((p) => phaseWriters(t, p, on.includes(p))), on);
+    }
+  };
+  const label = (on: readonly ModelUsingPhaseKey[]): string => (on.length > 0 ? `yedek devredeyken (${on.map(name).join(", ")})` : "asıl modellerle");
+  combos(["1", "2"], (_w, on) => {
+    const reader = on.includes("2") ? b["2"] : t.phase_models?.["2"];
+    const writers = phaseWriters(t, "1", on.includes("1"));
+    if (on.length > 0 && reader && writers.some((w) => conflicts(reader, w))) out.add(`Faz 2, Faz 1'in işini denetliyor; ${label(on)} ikisi aynı aileden`);
+  });
+  if (t.review_second_model) {
+    for (const phases of [CODE_PHASES, LATE_PHASES]) {
+      combos(phases, (w, on) => {
+        if (codeReviewers(t, w).length < 2) out.add(`Faz 9 iki denetçi ister; ${label(on)} kodu yazmamış iki aile kalmıyor`);
+      });
+    }
+  }
+  if (b["4"]) {
+    combos(["4"], (w, on) => {
+      if (!specReader(t, w)) out.add(`Şartnameyi okuyacak başka aileden model yok; ${label(on)}`);
+    });
+  }
+  combos(["8"], (w, on) => {
+    const breaker = codeBreaker(t, w);
+    if (on.length > 0 && !breaker) out.add(`Faz 8'in kodunu kırmaya çalışacak başka aileden model yok; ${label(on)}`);
+    if (t.test_review_model && testReaders(t, breaker ? [...w, breaker] : w).length === 0 && b["8"]) out.add(`Faz 9'da testleri okuyacak model yok; ${label(on)}`);
+  });
+  if (t.test_review_model) {
+    combos(["14", "15", "16"], (w, on) => {
+      if (on.length > 0 && testReaders(t, w).length === 0) out.add(`Son incelemede testleri okuyacak model yok; ${label(on)}`);
+    });
+  }
+  return [...out];
 }
 
 /** SAF: kuralı çiğneyen çiftler, okunur cümle olarak (boşsa kural sağlanıyor). */

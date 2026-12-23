@@ -462,6 +462,8 @@ export interface SelectedModelsEvent {
     security_second_model?: string;
     /** Faz 9'da testleri inceleyen model (boş = test incelemesi koşmaz). */
     test_review_model?: string;
+    /** İkinci kod denetçisi, güvenlikte hakem ve faz yedekleri (2026-12-23). */
+    team?: TeamModels;
     /** v15.8: rol-backend'leri — Modeller sekmesindeki seçiciler için. */
     backends?: AgentBackends;
     /** v15.13 (auto-model): iş-seviyesi model katmanları — fan-out rolleri için. */
@@ -851,6 +853,10 @@ export type OrchestratorCommand =
         security_second_model?: string;
         /** Faz 9'da testleri inceleyen model (boş = test incelemesi koşmaz). */
         test_review_model?: string;
+        review_second_model?: string;
+        security_arbiter_model?: string;
+        /** Faz → yedek model. */
+        phase_backups?: PhaseModels;
         /** v15.8: rol başına backend (api/cli) — modellerle birlikte kaydedilir. */
         backends?: Partial<AgentBackends>;
         /** v15.13 (auto-model): iş-seviyesi model katmanları — fan-out rolleri için. */
@@ -907,3 +913,10 @@ export type OrchestratorCommand =
   | { kind: "apply_llm_advice"; data: { picks: AdvicePicks } }
   | { kind: "run_context_trim_doctor" }
   | { kind: "start_quality_audit"; data: { questions: string } };
+
+/** Ayarlar ekranındaki ikinci denetçi, hakem ve faz yedekleri (boş metin = ayarlanmamış). */
+export interface TeamModels {
+  review_second_model: string;
+  security_arbiter_model: string;
+  phase_backups: PhaseModels;
+}

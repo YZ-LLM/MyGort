@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { Splash } from "./components/Splash";
 import { Settings } from "./components/Settings";
-import { useAppLocalModelsState } from "./components/LocalModelsSettings";
+import { NO_TEAM, useAppLocalModelsState } from "./components/LocalModelsSettings";
 import { useLlmAdvice } from "./components/LlmAdvisorPanel";
 import { GuideModal } from "./components/GuideModal";
 import { CodeModal } from "./components/CodeModal";
@@ -41,7 +41,7 @@ import type {
   LocalModelsConfig,
   PhaseModels,
 } from "./types/events";
-import type { AskqEvent, OllamaModelsState, ReviseNote } from "./types/events";
+import type { AskqEvent, OllamaModelsState, ReviseNote, TeamModels } from "./types/events";
 import { MAX_TASK_AUTO_RETRIES } from "./types/events";
 import { TaskQueuePanel } from "./components/TaskQueuePanel";
 import { TokenTimelinePanel } from "./components/TokenTimelinePanel";
@@ -1001,7 +1001,7 @@ function App() {
   // v15.13 (auto-model + çok-ajanlı tasarım): Settings seçicileri için mevcut değerler.
   const [currentModelTiers, setCurrentModelTiers] = useState<ModelTiers | undefined>(undefined);
   /** Plan modunda planı yazan model (boş string = varsayılan davranış). */
-  const [currentPlanModel, setCurrentPlanModel] = useState<string>(""); const [currentSecuritySecondModel, setCurrentSecuritySecondModel] = useState<string>(""); const [currentTestReviewModel, setCurrentTestReviewModel] = useState<string>("");
+  const [currentPlanModel, setCurrentPlanModel] = useState<string>(""); const [currentSecuritySecondModel, setCurrentSecuritySecondModel] = useState<string>(""); const [currentTestReviewModel, setCurrentTestReviewModel] = useState<string>(""); const [currentTeam, setCurrentTeam] = useState<TeamModels>(NO_TEAM);
   /** Prompt 213: sınıf başına efor (güçlü, dengeli); boş = genel efor. */
   const [currentTierEffort, setCurrentTierEffort] = useState<TierEffortMap>({});
   const [currentTierUltracode, setCurrentTierUltracode] = useState<TierUltracodeMap>({});
@@ -1111,7 +1111,7 @@ function App() {
         if (ev.data.effort) setCurrentEffort(ev.data.effort);
         if (ev.data.backends) setCurrentBackends(ev.data.backends);
         if (ev.data.model_tiers) setCurrentModelTiers(ev.data.model_tiers);
-        setCurrentPlanModel(ev.data.plan_model ?? ""); setCurrentSecuritySecondModel(ev.data.security_second_model ?? ""); setCurrentTestReviewModel(ev.data.test_review_model ?? "");
+        setCurrentPlanModel(ev.data.plan_model ?? ""); setCurrentSecuritySecondModel(ev.data.security_second_model ?? ""); setCurrentTestReviewModel(ev.data.test_review_model ?? ""); setCurrentTeam(ev.data.team ?? NO_TEAM);
         setCurrentTierEffort(ev.data.tier_effort ?? {});
         setCurrentTierUltracode(ev.data.tier_ultracode ?? {});
         if (ev.data.design_workflow) setCurrentDesignWorkflow(ev.data.design_workflow);
@@ -1191,7 +1191,7 @@ function App() {
     // Yeni alanlar buraya değil, bu nesnenin İÇİNE eklenir — konumsal liste 10'a dayandı, 11.'si
     // sırası karışabilecek bir tuzak olurdu (YZLLM 2026-08-04).
     opts?: {
-      planModel?: string; securitySecondModel?: string; testReviewModel?: string;
+      planModel?: string; securitySecondModel?: string; testReviewModel?: string; team?: TeamModels;
       /** Prompt 213: sınıf başına efor; boş metin o sınıfı temizler. */
       tierEffort?: TierEffortMap;
       tierUltracode?: TierUltracodeMap;
@@ -1200,7 +1200,7 @@ function App() {
     },
   ) => {
     setSavingModels(true);
-    if (typeof opts?.planModel === "string") setCurrentPlanModel(opts.planModel); if (typeof opts?.securitySecondModel === "string") setCurrentSecuritySecondModel(opts.securitySecondModel); if (typeof opts?.testReviewModel === "string") setCurrentTestReviewModel(opts.testReviewModel);
+    if (typeof opts?.planModel === "string") setCurrentPlanModel(opts.planModel); if (typeof opts?.securitySecondModel === "string") setCurrentSecuritySecondModel(opts.securitySecondModel); if (typeof opts?.testReviewModel === "string") setCurrentTestReviewModel(opts.testReviewModel); if (opts?.team) setCurrentTeam(opts.team);
     if (opts?.tierEffort) setCurrentTierEffort(opts.tierEffort);
     if (opts?.tierUltracode) setCurrentTierUltracode(opts.tierUltracode);
     if (opts?.phaseModels) mag.setCurrentPhaseModels(opts.phaseModels); if (opts?.localModels) mag.setCurrentLocalModels(opts.localModels);
@@ -1221,7 +1221,7 @@ function App() {
         ...(designWorkflow ? { design_workflow: designWorkflow } : {}),
         ...(cacheTtl ? { cache_ttl: cacheTtl } : {}),
         // Boş string BİLEREK gönderilir: "— varsayılan —" seçimi açık temizleme sinyalidir.
-        ...(typeof opts?.planModel === "string" ? { plan_model: opts.planModel } : {}), ...(typeof opts?.securitySecondModel === "string" ? { security_second_model: opts.securitySecondModel } : {}), ...(typeof opts?.testReviewModel === "string" ? { test_review_model: opts.testReviewModel } : {}),
+        ...(typeof opts?.planModel === "string" ? { plan_model: opts.planModel } : {}), ...(typeof opts?.securitySecondModel === "string" ? { security_second_model: opts.securitySecondModel } : {}), ...(typeof opts?.testReviewModel === "string" ? { test_review_model: opts.testReviewModel } : {}), ...(opts?.team ?? {}),
         // Prompt 213: boş metin BİLEREK gönderilir — "(genel efor)" seçimi o sınıfın açık temizleme sinyalidir.
         ...(opts?.tierEffort ? { tier_effort: opts.tierEffort } : {}),
         // Prompt 219: false BİLEREK gönderilir — kapalı kutu o sınıfın açık kapatma sinyalidir.
@@ -1556,7 +1556,7 @@ function App() {
       currentSelected={currentSelected}
       currentBackends={currentBackends}
       currentModelTiers={currentModelTiers}
-      currentPlanModel={currentPlanModel} currentSecuritySecondModel={currentSecuritySecondModel} currentTestReviewModel={currentTestReviewModel}
+      currentPlanModel={currentPlanModel} currentSecuritySecondModel={currentSecuritySecondModel} currentTestReviewModel={currentTestReviewModel} currentTeam={currentTeam}
       currentTierEffort={currentTierEffort}
       currentTierUltracode={currentTierUltracode}
       currentDesignWorkflow={currentDesignWorkflow}

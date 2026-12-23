@@ -15,7 +15,9 @@
 import { runReasoningTurn } from "./design-fanout.js";
 import { extractKindBlock } from "./cli-json.js";
 import type { MyGortConfig } from "./config.js";
+import { isLocalModel } from "./local-models.js";
 import { log } from "./logger.js";
+import { modelForTier } from "./model-catalog.js";
 
 export type LensSeverity = "low" | "medium" | "high";
 
@@ -86,6 +88,15 @@ export function isLensClean(raw: Record<string, unknown> | null, blindspots: Bli
 }
 
 /**
+ * SAF: rolün modeli yerine geçecek model (undefined → rolün modeli). Karar merceğinin 60 saniyelik sınırına yavaş yerel mercek modeli
+ * yetişemez; o yüzden karar merceği güçlü sınıfın modeliyle koşar, seçilen mercek modeli yalnız şartnameyi okur.
+ */
+export function lensModel(config: MyGortConfig, kind: LensArtifactKind): string | undefined {
+  const chosen = config.selected_models?.subagent_models?.verifier;
+  return kind === "decision" && chosen && isLocalModel(chosen) ? modelForTier("strong", config.selected_models.model_tiers).id : undefined;
+}
+
+/**
  * Bağımsız kör-nokta merceğini koştur (gate "run" dediyse çağrılır). Tek ucuz READ-ONLY tur.
  * Hata → fail-safe LensResult (error dolu; komit bloklanmaz).
  */
@@ -95,6 +106,8 @@ export async function runBlindspotLens(
   kind: LensArtifactKind,
   artifactText: string,
   contextNote?: string,
+  /** Merceği koşacak model; verilmezse `lensModel`. */
+  modelId?: string,
 ): Promise<LensResult> {
   const userMessage =
     `Artifact type: ${kind}\n\n${artifactText}` +
@@ -107,6 +120,7 @@ export async function runBlindspotLens(
       "verifier",
       LENS_MAX_TOKENS,
       projectRoot,
+      modelId ?? lensModel(config, kind),
     );
     const raw = extractKindBlock(text, ["blindspot_review"]);
     if (!raw) {

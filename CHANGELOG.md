@@ -1,5 +1,16 @@
 ## 2026-12-23
 
+- **feat(faz dağılımı): her faza yedek model, Faz 9'a ikinci kod denetçisi, Faz 13'e hakem; kimse kendi ailesinin işini tek başına denetlemez.**
+  - Neden: kullanıcı "Fazlar bu haliyle bütün kurallarımıza uyuyor mu?" diye sordu ve her iş için bir asıl, bir yedek model istedi. Yedek devreye girince denetçi kodu yazanla aynı aileden kalabiliyordu.
+  - Yedek (`selected_models.phase_backups`): asıl model açılmazsa ya da ilk denemesi denetimden geçmezse fazı o istekte yedek yapar; geçiş sohbette ve `phase-backup-model` kaydında görünür. Yedek de geçemezse iş durur, buluta kendiliğinden geçilmez. Faz 13'te bulgu çıkması başarısızlık sayılmaz, yedek yalnız göz okuyamayınca gelir. Oto-cevap kapalıyken Faz 10 ve sonrasında karar kullanıcıdadır.
+  - Faz 9 (`review_second_model`): kodu yazmamış iki aile okur, bulguyu onu bulmayan sınar, okuyamayanın yerine Faz 9'un yedeği geçer. Test bulgusu ancak bulmayan iki model yanlış derse düşer. Akış sonundaki incelemede Faz 9'dan sonra değişen testler de okunur.
+  - Faz 13 (`security_arbiter_model`): ikinci göz ayrıca seçilmişse tek model bulgu düşüremez; hakem karar verir, hakem yoksa bulgu gerçek sayılır. Düzeltilen açık ancak iki göz de yok derse kapanır. Kodu yazanın ailesinden göz kodu tek başına okuyamaz.
+  - Kod yazan her ajanın modeli kayda geçer (`code-writer-model`); denetçi, kırıcı testlerin yazarı ve test okuru bu kayıttaki herkesten ayrı seçilir. Aynı işlevler ayar kaydında bütün yedek birleşimlerini dener, denetçisiz iş bırakan ayarı reddeder.
+  - Faz 14, 15 ve 16 artık denetleyen değil düzelten fazdır (kapıyı test aracı ölçer); kodu yazan model orada düzeltebilir. Şartname merceği küçük şartnamelerde de koşar, şartnameyi yazanla aynı aileden olamaz; yerel mercek modeline beş kat süre verilir.
+  - Kural 14: yeni alanlar boşsa yedek, ikinci denetçi ve hakem yolları hiç çalışmaz. Alanlar boşken de değişen dört şey: şartname merceği her şartnamede koşar (önceden küçükler atlanıyordu); Faz 8'i iki model yazdıysa denetçi ikisinden de ayrı seçilir; test denetçisi seçiliyse sonradan değişen testler de okunur; ayrı seçilmiş ikinci gözün "yanlış" demesi tek başına bulguyu düşürmez. Faz 14-16 modeli Faz 8'le aynı aileden diye reddedilmez; onların düzeltmesini Faz 9'un denetçileri okur.
+  - Kural 15: kullanıcı bu dağılımı, yedekleri ve denetçileri açıkça istedi. Yeni modül, depo ya da kapı türü yok; var olan Faz 9 motoru, Faz 13 incelemesi ve `failPhase` yolu genişledi. `specIsConsequential` silindi.
+  - Doğrulama: `phase-backup.test.ts` kuralı bütün yedek birleşimlerinde gerçek seçim işlevleriyle dener; `phase-9-local-code.test.ts`, `security-review.test.ts`. Gerçek modelle koşulmadı.
+
 - **feat(Faz 5, 8, 9): elle güncellenmesi hatırlanacak değer bırakılmaz.**
   - Neden: kullanıcı "Tarihi elle yazmak unutulur" cümlesi için "bu hassasiyeti de yakalamalı bizim ekip" dedi. Elle yazılmış güncellenme tarihi, sayı ya da listenin ikinci kopyası zamanla eskir.
   - Kod yazan ajanların ortak talimatına `HAND_KEPT_VALUE_RULE` eklendi: değer kaynağından türetilir ya da kaynağı değiştiren adımda üretilir; türetilemiyorsa ajan son mesajında adıyla söyler. Faz 9'un bakım kolaylığı merceği aynı cümleyle arar, yalnız bu istekte eklenmişse yazar.

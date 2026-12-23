@@ -13,9 +13,9 @@ import type { MyGortConfig } from "./config.js";
 import { emitChatMessage, emitError } from "./ipc.js";
 import { log } from "./logger.js";
 import { translate } from "./translator.js";
-import { escalatedModelEffort } from "./escalation.js";
+import { escalatedModelEffort, specReaderModel } from "./escalation.js";
 import { modelChoiceLineIfChanged } from "./model-catalog.js";
-import { blindspotLensDecision, specIsConsequential } from "./pre-commit-lens-gate.js";
+import { blindspotLensDecision } from "./pre-commit-lens-gate.js";
 import { withDevsPath } from "./devs-paths.js";
 import { APPROVED_SPEC_REL, saveApprovedSpec } from "./phase-artifacts.js";
 import { runBlindspotLens, lensActions, lensHighAuditDetail, type LensResult } from "./pre-commit-lens.js";
@@ -569,9 +569,7 @@ export class Phase4Controller {
         }
         const dec = blindspotLensDecision({
           lensFlag: this.config.claude_code_flags.blindspot_lens ?? "consequential",
-          // YZLLM 2026-06-16 (perf): spec'i "daima consequential" yerine içeriğe göre değerlendir —
-          // önemsiz spec'lerde (≤3 AC + risk imzası yok) merceği atla, riskli/karmaşık spec'lerde koş.
-          isConsequential: specIsConsequential(specInput),
+          isConsequential: true, // Ümit 2026-12-23: her şartnameyi onu yazmayan bir model okur (küçükse de)
           isReversible: false,
         });
         if (dec !== "run") return;
@@ -580,7 +578,7 @@ export class Phase4Controller {
           this.state.project_root,
           "spec",
           specToMarkdown(writeInput as unknown as SpecData),
-          this.state.intent_summary,
+          this.state.intent_summary, specReaderModel(this.state, this.config),
         );
         // Prompt 193: onay otomatikse (otomatik onay) mercek beklenmez; onay gelince spec'e bağlanır.
         if (this.lensDeferral && approvalIsAutomatic(4)) {

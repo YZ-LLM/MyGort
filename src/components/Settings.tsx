@@ -14,10 +14,10 @@ import type {
   OllamaModelsState,
 } from "../types/events";
 import type { LlmAdviceState } from "./LlmAdvisorPanel";
-import { LocalOptGroups, LocalModelsSettings, OptionalModelField, useLocalModelsDraft } from "./LocalModelsSettings";
+import { LocalOptGroups, LocalModelsSettings, OptionalModelField, useLocalModelsDraft, useTeamDraft } from "./LocalModelsSettings";
 import { Field, Hint, Notice, Section } from "./SettingsUi";
 import { AboutTab, ApiKeysTab, FeaturesTab, useApiKeysDraft } from "./SettingsTabs";
-import type { AdviceStepKey, LocalModelsConfig, PhaseModels } from "../types/events";
+import type { AdviceStepKey, LocalModelsConfig, PhaseModels, TeamModels } from "../types/events";
 
 type Tab = "models" | "claude" | "local" | "phases" | "advisor" | "api_keys" | "features" | "about";
 /** Model ayarı taşıyan sekmeler: hepsi aynı seçimleri paylaşır ve aynı "Modelleri Kaydet" düğmesini gösterir. */
@@ -82,7 +82,7 @@ interface Props {
     cacheTtl?: "5m" | "1h",
     opts?: {
       planModel?: string;
-      securitySecondModel?: string; testReviewModel?: string;
+      securitySecondModel?: string; testReviewModel?: string; team?: TeamModels;
       /** Prompt 213: sınıf başına efor; boş metin o sınıfı temizler. */
       tierEffort?: TierEffortMap;
       /** Prompt 219: sınıf başına ultracode anahtarı; false o sınıfı kapatır. */
@@ -139,7 +139,7 @@ interface Props {
   currentModelTiers?: ModelTiers;
   /** Plan modunda planı yazan model (boş = varsayılan). */
   currentPlanModel?: string;
-  currentSecuritySecondModel?: string; currentTestReviewModel?: string;
+  currentSecuritySecondModel?: string; currentTestReviewModel?: string; currentTeam?: TeamModels;
   /** Prompt 213: mevcut sınıf başına efor (güçlü, dengeli; boş = genel efor). */
   currentTierEffort?: TierEffortMap;
   /** Prompt 219: mevcut sınıf başına ultracode anahtarı (yalnız açık sınıflar). */
@@ -228,7 +228,7 @@ export function Settings({
   onListOllamaModels, onInstallSplash,
   effort,
   currentModelTiers,
-  currentPlanModel, currentSecuritySecondModel, currentTestReviewModel,
+  currentPlanModel, currentSecuritySecondModel, currentTestReviewModel, currentTeam,
   currentTierEffort,
   currentTierUltracode,
   currentBackends,
@@ -260,7 +260,7 @@ export function Settings({
   // v15.13 (auto-model + çok-ajanlı tasarım): iş-seviyesi model katmanları + tasarım flag'leri.
   const [modelTiersSel, setModelTiersSel] = useState<ModelTiers>(currentModelTiers ?? {});
   const [planModelSel, setPlanModelSel] = useState<string>(currentPlanModel ?? "");
-  const [secondEyeSel, setSecondEyeSel] = useState<string>(currentSecuritySecondModel ?? ""); const [testReviewSel, setTestReviewSel] = useState<string>(currentTestReviewModel ?? "");
+  const [secondEyeSel, setSecondEyeSel] = useState<string>(currentSecuritySecondModel ?? ""); const [testReviewSel, setTestReviewSel] = useState<string>(currentTestReviewModel ?? ""); const [teamSel, setTeamSel] = useTeamDraft(currentTeam);
   const setTier = (tier: keyof ModelTiers, v: string) =>
     setModelTiersSel((prev) => ({ ...prev, [tier]: v || undefined }));
   // Prompt 213: sınıf başına efor (yalnız güçlü ve dengeli); "" = genel efor.
@@ -409,7 +409,7 @@ export function Settings({
                   </Field>
                 ))}
                 <OptionalModelField label="🗺️ Plan modeli" hint="Plan modunda planı bu model yazar. Boş bırakırsan dengeli katman kullanılır. Onaylanan planı uygulayan fazlar bundan etkilenmez; onlar iş türlerinin katmanını kullanır." value={planModelSel} onChange={setPlanModelSel} testId="settings-plan-model" ollama={ollamaModels} claude={modelsMain.models} />
-                <OptionalModelField label="🛡️ Güvenlikte ikinci göz" hint="Faz 13'te kaçan açıkları arar ve bulguları sınar. Boş bırakırsan Faz 9'un modeli kullanılır." value={secondEyeSel} onChange={setSecondEyeSel} testId="settings-security-second" ollama={ollamaModels} claude={modelsMain.models} /> <OptionalModelField label="🧪 Testleri inceleyen model" hint="Faz 9'da kodu Faz 9'un modeli, bu istekte yazılan testleri bu model inceler. Testleri yazan modelle aynı aileden olamaz. Boş bırakırsan testler ayrıca incelenmez." value={testReviewSel} onChange={setTestReviewSel} testId="settings-test-review" ollama={ollamaModels} claude={modelsMain.models} />
+                <OptionalModelField label="🛡️ Güvenlikte ikinci göz" hint="Faz 13'te kaçan açıkları arar ve bulguları sınar. Boş bırakırsan Faz 9'un modeli kullanılır." value={secondEyeSel} onChange={setSecondEyeSel} testId="settings-security-second" ollama={ollamaModels} claude={modelsMain.models} /> <OptionalModelField label="🧪 Testleri inceleyen model" hint="Faz 9'da kodu Faz 9'un modeli, bu istekte yazılan testleri bu model inceler. Testleri yazan modelle aynı aileden olamaz. Boş bırakırsan testler ayrıca incelenmez." value={testReviewSel} onChange={setTestReviewSel} testId="settings-test-review" ollama={ollamaModels} claude={modelsMain.models} /> <OptionalModelField label="🔎 İkinci kod denetçisi" hint="Faz 9'da kodu Faz 9'un modeliyle birlikte bu model de okur; her bulguyu onu bulmayan sınar. Boş bırakırsan tek denetçi okur." value={teamSel.review_second_model} onChange={(v) => setTeamSel({ ...teamSel, review_second_model: v })} testId="settings-review-second" ollama={ollamaModels} claude={modelsMain.models} /> <OptionalModelField label="⚖️ Güvenlikte hakem" hint="Faz 13'te iki göz anlaşamazsa kararı bu model verir. Boş bırakırsan bulgu düşürülmez, gerçek sayılır." value={teamSel.security_arbiter_model} onChange={(v) => setTeamSel({ ...teamSel, security_arbiter_model: v })} testId="settings-security-arbiter" ollama={ollamaModels} claude={modelsMain.models} />
               </Section>
               </>)}
               {/* Ümit 2026-12-20: yalnız Claude modellerini etkileyen ayarlar kendi sekmesinde. */}
@@ -465,7 +465,7 @@ export function Settings({
                 </Field>
               </Section>
               </div>)}
-              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onPickLlmAdvice={onPickLlmAdvice} onApplyLlmAdvice={onApplyLlmAdvice} onRepickLlmAdvice={onRepickLlmAdvice} savedRoles={{ translator: translatorSel || undefined, main: mainSel || undefined, orchestrator: orchestratorSel || undefined, plan_model: planModelSel || undefined, "tier:strong": modelTiersSel.strong || undefined, "tier:balanced": modelTiersSel.balanced || undefined }} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} onInstallSplash={onInstallSplash} />}
+              {(tab === "local" || tab === "phases" || tab === "advisor") && <LocalModelsSettings section={tab} config={localModelsSel} phaseModels={phaseModelsSel} backups={teamSel.phase_backups} onChangeBackup={(k, id) => setTeamSel({ ...teamSel, phase_backups: { ...teamSel.phase_backups, [k]: id || undefined } })} claudeModels={modelsMain.models} onChangeConfig={setLocalModelsSel} onChangePhaseModel={setPhaseModel} ollamaLive={ollamaModels ?? null} llmAdvice={llmAdvice} onRunLlmAdvisor={onRunLlmAdvisor} onPickLlmAdvice={onPickLlmAdvice} onApplyLlmAdvice={onApplyLlmAdvice} onRepickLlmAdvice={onRepickLlmAdvice} savedRoles={{ translator: translatorSel || undefined, main: mainSel || undefined, orchestrator: orchestratorSel || undefined, plan_model: planModelSel || undefined, "tier:strong": modelTiersSel.strong || undefined, "tier:balanced": modelTiersSel.balanced || undefined }} ollamaUrl={ollamaUrl ?? null} onSaveOllamaUrl={onSaveOllamaUrl} onRefreshOllama={(url) => onListOllamaModels?.(url)} onInstallSplash={onInstallSplash} />}
               {/* LLM önerisi ayarları kendisi yazar; o sekmede kaydet düğmesi eski seçimi geri yazmasın. */}
               {tab !== "advisor" && <button
                 type="button"
@@ -478,7 +478,7 @@ export function Settings({
                     effortSel, backends, modelTiersSel,
                     designWorkflowSel, cacheTtlSel,
                     {
-                      planModel: planModelSel, securitySecondModel: secondEyeSel, testReviewModel: testReviewSel,
+                      planModel: planModelSel, securitySecondModel: secondEyeSel, testReviewModel: testReviewSel, team: teamSel,
                       tierEffort: { strong: tierEffortSel.strong ?? "", balanced: tierEffortSel.balanced ?? "" },
                       tierUltracode: {
                         strong: tierUltracodeSel.strong === true,

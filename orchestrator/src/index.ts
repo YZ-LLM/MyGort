@@ -5,7 +5,7 @@
 // session sahibi.
 
 import { applyAdvisorAndSave, maybeAutoRunAdvisor, runAdvisorScanFromButton } from "./llm-advisor/wire.js";
-import { pairViolations, type AdvisorPicks } from "./llm-advisor/select.js";
+import { backupViolations, pairViolations, type AdvisorPicks } from "./llm-advisor/select.js";
 import { App, type IncomingCommand } from "./app.js";
 import { IpcRouter } from "./ipc-router.js";
 import {
@@ -436,7 +436,7 @@ import {
   resetPhaseBudgets,
 } from "./phase-budget.js";
 import type { MechanicalConfig } from "./types.js";
-import { SecurityReviewAccountError, SecurityReviewStopped } from "./security-review.js";
+import { SecurityReviewAccountError, SecurityReviewStopped, SecurityReviewUnavailable } from "./security-review.js";
 import { runSecurityReviewGate, securityReviewStale, type SecurityGateHost } from "./security-review-gate.js";
 import { RISK_FIX_HARDENING_BOUNDARY, scopeQuestionCounts, scopeQuestionRecords, type ScopeQuestionCounts } from "./phase-9-debate-review.js";
 import { getSpecSectionMarkdown } from "./relevance/injectors.js";
@@ -542,7 +542,8 @@ import {
   recordRiskReviewBase,
   recordUiReviewBase,
 } from "./git.js";
-import { compactPostReviewDiff, postReviewFiles } from "./phase-9-tech-debt.js";
+import { compactPostReviewDiff, lineRanges, postReviewFiles, postReviewTests } from "./phase-9-tech-debt.js";
+import { BACKUP_MODEL_EVENT, backupStep, withBackupPhase } from "./escalation.js";
 import { realAppGateDecision, buildRealAppVerifyMarker, decideFullDevelopGate } from "./realapp-gate-signal.js";
 import { setAgentTraceRoot } from "./agent-trace.js";
 import { buildTouchpointSummary } from "./fix/touch-map.js";
@@ -1184,6 +1185,8 @@ interface FailReasonHolder {
   // blokladı — repro-first/AC/tech-debt gibi; testler kırmızı/bozuk DEĞİL)? Faz 8 set eder. Döngü-kırıcı oto-cevap
   // oto-kabul'ü YALNIZ true iken yapar (bozuk kodu sessizce "tamam" saymaz). Tanımsız → güvensiz (park).
   lastFailSuiteGreen?: boolean;
+  /** Faz 9: denetçiler (yedekleri dahil) okuyamadı. */
+  lastFailReviewers?: boolean;
   // 4c (çift-inceleme dedup, YZLLM zaman-kaybı planı): gate-loop mahkemesi bu bulguyu ZATEN inceleyip escalate
   // ettiyse + outcome DEĞİŞMEDİYSE (fixRan=false) → failPhase aynı bulguyu YENİDEN incelemesin (redundant Sonnet
   // agentik pass + Bash repro). #1'in hükmü buraya taşınır; failPhase reuse eder. YALNIZ escalate taşınır
@@ -2516,7 +2519,7 @@ async function beginRequestIdentity(task: { id: string; requestTs?: number } | u
 function phaseRunsLocal(phase: number): boolean {
   const c = runtime.config;
   if (!c) return false;
-  return isLocalModel(resolvePhaseModel(c, phase, orchestratorModelId(c.selected_models)));
+  return isLocalModel(resolvePhaseModel(c, phase, orchestratorModelId(c.selected_models), runtime.state ?? undefined));
 }
 
 function phaseBudgetIterKey(): string {
@@ -2599,6 +2602,67 @@ async function failIfPhaseBudgetExceeded(n: PhaseId, evidence: string): Promise<
   }
   return true;
 }
+
+/**
+ * 2026-12-23 (Ümit): asıl model açılmazsa ya da ilk denemesi denetimden geçmezse fazı bu istekte yedek model yapar; yedek de geçemezse
+ * iş durur ve bunu ekranda söyler. Bulut modele kendiliğinden geçilmez. Yedek ayarlı değilse false (bugünkü yol aynen).
+ * true → düşüş burada ele alındı (yedekle yeniden koştu ya da iş durdu).
+ */
+async function handleWithBackupModel(n: PhaseId, reason: string, ctrl?: FailReasonHolder): Promise<boolean> {
+  if (!runtime.state || !runtime.config) return false;
+  let step = backupStep(runtime.state, runtime.config, n);
+  if (n === 9) {
+    // Denetçinin yedeği incelemenin İÇİNDE devreye girer; buraya yalnız yedekler de okuyamayınca gelinir. Düzeltme dağıtımının düşüşü
+    // denetçiyle ilgili değildir (bugünkü yol).
+    if (!ctrl?.lastFailReviewers || !runtime.config.selected_models.review_second_model) return false;
+    step = { kind: "stop", from: "Faz 9'un denetçileri", to: "yedek denetçi" };
+  }
+  // Faz 13'te bulgu çıkması modelin başarısızlığı değildir (açık kapatılır, inceleme sürer); yedek yalnız göz okuyamayınca gelir.
+  if (step.kind === "none" || (n === 13 && !ctrl?.lastFailReviewers)) return false;
+  // Kapı fazlarında modelin denemesi kapı içi düzeltmedir; Oto-cevap kapalıyken o hiç koşmaz, karar kullanıcınındır.
+  if (n >= 10 && n !== 13 && !autoAnswerSuggested()) return false;
+  const last = reason.replace(/\s+/g, " ").trim().slice(0, 300);
+  const root = runtime.state.project_root;
+  await closeAutoRepair(n, false, reason);
+  await appendAuditModule(root, {
+    ts: Date.now(),
+    phase: n,
+    event: step.kind === "switch" ? BACKUP_MODEL_EVENT : "phase-backup-failed",
+    caller: "mygort-orchestrator",
+    detail: `from=${step.from} to=${step.to} reason=${last}`,
+  }).catch((e) => log.warn("orchestrator", "yedek model kaydı yazılamadı", e));
+  if (step.kind === "switch") {
+    const next: State = { ...withBackupPhase(runtime.state, n), updated_at: Date.now() };
+    runtime.state = next;
+    await saveState(next);
+    emitChatMessage("system", `🔁 Faz ${n}: ${step.from} bu işi geçiremedi; yedek model ${step.to} devralıyor.`, { detail: last });
+    if (n === 1) await runPhase1InOrder();
+    else await startPhase(n, "backup-model");
+    return true;
+  }
+  emitChatMessage(
+    "error",
+    `⛔ Faz ${n}: ${n === 9 ? "denetçiler ve yedekleri kodu okuyamadı" : `yedek model ${step.to} de geçiremedi`}; iş durdu. Başka modele kendiliğinden geçmiyorum. ` +
+      'Son durum aşağıda; "Tekrar Dene" ile yeniden başlatabilirsin.',
+    { detail: last },
+  );
+  if (runtime.currentTaskId || runtime.currentBatch) {
+    _pendingStopReason = `Faz ${n}: asıl model de yedek model de geçiremedi: ${last.slice(0, 160)}`;
+    _pendingNoAutoRetry = true;
+  }
+  return true;
+}
+
+/** Yerel model açılamadıysa bu, projenin ortam hatası gibi görünür (bağlantı reddi vb.) ama çaresi yedek modeldir. */
+async function backupIfModelDidNotOpen(n: PhaseId, cfg: MyGortConfig, state: State, ctrl?: FailReasonHolder): Promise<boolean> {
+  const id = resolvePhaseModel(cfg, n, "", state);
+  const why = id ? localModels.openFailure(id) : undefined;
+  return why !== undefined && (await handleWithBackupModel(n, `${id} açılamadı: ${why}`, ctrl));
+}
+
+const API_OVERLOADED_TEXT =
+  "⏳ **Anthropic API şu an çok yoğun (529 Overloaded)** — 5 deneme + backoff'a rağmen geçmedi. Bu GEÇİCİ bir " +
+  "yük (proje/kod hatası DEĞİL). Debug/düzeltme YAPMADIM — hepsi yine API gerektirir, aynı hatayı verirdi.";
 
 async function failPhase(
   n: PhaseId,
@@ -2724,16 +2788,13 @@ async function failPhase(
   // 529 → tweak-modu → ajan ne yapacağını bilemeyip 9 dk cache/transcript dosyalarını kurcaladı, UI yazmadı.)
   // DUR + net rehber; kullanıcı birkaç dakika sonra "Çalıştır" ile aynı işi tekrar başlatır (auth/ortam ile aynı kalıp).
   if (/overloaded_error|"status":\s*529|\bOverloaded\b/i.test(`${failReasonForEnv}\n${messageForEnv}`)) {
-    emitChatMessage(
-      "system",
-      "⏳ **Anthropic API şu an çok yoğun (529 Overloaded)** — 5 deneme + backoff'a rağmen geçmedi. Bu GEÇİCİ bir " +
-        "yük (proje/kod hatası DEĞİL). Debug/düzeltme YAPMADIM — hepsi yine API gerektirir, aynı hatayı verirdi.",
-    );
+    emitChatMessage("system", API_OVERLOADED_TEXT);
     // BEKLE-VE-DEVAM (YZLLM 2026-07-17): geçici yükte de donup kullanıcıyı bekleme — 5 dk'da bir dene.
     _drainActive = false; // MAHKEME CRITICAL: 529 sürerken kuyruk denemeleri hızla yakılmasın
     armLlmOutageWait("API 529 Overloaded", makePhaseOutageResume(n));
     return; // STOP — oto-çözüm/debug/tweak YOK (geçici API yükü); devam zamanlayıcısı kuruldu.
   }
+  if (await backupIfModelDidNotOpen(n, runtime.config, runtime.state, ctrl)) return;
   // GENEL ORTAM hatası (YZLLM 2026-06-11, E2BIG-döngüsü logu): E2BIG/port-dolu/komut-yok/spawn → PROJE hatası DEĞİL,
   // model zayıflığı DEĞİL. Debug/oto-çözüm döngüsü (proje kodunu kurcalar) ANLAMSIZ + ajan döngüye girer (logda
   // AC-marker'ı stub/yorumla geçmeye çalışıp sahte-yeşile kaydı). DUR + ortama-özel net rehber; tırmanma/analiz/fix YOK.
@@ -2800,6 +2861,8 @@ async function failPhase(
       // return YOK → mahkeme reproduce-first + error-analysis + Faz 0 D1 devralır (errCtx zenginleştirildi).
     }
   }
+  // 2026-12-23: asıl modelin denemesi geçmedi → yedek model; o da geçmediyse iş durur. Süre bütçesi aşıldıysa aşağıdaki bütçe yolu.
+  if (!opts?.forceFresh && phaseBudgetExceededNow() === null && (await handleWithBackupModel(n, ctrl?.lastFailReason ?? message, ctrl))) return;
   // qa-askq (Faz 1/2/9 niyet/hassasiyet/risk) KEŞİF ZAMAN BÜTÇESİ aşımı (zaman-kaybı planı YZLLM 2026-07-07): ajan
   // projede çok arama yaptı, sonuçlandıramadı → PROJE/KOD hatası DEĞİL. error-analysis/derin-çözüm ANLAMSIZ
   // (düzeltilecek kod yok) + boşa ~6×15dk yakar VEYA mahkeme "escalate"iyle BOŞ NİYET ilerletebilir. DUR + net rehber
@@ -4757,7 +4820,7 @@ async function handleSaveSelectedModels(
     // "Plan Modeli" seçicisinde "— varsayılan —" seçilirse boş string gelir. Alan-bazlı merge boş değeri
     // "koru" saydığı için bu AÇIK temizleme olmadan alan bir kez set edildikten sonra geri alınamazdı —
     // "boş bırakılırsa bugünkü davranış" sözü uygulanamaz kalırdı (YZLLM 2026-08-04).
-    const clear = (["plan_model", "security_second_model", "test_review_model"] as const).filter((k) => payload[k] === "");
+    const clear = (["plan_model", "security_second_model", "test_review_model", "review_second_model", "security_arbiter_model"] as const).filter((k) => payload[k] === "");
     // Ümit 2026-12-20: üreten fazın modeli onu denetleyen fazın modeli olamaz; elle seçimde de kayıttan önce denetlenir.
     const incoming = (sel as { phase_models?: PhaseModels }).phase_models;
     if (incoming) {
@@ -4767,6 +4830,14 @@ async function handleSaveSelectedModels(
         emitError(`Ayarlar kaydedilmedi: üreten model kendi işini denetleyemez. ${violations.join("; ")}`, null);
         return;
       }
+    }
+    // 2026-12-23: aynı kural yedekler devredeyken de tutmalı; kayıttan sonraki hâl bütünüyle denetlenir.
+    const after = { ...((await readSelectedModels()) ?? {}), ...Object.fromEntries(Object.entries(sel).filter(([, v]) => v !== undefined && v !== "")) } as SelectedModels;
+    for (const k of clear) delete after[k];
+    const uncovered = backupViolations({ ...after, phase_models: cleanPhaseModels(after.phase_models ?? {}), phase_backups: cleanPhaseModels(after.phase_backups ?? {}) });
+    if (uncovered.length > 0) {
+      emitError(`Ayarlar kaydedilmedi: yedek devreye girince kural bozuluyor. ${uncovered.slice(0, 3).join("; ")}`, null);
+      return;
     }
     await persistSelectedModels(sel as SelectedModels, { clear });
     if (localCfg && typeof localCfg === "object") {
@@ -5073,6 +5144,7 @@ async function handleReadSelectedModels(): Promise<void> {
       // v15.13: auto-model katmanları + tasarım fan-out flag'leri — Settings seçicileri için.
       model_tiers: sel?.model_tiers,
       plan_model: sel?.plan_model, security_second_model: sel?.security_second_model, test_review_model: sel?.test_review_model,
+      team: { review_second_model: sel?.review_second_model ?? "", security_arbiter_model: sel?.security_arbiter_model ?? "", phase_backups: sel?.phase_backups ?? {} },
       design_workflow: flags.design_workflow ?? "off",
       cache_ttl: flags.cache_ttl ?? "5m",
       phase_models: sel?.phase_models ?? {},
@@ -6671,13 +6743,8 @@ async function executeDispatchedIntent(
       emitError("Faz 0 başlayamıyor: çalışma ortamı hazır değil", null);
       return;
     }
-    const phase0 = new Phase0Controller({
-      state: runtime.state,
-      config: runtime.config,
-      spec,
-      bugReport: text,
-      priorAnalysis,
-    });
+    const makePhase0 = (state: State, config: MyGortConfig) => new Phase0Controller({ state, config, spec, bugReport: text, priorAnalysis });
+    let phase0 = makePhase0(runtime.state, runtime.config);
     // Token çizelgesi (YZLLM 2026-06-17): Faz 0 (Debug) loop DIŞINDA → cost-bucket'ı burada set et.
     await flushActivePhaseCost(runtime.state.project_root); // prompt 208: önceki kova ezilmeden kayda
     beginPhaseCost(0, runtime.state.iteration_count ?? 1);
@@ -6685,6 +6752,17 @@ async function executeDispatchedIntent(
     let result: "complete" | "fail" = "fail";
     try {
       result = await phase0.run(text);
+      // 2026-12-23: hatayı bulan asıl model açılamadı ya da sonuç veremedi → bir kez yedek model.
+      const step = backupStep(runtime.state, runtime.config, 0);
+      if (result === "fail" && step.kind === "switch" && !isUserInitiatedAbort()) {
+        const { project_root } = runtime.state;
+        await appendAuditModule(project_root, { ts: Date.now(), phase: 0, event: BACKUP_MODEL_EVENT, caller: "mygort-orchestrator", detail: `from=${step.from} to=${step.to} reason=kök neden bulunamadı` });
+        emitChatMessage("system", `🔁 Faz 0: ${step.from} hatanın nedenini bulamadı; yedek model ${step.to} devralıyor.`);
+        phase0 = makePhase0(withBackupPhase(runtime.state, 0), runtime.config);
+        runtime.controller = phase0 as unknown as AnyPhaseController;
+        result = await phase0.run(text);
+        if (result === "fail") emitChatMessage("error", `⛔ Faz 0: yedek model ${step.to} de bulamadı; iş durdu.`);
+      }
     } finally {
       runtime.controller = null;
     }
@@ -9810,6 +9888,7 @@ export async function advanceToNextPhase(fromIn: PhaseId, via = "phase-closed", 
         // Faz 13 model incelemesi sürerken durdurma: "temiz" sayılmaz, faz kapanmaz; bugünkü durdurma yolu.
         // Hesap ya da kota hatası: `failPhase` aboneliğe geçer ya da erişim gelince Faz 13'ten kendiliğinden sürer.
         if (e instanceof SecurityReviewAccountError) return failPhase(13 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false });
+        if (e instanceof SecurityReviewUnavailable) return failPhase(13 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false, lastFailReviewers: true });
         if (!(e instanceof SecurityReviewStopped)) throw e;
         if (isUserInitiatedAbort()) await failPhase(13 as PhaseId, { lastFailReason: e.message, lastFailEscalatable: false });
       }),
@@ -10266,16 +10345,20 @@ async function runPostReviewCheck(stateIn: State, cfg: MyGortConfig): Promise<"c
     return unreviewed(why, `⚠️ Faz 9'dan sonra yapılan düzeltmelerin farkı ölçülemedi (${measured.reason}) — odaklı risk incelemesi koşmadı, hüküm KISMİ olacak.`);
   }
   const files = postReviewFiles(measured.files, measured.lines);
-  if (files.length === 0) {
+  // 2026-12-23: Faz 9'dan sonra değişen testler de okunur (test denetçisi seçiliyse), yalnız test değiştiyse de.
+  const tests = cfg.selected_models.test_review_model ? postReviewTests(measured.files, (f) => existsSync(pathJoin(root, f))) : [];
+  if (files.length === 0 && tests.length === 0) {
     await note("none");
     return "continue";
   }
-  const diff = compactPostReviewDiff(files);
-  const shown = files.slice(0, 6).map((f) => f.path).join(", ") + (files.length > 6 ? ` (+${files.length - 6})` : "");
+  const paths = [...files.map((f) => f.path), ...tests];
+  const what = [files.length > 0 ? `${files.length} ürün dosyasını` : "", tests.length > 0 ? `${tests.length} test dosyasını` : ""].filter(Boolean).join(" ve ");
+  const diff = compactPostReviewDiff([...files, ...tests.map((path) => ({ path, ranges: lineRanges(measured.lines.get(path) ?? []) }))]);
+  const shown = paths.slice(0, 6).join(", ") + (paths.length > 6 ? ` (+${paths.length - 6})` : "");
   if (base.rounds >= POST_REVIEW_MAX_ROUNDS) {
     return unreviewed(
       `${POST_REVIEW_MAX_ROUNDS} odaklı inceleme turu doldu, son düzeltmelerin farkı incelenmedi`,
-      `⚠️ Faz 9'dan sonra yapılan düzeltmeler ${POST_REVIEW_MAX_ROUNDS} odaklı inceleme turundan sonra yine ürün dosyalarını değiştirdi ` +
+      `⚠️ Faz 9'dan sonra yapılan düzeltmeler ${POST_REVIEW_MAX_ROUNDS} odaklı inceleme turundan sonra yine ${what} değiştirdi ` +
         `(${shown}). Bu son fark incelenmedi; ne yapılacağı senin kararın — hüküm KISMİ.`,
       diff,
     );
@@ -10285,7 +10368,7 @@ async function runPostReviewCheck(stateIn: State, cfg: MyGortConfig): Promise<"c
   if (trialSkipsPhase9(process.env)) {
     return unreviewed(
       `${TRIAL_SKIP_PHASE_9_ENV}=1 deneme anahtarı açık, odaklı risk incelemesi koşmadı`,
-      `⚠️ Faz 9'dan sonra yapılan düzeltmeler ${files.length} ürün dosyasını değiştirdi (${shown}) ama ${TRIAL_SKIP_PHASE_9_ENV}=1 ` +
+      `⚠️ Faz 9'dan sonra yapılan düzeltmeler ${what} değiştirdi (${shown}) ama ${TRIAL_SKIP_PHASE_9_ENV}=1 ` +
         "deneme anahtarı açık — odaklı risk incelemesi koşmadı, fark incelenmeden kaldı, hüküm KISMİ olacak.",
       diff,
     );
@@ -10297,11 +10380,11 @@ async function runPostReviewCheck(stateIn: State, cfg: MyGortConfig): Promise<"c
   const round = base.rounds + 1;
   emitChatMessage(
     "system",
-    `🔬 Faz 9'dan sonra yapılan düzeltmeler ${files.length} ürün dosyasını değiştirdi (${shown}) — hükümden önce yalnız bu fark ` +
+    `🔬 Faz 9'dan sonra yapılan düzeltmeler ${what} değiştirdi (${shown}) — hükümden önce yalnız bu fark ` +
       `risk incelemesinden geçiyor (tur ${round}/${POST_REVIEW_MAX_ROUNDS}).`,
   );
   const p9 = new Phase9Controller({ state, config: cfg, spec: spec9 });
-  p9.setPostReviewFocus({ baseRef: base.ref, sinceTs: base.at, files });
+  p9.setPostReviewFocus({ baseRef: base.ref, sinceTs: base.at, files, tests });
   const r = await runController(p9, () => p9.run(), "Faz 9 sonrası düzeltmeler inceleniyor");
   if (r !== "complete") {
     if (isUserInitiatedAbort()) {

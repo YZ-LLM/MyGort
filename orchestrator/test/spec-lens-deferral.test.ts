@@ -125,6 +125,7 @@ beforeAll(async () => {
 });
 
 const cfg = {
+  selected_models: { main: "claude-opus-5" },
   claude_code_flags: { blindspot_lens: "always", betas: [] },
   api_keys: { main: "k", translator: "t" },
 } as unknown as MyGortConfig;

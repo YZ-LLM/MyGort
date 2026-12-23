@@ -9,7 +9,8 @@
 
 import { describeModel, MODEL_CATALOG, selectModelForTask, selectEffortForTask, type ModelTier, type TaskKind } from "./model-catalog.js";
 import type { State } from "./types.js";
-import { effortBaseForModel, resolvePhaseModel, type MyGortConfig } from "./config.js";
+import { effortBaseForModel, phaseBackupModel, phaseOnBackup, resolvePhaseModel, subagentModelId, type MyGortConfig } from "./config.js";
+import { codeBreaker, codeReviewers, conflicts, specReader } from "./llm-advisor/select.js";
 
 /**
  * Faz domain'i → iş türü (TaskKind). Sınıf iş türünden gelir (`TASK_RELEVANCE`, prompt 211): planlayan ve denetleyen fazlar
@@ -44,18 +45,18 @@ const DOMAIN_TO_PHASE: Record<string, number> = {
 /**
  * Bir fazın (domain'in) model+eforu — İŞ TÜRÜNE göre çözülür (YZLLM 2026-06-16, merdiven KALDIRILDI). Tırmanma yok: her faz
  * kendi iş türüne uygun model+eforla TEK seferde çalışır. config KRAL: sınıf→model config'ten (`model_tiers`), efor
- * config'ten (taban çözülen sınıf modelinin eforu — prompt 213 `effortBaseForModel`; iş türüne göre tavanla). Tek choke-point — fazlar bunu çağırır (imza korundu; `_state` kullanılmıyor).
+ * config'ten (taban çözülen sınıf modelinin eforu — prompt 213 `effortBaseForModel`; iş türüne göre tavanla). Tek choke-point — fazlar bunu çağırır. `state`: bu istekte faz yedek modele geçtiyse yedek döner.
  * Prompt 211: Faz 3'ün faz planı kaldırıldı — Faz 8 ve Faz 9 da sınıfı bu tablodan, eforu Ayarlar'dan alır.
  */
 export function escalatedModelEffort(
-  _state: State,
+  state: State,
   config: MyGortConfig,
   domain: string,
 ): { modelId: string; modelLabel: string; effort: string } {
   const task: TaskKind = DOMAIN_TO_TASK[domain] ?? UNKNOWN_DOMAIN_TASK;
   const m = selectModelForTask(task, config.selected_models.model_tiers);
   const phaseId = DOMAIN_TO_PHASE[domain];
-  const resolvedId = phaseId !== undefined ? resolvePhaseModel(config, phaseId, m.modelId) : m.modelId;
+  const resolvedId = phaseId !== undefined ? resolvePhaseModel(config, phaseId, m.modelId, state) : m.modelId;
   const resolvedLabel = resolvedId === m.modelId ? m.label : describeModel(resolvedId, m.tier).label;
   // Prompt 213: taban, işlevin döndürdüğü sınıf modelinden (sınıf eforu seçiliyse o, değilse genel efor); iş türü kuralı üstüne.
   const effort = selectEffortForTask(task, effortBaseForModel(config, resolvedId));
@@ -171,6 +172,79 @@ export function reviewerChoiceLine(r: { writerId: string; reviewer: { modelLabel
   }
   const why = r.reason === "other-family" ? "başka aile" : r.reason === "other-model" ? "başka model" : "aynı ailenin başka sürümü";
   return `🔎 Faz 9 denetçisi: ${r.reviewer.modelLabel} — kodu yazan modelden (${writer}) farklı olsun diye seçildi (${why}).`;
+}
+
+// ───────── Yedek model ve birden çok denetçi (2026-12-23) ─────────
+
+/** Kod ya da test yazan her ajanın modeli (`createCodegenBackend` yazar): denetçi, işe katkısı olan HERKESTEN farklı seçilir. */
+export const CODE_WRITER_EVENT = "code-writer-model";
+/** Kodu kırmaya çalışan testleri yazan model (testleri okuyan ondan da farklı seçilir, bulgusunu o sınamaz). */
+export const BREAKER_WRITER_EVENT = "adversarial-writer-model";
+/** Fazın yedek modele geçtiği (ya da bir denetçinin yerine yedeğin okuduğu) an. */
+export const BACKUP_MODEL_EVENT = "phase-backup-model";
+
+type WriterEvent = { event: string; phase: number; detail?: unknown; ts?: number };
+const modelsOf = (events: ReadonlyArray<WriterEvent>, names: readonly string[], sinceTs: number): string[] => {
+  const ids = events
+    .filter((e) => names.includes(e.event) && (e.ts ?? 0) >= sinceTs)
+    .map((e) => /^model=(\S+)$/.exec(String(e.detail ?? ""))?.[1])
+    .filter((x): x is string => !!x);
+  return [...new Set(ids)];
+};
+
+/** SAF: `sinceTs`ten beri kod yazan bütün modeller (yarım kalan ilk deneme de kodda kalmış olabilir; yalnız sonuncu değil). */
+export const codeWriters = (events: ReadonlyArray<WriterEvent>, sinceTs: number): string[] =>
+  modelsOf(events, [PHASE8_WRITER_EVENT, CODE_WRITER_EVENT], sinceTs);
+
+/** SAF: `sinceTs`ten beri kırıcı test yazan modeller. */
+export const breakerWriters = (events: ReadonlyArray<WriterEvent>, sinceTs: number): string[] => modelsOf(events, [BREAKER_WRITER_EVENT], sinceTs);
+
+export interface RiskReviewers {
+  /** Okuyacak denetçiler, sırayla; ikiden fazlası açılmayan denetçinin yerine geçecek yedektir. */
+  ids: string[];
+  /** Kodu yazmamış iki aile bulunamadı. */
+  tooFew: boolean;
+}
+
+/** SAF: ikinci denetçi ayarlıysa Faz 9'un denetçileri; ayarlı değilse null (tek denetçi, eski davranış). */
+export function riskReviewers(config: MyGortConfig, writers: readonly string[]): RiskReviewers | null {
+  if (!config.selected_models.review_second_model) return null;
+  const ids = codeReviewers(config.selected_models, writers);
+  return { ids, tooFew: ids.length < 2 };
+}
+
+/** SAF: kırıcı testleri yazacak model; kodu yazmamış aile yoksa güçlü sınıfın modeli (eski davranış). */
+export function breakerModel(config: MyGortConfig, writers: readonly string[]): string {
+  const base = selectModelForTask("review", config.selected_models.model_tiers).modelId;
+  return writers.some((w) => conflicts(base, w)) ? (codeBreaker(config.selected_models, writers) ?? base) : base;
+}
+
+/** SAF: şartnameyi okuyacak model; rolün modeli uygunsa ya da başka aile yoksa undefined (çağıran rolün modeliyle koşar). */
+export function specReaderModel(state: State, config: MyGortConfig): string | undefined {
+  const main = resolvePhaseModel(config, 4, selectModelForTask("spec", config.selected_models.model_tiers).modelId);
+  const writers = [main, escalatedModelEffort(state, config, "spec").modelId];
+  const base = subagentModelId(config.selected_models, "verifier");
+  return writers.some((w) => conflicts(base, w)) ? specReader(config.selected_models, writers) : undefined;
+}
+
+export type BackupStep = { kind: "none" } | { kind: "switch"; from: string; to: string } | { kind: "stop"; from: string; to: string };
+
+/**
+ * SAF: düşen fazda yedek modelin sırası mı. Yedek ayarlı değilse ya da asıl modelle aynıysa hiçbir şey değişmez; yedek henüz
+ * devrede değilse o denenir; yedek de düştüyse iş durur.
+ */
+export function backupStep(state: State, config: MyGortConfig, phaseId: number): BackupStep {
+  const to = phaseBackupModel(config, phaseId);
+  const from = resolvePhaseModel(config, phaseId, "");
+  if (!to || !from || to === from) return { kind: "none" };
+  return { kind: phaseOnBackup(state, phaseId) ? "stop" : "switch", from, to };
+}
+
+/** SAF: fazı bu istek için yedek modele geçirir. */
+export function withBackupPhase(state: State, phaseId: number): State {
+  const ts = state.iteration_started_at ?? 0;
+  const before = state.backup_phases?.ts === ts ? state.backup_phases.phases : [];
+  return { ...state, backup_phases: { ts, phases: [...new Set([...before, phaseId])] } };
 }
 
 /** Prompt 160: Faz 8'in kodu yazdığı modeli bildiren denetim olayı (Faz 9 denetçisi bundan farklı seçilir). */

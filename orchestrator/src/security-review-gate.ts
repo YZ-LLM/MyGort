@@ -4,10 +4,11 @@
 import { appendAudit, readAuditLog } from "./audit.js";
 import { isApiAccountError } from "./claude-api.js";
 import { isCliUsageLimitError } from "./cli-rate-limit.js";
-import { resolvePhaseModel, type MyGortConfig } from "./config.js";
+import { phaseBackupModel, phaseOnBackup, resolvePhaseModel, type MyGortConfig } from "./config.js";
 import { currentSpecPath } from "./devs-paths.js";
-import { distinctReviewerModel, resolveRiskReviewer, reviewerPool } from "./escalation.js";
+import { codeWriters, distinctReviewerModel, resolveRiskReviewer, reviewerPool } from "./escalation.js";
 import { emitChatMessage } from "./ipc.js";
+import { phaseWriters } from "./llm-advisor/select.js";
 import { isPassiveLocalModel } from "./local-models.js";
 import { lastDiscoveredModels } from "./model-discovery.js";
 import {
@@ -94,12 +95,17 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
   const mem = _securityMemory.mem;
 
   const risk = resolveRiskReviewer(state, cfg, lastDiscoveredModels()).reviewer;
-  const first = resolvePhaseModel(cfg, 13, risk.modelId);
+  const first = resolvePhaseModel(cfg, 13, risk.modelId, state);
   const second = distinctReviewerModel(first, secondEyeCandidate(cfg, risk.modelId), reviewerPool(cfg, lastDiscoveredModels())).id;
   const models: [string, string] = [first, second];
   if (first === second) emitChatMessage("system", `⚠️ Faz 13: ikinci göz için başka model bulunamadı; iki okuma da ${first} ile.`);
 
-  const scopeText = await reviewScopeText(state, models);
+  // 2026-12-23: ikinci göz ayrıca seçilmişse sıkı kural; hakem ayarlı değilse anlaşmazlıkta bulgu düşmez.
+  const sel = cfg.selected_models;
+  const arbiter = sel.security_arbiter_model && !isPassiveLocalModel(sel.security_arbiter_model) ? sel.security_arbiter_model : undefined;
+  const written = codeWriters(await readAuditLog(root).catch(() => []), state.iteration_started_at ?? 0);
+  const configured = (["5", "7", "8", "11", "12"] as const).flatMap((p) => phaseWriters(sel, p, phaseOnBackup(state, Number(p))));
+  const scopeText = await reviewScopeText(state, arbiter ? [...models, arbiter] : models);
 
   const p9 = new Phase9Controller({ state, config: cfg, spec: spec9 });
   let aborted = false;
@@ -118,11 +124,15 @@ export async function runSecurityReviewGate(state: State, cfg: MyGortConfig, hos
     const r = await runSecurityReview(
       {
         models,
+        strict: !!sel.security_second_model || !!arbiter,
+        arbiter,
+        writers: [...new Set([...written, ...configured])],
+        handOver: phaseBackupModel(cfg, 13) !== undefined,
         ask: (o) => Promise.race([ask(o), stop]),
         scope: () => securityScope(state, securitySay),
         read: projectReader(root),
         scopeText,
-        codeChars: codeCharBudget(models, securityFinderPrompt(SECOND_EYE_AXIS).length + scopeText.length + 6_000),
+        codeChars: codeCharBudget(arbiter ? [...models, arbiter] : models, securityFinderPrompt(SECOND_EYE_AXIS).length + scopeText.length + 6_000),
         stopped: () => aborted || host.projectRoot() !== root,
         accountError: (e) => isApiAccountError(e) || isCliUsageLimitError(e),
         wait: (ms) =>

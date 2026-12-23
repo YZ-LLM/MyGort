@@ -145,7 +145,22 @@ export class LocalSlotManager {
       if (refusal) throw new Error(`${modelId} çalıştırılmadı: ${refusal}`);
     }
     if (!isOllamaModel(modelId) && !isLlamaModel(modelId)) return;
-    await this.prepareRuntime(modelId);
+    await this.noteOpen(modelId, () => this.prepareRuntime(modelId));
+  }
+
+  /** Modelin açılışı düştüyse nedeni; sonraki başarılı açılış siler (yedek model kararı bunu okur). */
+  private readonly openFailures = new Map<string, string>();
+  openFailure(modelId: string): string | undefined {
+    return this.openFailures.get(modelId);
+  }
+  private async noteOpen(modelId: string, open: () => Promise<void>): Promise<void> {
+    try {
+      await open();
+      this.openFailures.delete(modelId);
+    } catch (e) {
+      this.openFailures.set(modelId, e instanceof Error ? e.message : String(e));
+      throw e;
+    }
   }
 
   getActiveModelId(): string | null {
@@ -244,7 +259,7 @@ export class LocalSlotManager {
     const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
     await this.prepareRuntimeFor(modelId);
     if (this.inSlotDepth > 0 && this.activeModelId === modelId) return;
-    await this.enqueue(() => this.ensureLoadedLocked(modelId, cfg));
+    await this.enqueue(() => this.noteOpen(modelId, () => this.ensureLoadedLocked(modelId, cfg)));
   }
 
   async withModel<T>(modelId: string, rawCfg: Partial<LocalModelsConfig> | null | undefined, fn: () => Promise<T>): Promise<T> {
@@ -252,7 +267,7 @@ export class LocalSlotManager {
     await this.prepareRuntimeFor(modelId);
     if (this.inSlotDepth > 0 && this.activeModelId === modelId) return fn();
     return this.enqueue(async () => {
-      await this.ensureLoadedLocked(modelId, cfg);
+      await this.noteOpen(modelId, () => this.ensureLoadedLocked(modelId, cfg));
       this.inSlotDepth += 1;
       try {
         return await fn();

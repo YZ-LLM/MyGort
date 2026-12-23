@@ -14,6 +14,7 @@ import {
   securityReviewBlock,
   SecurityReviewAccountError,
   SecurityReviewStopped,
+  SecurityReviewUnavailable,
   type SecurityReviewDeps,
 } from "../src/security-review.js";
 import { batchPieces, codeForFinding, splitBatch, type AskResult } from "../src/review-code.js";
@@ -140,6 +141,72 @@ describe("runSecurityReview", () => {
     const read = r.calls.filter((c) => !(c.user.includes("| satir0\n") && c.user.includes("| satir99"))).map((c) => c.user).join("\n");
     for (let i = 0; i < 100; i++) expect(read).toContain(`${i + 1}| satir${i}`);
     expect(r.waits).toEqual([]);
+  });
+});
+
+describe("iki göz ayrı seçilmişse (2026-12-23)", () => {
+  const FIRST = "llama:concise-nemochonk-95b";
+  const CYBER = "llama:qwen4-cyber-v4";
+  const MUSE = "llama:muse-glimmer";
+  const SWIFT = "llama:swift-qwen4";
+  /** Birinci göz bir bulgu bulur; hükümler modele göre. */
+  const strict = (real: Record<string, boolean | string>, more: Partial<SecurityReviewDeps> = {}) => {
+    const files: Record<string, string> = { "src/a.ts": "kod" };
+    const r = rig(files, (c) => (isFinder(c) ? (c.model === FIRST && c.system.includes("LENS: Security\n") ? findings("delik") : findings()) : typeof real[c.model] === "string" ? (real[c.model] as string) : verdict(real[c.model] === true)));
+    Object.assign(r.d, { models: [FIRST, CYBER], strict: true, writers: [SWIFT], ...more });
+    return { ...r, files };
+  };
+  const judges = (r: { calls: Call[] }) => r.calls.filter((c) => !isFinder(c)).map((c) => c.model);
+
+  it("hakem yoksa tek \"yanlış\" düşürmez; bulgu gerçek sayılır", async () => {
+    const r = strict({ [CYBER]: false });
+    expect((await runSecurityReview(r.d, newSecurityMemory())).findings).toHaveLength(1);
+    expect(judges(r)).toEqual([CYBER]);
+    expect(r.said.some((s) => s.includes("anlaşamadı"))).toBe(true);
+  });
+
+  it("hakem varsa anlaşmazlıkta karar onundur; hakem gözlerden biriyse sayılmaz", async () => {
+    expect((await runSecurityReview(strict({ [CYBER]: false, [MUSE]: false }, { arbiter: MUSE }).d, newSecurityMemory())).findings).toEqual([]);
+    expect((await runSecurityReview(strict({ [CYBER]: false, [MUSE]: true }, { arbiter: MUSE }).d, newSecurityMemory())).findings).toHaveLength(1);
+    expect((await runSecurityReview(strict({ [CYBER]: false }, { arbiter: CYBER }).d, newSecurityMemory())).findings).toHaveLength(1);
+  });
+
+  it("kodu yazanın ailesi, hakemle birlikte de olsa bulguyu düşüremez", async () => {
+    const r = strict({ [CYBER]: false, "llama:qwen4": false }, { arbiter: "llama:qwen4" });
+    expect((await runSecurityReview(r.d, newSecurityMemory())).findings).toHaveLength(1);
+  });
+
+  it("düzeltmeden sonra bulgu ancak iki göz de yok derse kapanır", async () => {
+    const answers: Record<string, boolean> = { [CYBER]: true, [FIRST]: true };
+    const r = strict(answers);
+    const mem = newSecurityMemory();
+    await runSecurityReview(r.d, mem);
+    answers[CYBER] = false;
+    expect((await runSecurityReview(r.d, mem)).findings).toHaveLength(1);
+    answers[FIRST] = false;
+    r.calls.length = 0;
+    expect((await runSecurityReview(r.d, mem)).findings).toEqual([]);
+    expect(judges(r)).toEqual([CYBER, FIRST]);
+  });
+
+  it("birinci göz okuyamazsa kodu yazanın ailesinden göz tek başına okumaz: beklenir; yedek ayarlıysa devredilir", async () => {
+    const down = (more: Partial<SecurityReviewDeps>) => {
+      const r = rig({ "src/a.ts": "kod" }, (c, n) => (c.model === FIRST && n <= 8 ? { ok: false, text: "", error: "kapalı" } : findings()));
+      Object.assign(r.d, { models: [FIRST, CYBER], strict: true, writers: [SWIFT], ...more });
+      return r;
+    };
+    const wait = down({});
+    await runSecurityReview(wait.d, newSecurityMemory());
+    expect(wait.calls.slice(0, 9).every((c) => c.model === FIRST)).toBe(true);
+    await expect(runSecurityReview(down({ handOver: true }).d, newSecurityMemory())).rejects.toBeInstanceOf(SecurityReviewUnavailable);
+  });
+
+  it("hüküm verecek göz açılamazsa bulan göz kendi bulgusunu sınamaz; bulgu kalır", async () => {
+    const r = strict({});
+    const ask = r.d.ask;
+    r.d.ask = (c) => (c.model === CYBER && !isFinder(c) ? (r.calls.push(c), Promise.resolve({ ok: false, text: "", error: "kapalı" })) : ask(c));
+    expect((await runSecurityReview(r.d, newSecurityMemory())).findings).toHaveLength(1);
+    expect(new Set(judges(r))).toEqual(new Set([CYBER]));
   });
 });
 

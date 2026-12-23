@@ -23,6 +23,8 @@ import { isTurkishMode } from "../config.js";
 import { autoBackendPair } from "../cli-rate-limit.js";
 import { isApiAccountError } from "../claude-api.js";
 import { backendForRole, isAutoMode, cliMissingRemedy, resolvePhaseModel } from "../config.js";
+import { appendAudit } from "../audit.js";
+import { CODE_WRITER_EVENT } from "../escalation.js";
 import { emitChatMessage, emitError } from "../ipc.js";
 import { log } from "../logger.js";
 import { isLocalModel } from "../local-models.js";
@@ -73,13 +75,18 @@ export function createCodegenBackend(opts: CodegenRunOpts): CodegenBackend {
   opts = {
     ...opts,
     // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
-    modelId: cloudIfLocalPassive(resolvePhaseModel(opts.config, opts.phaseId, opts.modelId)),
+    modelId: cloudIfLocalPassive(resolvePhaseModel(opts.config, opts.phaseId, opts.modelId, opts.state)),
     systemPrompt:
       opts.systemPrompt +
       mainAgentLanguageRule(isTurkishMode(opts.config)) +
       (overEng ? OVER_ENGINEERING_CONTROL_RULE : "") +
       (writes ? FILE_TOOLS_RULE + HAND_KEPT_VALUE_RULE : ""),
   };
+  // 2026-12-23: kod yazan her modelin izi; denetçi bunların hepsinden farklı seçilir (yedek devredeyken de).
+  if (writes && opts.state?.project_root) {
+    void appendAudit(opts.state.project_root, { ts: Date.now(), phase: opts.phaseId, event: CODE_WRITER_EVENT, caller: "mygort-orchestrator", detail: `model=${opts.modelId}` })
+      .catch((e: unknown) => log.warn("codegen-backend", "yazan model kaydedilemedi", e));
+  }
   if (isLocalModel(opts.modelId)) {
     log.info("codegen-backend", "using local (Ollama) SDK backend", { tag: opts.tag, modelId: opts.modelId });
     return new CodegenBaseController(opts);

@@ -137,12 +137,12 @@ describe("testleri ayrı model inceler", () => {
   const cfg = (m?: string) => ({ selected_models: { main: SWIFT, ...(m ? { test_review_model: m } : {}) } }) as unknown as MyGortConfig;
   const withTests = () => code({ read: async (p) => (p === "test/yeni.test.ts" ? "expect(true)" : null) });
   const plan = (m: string | undefined, tests: string[] | null = ["test/yeni.test.ts"]) =>
-    planTestReview({ cfg: cfg(m), writerId: SWIFT, reviewerId: LOCAL, tests, code: async () => withTests() });
+    planTestReview({ cfg: cfg(m), writers: [SWIFT], reviewerId: LOCAL, tests, code: async () => withTests() });
 
   it("model: boşsa yok; yazanla aynı aileyse kod denetçisi inceler", () => {
-    expect(testReviewModel(cfg(), SWIFT, LOCAL)).toBeNull();
-    expect(testReviewModel(cfg(MISTRAL), SWIFT, LOCAL)).toEqual({ modelId: MISTRAL, replaced: null });
-    expect(testReviewModel(cfg("llama:qwen4-cyber-v4"), SWIFT, LOCAL)).toEqual({ modelId: LOCAL, replaced: "llama:qwen4-cyber-v4" });
+    expect(testReviewModel(cfg(), [SWIFT], LOCAL)).toBeNull();
+    expect(testReviewModel(cfg(MISTRAL), [SWIFT], LOCAL)).toEqual({ modelId: MISTRAL, replaced: null });
+    expect(testReviewModel(cfg("llama:qwen4-cyber-v4"), [SWIFT], LOCAL)).toEqual({ modelId: LOCAL, replaced: "llama:qwen4-cyber-v4" });
   });
 
   it("test merceği yalnız testleri seçilen modele verir; bulgusunu kod denetçisi testle ve kodla sınar", async () => {
@@ -171,5 +171,60 @@ describe("testleri ayrı model inceler", () => {
     expect(await plan(undefined)).toBeUndefined();
     expect(await plan(MISTRAL, [])).toBeUndefined();
     expect(await plan(MISTRAL, null)).toBeUndefined();
+  });
+});
+
+describe("iki denetçi (2026-12-23)", () => {
+  const MINI = "llama:minicpm5";
+  const CASCADE = "llama:cascade-3";
+  const MUSE = "llama:muse-glimmer";
+  const real = (is_real: boolean) => ok({ kind: "verdict", is_real, reason: "r" });
+  const run = (more: Partial<DebateReviewContext> = {}) => runDebateReview("/p", LOCAL, undefined, ctx(code(), { moreReviewers: [MINI, CASCADE], ...more }));
+  const testReview = { modelId: MUSE, paths: ["test/y.test.ts"], finderCode: code(), validatorCode: code() };
+
+  it("iki model de bütün merceklerle okur; ikincisi birincinin bulgularını görür; bulguyu onu bulmayan sınar", async () => {
+    h.answer = (c) =>
+      isFinder(c)
+        ? lens(c, "Correctness")
+          ? ok({ kind: "findings", findings: [{ ...bug, risk: c.modelId === LOCAL ? "sepet boşken çöküyor" : "parola günlüğe yazılıyor", detail: c.modelId === LOCAL ? "src/a.ts:2 x" : "src/guard.ts:9 y" }] })
+          : none()
+        : real(true);
+    const r = await run();
+    expect(r).toMatchObject({ ok: true, axisOk: 12, axisCount: 12 });
+    expect(r.findings.map((f) => f.risk).sort()).toEqual(["parola günlüğe yazılıyor", "sepet boşken çöküyor"]);
+    const second = h.calls.find((c) => c.modelId === MINI && lens(c, "Correctness"))!;
+    expect(second.userMessage).toContain("sepet boşken çöküyor");
+    for (const c of h.calls.filter((x) => !isFinder(x))) expect(c.modelId).toBe(c.systemPrompt.includes("sepet boşken") ? MINI : LOCAL);
+    expect(h.calls.some((c) => c.modelId === CASCADE)).toBe(false);
+  });
+
+  it("açılamayan denetçinin yerine yedek okur ve bu kayda geçer; iki okuyan kalmazsa inceleme koşmuş sayılmaz", async () => {
+    h.answer = (c) => (c.modelId === MINI ? { ok: false, text: "", error: "kapalı" } : none());
+    expect(await run()).toMatchObject({ ok: true, axisOk: 12, replaced: [{ from: MINI, to: CASCADE }] });
+    h.answer = (c) => (c.modelId === LOCAL ? none() : { ok: false, text: "", error: "kapalı" });
+    const r = await run();
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain("iki denetçi ister");
+  });
+
+  it("test bulgusunu tek denetçi düşüremez; ikisi de yanlış derse düşer; hüküm okunamazsa kalır", async () => {
+    const weak = { ...bug, risk: "test hiçbir şey sınamıyor", detail: "test/y.test.ts:1 x" };
+    const withVerdicts = (first: () => { ok: boolean; text: string }, second: () => { ok: boolean; text: string }) => {
+      h.calls.length = 0;
+      h.answer = (c) => (isFinder(c) ? (c.modelId === MUSE ? ok({ kind: "findings", findings: [weak] }) : none()) : c.modelId === LOCAL ? first() : second());
+      return run({ testReview });
+    };
+    expect((await withVerdicts(() => real(false), () => real(true))).findings).toHaveLength(1);
+    expect((await withVerdicts(() => real(false), () => ({ ok: true, text: "düz yazı" }))).findings).toHaveLength(1);
+    expect((await withVerdicts(() => real(false), () => real(false))).findings).toHaveLength(0);
+    expect(h.calls.filter((c) => !isFinder(c)).map((c) => c.modelId).sort()).toEqual([LOCAL, MINI]);
+  });
+
+  it("yalnız test değiştiyse kod mercekleri koşmaz; test okunamazsa yedeği okur, o da okuyamazsa temiz sayılmaz", async () => {
+    expect(await run({ testsOnly: true, testReview })).toMatchObject({ ok: true, axisOk: 1, axisCount: 1 });
+    expect(h.calls.map((c) => c.modelId)).toEqual([MUSE]);
+    h.answer = (c) => (c.modelId === MUSE ? { ok: false, text: "", error: "kapalı" } : none());
+    expect(await run({ testsOnly: true, testReview: { ...testReview, backup: LOCAL } })).toMatchObject({ ok: true, replaced: [{ from: MUSE, to: LOCAL }] });
+    expect((await run({ testsOnly: true, testReview })).ok).toBe(false);
   });
 });

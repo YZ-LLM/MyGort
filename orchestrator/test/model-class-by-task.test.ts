@@ -116,7 +116,8 @@ describe("(c) üç çağrı yeri ana model yerine tabloya bağlı", () => {
     expect(ga).toContain('modelId: selectModelForTask("codegen", config.selected_models.model_tiers).modelId,');
     expect(ga).not.toContain("modelId: config.selected_models.main");
     const adv = src("../src/adversarial-test.ts");
-    expect(adv).toContain('const modelId = cloudIfLocalPassive(selectModelForTask("review", config.selected_models.model_tiers).modelId);');
+    expect(adv).toContain("const modelId = cloudIfLocalPassive(breakerModel(config, [...writers,");
+    expect(src("../src/escalation.ts")).toContain('const base = selectModelForTask("review", config.selected_models.model_tiers).modelId;');
     expect(adv).not.toContain("config.selected_models.main");
     const vf = src("../src/verify-feature.ts");
     const line = 'const modelId = selectModelForTask("review", config.selected_models.model_tiers).modelId;';
@@ -212,7 +213,7 @@ describe("(d) Faz 3 planı kalktı; eski kayıtlar hatasız yok sayılır", () =
     }
     expect(p8).toContain("event: PHASE8_WRITER_EVENT,");
     expect(p9).toContain('event: "phase-9-reviewer-model",');
-    expect(p9).toContain("const line = reviewerChoiceLine(r);");
+    expect(p9).toContain("const line = free ? null : reviewerChoiceLine(r);");
     const settings = src("../../src/components/Settings.tsx");
     expect(settings).not.toContain("settings-phase-plan-mode");
     expect(settings).not.toContain("settings-phase-plan-preference");

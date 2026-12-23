@@ -3,7 +3,8 @@
 // v15.7 (2026-05-27): Dosya header rot düzeltildi (eski "phase-10" yazıyordu).
 // Phase9Controller → Phase 9 = Risk review.
 
-import { escalatedModelEffort, lastPhase8Writer, resolveRiskReviewer, reviewerChoiceLine } from "./escalation.js";
+import { codeReviewers, conflicts, phaseWriters } from "./llm-advisor/select.js";
+import { BACKUP_MODEL_EVENT, breakerWriters, codeWriters, escalatedModelEffort, lastPhase8Writer, resolveRiskReviewer, reviewerChoiceLine, riskReviewers } from "./escalation.js";
 import { lastDiscoveredModels } from "./model-discovery.js";
 import { readFile } from "node:fs/promises";
 import { appendAudit, readAuditLog } from "./audit.js";
@@ -27,7 +28,7 @@ import {
   type RegressionInputs,
 } from "./phase-9-tech-debt.js";
 import { type ToolDef } from "./claude-api.js";
-import { backendForRole, type MyGortConfig } from "./config.js";
+import { backendForRole, phaseOnBackup, type MyGortConfig } from "./config.js";
 import {
   runDebateReview,
   DEBATE_AXES,
@@ -329,6 +330,8 @@ export class Phase9Controller {
   private base: QaAskqBackend | null = null;
   /** Fail durumunda kullanıcıya gösterilecek mesaj için error context. */
   public lastFailReason?: string;
+  /** İnceleme denetçiler (yedekleri dahil) okuyamadığı için düştü: başka deneme yok, iş durur. */
+  public lastFailReviewers?: boolean;
   public statePatch: Partial<State> = {};
   /**
    * YZLLM 2026-06-13: complete_risk_review'daki tüm risk kararları (yüzeye çıkarıldı). Orkestratör
@@ -388,13 +391,66 @@ export class Phase9Controller {
   }
 
   /** Yerel modele verilecek kod: değişen üretim dosyaları ve (gerileme merceği için) onların ve eski testlerin farkı. */
-  /** Yerel denetçiye verilecek kod ve (ayar seçiliyse) testleri inceleyen ikinci model. Odaklı incelemede test incelemesi yok. */
-  private async reviewCodeInputs(reviewerId: string, writerId: string | undefined, changed: readonly string[], regression: RegressionInputs): Promise<Pick<DebateReviewContext, "localCode" | "testReview">> {
+  /** Faz 9'un denetçileri: ikinci denetçi ayarlıysa iki model ve yedekleri, değilse tek model. null → iki aile yok, faz düşer. */
+  private async chooseReviewers(iterAudit: Awaited<ReturnType<typeof readAuditLog>>, iterSince: number) {
+    let escMe = escalatedModelEffort(this.state, this.config, "risk-review");
+    // Prompt 160 (Ümit'in isteği): denetçi kodu yazan Faz 8 modelinden farklı olsun. Yalnız bu yinelemede Faz 8 kod yazdıysa
+    // (atlanmadıysa) uygulanır; bulucu ve çürütücü dalgaları bu modelle koşar, efor aynen. Seçim görünür + denetim kaydında.
+    const p8 = await phase8WroteCodeThisIteration(this.state);
+    // 2026-12-23: ikinci denetçi ayarlıysa işe katkısı olan HERKESTEN (yarım kalan ilk deneme dahil) başka aileden iki model okur.
+    const written = codeWriters(iterAudit, iterSince);
+    const configured = (["5", "7", "8"] as const).flatMap((p) => phaseWriters(this.config.selected_models, p, phaseOnBackup(this.state, Number(p))));
+    const writers =
+      this.focus && written.length > 0
+        ? written
+        : [...new Set([...written, ...configured, ...(p8.writerId ? [p8.writerId] : []), escalatedModelEffort(this.state, this.config, "tdd-codegen").modelId])];
+    const team = riskReviewers(this.config, writers);
+    if (team) {
+      if (team.tooFew) {
+        this.lastFailReason = `Faz 9 iki denetçi ister; kodu yazanlardan (${writers.join(", ")}) başka aileden iki model yok: ${team.ids.join(", ") || "hiç yok"}`;
+        this.lastFailReviewers = true;
+        emitError("Faz 9 denetçisi bulunamadı", this.lastFailReason);
+        return null;
+      }
+      escMe = { ...escMe, modelId: team.ids[0]! };
+      emitChatMessage("system", `🔎 Faz 9: kodu ${team.ids[0]} ve ${team.ids[1]} okuyor; her bulguyu onu bulmayan sınıyor.`);
+      await appendAudit(this.state.project_root, {
+        ts: Date.now(),
+        phase: 9,
+        event: "phase-9-reviewer-model",
+        caller: "mygort-orchestrator",
+        detail: `writers=${writers.join(",")} reviewers=${team.ids.slice(0, 2).join(",")}`,
+      });
+    } else if (p8.wrote) {
+      const r = resolveRiskReviewer(this.state, this.config, lastDiscoveredModels(), p8.writerId);
+      escMe = r.reviewer;
+      // Tek denetçide de yarım kalan ilk denemenin modeli sayılır: Faz 8'i iki model yazdıysa denetçi ikisinden de başka ailedendir.
+      const wrote8 = codeWriters(iterAudit.filter((e) => e.phase === 8), iterSince);
+      const free = wrote8.length > 1 && wrote8.some((w) => conflicts(w, escMe.modelId)) ? codeReviewers(this.config.selected_models, wrote8)[0] : undefined;
+      if (free) {
+        escMe = { ...escMe, modelId: free };
+        emitChatMessage("system", `🔎 Faz 9 denetçisi: ${free} — Faz 8'i yazan iki modelden de (${wrote8.join(", ")}) farklı olsun diye seçildi.`);
+      }
+      const line = free ? null : reviewerChoiceLine(r);
+      if (line) emitChatMessage("system", line);
+      await appendAudit(this.state.project_root, {
+        ts: Date.now(),
+        phase: 9,
+        event: "phase-9-reviewer-model",
+        caller: "mygort-orchestrator",
+        detail: `writer=${r.writerId} reviewer=${escMe.modelId} reason=${free ? "other-family" : r.reason}`,
+      });
+    }
+    return { escMe, team, writers };
+  }
+
+  /** Yerel denetçiye verilecek kod ve (ayar seçiliyse) testleri inceleyen model; odaklı incelemede son incelemeden sonra değişen testler. */
+  private async reviewCodeInputs(reviewers: readonly string[], testWriters: readonly string[], changed: readonly string[], regression: RegressionInputs): Promise<Pick<DebateReviewContext, "localCode" | "testReview">> {
     let made: Promise<LocalReviewCode> | undefined;
     const code = () => (made ??= this.localReviewCode(changed, regression.oldTests));
-    const localCode = isLocalModel(reviewerId) ? await code() : undefined;
-    const writer = writerId ?? escalatedModelEffort(this.state, this.config, "tdd-codegen").modelId;
-    const testReview = this.focus ? undefined : await planTestReview({ cfg: this.config, writerId: writer, reviewerId, tests: regression.changedTests, code });
+    const localCode = reviewers.some((id) => isLocalModel(id)) ? await code() : undefined;
+    const tests = this.focus ? (this.focus.tests ?? []) : regression.changedTests;
+    const testReview = this.focus && tests?.length === 0 ? undefined : await planTestReview({ cfg: this.config, writers: testWriters, reviewerId: reviewers[0]!, tests, code });
     return { ...(localCode ? { localCode } : {}), ...(testReview ? { testReview } : {}) };
   }
 
@@ -480,7 +536,8 @@ export class Phase9Controller {
     // bölümleri kalır.
     const phase9AuditForApi =
       phase9AuditRelevant + adversarialFindingsSection(iterAudit, iterSince) + lensFindingsSection(iterAudit, iterSince);
-    const externalFindings = [...adversarialDebateFindings(iterAudit, iterSince), ...lensDebateFindings(iterAudit, iterSince)];
+    const breaker = breakerWriters(iterAudit, iterSince).at(-1);
+    const externalFindings = [...adversarialDebateFindings(iterAudit, iterSince).map((f) => (breaker ? { ...f, by: breaker } : f)), ...lensDebateFindings(iterAudit, iterSince)];
 
     await appendAudit(this.state.project_root, {
       ts: Date.now(),
@@ -512,23 +569,9 @@ export class Phase9Controller {
       );
     }
 
-    let escMe = escalatedModelEffort(this.state, this.config, "risk-review");
-    // Prompt 160 (Ümit'in isteği): denetçi kodu yazan Faz 8 modelinden farklı olsun. Yalnız bu yinelemede Faz 8 kod yazdıysa
-    // (atlanmadıysa) uygulanır; bulucu ve çürütücü dalgaları bu modelle koşar, efor aynen. Seçim görünür + denetim kaydında.
-    const p8 = await phase8WroteCodeThisIteration(this.state);
-    if (p8.wrote) {
-      const r = resolveRiskReviewer(this.state, this.config, lastDiscoveredModels(), p8.writerId);
-      escMe = r.reviewer;
-      const line = reviewerChoiceLine(r);
-      if (line) emitChatMessage("system", line);
-      await appendAudit(this.state.project_root, {
-        ts: Date.now(),
-        phase: 9,
-        event: "phase-9-reviewer-model",
-        caller: "mygort-orchestrator",
-        detail: `writer=${r.writerId} reviewer=${r.reviewer.modelId} reason=${r.reason}`,
-      });
-    }
+    const chosen = await this.chooseReviewers(iterAudit, iterSince);
+    if (!chosen) return "fail";
+    const { escMe, team, writers } = chosen;
 
     // EDD (foreign, Faz 3): mevcut davranış zemini → risk incelemesi bir değişikliğin var olan bir davranışı bozup
     // bozmadığını mevcut haritaya karşı değerlendirir. HER İKİ yola da verilir (parite: CLI debate + API tek-ajan). "".
@@ -538,7 +581,7 @@ export class Phase9Controller {
     // deseni). N uzman bulucu paralel tarar → bağımsız çürütücüler yanlış-pozitifi eler → ETKİLEŞİMSİZ
     // (onay yok) → doğrulanan bulgular decisions[] olarak risk-fix dispatch'ine akar. API modunda eski
     // tek-ajan qa-askq'ya düşer (review fan-out CLI-only açık-maddesi; görünür not).
-    if (backendForRole(this.config, "main") === "cli") {
+    if (backendForRole(this.config, "main") === "cli" || team?.ids.every((id) => isLocalModel(id))) {
       emitChatMessage(
         "system",
         `🔬 Risk incelemesi çok-ajanlı modda — ${DEBATE_AXES.length} uzman bulucu paralel tarıyor, sonra her bulgu bağımsız çürütücüyle doğrulanıyor (yanlış-pozitif elenir).`,
@@ -584,13 +627,19 @@ export class Phase9Controller {
           regressionInputs: renderRegressionInputs(regression) + impactContextForAgent(this.state) + (await supersededVerifyContext(this.state)),
           oldTestChanges: regression.oldTests,
           e2eContract: e2eContractFor(this.config.features), // prompt 183: uçtan uca sözleşmesi (özellik kapalıyken "")
-          ...(await this.reviewCodeInputs(escMe.modelId, p8.writerId, techDebt.scannedFiles, regression)),
+          ...(team ? { moreReviewers: team.ids.slice(1) } : {}),
+          ...(this.focus && this.focus.files.length === 0 ? { testsOnly: true } : {}),
+          ...(await this.reviewCodeInputs(team?.ids ?? [escMe.modelId], [...writers, ...breakerWriters(iterAudit, iterSince)], techDebt.scannedFiles, regression)),
         },
       );
       if (!review.ok) {
         this.lastFailReason = review.reason ?? "debate review başarısız";
+        this.lastFailReviewers = !this.scopeAborted;
         emitError("Faz 9 inceleme tartışması başarısız", review.reason ?? null);
         return "fail";
+      }
+      for (const r of review.replaced ?? []) {
+        await appendAudit(this.state.project_root, { ts: Date.now(), phase: 9, event: BACKUP_MODEL_EVENT, caller: "mygort-orchestrator", detail: `from=${r.from} to=${r.to} reason=okuyamadı` });
       }
       // Prompt 174 B: gerileme merceğinin "şartname bu değişikliği istiyor" dediği eski testlerin O ANKİ beklenti kayıpları onaylanır
       // (onaylı davranış değişikliğinin eski testi bu hükümle dosyaya ve beklentiye bağlanır; akış sonu emniyeti çıkarır).

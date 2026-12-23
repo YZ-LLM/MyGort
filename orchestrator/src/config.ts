@@ -19,6 +19,7 @@ import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { cliCurrentlyLimited, resolveAuto } from "./cli-rate-limit.js";
 import { globalConfigDir } from "./paths.js";
+import type { State } from "./types.js";
 import { modelForTier, selectModelForTask, type WorkTier } from "./model-catalog.js";
 import {
   DEFAULT_LOCAL_MODELS_CONFIG,
@@ -147,6 +148,12 @@ export interface SelectedModels {
   security_second_model?: string;
   /** Faz 9'da bu istekte yazılan testleri inceleyen model (2026-12-22). BOŞSA test merceği koşmaz (eski davranış). */
   test_review_model?: string;
+  /** Faz 9'un ikinci kod denetçisi (2026-12-23): iki model de okur, her bulguyu onu bulmayan sınar. BOŞSA tek denetçi (eski davranış). */
+  review_second_model?: string;
+  /** Faz 13'te iki göz anlaşamazsa kararı veren model (2026-12-23). BOŞSA anlaşmazlıkta bulgu düşmez, gerçek sayılır. */
+  security_arbiter_model?: string;
+  /** Faz → yedek model (2026-12-23): asıl model açılmazsa ya da ilk denemesi denetimden geçmezse bu istekte fazı o yapar. */
+  phase_backups?: PhaseModels;
   /**
    * v15.13: Fan-out alt-ajan (subagent) rolleri için model id'leri. Her biri
    * opsiyonel — yoksa main model fallback (subagentModelId helper). Settings'te
@@ -751,6 +758,9 @@ export function resolveSelectedModels(file: ConfigFile): SelectedModels {
     ...(sel.plan_model ? { plan_model: sel.plan_model } : {}),
     ...(sel.security_second_model ? { security_second_model: sel.security_second_model } : {}),
     ...(sel.test_review_model ? { test_review_model: sel.test_review_model } : {}),
+    ...(sel.review_second_model ? { review_second_model: sel.review_second_model } : {}),
+    ...(sel.security_arbiter_model ? { security_arbiter_model: sel.security_arbiter_model } : {}),
+    ...(sel.phase_backups ? { phase_backups: cleanPhaseModels(sel.phase_backups) } : {}),
     ...(sel.subagent_models ? { subagent_models: sel.subagent_models } : {}),
     ...(modelTiers ? { model_tiers: modelTiers } : {}),
     ...(sel.phase_models ? { phase_models: cleanPhaseModels(sel.phase_models) } : {}),
@@ -767,12 +777,28 @@ export function cleanPhaseModels(raw: PhaseModels | undefined): PhaseModels {
   return out;
 }
 
-/** Faz N için seçili modeli döner; faz ayarı boşsa verilen fallback modeli kullanılır. */
+/** SAF: fazın yedek modeli (ayarlanmamışsa ya da Pasif yerel modelse undefined). */
+export function phaseBackupModel(config: Pick<MyGortConfig, "selected_models">, phaseId: number): string | undefined {
+  const id = config.selected_models?.phase_backups?.[String(phaseId) as ModelUsingPhaseKey]?.trim();
+  return id && !isPassiveLocalModel(id) ? id : undefined;
+}
+
+/** SAF: bu istekte faz yedek modele geçti mi (başka isteğin kaydı yok sayılır). */
+export function phaseOnBackup(state: BackupState | undefined, phaseId: number): boolean {
+  const b = state?.backup_phases;
+  return !!b && b.ts === (state?.iteration_started_at ?? 0) && b.phases.includes(phaseId);
+}
+export type BackupState = Pick<State, "backup_phases" | "iteration_started_at">;
+
+/** Faz N için seçili modeli döner; faz ayarı boşsa verilen fallback modeli kullanılır. `state` verilirse devredeki yedek önce gelir. */
 export function resolvePhaseModel(
   config: Pick<MyGortConfig, "selected_models">,
   phaseId: number,
   fallbackModelId: string,
+  state?: BackupState,
 ): string {
+  const backup = phaseOnBackup(state, phaseId) ? phaseBackupModel(config, phaseId) : undefined;
+  if (backup) return backup;
   const key = String(phaseId) as ModelUsingPhaseKey;
   const chosen = config.selected_models?.phase_models?.[key];
   // Ümit 2026-12-21: yerel modeller Pasifse yerel faz seçimi yok sayılır (dosyada kalır): faz ayarı boşmuş gibi katman modeli,
@@ -969,7 +995,7 @@ export function withoutRefusedModelIds(sel: Partial<SelectedModels>): { sel: Par
     if (reason) dropped.push({ field, id: id!, reason });
     return reason !== null;
   };
-  for (const k of ["translator", "relevance", "orchestrator", "plan_model", "security_second_model", "test_review_model"] as const) {
+  for (const k of ["translator", "relevance", "orchestrator", "plan_model", "security_second_model", "test_review_model", "review_second_model", "security_arbiter_model"] as const) {
     if (check(k, out[k])) delete out[k];
   }
   if (out.model_tiers) {
@@ -979,12 +1005,13 @@ export function withoutRefusedModelIds(sel: Partial<SelectedModels>): { sel: Par
     }
     out.model_tiers = tiers;
   }
-  if (out.phase_models) {
-    const pm: PhaseModels = { ...out.phase_models };
+  for (const [f, prefix] of [["phase_models", "phase"], ["phase_backups", "backup"]] as const) {
+    if (!out[f]) continue;
+    const pm: PhaseModels = { ...out[f] };
     for (const k of Object.keys(pm) as ModelUsingPhaseKey[]) {
-      if (check(`phase_${k}`, pm[k])) delete pm[k];
+      if (check(`${prefix}_${k}`, pm[k])) delete pm[k];
     }
-    out.phase_models = pm;
+    out[f] = pm;
   }
   return { sel: out, dropped };
 }
@@ -1091,6 +1118,7 @@ export async function persistSelectedModels(
   // Prompt 214: kaydedilen `model_tiers` yalnız güçlü ve dengeli sınıfı taşır (eski dosyadaki `cheap` de burada düşer).
   if (merged.model_tiers) merged.model_tiers = workTiersOnly(merged.model_tiers);
   if (sel.phase_models !== undefined) merged.phase_models = cleanPhaseModels(sel.phase_models);
+  if (sel.phase_backups !== undefined) merged.phase_backups = cleanPhaseModels(sel.phase_backups);
   const next: ConfigFile = { ...existing, selected_models: merged };
   const raw = JSON.stringify(next, null, 2) + "\n";
   await fs.writeFile(configPath(), raw, { encoding: "utf-8", mode: 0o600 });

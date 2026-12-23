@@ -635,6 +635,8 @@ export interface State {
    * odaklı inceleme sayısı (en çok iki).
    */
   risk_review_base?: { ts: number; at: number; ref?: string; error?: string; rounds: number };
+  /** 2026-12-23: bu istekte yedek modele geçen fazlar (`ts` = bu isteğin `iteration_started_at`, yoksa 0; başka isteğinki yok sayılır). */
+  backup_phases?: { ts: number; phases: number[] };
   /**
    * Prompt 207: akış sonundaki gerçek uygulama doğrulaması düştü ve iş kuyruğa dönmeden bir kez Faz 16'ya dönüldü. Yinelemeye
    * bağlıdır (`ts` = bu isteğin `iteration_started_at`, yoksa 0; `iter` = yineleme sayısı); başka yinelemenin işareti yok sayılır.

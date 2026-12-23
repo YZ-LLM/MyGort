@@ -109,12 +109,15 @@ describe("son incelemenin testleri ve mercek modeli", () => {
     expect(postReviewTests(["src/a.ts", "test/b.test.ts", "test/c.test.ts", "test/b.test.ts"], (f) => f !== "test/c.test.ts")).toEqual(["test/b.test.ts"]);
   });
   it("yavaş yerel mercek modeli yalnız şartnameyi okur; kararı veren kendi kararını okumaz", () => {
-    expect(lensModel(cfg, "decision")).toBe(GEMMA);
+    expect(lensModel(cfg, "decision")).toBe(MINI);
+    expect(lensModel(cfg, "decision", 0)).toBe(GEMMA); // hata kararı: Faz 0'ın modeli zaten açılacak
+    const sameFamily = { selected_models: { ...TEAM, phase_models: { ...TEAM.phase_models, "2": SWIFT } } } as unknown as MyGortConfig;
+    expect(lensModel(sameFamily, "decision")).toBe(GEMMA);
     const gemmaReceives = { selected_models: { ...TEAM, orchestrator: GEMMA } } as unknown as MyGortConfig;
     expect(lensModel(gemmaReceives, "decision")).toBe(SWIFT);
     expect(lensModel(cfg, "spec" as never)).toBeUndefined();
     // Mercek ayrıca seçilmemişse de kararı verenden başka aile okur.
-    expect(lensModel({ selected_models: { ...TEAM, subagent_models: undefined } } as unknown as MyGortConfig, "decision")).toBe(GEMMA);
+    expect(lensModel({ selected_models: { ...TEAM, subagent_models: undefined } } as unknown as MyGortConfig, "decision")).toBe(MINI);
     expect(lensModel({ selected_models: { ...TEAM, subagent_models: { verifier: "claude-opus-5" } } } as unknown as MyGortConfig, "decision")).toBeUndefined();
   });
 });

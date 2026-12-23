@@ -15,9 +15,10 @@
 import { withCallRole } from "./agent-cost-context.js";
 import { runReasoningTurn } from "./design-fanout.js";
 import { extractKindBlock } from "./cli-json.js";
+import type { AgentDecision } from "./orchestrator-agent/decision.js";
 import { receiverModelId, subagentModelId, type MyGortConfig } from "./config.js";
 import { independentOf } from "./llm-advisor/select.js";
-import { isLocalModel } from "./local-models.js";
+import { isLocalModel, type ModelUsingPhaseKey } from "./local-models.js";
 import { log } from "./logger.js";
 
 export type LensSeverity = "low" | "medium" | "high";
@@ -90,14 +91,32 @@ export function isLensClean(raw: Record<string, unknown> | null, blindspots: Bli
 
 /**
  * SAF: rolün modeli yerine geçecek model (undefined → rolün modeli). Kararı isteği karşılayan model (`receiverModelId`) verir; karar merceği
- * onunla aynı aileden olamaz. Rolün modeli yerelse sırada zaten açılacak olan Faz 1 modeli, sonra dengeli, sonra güçlü sınıf okur (60 saniyelik
- * sınıra yavaş mercek modeli yetişemez). Hepsi aynı ailedense rolün modeli kalır. Seçilen mercek modeli şartnameyi okur.
+ * onunla aynı aileden olamaz. Rolün modeli yerelse önce kararın açacağı fazın (`nextPhase`) modeli, sonra Faz 1 modeli, sonra Faz 2 modeli, dengeli ve güçlü sınıf okur
+ * (60 saniyelik sınıra yavaş mercek modeli yetişemez). Hepsi aynı ailedense rolün modeli kalır. Seçilen mercek modeli şartnameyi okur.
  */
-export function lensModel(config: MyGortConfig, kind: LensArtifactKind): string | undefined {
+export function lensModel(config: MyGortConfig, kind: LensArtifactKind, nextPhase?: number): string | undefined {
   const sel = config.selected_models;
   if (kind !== "decision" || !sel || !isLocalModel(subagentModelId(sel, "verifier"))) return undefined;
   const receiver = receiverModelId(sel);
-  return independentOf([sel.phase_models?.["1"], sel.model_tiers?.balanced, sel.model_tiers?.strong], receiver ? [receiver] : [])[0];
+  const next = nextPhase === undefined ? undefined : sel.phase_models?.[String(nextPhase) as ModelUsingPhaseKey];
+  return independentOf([next, sel.phase_models?.["1"], sel.phase_models?.["2"], sel.model_tiers?.balanced, sel.model_tiers?.strong], receiver ? [receiver] : [])[0];
+}
+
+/**
+ * SAF: karar merceği ne zaman koşar? Mercek modeli yerel, o an açık değil ve Faz 2'nin de modeliyse Faz 2'nin başını bekler: o model
+ * orada nasılsa açılacak, araya fazladan iki model açılışı girmez (Ümit 2026-12-24). Faz 2'ye gitmeyen karar, süren başka akış, bulut
+ * modeli ya da başka model → hemen (eski davranış).
+ */
+export function decisionLensTiming(p: {
+  lensModelId: string;
+  activeLocalModelId: string | null;
+  phase2ModelId: string;
+  action: AgentDecision["action"];
+  otherFlowRunning: boolean;
+}): "now" | "phase-2" {
+  if (p.action !== "develop_new_or_iter" || p.otherFlowRunning) return "now";
+  if (!isLocalModel(p.lensModelId) || p.lensModelId === p.activeLocalModelId) return "now";
+  return p.lensModelId === p.phase2ModelId ? "phase-2" : "now";
 }
 
 /**

@@ -1,11 +1,18 @@
 ## 2026-12-24
 
+- **fix(karar merceği): yerel ekipte mercek Faz 2'nin başında, o fazın modeliyle koşar.** Kararı gözden geçiren model açık değilse iki fazladan model açılışı gerekiyordu.
+  - Yeni iş kararında mercek MiniCPM5'i bekler: o model Faz 2 için nasılsa açılır, Swift'le aynı aileden değil. 60 saniyelik sınır model açıldıktan sonra başlar.
+  - Hata kararında (Faz 0) ve belirli bir faza giden kararda mercek, o fazın modeli bağımsızsa onunla koşar.
+  - Bulut modeli, zaten açık olan model, Faz 2'ye gitmeyen karar ya da süren başka akış: eskisi gibi hemen koşar.
+  - Kayıp yok: erteleme de, koşamadıysa nedeni de (iptal, proje değişti, iş Faz 2'ye varmadan durdu, yeni karar, model açılamadı) denetim kaydına yazılır. MyGort kapanırsa bekleyen mercek yeniden koşmaz; kayıtta "ertelendi" kalır.
+  - Kural 14: bulgular yine sohbete yazılır. Yeni işte artık Faz 2'nin başında yazılır ve Faz 2 onu en çok 60 saniye bekler. Kural 15: yeni modül yok, yalnız sıra değişti.
+  - Doğrulama: `decision-lens-background.test.ts`, `reviewer-independence.test.ts`. Gerçek işte daha koşulmadı.
 - **feat(ilk adım): isteği ilk karşılayan model Ayarlar'daki "Orkestratör ajanı" alanından gelir.** Kullanıcı kararı: "Swift olsun". 2026-06-12'deki "her zaman güçlü sınıf" kararının bu adımdaki yerini alır.
   - Neden: alanda Swift yazıyordu, kod o alana bakmayıp güçlü sınıfı (Gemma) kullanıyordu.
   - linux-ev ölçümü, aynı istek: Swift ilk seferde 11,8 dakika, birebir aynı istekle hemen ardından 0,9 dakika; Gemma'nın sunucusu bitiremeden çöktü.
   - Alan boşsa başka modele geçilmez, görünür hata çıkar (`requireReceiverModelId`). Eskiden boş alan güçlü sınıfla çalışırdı.
   - Hata analizi, hakem, çevirmen ve faz ayarı boşken kullanılan yedek aynı kaldı (`orchestratorModelId`).
-  - Karar merceği yine kararı verenden başka aileden: karar Swift'e geçince mercek Gemma'ya geçti (`lensModel` güçlü sınıfa da bakar). Bilinen bedel: mercek açılırsa model değişir.
+  - Karar merceği yine kararı verenden başka aileden: karar Swift'e geçince mercek Gemma'ya geçti (`lensModel` güçlü sınıfa da bakar). Fazladan model açılışı aynı gün giderildi (bir üstteki girdi).
   - Kural 14: güvenlik süzgeci reddinde dengeli sınıfa geçiş aynı. Kural 15: yeni modül yok.
   - Doğrulama: `local-models-enabled.test.ts`, `reviewer-independence.test.ts`, `cli-safeguard-refusal.test.ts`. Gerçek işte daha koşulmadı.
 - **fix(yerel model): model sunucusu çökerse gerçek neden sohbette yazar ve iş hemen durur.**

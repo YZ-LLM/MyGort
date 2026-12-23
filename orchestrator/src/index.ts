@@ -35,6 +35,7 @@ import {
   readSelectedModels,
   orchestratorModelId,
   receiverModelId,
+  subagentModelId,
   codeWriterPhase,
   resolvePhaseModel,
   type AgentBackends,
@@ -591,7 +592,7 @@ import {
   blindspotLensDecision,
   decisionIsConsequential,
 } from "./pre-commit-lens-gate.js";
-import { runBlindspotLens, decisionLensOutput, type LensResult } from "./pre-commit-lens.js";
+import { runBlindspotLens, decisionLensOutput, decisionLensTiming, lensModel, type LensResult } from "./pre-commit-lens.js";
 import { setPaused } from "./pause.js";
 import { loadProfile } from "./profile-loader.js";
 import { isProcessAlive, isProcessAliveSync, managedAppRecentOutput } from "./process-utils.js";
@@ -1167,6 +1168,9 @@ async function runController<T>(
   // emitPhaseRunning/Idle = sticky banner + 30sn heartbeat (uzun işte "şu anki adım" bildirimi).
   if (runningLabel) emitPhaseRunning(runningLabel);
   try {
+    const n = controllerPhase(controller) ?? 0;
+    if (n > 2) dropDeferredDecisionLens(`Faz 2 koşmadan Faz ${n} başladı`);
+    if (n === 2 && runtime.state && runtime.config) await runDeferredDecisionLens(runtime.config, runtime.state.project_root);
     return await fn();
   } finally {
     runtime.controller = null;
@@ -3635,6 +3639,7 @@ async function handleOpenProject(path: string, integrate = false): Promise<void>
   }
   if (await maybeAskIntegrationRestart(path, integrate)) return; // cevap bekleniyor — açılış askıda
   await handleOpenProjectInner(path, integrate);
+  if (_deferredDecisionLens && runtime.state?.project_root !== _deferredDecisionLens.root) dropDeferredDecisionLens("proje değişti");
   // "HER ZAMAN durum özeti" (YZLLM 2026-07-19): tüm açılış/resume/kuyruk dallarından SONRA, kullanıcı
   // ne durumda olduğunu + ne yapması gerektiğini TEK bakışta görsün. Deterministik, fail-soft. Resume dalı
   // kendi durum+action mesajını bastıysa (inline) jenerik özet ATLA (çelişki/çift-durum önleme).
@@ -5967,21 +5972,74 @@ let _workCancelCount = 0;
  * bitince ileti bugünkü metniyle sohbete düşer (yalnız sırası değişir). 60 saniye sert sınırı ve hata notu aynen
  * (runBlindspotLens'in try/catch'i yalnız reject'i yakalar, hiç bitmeyen turu değil). Bu arada proje değiştiyse ya da iş iptal
  * edildiyse ileti sohbete değil, merceğin başladığı projenin denetim kaydına yazılır (`decisionLensOutput`).
+ * Yerel mercek modeli açık değilse ve Faz 2'nin modeliyse mercek Faz 2'nin başını bekler (`decisionLensTiming`, `runDeferredDecisionLens`).
  */
 function startDecisionLens(decision: AgentDecision): void {
   if (!runtime.state || !runtime.config) return;
   const root = runtime.state.project_root;
-  const phase = runtime.state.current_phase;
+  dropDeferredDecisionLens("yerine yeni karar geldi");
+  const sel = runtime.config.selected_models;
+  const nextPhase = decision.action === "debug_triage" ? 0 : decision.target_phase; // hemen açılacak fazın modeli fazladan açılış istemez
+  const chosen = lensModel(runtime.config, "decision", nextPhase);
+  const modelId = chosen ?? subagentModelId(sel, "verifier");
+  const timing = decisionLensTiming({
+    lensModelId: modelId,
+    activeLocalModelId: localModels.getActiveModelId(),
+    phase2ModelId: resolvePhaseModel(runtime.config, 2, orchestratorModelId(sel)),
+    action: decision.action,
+    otherFlowRunning: flowRunningElsewhere(),
+  });
+  if (timing === "phase-2") {
+    _deferredDecisionLens = { root, decision, modelId };
+    noteDecisionLens(root, 1 as PhaseId, "ertelendi: Faz 2'nin başında, o fazın modeliyle koşacak");
+    return;
+  }
+  void runDecisionLens(decision, runtime.config, root, runtime.state.current_phase, chosen);
+}
+
+/** Faz 2'nin başını bekleyen karar merceği (en çok bir tane). Koşmazsa nedeni denetim kaydına yazılır, sessizce düşmez. */
+let _deferredDecisionLens: { root: string; decision: AgentDecision; modelId: string } | null = null;
+
+function noteDecisionLens(root: string, phase: PhaseId, detail: string): void {
+  void appendAuditModule(root, { ts: Date.now(), phase, event: "blindspot-lens-decision", caller: "mygort-orchestrator", detail: detail.slice(0, 600) })
+    .catch((e: unknown) => log.warn("orchestrator", "karar merceğinin kaydı yazılamadı", e));
+}
+
+function dropDeferredDecisionLens(reason: string): void {
+  const d = _deferredDecisionLens;
+  if (!d) return;
+  _deferredDecisionLens = null;
+  noteDecisionLens(d.root, 1 as PhaseId, `koşmadı: ${reason}`);
+}
+
+/** Faz 2 başlarken, denetimden önce: önce model açılır (60 saniyeye sayılmaz), sonra mercek koşar. Model açılmazsa hatayı Faz 2 gösterir. */
+async function runDeferredDecisionLens(config: MyGortConfig, root: string): Promise<void> {
+  const d = _deferredDecisionLens;
+  if (!d) return;
+  if (d.root !== root) return dropDeferredDecisionLens("proje değişti");
+  try {
+    await localModels.prepareRuntimeFor(d.modelId);
+  } catch (e) {
+    return dropDeferredDecisionLens(`model açılamadı: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (_deferredDecisionLens !== d) return; // model açılırken iptal edildi: nedeni kayıtta
+  _deferredDecisionLens = null;
+  await runDecisionLens(d.decision, config, root, 2 as PhaseId, d.modelId);
+}
+
+function runDecisionLens(decision: AgentDecision, config: MyGortConfig, root: string, phase: PhaseId, modelId?: string): Promise<void> {
   const cancelsAtStart = _workCancelCount;
   const LENS_HARD_TIMEOUT_MS = 60_000;
-  void Promise.race<LensResult>([
+  return Promise.race<LensResult>([
     runBlindspotLens(
-      runtime.config,
+      config,
       root,
       "decision",
       `Action: ${decision.action}${
         decision.target_phase !== undefined ? ` (phase ${decision.target_phase})` : ""
       }\nReason: ${decision.reason}`,
+      undefined,
+      modelId,
     ),
     new Promise<LensResult>((resolve) =>
       setTimeout(
@@ -9524,6 +9582,7 @@ async function reconcileAndDrainTasks(): Promise<void> {
         // task2, task1'in terk edilmiş işini task2 etiketiyle sessizce sürdürüyordu). Düşen işin state'ini TEMİZLE →
         // sonraki iş sıfırdan Faz 1. (Resume yolu bu drop'tan GEÇMEZ; yalnız terminal-fail düşen işlerde tetiklenir.)
         runtime.state = { ...runtime.state, ...droppedIterationReset() };
+        dropDeferredDecisionLens("iş Faz 2'ye varmadan durdu");
         await saveState(runtime.state);
         // SESSİZ DÜŞÜŞ YOK (KATI #4). Bu blok iterasyonun niyetini, spec onayını ve artefakta giden
         // TEK İŞARETÇİYİ (iteration_started_at) siliyor; canlı kanıtta bu sessizce olduğu için
@@ -10771,6 +10830,7 @@ async function runImpactCheckpoint(cfg: MyGortConfig): Promise<boolean> {
  * yeniden seçilmez; kuyruğun kalanı yerinde kalır). İleti çağıranındır.
  */
 async function cancelCurrentWork(): Promise<void> {
+  dropDeferredDecisionLens("iş iptal edildi");
   _workCancelCount++; // prompt 189: arka planda biten karar merceği iptali görsün (iletisi sohbete değil kayda)
   cancelLlmOutageWait(); // kullanıcı işi iptal etti → bekle-ve-devam zamanlayıcısı da iptal
   _lastDevelopText = null; // iptal edilen işin metni sonraki bir STOP'ta kuyruğa geri sızamaz

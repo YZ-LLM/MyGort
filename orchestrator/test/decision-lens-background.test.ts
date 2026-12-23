@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { decisionLensOutput, formatLensFindings, type LensResult } from "../src/pre-commit-lens.js";
+import { decisionLensOutput, decisionLensTiming, formatLensFindings, type LensResult } from "../src/pre-commit-lens.js";
 import { codeText } from "./helpers/source-text.js";
 
 const mk = (p: Partial<LensResult>): LensResult => ({ ran: true, clean: false, blindspots: [], ...p });
@@ -53,7 +53,7 @@ describe("kablolama: karar merceği beklemeden başlar (prompt 189)", () => {
     expect(src).toContain("function startDecisionLens(decision: AgentDecision): void {");
     expect(src).not.toContain("await startDecisionLens(");
     expect(src).not.toContain("await Promise.race<LensResult>(");
-    expect(src).toContain("void Promise.race<LensResult>([");
+    expect(src).toContain("void runDecisionLens(decision, runtime.config, root, runtime.state.current_phase, chosen);");
   });
 
   it("60 saniye sert sınırı ve hata notu aynen; hedef seçimi proje ve iptal sayacıyla", () => {
@@ -65,6 +65,45 @@ describe("kablolama: karar merceği beklemeden başlar (prompt 189)", () => {
     );
     expect(src).toContain('if ("chat" in out) { emitChatMessage("system", out.chat); return; }');
     expect(src).toContain('event: "blindspot-lens-decision",');
-    expect(src).toContain("async function cancelCurrentWork(): Promise<void> { _workCancelCount++; cancelLlmOutageWait();");
+    expect(src).toContain("async function cancelCurrentWork(): Promise<void> { dropDeferredDecisionLens(\"iş iptal edildi\"); _workCancelCount++; cancelLlmOutageWait();");
+  });
+});
+
+describe("yerel mercek Faz 2'nin başını bekler (Ümit 2026-12-24)", () => {
+  const MINI = "llama:aday-minicpm";
+  const SWIFT = "llama:swift-qwen4-35b-a3b";
+  const base = {
+    lensModelId: MINI,
+    activeLocalModelId: SWIFT,
+    phase2ModelId: MINI,
+    action: "develop_new_or_iter" as const,
+    otherFlowRunning: false,
+  };
+
+  it("mercek modeli kapalıysa ve Faz 2'nin modeliyse bekler", () => {
+    expect(decisionLensTiming(base)).toBe("phase-2");
+  });
+
+  it("model zaten açıksa, buluttaysa, Faz 2'nin modeli değilse, karar Faz 2'ye gitmiyorsa ya da başka akış sürüyorsa hemen koşar", () => {
+    expect(decisionLensTiming({ ...base, activeLocalModelId: MINI })).toBe("now");
+    expect(decisionLensTiming({ ...base, lensModelId: "claude-opus-5-5", phase2ModelId: "claude-opus-5-5" })).toBe("now");
+    expect(decisionLensTiming({ ...base, phase2ModelId: SWIFT })).toBe("now");
+    expect(decisionLensTiming({ ...base, action: "debug_triage" })).toBe("now");
+    expect(decisionLensTiming({ ...base, otherFlowRunning: true })).toBe("now");
+  });
+
+  it("Faz 2 denetiminden önce, model açıldıktan sonra koşar; koşmazsa nedeni her çıkışta kayda düşer", () => {
+    const src = codeText(readFileSync(new URL("../src/index.ts", import.meta.url), "utf-8"));
+    expect(src).toContain("await runDeferredDecisionLens(runtime.config, runtime.state.project_root); return await fn();");
+    expect(src.indexOf("await localModels.prepareRuntimeFor(d.modelId)")).toBeLessThan(src.indexOf("await runDecisionLens(d.decision"));
+    for (const reason of [
+      '"iş iptal edildi"',
+      '"proje değişti"',
+      '"iş Faz 2\'ye varmadan durdu"',
+      '"yerine yeni karar geldi"',
+      "`Faz 2 koşmadan Faz ${n} başladı`",
+    ])
+      expect(src).toContain(`dropDeferredDecisionLens(${reason})`);
+    expect(src).toContain("noteDecisionLens(d.root, 1 as PhaseId, `koşmadı: ${reason}`)");
   });
 });

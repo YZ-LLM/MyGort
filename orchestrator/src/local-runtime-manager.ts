@@ -195,6 +195,17 @@ export function thinkingFlag(entry: GgufEntry): string {
   return "";
 }
 
+/** Metinde geçen parçaları taslak olarak kullanan yazma ayarı; model her taslağı kendisi doğrular, cevap değişmez. */
+export const LLAMA_DRAFT_TYPE = "ngram-map-k";
+
+/**
+ * SAF: taslaklı yazma yalnız ölçülen modelde açılır; bazı mimariler desteklemez ve sunucu açılmayabilir.
+ * linux-ev ölçümü (Swift, 2026-12-23): var olan dosyayı değiştirirken yazma 11,4 → 19 token/sn, yeni dosyada aynı, cevaplar birebir aynı.
+ */
+export function usesDraft(entry: GgufEntry): boolean {
+  return [entry.id, entry.stem].some((x) => normalizeModelKey(x).includes("swift"));
+}
+
 /** SAF: llama-server'ı arka planda başlatan betik. */
 export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: number): string {
   const vk = '"$HOME/llama.cpp/build-vk/bin/llama-server"';
@@ -220,6 +231,10 @@ export function llamaStartScript(entry: GgufEntry, plan: LlamaLaunchPlan, port: 
     'set --; if "$BIN" --help 2>/dev/null | grep -q -- --cache-disk-max-size && mkdir -p -m 700 ' + LLAMA_CACHE_DIR + "; then " +
       "MAX=$(( ( $(df -Pk " + LLAMA_CACHE_DIR + " | awk 'NR==2{print $4}') + $(du -sk " + LLAMA_CACHE_DIR + " | cut -f1) ) / 2048 )); [ $MAX -gt " + LLAMA_CACHE_MAX_MIB + " ] && MAX=" + LLAMA_CACHE_MAX_MIB +
       "; set -- --cache-disk " + LLAMA_CACHE_DIR + ' --cache-disk-max-size $MAX; else echo "istem önbelleği diske yazılmayacak"; fi',
+    // Eski llama-server ayarı tanımaz ve açılmaz; tanımıyorsa taslaksız açılır, kayda yazılır.
+    ...(usesDraft(entry)
+      ? [`if "$BIN" --help 2>/dev/null | grep -q -- ${LLAMA_DRAFT_TYPE}; then set -- "$@" --spec-type ${LLAMA_DRAFT_TYPE}; else echo "taslaklı yazma yok"; fi`]
+      : []),
     "GGML_OP_OFFLOAD_MIN_BATCH=" + LLAMA_OFFLOAD_MIN_BATCH + ' nohup "$BIN" -m ' + model + ple + " --alias " + shQuote(entry.id) + " --host 0.0.0.0 --port " + port + " -c " + plan.ctx +
       " -fa on --cache-type-k q8_0 --cache-type-v q8_0 -ngl 0 -t " + LLAMA_THREADS + " -ub " + LLAMA_UBATCH + load + dev + thinkingFlag(entry) + ' "$@" >' + LLAMA_LOG_PATH + " 2>&1 </dev/null &",
     'echo "started $! $BIN"',

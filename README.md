@@ -98,6 +98,8 @@ The **LLM suggestion** button in the Settings → LLM önerisi (LLM suggestion) 
 
 **Long conversations:** when a local model's context fills up, the oldest tool outputs are replaced by a short note, while the names of the files that were read and written stay. This is done now and then in one block, not at every step, so the model does not read the conversation from the start each time.
 
+**No repeated reading:** in the long instructions of Phase 5 and Phase 8, whatever changes per job stands at the end, so a local model does not read the same instructions from the start in the next job. When Swift changes an existing file, it uses pieces already in the text as drafts and checks every draft itself; the answer stays the same and writing gets faster.
+
 Scan (nothing is downloaded):
 
 0. **Sets the machine to its maximum first.** On macOS it raises the GPU memory limit so macOS keeps at least 3 GB (or 10% of RAM). It asks for your password in the system window and installs a LaunchDaemon (`/Library/LaunchDaemons/com.mygort.gpu-wired-limit.plist`) so the limit survives a restart. If you close the window, it goes on with the current limit and says so. It searches at 16384 tokens, so every candidate fits at least that. If Ollama was started outside MyGort, the context is left as is and counted at 16 bits, with a visible note.

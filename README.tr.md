@@ -98,6 +98,8 @@ Ayarlar → LLM önerisi sekmesindeki **LLM önerisi** düğmesi bu bilgisayar i
 
 **Uzun konuşma:** yerel modelin bağlamı dolunca en eski araç çıktıları kısa bir notla değişir, hangi dosyaların okunup yazıldığı kalır. Kısaltma her adımda değil, arada bir ve toplu yapılır; böylece model her adımda konuşmayı baştan okumaz.
 
+**Tekrar okumama:** Faz 5 ve Faz 8'in uzun talimatında işe göre değişen bilgi sonda durur; böylece yerel model sonraki işte aynı talimatı baştan okumaz. Swift var olan bir dosyayı değiştirirken metinde zaten geçen parçaları taslak olarak kullanır, her taslağı kendisi doğrular; cevap değişmez, yazma hızlanır.
+
 Tarama (hiçbir şey inmez):
 
 0. **Önce makineyi en yükseğe çeker.** macOS'ta ekran kartı bellek sınırını, macOS'a en az 3 GB (ya da RAM'in %10'u) kalacak şekilde yükseltir. Bunun için sistemin penceresinde şifre sorar ve sınır yeniden başlatmada da kalsın diye bir LaunchDaemon kurar (`/Library/LaunchDaemons/com.mygort.gpu-wired-limit.plist`). Pencereyi kapatırsan var olan sınırla sürer ve bunu yazar. Aramayı 16384 tokenle yapar; her aday en az buna sığar. Ollama MyGort dışında açılmışsa bağlam değişmez, 16 bit sayılır ve bu görünür yazılır.

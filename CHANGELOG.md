@@ -1,5 +1,20 @@
 ## 2026-12-23
 
+- **perf(Faz 5, Faz 8): işe göre değişen şartname yolu talimatın sonuna indi; sonraki işte talimat diskteki okumadan gelir.**
+  - Neden: yol talimatın başındaydı. Sunucu yalnız baştan aynı olan kısmı yeniden kullanabildiği için her iş 15 bin token'ı baştan okuyordu.
+  - linux-ev ölçümü (Swift, Faz 5 talimatı, art arda iki iş): ikinci işin ilk okuması 290 → 57 saniye. İlk işte kazanç yok. Faz 8'de ortak baş 45.881 karakterin 308'inden 45.063'üne çıktı, süresi ölçülmedi.
+  - Faz 5 gereken dosyaları tek cevapta ister, elindeki değişmemiş dosyayı yeniden okumaz (todo denemesinde 52 okumanın 28'i tekrardı). Etkisi gerçek işte daha ölçülmedi.
+  - Denendi, geri alındı: Faz 9'da kodu merceğin önüne almak altı merceği 492 saniyeden 211 saniyeye indirdi, ama 13 soruda iki hatayı yanlış anlattı. Denetim kalitesi düştüğü için eski sıra kaldı.
+  - Kural 14: talimatın kuralları aynı, yalnız yolun yeri değişti.
+  - Kural 15: yeni modül yok.
+
+- **perf(yerel model): Swift var olan dosyayı değiştirirken metinde geçen parçaları taslak olarak kullanır.**
+  - `usesDraft`: yalnız Swift'te `--spec-type ngram-map-k`. Başka modelde ölçülmedi, bazı mimariler desteklemeyebilir.
+  - linux-ev ölçümü (aynı istem, sıcaklık 0, ikişer koşu, 450 token): dosya değiştirirken yazma 11,4 → 19 token/sn, toplam 55 → 39 saniye; yeni dosya yazarken fark yok. Cevaplar birebir aynı. `ngram-mod` ve `ngram-simple` aynı düzeyde ya da biraz yavaş.
+  - Kural 14: ayarı tanımayan eski llama-server taslaksız açılır, bu kayda yazılır. Öteki modellerin açılışı aynı.
+  - Kural 15: yeni modül yok.
+  - Doğrulama: `local-runtime-handoff.test.ts`.
+
 - **perf(yerel model): uzun konuşmada geçmiş toplu kısaltılır; model her adımda konuşmayı baştan okumaz.**
   - Neden: bağlam dolunca her adımda bir eski mesaj daha kısaltılıyordu. İstemin başı her adımda değiştiği için sunucunun sakladığı metin işe yaramıyor, kalanı baştan okunuyordu.
   - `fitLocalContext`: bütçe aşılınca geçmişe kalan yerin yarısına kadar kısaltır; sonraki adımlarda kısaltma yeri değişmez. Yer saklanmaz, geçmişten her adımda aynı biçimde hesaplanır.

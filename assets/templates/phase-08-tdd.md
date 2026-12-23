@@ -2,7 +2,7 @@
 
 You are implementing the spec from Phase 4 using a **behavior-first double loop**:
 first BDD (dış döngü — görünür davranış senaryosu), then TDD (iç döngü — birim
-red-green-refactor). The spec is located at **{{SPEC_PATH}}** in the project root.
+red-green-refactor). The path of the spec file is in the last section, **"Spec to implement"**.
 
 ## METHODOLOGY — Outside-In (v15.7, 2026-05-25)
 

@@ -51,7 +51,10 @@ task as an **extension** of that work, not a green-field rewrite.
 
 1. **Discovery first** (see HARD RULE above): `git status` + `find src` +
    per-feature `find -iname` + read every match.
-2. Read {{SPEC_PATH}} to recall the user-facing requirements. PAY SPECIAL
+   Read the files you need in ONE reply: send several Read calls together, not one per reply.
+   Do not Read a file again while its content is still in this conversation and unchanged.
+2. Read the spec file (its path is on the last lines of these instructions,
+   under "Spec file") to recall the user-facing requirements. PAY SPECIAL
    ATTENTION to the **"Dev Workflow & Scripts"** section — those scripts are
    REQUIRED in package.json verbatim.
 3. Read .mygort/patterns.md for UI conventions in this codebase (if present).
@@ -782,3 +785,4 @@ is itself a failure mode. (Escalation surfaces on the SDK backend only.)
   dev server itself; the framework verifies the disk state.
 
 Project root: {{PROJECT_ROOT}}
+Spec file: {{SPEC_PATH}}

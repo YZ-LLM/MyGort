@@ -271,6 +271,10 @@ describe("çalıştırıcı geçişi", () => {
   it("okunan istem diske saklanır; desteklemeyen llama-server kayıtsız açılır, kapanışta yazma beklenir", () => {
     const s = llamaStartScript({ id: "m", path: "./m/m.gguf", size: 1, folder: "m", stem: "m" }, { binary: "vk", ctx: 16384 }, 8080);
     expect(s).toContain("grep -q -- --cache-disk-max-size");
+    // Taslaklı yazma yalnız ölçülen modelde ve sunucu tanıyorsa.
+    expect(s).not.toContain("--spec-type");
+    const swift = llamaStartScript({ id: "swift-qwen4-35b-a3b", path: "./s/s.gguf", size: 1, folder: "s", stem: "s" }, { binary: "vk", ctx: 16384 }, 8080);
+    expect(swift).toContain('grep -q -- ngram-map-k; then set -- "$@" --spec-type ngram-map-k; else');
     expect(s).toContain('set -- --cache-disk "$HOME/.cache/mygort-llama" --cache-disk-max-size $MAX; else echo');
     // Sınır boş yere bağlı: betiğin o satırı gerçek kabukta, sahte df ve du ile koşar.
     const line = s.split("\n").find((l) => l.includes("--cache-disk-max-size $MAX"))!;

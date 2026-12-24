@@ -16,7 +16,7 @@
 - **fix(yerel model): dosyaları okuması gereken işler artık dosyaları gerçekten okur.**
   - Neden: `runClaudeCli` yerel modeli araçsız tek cevaba çeviriyordu. Yapı planı, Faz 0'ın kök neden araştırması, hata analizi, müfettiş, şartname tazeleme ve belge işi "dosyaları oku" yönergesiyle dosya görmeden cevap veriyordu. openTODO'da yapı planı 4 dakika çalıştı, plan çıkmadı.
   - Şimdi bu işler var olan salt okunur döngüden geçer (`runLocalToolLoop`): Read, Grep, Glob, CodeMap. Bash verilmez ve modele bu söylenir; hatayı komut koşarak yeniden üretme yerel modelde bugün de yoktu.
-  - Sınır: 12 tur ve 15 dakika, yapı planında 6 tur ve 8 dakika. Sürenin yarısında ya da son turdan önce modele "elindekiyle bitir" denir. Token sınırında kesilen cevap hata sayılır.
+  - Sınır: 12 tur ve 15 dakika, yapı planında 4 tur. Sürenin yarısında ya da son turdan önce modele "elindekiyle bitir" denir. Token sınırında kesilen cevap hata sayılır.
   - Döngü, iş için verilmeyen aracı artık çalıştırmaz; eskiden modelin adını uydurduğu araç da çalışırdı.
   - Kural 14: ilk adım, çeviri, ders damıtma ve güvenlik incelemesi eskisi gibi tek cevap. Bulut yolu aynı. Kural 15: yeni modül yok.
   - Doğrulama: `sdk-read-loop.test.ts`. Gerçek işte daha koşulmadı.

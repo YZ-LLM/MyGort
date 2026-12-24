@@ -703,7 +703,7 @@ export async function runStructurePlanStep(
         onText: (t) => emitClaudeStream({ sub: "text", text: t }),
         observer: (tu) => emitClaudeStream({ sub: "tool_use", tool_name: tu.name, tool_input: tu.input }),
         timeoutMs: 300_000,
-        localLimits: { turns: 6, wallClockMs: 480_000 },
+        localLimits: { turns: 4, wallClockMs: 900_000 }, // üç okuma turu, sonra plan. Ölçüm: 5 turda model 5 dakika düşünüp yeniden dosya aradı
       });
       if (res.usage) emitClaudeStream({ sub: "token_usage", usage: res.usage });
       return res;

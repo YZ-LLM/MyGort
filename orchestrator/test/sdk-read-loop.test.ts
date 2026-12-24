@@ -25,6 +25,8 @@ vi.mock("../src/tool-handlers.js", async (orig) => ({
   ],
 }));
 
+// Kullanıcının kendi ayar dosyası okunmaz (CI'da yoktur).
+vi.mock("../src/config.js", async (orig) => ({ ...(await orig<typeof import("../src/config.js")>()), loadConfig: async () => ({ local_models: {} }) }));
 const singleShot = vi.fn(async () => ({ ok: true, text: "tek", toolUses: [], turns: 1 }));
 vi.mock("../src/local-models.js", async (orig) => ({ ...(await orig<typeof import("../src/local-models.js")>()), runLocalSingleShot: () => singleShot() }));
 const { runClaudeCli } = await import("../src/cli-run.js");

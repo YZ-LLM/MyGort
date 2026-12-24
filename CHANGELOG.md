@@ -1,5 +1,11 @@
 ## 2026-12-24
 
+- **perf(yerel model): Swift 65.536 bağlamla açılır.** Kod yazarken okuduğu dosyaları daha geç unutur.
+  - Neden: Faz 5'in sabit talimatı 17 bin token, eski bütçe 24.576. Dosyalara 7 bin token kalıyordu; openTODO'da geçmiş 10 dakikada üç kez kırpıldı.
+  - Ölçüm (linux-ev, Swift, kartla): sunucunun kendi belleği 1,38 GB'tan 1,55 GB'a çıktı, takas artmadı. Diskteki talimat kaydı geçerli kaldı (17.171 token diskten, 64 token okundu). Okuma saniyede 33, yazma 10 token.
+  - Daha ölçülmedi: 32.768 token'dan uzun bir istem. openTODO'nun kalan kısmında görülecek.
+  - Kural 14: öteki modellerin sınırı 32.768'de kaldı, ayardaki sayı küçükse o geçerlidir. Kırpma bütçesi aynı sayıdan hesaplanır. Kural 15: yeni modül yok.
+  - Doğrulama: `local-runtime-handoff.test.ts`. Ayar: `n_ctx` 65536 olmalı.
 - **fix(yerel model): bir adımda çok dosya okunup bağlam aşılınca faz düşmez.** Kırpma, son adımın çıktılarına da uygulanır.
   - Canlı (openTODO, Faz 5, Swift): model bir adımda 12 dosya okudu, istem 34.679 token oldu, sınır 32.768. `fitLocalContext` son 4 mesaja hiç dokunmadığı için sunucu isteği reddetti.
   - Şimdi önce bir önceki adım kısalır; yetmezse son adımın sığan çıktıları sırayla kalır, kalanın yerine "bunu tek başına yeniden iste" notu konur. İlk çıktı tek başına sığmıyorsa başı kalır ve kesildiği yazılır.

@@ -36,6 +36,8 @@ export const LLAMA_OFFLOAD_MIN_BATCH = 256;
 export const LLAMA_OFFLOAD_NEVER = 999_999;
 /** Belleğe sığan modelin en uzun bağlamı: Faz 5'in ilk isteği 17-18 bin token, 16384'e sığmıyordu (todo denemesi, 2026-12-21). */
 export const LLAMA_MAX_CTX = 32768;
+/** Swift'in en uzun bağlamı; yalnız Swift ölçüldü. */
+export const LLAMA_SWIFT_MAX_CTX = 65536;
 /** Belleğe sığmayan (yalnız işlemci) modelin en uzun bağlamı: Concise Mistral 95B bununla ölçüldü. */
 export const LLAMA_CPU_MAX_CTX = 16384;
 export const LLAMA_START_TIMEOUT_MS = 180_000;
@@ -154,16 +156,18 @@ export interface LlamaLaunchPlan {
   ctx: number;
 }
 
+const isSwift = (entry: Pick<GgufEntry, "id" | "stem">): boolean => [entry.id, entry.stem].some((x) => normalizeModelKey(x).includes("swift"));
+
 /**
  * SAF: model boyutuna ve ayardaki bağlama göre llama-server başlatma seçimi.
  * Ağırlıklar her zaman işlemcide (-ngl 0). ≤32 GiB: Vulkan derlemesi, istem okuma ekran kartında; >32 GiB: yalnız işlemci. Bağlam ayardaki kadar,
- * en çok `LLAMA_MAX_CTX`; yalnız işlemcide en çok `LLAMA_CPU_MAX_CTX` (8192'de çıktı payı düşünce isteme yer kalmıyordu).
+ * en çok `LLAMA_MAX_CTX` (Swift'te `LLAMA_SWIFT_MAX_CTX`); yalnız işlemcide en çok `LLAMA_CPU_MAX_CTX` (8192'de çıktı payı düşünce isteme yer kalmıyordu).
  * Değerler linux-ev (paylaşımlı bellekli Iris Xe) ölçümüdür: katmanları ekran kartına koymak yazmayı yarıya indirdi (Qwen4 15 → 8,
  * Fable 15 → 8,8 token/sn). Kendi belleği olan güçlü bir ekran kartında bu ayar yavaş kalır.
  */
-export function llamaLaunchPlan(sizeBytes: number, nCtx: unknown): LlamaLaunchPlan {
-  const cpu = sizeBytes > LLAMA_CPU_MIN_BYTES;
-  const max = cpu ? LLAMA_CPU_MAX_CTX : LLAMA_MAX_CTX;
+export function llamaLaunchPlan(entry: Pick<GgufEntry, "id" | "stem" | "size">, nCtx: unknown): LlamaLaunchPlan {
+  const cpu = entry.size > LLAMA_CPU_MIN_BYTES;
+  const max = cpu ? LLAMA_CPU_MAX_CTX : isSwift(entry) ? LLAMA_SWIFT_MAX_CTX : LLAMA_MAX_CTX;
   return { binary: cpu ? "cpu" : "vk", ctx: typeof nCtx === "number" && nCtx > 0 ? Math.min(nCtx, max) : max };
 }
 
@@ -174,9 +178,9 @@ export function llamaLaunchPlan(sizeBytes: number, nCtx: unknown): LlamaLaunchPl
 export function llamaContextTokens(modelId: string, nCtx: unknown): number {
   for (const { entries } of catalogCache.values()) {
     const e = findGguf(entries, llamaModelName(modelId));
-    if (e) return llamaLaunchPlan(e.size, nCtx).ctx;
+    if (e) return llamaLaunchPlan(e, nCtx).ctx;
   }
-  return llamaLaunchPlan(Infinity, nCtx).ctx;
+  return llamaLaunchPlan({ id: "", stem: "", size: Infinity }, nCtx).ctx;
 }
 
 /** SAF: kabuk için tek tırnaklı güvenli metin. */
@@ -220,7 +224,7 @@ export const LLAMA_DRAFT_TYPE = "ngram-map-k";
  * linux-ev ölçümü (Swift, 2026-12-23): var olan dosyayı değiştirirken yazma 11,4 → 19 token/sn, yeni dosyada aynı, cevaplar birebir aynı.
  */
 export function usesDraft(entry: GgufEntry): boolean {
-  return [entry.id, entry.stem].some((x) => normalizeModelKey(x).includes("swift"));
+  return isSwift(entry);
 }
 
 /** SAF: llama-server'ı arka planda başlatan betik. */
@@ -532,7 +536,7 @@ async function prepareLlama(c: Ctx, modelId: string): Promise<void> {
   const st = await llamaState(c);
   // Katalog önbellekten: çalışan sunucunun adı (--alias ya da yol) istenen adla klasör üzerinden eşleşebilir.
   const entry = findGguf(await catalogFor(c), wanted);
-  const plan = entry ? llamaLaunchPlan(entry.size, c.nCtx) : null;
+  const plan = entry ? llamaLaunchPlan(entry, c.nCtx) : null;
   if (st.kind === "ready" && servesName(st.models, wanted, entry)) {
     // MyGort'ün önceki sürümünden ya da elle kısa bağlamla açılmış sunucu: istem sığmazdı, yeniden açılır. Bu sürecin açtığına bakılmaz.
     const served = plan && startedHere !== entry?.id ? await servedContext(c) : null;

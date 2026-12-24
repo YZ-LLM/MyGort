@@ -149,9 +149,9 @@ describe("GGUF kataloğu", () => {
     const f = cat.find((e) => e.id === "qwen4-35b-a3b-fable-5")!;
     expect(f.ple).toBe("./qwen4-35b-a3b-fable-5/ple.gguf");
     expect(cat.find((e) => e.id === "gemma4-26b")!.ple).toBeUndefined();
-    const s = llamaStartScript(f, llamaLaunchPlan(f.size, 32768), 8080);
+    const s = llamaStartScript(f, llamaLaunchPlan(f, 32768), 8080);
     expect(s).toContain(" --ple \"$HOME/models\"/'qwen4-35b-a3b-fable-5/ple.gguf'");
-    expect(llamaStartScript(cat[0]!, llamaLaunchPlan(cat[0]!.size, 32768), 8080)).not.toContain("--ple");
+    expect(llamaStartScript(cat[0]!, llamaLaunchPlan(cat[0]!, 32768), 8080)).not.toContain("--ple");
   });
 
   it("çalışan --alias gemma-4-26b klasör gemma4-26b ile eşleşir", () => {
@@ -161,11 +161,15 @@ describe("GGUF kataloğu", () => {
     expect(findGguf(cat, "yok")).toBeNull();
   });
 
-  it("boyuta göre başlatma planı", () => {
-    expect(llamaLaunchPlan(16 * GIB, 32768)).toEqual({ binary: "vk", ctx: 32768 });
-    expect(llamaLaunchPlan(30 * GIB, 32768)).toEqual({ binary: "vk", ctx: 32768 });
-    expect(llamaLaunchPlan(30 * GIB, 4096)).toEqual({ binary: "vk", ctx: 4096 });
-    expect(llamaLaunchPlan(35 * GIB, 32768)).toEqual({ binary: "cpu", ctx: 16384 });
+  it("boyuta göre başlatma planı; uzun bağlam yalnız Swift'te", () => {
+    const plan = (id: string, size: number, nCtx: number) => llamaLaunchPlan({ id, stem: id, size }, nCtx);
+    expect(plan("swift-qwen4-35b-a3b", 30 * GIB, 65536)).toEqual({ binary: "vk", ctx: 65536 });
+    expect(plan("swift-qwen4-35b-a3b", 30 * GIB, 32768).ctx).toBe(32768);
+    for (const id of ["gemma4-26b", "aday-minicpm", "aday-cascade", "qwen4-cyber-v4"]) expect(plan(id, 16 * GIB, 65536).ctx).toBe(32768);
+    expect(plan("gemma4-26b", 16 * GIB, 32768)).toEqual({ binary: "vk", ctx: 32768 });
+    expect(plan("gemma4-26b", 30 * GIB, 32768)).toEqual({ binary: "vk", ctx: 32768 });
+    expect(plan("gemma4-26b", 30 * GIB, 4096)).toEqual({ binary: "vk", ctx: 4096 });
+    expect(plan("gemma4-26b", 35 * GIB, 32768)).toEqual({ binary: "cpu", ctx: 16384 });
   });
 
   it("uzun geçmiş blok hâlinde kırpılır: kırpma yeri turlar boyunca aynı kalır, dosya adları ve son adımlar durur", () => {

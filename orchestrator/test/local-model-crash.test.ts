@@ -67,7 +67,7 @@ describe("yarıda kopan akış", () => {
 describe("günlük saklanır", () => {
   it("başlatma betiği günlüğü sunucudan önce saklar", () => {
     const e = { id: "m", path: "./m/m.gguf", size: 1, folder: "m", stem: "m" };
-    const s = llamaStartScript(e, llamaLaunchPlan(1, 32768), 8080);
+    const s = llamaStartScript(e, llamaLaunchPlan(e, 32768), 8080);
     expect(s.indexOf(LLAMA_LOG_KEEP_SCRIPT)).toBeGreaterThan(-1);
     expect(s.indexOf(LLAMA_LOG_KEEP_SCRIPT)).toBeLessThan(s.indexOf("nohup"));
   });

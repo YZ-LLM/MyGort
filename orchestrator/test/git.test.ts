@@ -16,7 +16,9 @@ import {
   isWorkingTreeClean,
   parseBlamePorcelain,
   parseStatOutput,
+  recordIterationBase,
   restoreCheckpoint,
+  snapshotWorkTree,
 } from "../src/git.js";
 import { readFile, mkdir as mkdirP } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -361,6 +363,34 @@ describe("git · getChangedFiles", () => {
       expect(await getChangedFiles(plain)).toEqual([]);
     } finally {
       await rm(plain, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("git · getDiffSinceRef ağaçla: commit'lenmemiş dosya", () => {
+  it("hiç commit'i olmayan depoda değişen dosya silinmiş görünmez, yeni dosya verilmez", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mygort-git-unborn-"));
+    try {
+      gitInit(root);
+      await writeFile(join(root, "a.js"), "a\nb\n");
+      const base = await recordIterationBase(root, 1);
+      const ref = base.ok ? base.ref : "";
+      expect(ref).toMatch(/^[0-9a-f]{40}$/);
+      await writeFile(join(root, "a.js"), "a\nB\n");
+      await writeFile(join(root, "new.js"), "n\n");
+      expect(await getDiffSinceRef(root, ref, ["a.js"])).toContain("deleted file"); // ağaçsız eski davranış
+      const snap = await snapshotWorkTree(root);
+      const tree = "tree" in snap ? snap.tree : undefined;
+      const diff = await getDiffSinceRef(root, ref, ["a.js"], tree);
+      expect(diff).toContain("-b");
+      expect(diff).toContain("+B");
+      expect(diff).not.toContain("deleted file");
+      expect(await getDiffSinceRef(root, ref, ["new.js"], tree)).toBe("");
+      await rm(join(root, "a.js"));
+      const gone = await snapshotWorkTree(root);
+      expect(await getDiffSinceRef(root, ref, ["a.js"], "tree" in gone ? gone.tree : undefined)).toContain("deleted file");
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 });

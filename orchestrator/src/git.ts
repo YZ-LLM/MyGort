@@ -668,14 +668,18 @@ export async function getChangedFiles(
  * MAHKEME FIX (D, 2026-07-16): `--literal-pathspecs` — Next.js tarzı `[slug]`
  * dizin adları git pathspec glob'u olarak yorumlanıp İLGİSİZ dosyaları
  * (`app/s/page.tsx`) diff'e katıyordu; literal mod glob yorumunu kapatır.
+ *
+ * `tree` (opsiyonel, `snapshotWorkTree`): çalışma klasörü yerine bu ağaçla karşılaştırır, yeni dosyaları yine vermez. Commit'lenmemiş
+ * dosya git'in indeksinde yoktur; `git diff <ref>` onu klasörde dursa bile "silinmiş" gösterir.
  */
 export async function getDiffSinceRef(
   projectRoot: string,
   since?: string,
   paths?: string[],
+  tree?: string,
 ): Promise<string> {
   const base = since && /^[0-9a-f]{4,40}$/i.test(since) ? since : "HEAD";
-  const args = ["diff", "--unified=0", "--relative", base, "--"];
+  const args = ["diff", "--unified=0", "--relative", ...(tree ? ["--no-renames", "--diff-filter=MD", base, tree] : [base]), "--"];
   if (paths && paths.length > 0) {
     const invalid = paths.filter((p) => isAbsolute(p) || p.split(/[\\/]/).includes(".."));
     if (invalid.length > 0) {

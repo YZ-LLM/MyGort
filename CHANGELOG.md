@@ -1,5 +1,10 @@
 ## 2026-12-24
 
+- **fix(Faz 9): commit'lenmemiş dosyanın değişikliği yerel denetçiye "silinmiş" diye gitmez.**
+  - Neden: `git diff <taban>` yalnız git'in indeksindeki dosyaları klasörden okur. MyGort'ün yazdığı ve commit'lenmeyen dosya indekste yoktur, klasörde dursa bile farkta silinmiş çıkar.
+  - Şimdi fark, istek tabanı ile şimdiki ağaç arasında alınır (`getDiffSinceRef`, `snapshotWorkTree`). Gerçekten silinen dosya yine silinmiş görünür.
+  - Kural 14: Faz 8'in çağrısı aynı; yeni dosyalar farka yine girmez, kodları zaten ayrıca verilir. Ağaç alınamazsa eski yol çalışır ve kayda yazılır. Kural 15: yeni modül yok.
+  - Doğrulama: `git.test.ts` (hiç commit'i olmayan depo). Gerçek işte daha koşulmadı.
 - **perf(yerel model): Swift 65.536 bağlamla açılır.** Kod yazarken okuduğu dosyaları daha geç unutur.
   - Neden: Faz 5'in sabit talimatı 17 bin token, eski bütçe 24.576. Dosyalara 7 bin token kalıyordu; openTODO'da geçmiş 10 dakikada üç kez kırpıldı.
   - Ölçüm (linux-ev, Swift, kartla): sunucunun kendi belleği 1,38 GB'tan 1,55 GB'a çıktı, takas artmadı. Diskteki talimat kaydı geçerli kaldı (17.171 token diskten, 64 token okundu). Okuma saniyede 33, yazma 10 token.

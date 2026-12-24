@@ -68,7 +68,7 @@ import {
 } from "./conversation-context.js";
 import { enumerateSourceUnits } from "./edd/enumerate.js";
 import { resolveWorkBase } from "./fix/scope.js";
-import { getDiffSinceRef } from "./git.js";
+import { getDiffSinceRef, snapshotWorkTree } from "./git.js";
 import { isLocalModel } from "./local-models.js";
 import { diffPath, type LocalReviewCode } from "./phase-9-local-code.js";
 import { planTestReview } from "./phase-9-test-review.js";
@@ -468,8 +468,11 @@ export class Phase9Controller {
     const base = resolveWorkBase({ ...this.state, fix_checkpoint_ref: undefined });
     const ref = this.focus?.baseRef ?? (base.kind === "iteration" ? base.ref : undefined);
     const diffs: Array<{ path: string; text: string }> = [];
+    const now = ref ? await snapshotWorkTree(root) : null;
+    if (now && "error" in now) log.warn("phase-9", "şimdiki ağaç alınamadı; commit'lenmemiş dosya farkta silinmiş görünebilir", { error: now.error });
+    const tree = now && "tree" in now ? now.tree : undefined;
     for (const path of ref ? [...changed, ...(oldTests ?? []).map((t) => t.path)] : []) {
-      const text = await getDiffSinceRef(root, ref, [path]);
+      const text = await getDiffSinceRef(root, ref, [path], tree);
       if (text) diffs.push({ path: diffPath(path), text });
     }
     const allowed = (await enumerateSourceUnits(root)).filter((u) => u.analyzable).map((u) => u.unit);

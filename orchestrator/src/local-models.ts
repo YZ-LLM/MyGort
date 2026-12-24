@@ -606,6 +606,7 @@ export async function readAhead(r: FixedRequest, ctrl: AbortController, manager:
 /** Bağlamda cevaba bırakılan pay (token): istem en çok bağlam eksi bu kadar olur. */
 export const LOCAL_OUTPUT_RESERVE_TOKENS = 8192;
 const OMITTED_NOTE = "[older output removed to fit the context window; read the file again if you need it]";
+const NOT_SHOWN_NOTE = "[not shown: the outputs of this step did not fit the context window together; request this one again on its own]";
 /** Kırpılan araç girdisinde bu uzunluğa kadar olan alanlar kalır (dosya yolu, kısa komut): model hangi dosyayı okuduğunu ve yazdığını bilir. */
 const KEPT_INPUT_CHARS = 200;
 
@@ -636,11 +637,32 @@ function trimOldTurn(content: unknown): unknown {
   });
 }
 
+/** SAF: son adımın araç çıktıları birlikte sığmıyorsa sırayla sığanlar kalır, kalanın yerine not konur; ilk çıktı tek başına sığmıyorsa başı kalır. */
+function trimLastStep(content: unknown, roomTokens: number): unknown {
+  if (!Array.isArray(content)) return content;
+  let room = roomTokens;
+  let kept = 0;
+  return content.map((b: AgentBlock) => {
+    const size = contentTokens(b);
+    if (b?.type !== "tool_result" || size <= room) {
+      room -= size;
+      if (b?.type === "tool_result") kept++;
+      return b;
+    }
+    const text = typeof b.content === "string" ? b.content : ((b.content ?? []) as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n");
+    const head = kept++ === 0 ? text.slice(0, Math.floor((text.length * Math.max(0, room - 100)) / size)) : "";
+    room = 0;
+    return { ...b, content: head ? `${head}\n[cut here: the rest did not fit the context window; request the rest separately]` : NOT_SHOWN_NOTE };
+  });
+}
+
 /**
  * SAF: yerel modelin bağlamına sığmayan ajan geçmişini kırpar. Canlı bulgu 2026-12-21 (todo, Faz 5 Splash'ta): kod yazma döngüsü
  * her turda geçmişi büyütüyordu, istem 32797 token ile modelin 32767 sınırını aştı ve faz düştü (bulut modelin bağlamı büyük
  * olduğu için bu sorun görünmüyordu). En eski turlardan başlayarak araç çıktıları ve uzun araç girdileri kısa bir notla değiştirilir
- * (`trimOldTurn`); ilk kullanıcı mesajı (görev) ve son 4 mesaj olduğu gibi kalır. Yapı bozulmaz (her tool_use'un tool_result'ı
+ * (`trimOldTurn`); ilk kullanıcı mesajı (görev) ve son 4 mesaj olduğu gibi kalır. Son 4 mesaj tek
+ * başına sığmıyorsa önce bir önceki adım, sonra son adımın sığmayan çıktıları kısalır (`trimLastStep`); canlı bulgu 2026-12-24 (openTODO,
+ * Faz 5): model bir adımda 12 dosya okudu, istem 34679 token oldu ve faz düştü. Yapı bozulmaz (her tool_use'un tool_result'ı
  * yerinde kalır). Kırpınca da sığmıyorsa geçmiş kırpılmış haliyle gider ve sunucunun görünür "prompt is too long" hatası sürer
  * (sessiz kesme yok). Girdi değiştirilmez; kırpılmadıysa aynı dizi döner.
  *
@@ -655,6 +677,7 @@ export function fitLocalContext<M extends { role: string; content: unknown }>(me
   const target = fixed + Math.max(0, budgetTokens - fixed) / 2;
   const short = messages.map((m, i) => (i === 0 ? m.content : trimOldTurn(m.content)));
   const saved = short.map((c, i) => full[i]! - (c === messages[i]!.content ? full[i]! : contentTokens(c)));
+  const steps = new Map<number, unknown>(); // son adımken kısalan mesajlar; sonraki turlarda aynı hâliyle kalır
   let total = fixed;
   let cut = 1; // bundan önceki mesajlar (ilki hariç) kırpık
   for (let end = 2; end <= messages.length; end++) {
@@ -662,15 +685,25 @@ export function fitLocalContext<M extends { role: string; content: unknown }>(me
     const asked = messages[end - 1]!.role === "user"; // modele yalnız kullanıcı (araç sonucu) mesajından sonra sorulur
     if (!asked || total <= budgetTokens) continue;
     for (const keepFrom = Math.max(1, end - 4); cut < keepFrom && total > target; cut++) total -= saved[cut]!;
+    for (const keepFrom = Math.max(1, end - 2); cut < keepFrom && total > budgetTokens; cut++) total -= saved[cut]!;
+    if (total <= budgetTokens) continue;
+    const last = end - 1;
+    const step = trimLastStep(messages[last]!.content, budgetTokens - (total - full[last]!));
+    const gain = full[last]! - contentTokens(step);
+    if (gain <= 0) continue;
+    steps.set(last, step);
+    total -= gain;
+    saved[last]! -= gain;
   }
-  if (cut === 1) return messages;
+  if (cut === 1 && steps.size === 0) return messages;
   log.warn("local-models", "ajan geçmişi yerel bağlama sığsın diye kırpıldı", {
     before_tokens: approxTokens(fixedText) + full.reduce((a, b) => a + b, 0),
     after_tokens: Math.round(total),
     budget_tokens: budgetTokens,
     trimmed_messages: cut - 1,
+    trimmed_steps: steps.size,
   });
-  return messages.map((m, i) => (i > 0 && i < cut ? { ...m, content: short[i] } : m));
+  return messages.map((m, i) => (i > 0 && i < cut ? { ...m, content: short[i] } : steps.has(i) ? { ...m, content: steps.get(i) } : m));
 }
 
 /** Yerel modelin istem bütçesi (token): sunucunun o modele gerçekten açtığı bağlam eksi cevap payı. */

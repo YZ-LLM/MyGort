@@ -1,5 +1,10 @@
 ## 2026-12-24
 
+- **fix(yerel model): bir adımda çok dosya okunup bağlam aşılınca faz düşmez.** Kırpma, son adımın çıktılarına da uygulanır.
+  - Canlı (openTODO, Faz 5, Swift): model bir adımda 12 dosya okudu, istem 34.679 token oldu, sınır 32.768. `fitLocalContext` son 4 mesaja hiç dokunmadığı için sunucu isteği reddetti.
+  - Şimdi önce bir önceki adım kısalır; yetmezse son adımın sığan çıktıları sırayla kalır, kalanın yerine "bunu tek başına yeniden iste" notu konur. İlk çıktı tek başına sığmıyorsa başı kalır ve kesildiği yazılır.
+  - Kural 14: sığan geçmişte ve bulut modelde istem aynı; kısalan yer sonraki turlarda değişmez. Kural 15: yeni modül yok, var olan kırpma genişledi (`trimLastStep`).
+  - Doğrulama: `local-runtime-handoff.test.ts`. Gerçek işte daha koşulmadı.
 - **fix(ilk adım): kabul edilmeyen cevap olduğu gibi kayda yazılır.** Bir ölçümde Swift'in ilk cevabı reddedildi, nedeni kayıtta yoktu; her ret bir tur daha demek.
   - `trace.log`: ham cevap (en çok 20 bin karakter), neden ve model. Eskiden yalnız son 300 karakter vardı, doğrulama reddinde o da yoktu.
   - Kabul edilen kararda cevaba karışan Çince, Japonca ve Korece sözcükler de yazılır (`foreign_words`); yalnız sayılır, karar değişmez.

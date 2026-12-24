@@ -196,6 +196,34 @@ describe("GGUF kataloğu", () => {
     expect(fitLocalContext(short, "sistem", 20_000)).toBe(short);
   });
 
+  it("tek adımda okunan çok dosya sığmıyorsa sığanlar kalır, kalanı not olur; sonraki turlarda aynı kalır", () => {
+    const file = (n: number) => `const value${n} = compute(${n});\n`.repeat(200);
+    const step = (from: number, count: number) => {
+      const ids = Array.from({ length: count }, (_, i) => from + i);
+      return [
+        { role: "assistant", content: ids.map((i) => ({ type: "tool_use", id: `t${i}`, name: "Read", input: { file_path: `src/f${i}.jsx` } })) },
+        { role: "user", content: ids.map((i) => ({ type: "tool_result", tool_use_id: `t${i}`, content: file(i) })) },
+      ];
+    };
+    const all: Array<{ role: string; content: unknown }> = [{ role: "user", content: "görev" }, ...step(0, 1), ...step(1, 12)];
+    const raw = JSON.stringify(all);
+    const sent = fitLocalContext(all, "sistem", 10_000);
+    expect(JSON.stringify(all)).toBe(raw);
+    expect(approxTokens(JSON.stringify(sent))).toBeLessThan(11_000);
+    const results = sent.at(-1)!.content as Array<{ tool_use_id: string; content: string }>;
+    expect(results.map((r) => r.tool_use_id)).toEqual(Array.from({ length: 12 }, (_, i) => `t${i + 1}`));
+    expect(results[0]!.content).toBe(file(1));
+    expect(results.at(-1)!.content).toContain("request this one again on its own");
+    const next = fitLocalContext([...all, ...step(20, 1)], "sistem", 14_000);
+    expect(approxTokens(JSON.stringify(next))).toBeLessThan(15_000);
+    // Tek dosya tek başına sığmıyorsa başı kalır.
+    const huge = fitLocalContext([all[0]!, { role: "assistant", content: [{ type: "tool_use", id: "h", name: "Read", input: {} }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: "h", content: file(1).repeat(10) }] }], "sistem", 5_000);
+    expect(approxTokens(JSON.stringify(huge))).toBeLessThan(5_500);
+    const head = (huge[2]!.content as Array<{ content: string }>)[0]!.content;
+    expect(head.startsWith("const value1")).toBe(true);
+    expect(head).toContain("cut here");
+  });
+
   it("istem bütçesi sunucunun o modele açtığı bağlamdan hesaplanır, tek bir ortak sayıdan değil", async () => {
     expect(llamaContextTokens("llama:gemma4-26b", 32768)).toBe(16384); // liste okunmadı, boyut bilinmiyor
     await listLlamaModelsWithCatalog(LLAMA, deps(simOf()));

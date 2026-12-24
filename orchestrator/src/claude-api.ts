@@ -116,8 +116,11 @@ export function overlayCompileFailureStep(
 // escalate. EAGAIN/EPERM çıplak errno proje test-çıktısında da görünebilir → spawn/OS-mesaj BAĞLAMINA çapalı; ama kanonik
 // "resource temporarily unavailable" ortam sayılır. ENOSPC/ENOMEM/EMFILE/E2BIG/ELOOP unambiguous çıplak. `[ENV] spawn failed`
 // SERT ortam (spawn faultu). `[ENV] command timed out` BURADA YOK → o TIMEOUT_HANG_RE'de (teşhis edilir, kör-STOP değil).
-const HARD_ENV_RE =
-  /E2BIG|argument list too long|EADDRINUSE|address already in use|port \d+.*(in use|busy|kullan)|spawn \w+ ENOENT|command not found|: not found|EACCES|EPERM[:,]? operation not permitted|spawn \S+ EPERM|ECONNREFUSED|ENOTFOUND|\bENOMEM\b|\bENOSPC\b|\bEMFILE\b|\bENFILE\b|spawn \S+ EAGAIN|resource temporarily unavailable|\bELOOP\b|out of memory|no space left|too many open files|\[ENV\] spawn failed|\[ENV\] blocked by OS/i;
+// Son üçü yerel modelin kendi hatasıdır (istem sığmadı, sunucu çöktü, kart zaman aşımı): proje araştırılmaz (canlı 2026-12-24:
+// sığmayan istem yüzünden Faz 0 projede hata aradı).
+const LOCAL_MODEL_FAULT = "exceed_context_size_error|Yerel model sunucusu çöktü|Ekran kartı zaman aşımına uğradı";
+const HARD_ENV_RE = new RegExp(LOCAL_MODEL_FAULT + "|" +
+  /E2BIG|argument list too long|EADDRINUSE|address already in use|port \d+.*(in use|busy|kullan)|spawn \w+ ENOENT|command not found|: not found|EACCES|EPERM[:,]? operation not permitted|spawn \S+ EPERM|ECONNREFUSED|ENOTFOUND|\bENOMEM\b|\bENOSPC\b|\bEMFILE\b|\bENFILE\b|spawn \S+ EAGAIN|resource temporarily unavailable|\bELOOP\b|out of memory|no space left|too many open files|\[ENV\] spawn failed|\[ENV\] blocked by OS/.source, "i");
 
 // Gate-komutu TIMEOUT/asılma imzası (mechanical-runner.ts:762 `[ENV] command timed out / process killed`). Bu SERT ortam
 // DEĞİL — belirsiz "sonsuz döngü / dev-server boot-fail / yavaş" sınıfı; teşhis edilir, kör-STOP edilmez (bkz. isTimeoutHangOnly).
@@ -163,6 +166,9 @@ export function environmentErrorAdvice(text: string, phase?: number): string {
   const blocked = osBlockOf(text);
   if (blocked) {
     return `İşletim sistemi \`${blocked.program}\` programını başlar başlamaz durdurdu (${blocked.signal}) — proje hatası DEĞİL; bir güvenlik yazılımı (ör. Santa) bu programı engelliyor olabilir. Düzeltme ya da yeniden deneme YAPMADIM (engeli yalnız sen kaldırabilirsin). ${osBlockedNextStep(phase)}`;
+  }
+  if (new RegExp(LOCAL_MODEL_FAULT, "i").test(text)) {
+    return "Yerel model işi bitiremedi: " + (/exceed_context/i.test(text) ? "istem modelin bağlamına sığmadı" : "model sunucusu çöktü ya da ekran kartı zaman aşımına uğradı") + ". Bu bir PROJE hatası DEĞİL, projede hata aramadım. 'Çalıştır' ile faz yeniden denenir.";
   }
   if (/E2BIG|argument list too long/i.test(text)) {
     return "Ortam değişkenleri (env) çok büyük → işlem başlatılamadı (E2BIG). Bu bir PROJE hatası DEĞİL. MyGort'i yeni bir terminal/oturumda yeniden açın (env'i küçültür), sonra 'Çalıştır' ile devam edin.";

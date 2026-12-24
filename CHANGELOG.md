@@ -1,5 +1,9 @@
 ## 2026-12-24
 
+- **fix(yerel model): modelin kendi hatası projenin hatası sanılmaz.**
+  - Neden: openTODO'da istem modelin bağlamına sığmadı; MyGort bunu proje hatası sayıp Faz 0'da araştırma başlattı.
+  - Şimdi sığmayan istem, çöken model sunucusu ve ekran kartı zaman aşımı ortam hatası sayılır: neden görünür yazılır, iş durur, projede hata aranmaz.
+  - Kural 14: öteki hataların yolu aynı. Kural 15: yeni modül yok, var olan ortam hatası kuralı genişledi (`isEnvironmentError`). Doğrulama: `api-account-error.test.ts`.
 - **perf(yerel model): Swift'te taslaklı yazma kaldırıldı; uzun istemde yazmayı yavaşlatıyordu.**
   - linux-ev ölçümü (openTODO'nun Faz 5'inden iki gerçek istem, 39 ve 45 bin token, sıcaklık 0, 450 token, birer koşu): dosya yazarken taslaklı 3,58, taslaksız 5,43 token/sn; dosya değiştirirken 3,43 ve 5,32. Yalnız uzun eşleşmede (32 parça) taslak: 4,88 ve 4,43.
   - Taslağın çoğu tutmadı (504'ün 61'i, 581'in 149'u). Önceki ölçüm (11,4 → 19) kısa istemdeydi; uzun istemde geçerli değil.

@@ -17,7 +17,13 @@ describe("isApiAccountError (YZLLM: kredi/hesap hatası ≠ proje hatası, tırm
   });
 });
 
-import { isEnvironmentError } from "../src/claude-api.js";
+import { environmentErrorAdvice, isEnvironmentError } from "../src/claude-api.js";
+it("yerel modelin kendi hatası proje hatası sayılmaz; öneri projede hata aranmadığını söyler", () => {
+  for (const t of ["claude api failed: ClaudeApiError: Anthropic API hatası (exceed_context_size_error).", "Yerel model sunucusu çöktü (gemma4-26b): GGML_ASSERT", "Ekran kartı zaman aşımına uğradı (gemma4-26b)"]) {
+    expect(isEnvironmentError(t), t).toBe(true);
+    expect(environmentErrorAdvice(t, 5)).toContain("PROJE hatası DEĞİL");
+  }
+});
 describe("isEnvironmentError (YZLLM: escalation yalnız PROJE hatasında)", () => {
   it("dev-ortam hataları → true (tırmanma YOK)", () => {
     expect(isEnvironmentError("spawn claude E2BIG")).toBe(true);
@@ -39,6 +45,7 @@ describe("isEnvironmentError (YZLLM: escalation yalnız PROJE hatasında)", () =
   });
   it("proje/kod hatası → false (tırmanma ÇALIŞIR)", () => {
     expect(isEnvironmentError("TypeError: x is not a function")).toBe(false);
+    expect(isEnvironmentError("context size of the modal exceeds the screen")).toBe(false);
     expect(isEnvironmentError("Test failed: expected 3 got 5")).toBe(false);
     expect(isEnvironmentError("lint: 'foo' is assigned but never used")).toBe(false);
   });

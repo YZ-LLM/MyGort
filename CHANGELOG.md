@@ -1,5 +1,17 @@
 ## 2026-12-24
 
+- **fix(yerel model): kod okuyan fazlar önce proje haritasına sorar.**
+  - Neden: harita aracı sunuluyordu ama hiçbir talimat onu anmıyordu. openTODO'nun Faz 5'inde 21 dosya okundu, haritaya hiç sorulmadı.
+  - Şimdi harita aracı sunulan her yerel çağrıda kural ilk mesaja eklenir (`placeJobParts`). Harita cevap vermezse dosya doğrudan okunur. Sabit talimat değişmediği için önceden okunan talimatlar geçerli kalır.
+- **fix(açılış): model listesini internetten arama işi yerel modelle başlatılmaz.**
+  - Neden: yerel modelin interneti yok. İş her açılışta boşuna gidiyor, koşan fazla aynı anda modeli meşgul ediyordu (openTODO'da 14,7 dakika). Nedeni kayda yazılır; bulut modelde aynıdır.
+  - Kural 15: yeni modül yok. Doğrulama: `job-parts.test.ts`, `model-discovery.test.ts`. Gerçek işte daha koşulmadı.
+- **fix(ekran): faz koşarken ekran yenilenince doğru faz görünür, bekleyen soru silinmez.**
+  - Neden: `open_project` önce açık soruyu, faz bütçesini ve bekleyen onayları sıfırlıyor, "Bir faz çalışıyor" reddini sonra veriyordu. Ekran Faz 1'de kalıyor, arkadaki soru kayboluyordu.
+  - Şimdi koşan iş her sıfırlamadan önce denetlenir. Aynı proje ise hata yok: şimdiki faz, iş, kuyruk ve açık soru (onay belgesiyle) ekrana yeniden gönderilir. Başka proje ise ret aynıdır, hiçbir şey silinmez.
+  - "haritasız devam" yazısı kalktı. O ileti proje haritasını değil, başka projelerin hazır senaryolarını anlatıyordu; artık bunu söylüyor.
+  - Kural 14: faz koşmuyorken açılış aynı. Kural 15: yeni modül yok.
+  - Doğrulama: `open-project-while-running.test.ts`. Gerçek işte daha koşulmadı.
 - **fix(Faz 9): commit'lenmemiş dosyanın değişikliği yerel denetçiye "silinmiş" diye gitmez.**
   - Neden: `git diff <taban>` yalnız git'in indeksindeki dosyaları klasörden okur. MyGort'ün yazdığı ve commit'lenmeyen dosya indekste yoktur, klasörde dursa bile farkta silinmiş çıkar.
   - Şimdi fark, istek tabanı ile şimdiki ağaç arasında alınır (`getDiffSinceRef`, `snapshotWorkTree`). Gerçekten silinen dosya yine silinmiş görünür.

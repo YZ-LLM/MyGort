@@ -40,7 +40,7 @@ const FROZEN = [
   [931, "orchestrator/src/index.ts", "handleAskqAnswer"],
   [512, "orchestrator/src/index.ts", "failPhase"],
   [373, "orchestrator/src/index.ts", "executeAgentDecision"],
-  [338, "orchestrator/src/index.ts", "handleOpenProjectInner"],
+  [331, "orchestrator/src/index.ts", "handleOpenProjectInner"],
   [269, "orchestrator/src/index.ts", "dispatchRiskFixes"],
   [260, "orchestrator/src/index.ts", "runRealAppGateAtPipelineEnd"],
   [794, "orchestrator/src/phase-5.ts", "Phase5Controller.runInner"],

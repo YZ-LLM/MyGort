@@ -261,6 +261,14 @@ export function getActiveAskq(): ActiveAskqSnapshot | null {
   return askqStack.length > 0 ? askqStack[askqStack.length - 1]! : null;
 }
 
+/** Sorunun ekrana giden tam olayı (onay belgesi dahil); yığın kaydıyla birlikte düşer. */
+const askqEvents = new WeakMap<ActiveAskqSnapshot, object>();
+
+/** Ekran yenilendi: açık soruları alttan üste yeniden gönderir. Yığın ve bekleme sayacı değişmez. */
+export function resendOpenAskqs(): void {
+  for (const a of askqStack) emit("askq", askqEvents.get(a) ?? a);
+}
+
 /** Yığındaki TÜM açık soruların kimlikleri (alttan üste). Yalnız okur. */
 export function getOpenAskqIds(): string[] {
   return askqStack.map((a) => a.id);
@@ -511,6 +519,7 @@ export function emitAskq(opts: {
     suggested_option: opts.suggested_option,
     protected: opts.protected,
   };
+  askqEvents.set(snapshot, opts);
   // Aynı id zaten varsa override (idempotent emit guard)
   const existingIdx = askqStack.findIndex((a) => a.id === opts.id);
   if (existingIdx >= 0) {

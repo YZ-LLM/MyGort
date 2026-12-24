@@ -1308,8 +1308,8 @@ export async function prepareFromCodeMap(state: State, config: MyGortConfig, pha
         phase,
         "code-map-search",
         existing === "unreadable"
-          ? "🗺️ Kod haritası: denetim kaydı okunamadı, projenin yeni olduğu doğrulanamadı — başka projelerin senaryoları yerleştirilmedi, haritasız devam."
-          : "🗺️ Kod haritası: var olan projede başka projelerin senaryoları yerleştirilmez — haritasız devam.",
+          ? "🗺️ Başka projelerin hazır senaryoları: denetim kaydı okunamadı, projenin yeni olduğu doğrulanamadı — yerleştirilmedi — kod hazır senaryo olmadan yazılıyor."
+          : "🗺️ Başka projelerin hazır senaryoları: var olan projeye yerleştirilmez — kod hazır senaryo olmadan yazılıyor.",
       );
       return none;
     }
@@ -1321,7 +1321,7 @@ export async function prepareFromCodeMap(state: State, config: MyGortConfig, pha
     // Faz 4'ün yazdığı `.mygort/spec.md` "kod var" sayılıyordu → her yeni projede Faz 5'te arama yapılmıyordu.
     const allStacks = stack === "unknown";
     if (allStacks && (await hasProjectSource(state.project_root))) {
-      await visible(state, phase, "code-map-search", "🗺️ Kod haritası: projenin stack'i bilinmiyor ve projede kod var — aranmadı, haritasız devam (bugünkü akış).");
+      await visible(state, phase, "code-map-search", "🗺️ Başka projelerin hazır senaryoları: projenin stack'i bilinmiyor ve projede kod var — aranmadı — kod hazır senaryo olmadan yazılıyor.");
       return none;
     }
     const lang = codeMapLanguageFilter(phase, allStacks, state.requested_language);
@@ -1340,7 +1340,7 @@ export async function prepareFromCodeMap(state: State, config: MyGortConfig, pha
         r.provenance.project_root_sha !== rootSha,
     );
     if (found.length === 0) {
-      await visible(state, phase, "code-map-search", `🗺️ Kod haritası (${where}): Faz ${phase} için başka projeden senaryo kaydı yok — haritasız devam (bugünkü akış).`);
+      await visible(state, phase, "code-map-search", `🗺️ Başka projelerin hazır senaryoları (${where}): Faz ${phase} için kayıt yok — kod hazır senaryo olmadan yazılıyor.`);
       return none;
     }
     // Prompt 106 (koşu 71, 79): kapısı geçmemiş senaryo YERLEŞTİRİLMEZ (kayıt kalır; kayıt, tazeleme ve sıralama değişmez).
@@ -1349,7 +1349,7 @@ export async function prepareFromCodeMap(state: State, config: MyGortConfig, pha
     const excluded = found.length - scenarios.length;
     const excludedNote = excluded > 0 ? ` (kapısı geçmemiş ${excluded} senaryo yerleştirme dışı)` : "";
     if (scenarios.length === 0) {
-      await visible(state, phase, "code-map-search", `🗺️ Kod haritası (${where}): 0 senaryo kaydı arandı${excludedNote}, isabet yok — haritasız devam (bugünkü akış).`);
+      await visible(state, phase, "code-map-search", `🗺️ Başka projelerin hazır senaryoları (${where}): 0 senaryo kaydı arandı${excludedNote}, uyan bulunmadı — kod hazır senaryo olmadan yazılıyor.`);
       return none;
     }
     const candidates = keywordPreFilter(intent, scenarioChunks(scenarios, allStacks), 20);
@@ -1365,11 +1365,11 @@ export async function prepareFromCodeMap(state: State, config: MyGortConfig, pha
       const top = rankHits(hits)[0];
       if (top) best = { id: top.record.id, score: top.score, uses: top.uses };
     } catch (e) {
-      await visible(state, phase, "code-map-search", `🗺️ Kod haritası: arama puanlanamadı (${String(e).slice(0, 100)}) — haritasız devam.`);
+      await visible(state, phase, "code-map-search", `🗺️ Başka projelerin hazır senaryoları: arama puanlanamadı (${String(e).slice(0, 100)}) — kod hazır senaryo olmadan yazılıyor.`);
       return none;
     }
     if (!best) {
-      await visible(state, phase, "code-map-search", `🗺️ Kod haritası (${where}): ${scenarios.length} senaryo kaydı arandı${excludedNote}, isabet yok — haritasız devam (bugünkü akış).`);
+      await visible(state, phase, "code-map-search", `🗺️ Başka projelerin hazır senaryoları (${where}): ${scenarios.length} senaryo kaydı arandı${excludedNote}, uyan bulunmadı — kod hazır senaryo olmadan yazılıyor.`);
       return none;
     }
     const scenario = byId.get(best.id) as ScenarioRecord;
@@ -1382,7 +1382,7 @@ export async function prepareFromCodeMap(state: State, config: MyGortConfig, pha
     }
     const values = await chooseBindingValues(config, intent, scenario.bindings).catch(() => null);
     if (values === null) {
-      await visible(state, phase, "code-map-search", `🗺️ Kod haritası: '${scenario.name}' bulundu ama bağlama değerleri seçilemedi — haritasız devam.`);
+      await visible(state, phase, "code-map-search", `🗺️ Başka projelerin hazır senaryoları: '${scenario.name}' bulundu ama bağlama değerleri seçilemedi — kod hazır senaryo olmadan yazılıyor.`);
       return none;
     }
     // Prompt 61: sözcüğe yapışık ya da harfsiz değerli bağlama kaynak değerini korur (yoksa dosya sessizce bozulurdu).
@@ -1429,7 +1429,7 @@ export async function prepareFromCodeMap(state: State, config: MyGortConfig, pha
     return { promptAddition, placed: res.placed, scenarioId: scenario.id };
   } catch (e) {
     log.error("code-map", "harita araması başarısız (non-fatal)", { error: String(e) });
-    await visible(state, phase, "code-map-error", `⚠️ Kod haritası araması hata verdi (${String(e).slice(0, 120)}) — haritasız devam.`);
+    await visible(state, phase, "code-map-error", `⚠️ Kod haritası araması hata verdi (${String(e).slice(0, 120)}) — kod hazır senaryo olmadan yazılıyor.`);
     return none;
   }
 }

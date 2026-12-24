@@ -1,5 +1,20 @@
-import { describe, expect, it } from "vitest";
-import { parseDiscoveredModels, verifyModelCallable } from "../src/model-discovery.js";
+import { describe, expect, it, vi } from "vitest";
+
+const calls = vi.hoisted(() => ({ cli: 0 }));
+vi.mock("node:os", async (orig) => {
+  const os = await orig<typeof import("node:os")>();
+  return { ...os, homedir: () => "/yok/mygort-kesif" }; // gerçek günlük kayıt okunmasın
+});
+// Gerçek `claude` programı testte başlamasın.
+vi.mock("../src/cli-run.js", async (orig) => ({
+  ...(await orig<typeof import("../src/cli-run.js")>()),
+  runClaudeCli: async () => {
+    calls.cli++;
+    return { ok: false, text: "", error: "test" };
+  },
+}));
+
+import { discoverModelsViaWeb, parseDiscoveredModels, verifyModelCallable } from "../src/model-discovery.js";
 import type { MyGortConfig } from "../src/config.js";
 
 describe("parseDiscoveredModels (web keşif doğrulama — hatasız liste)", () => {
@@ -41,5 +56,17 @@ describe("verifyModelCallable (kabul-öncesi var-olma doğrulaması — biçim g
     expect(await verifyModelCallable(cfg, "", "/tmp")).toBe(false);
     expect(await verifyModelCallable(cfg, "claude", "/tmp")).toBe(false); // suffix yok
     expect(await verifyModelCallable(cfg, "not a model", "/tmp")).toBe(false);
+  });
+});
+
+describe("discoverModelsViaWeb (yerel model)", () => {
+  const cfg = (orchestrator: string) =>
+    ({ selected_models: { main: orchestrator, orchestrator }, agent_backends: { main: "cli" }, api_keys: {} }) as unknown as MyGortConfig;
+
+  it("yerel modelle hiç istek gitmez; bulut modelle bugünkü yol sürer", async () => {
+    expect(await discoverModelsViaWeb(cfg("llama:swift-qwen4-35b-a3b"), "/tmp")).toEqual([]);
+    expect(calls.cli).toBe(0);
+    expect(await discoverModelsViaWeb(cfg("claude-opus-4-8"), "/tmp")).toEqual([]);
+    expect(calls.cli).toBe(1);
   });
 });

@@ -1,6 +1,6 @@
 // code-map — kod haritası (ilk sürüm, sade: yalnız DOSYA ve SENARYO kaydı). Kayıt doğrulaması (bağlamalar kaynak
 // değerleriyle birebir geri çıkıyor), faz kapısı koşulu, başka boş projede arama + yerleştirme (üzerine yazmaz, proje
-// dışına ve gizli yola yazmaz), harita boşken / isabet yokken bugünkü akış, stack süzgeci.
+// dışına ve gizli yola yazmaz), harita boşken / uyan bulunmadıken bugünkü akış, stack süzgeci.
 //
 // Gerçek `claude` çağrılmaz: ilgililik puanlaması ve bağlama değeri çağrısı taklit edilir. `MYGORT_HOME` geçici klasöre
 // yönlendirilir (gerçek ~/.mygort'e dokunulmaz).
@@ -436,7 +436,7 @@ describe("kod yazmadan önce — başka projede arama ve yerleştirme", () => {
     expect(runCliMock).not.toHaveBeenCalled();
   });
 
-  it("isabet yokken akış bugünküyle aynı: dosya yok, ek talimat yok, bağlama çağrısı yok", async () => {
+  it("uyan bulunmadıken akış bugünküyle aynı: dosya yok, ek talimat yok, bağlama çağrısı yok", async () => {
     await seedMapFromProjectA();
     scoreCliMock.mockImplementation(miss);
     const res = await prepareFromCodeMap(state(), config, 5, "A weather dashboard");
@@ -901,12 +901,12 @@ describe("istenen dil — boş projede Faz 8 harita süzgeci (prompt 98)", () =>
     expect(chatMock.mock.calls.some((c) => String(c[1]).includes("(stack bilinmiyor, proje boş, istenen dil: python: "))).toBe(true);
   });
 
-  it("istenen dilde senaryo yoksa bugünkü 'kayıt yok — haritasız devam' yolu", async () => {
+  it("istenen dilde senaryo yoksa 'kayıt yok' yolu", async () => {
     await seedBoth(8);
     scoreCliMock.mockImplementation(miss);
     await prepareFromCodeMap(withLang("go"), config, 8, "note api");
     expect(scoreCliMock).not.toHaveBeenCalled();
-    expect(chatMock.mock.calls.some((c) => String(c[1]).includes("senaryo kaydı yok — haritasız devam"))).toBe(true);
+    expect(chatMock.mock.calls.some((c) => String(c[1]).includes("kayıt yok — kod hazır senaryo olmadan yazılıyor"))).toBe(true);
   });
 
   it("unspecified ya da alan yok → bütün stack'ler (bugünkü davranış)", async () => {
@@ -1008,7 +1008,7 @@ describe("yerleştirme yalnız kapısı geçmiş senaryolardan (prompt 106)", ()
     const texts = (scoreCliMock.mock.calls[0]![2] as Array<{ text: string }>).map((c) => c.text);
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain("Passed store");
-    expect(chatMock.mock.calls.some((c) => String(c[1]).includes("1 senaryo kaydı arandı (kapısı geçmemiş 1 senaryo yerleştirme dışı), isabet yok"))).toBe(true);
+    expect(chatMock.mock.calls.some((c) => String(c[1]).includes("1 senaryo kaydı arandı (kapısı geçmemiş 1 senaryo yerleştirme dışı), uyan bulunmadı"))).toBe(true);
   });
 
   it("hepsi geçmemişse puanlama ve yerleştirme yok, ileti nedenli", async () => {
@@ -1018,14 +1018,14 @@ describe("yerleştirme yalnız kapısı geçmiş senaryolardan (prompt 106)", ()
     expect(scoreCliMock).not.toHaveBeenCalled();
     expect(out.placed).toEqual([]);
     expect(out.promptAddition).toBe("");
-    expect(chatMock.mock.calls.some((c) => String(c[1]).includes("0 senaryo kaydı arandı (kapısı geçmemiş 1 senaryo yerleştirme dışı), isabet yok"))).toBe(true);
+    expect(chatMock.mock.calls.some((c) => String(c[1]).includes("0 senaryo kaydı arandı (kapısı geçmemiş 1 senaryo yerleştirme dışı), uyan bulunmadı"))).toBe(true);
   });
 });
 
 // Prompt 123 (deneme 97): var olan projeye (MyGort dışından açılmış ya da bir akışı tamamlanmış) başka projelerin senaryoları
 // yerleştirilmez; 4 yinelemenin 4'ünde ilgisiz senaryolar yerleşmiş, bir kısmı projede kalmıştı. Kayıt tarafı değişmez.
 describe("var olan projede yerleştirme yok (prompt 123)", () => {
-  const EXISTING_MSG = "🗺️ Kod haritası: var olan projede başka projelerin senaryoları yerleştirilmez — haritasız devam.";
+  const EXISTING_MSG = "🗺️ Başka projelerin hazır senaryoları: var olan projeye yerleştirilmez — kod hazır senaryo olmadan yazılıyor.";
   async function completedFlow(root: string): Promise<void> {
     await mkdir(join(root, ".mygort"), { recursive: true });
     await writeFile(
@@ -1078,7 +1078,7 @@ describe("var olan projede yerleştirme yok (prompt 123)", () => {
   it("stack bilinmeyen, kodu olan YENİ projede bugünkü ileti aynen", async () => {
     await seedFiles(proj);
     await prepareFromCodeMap(state(proj, "unknown"), config, 5, "task list");
-    expect(chatSaid("🗺️ Kod haritası: projenin stack'i bilinmiyor ve projede kod var — aranmadı, haritasız devam (bugünkü akış).")).toBe(true);
+    expect(chatSaid("🗺️ Başka projelerin hazır senaryoları: projenin stack'i bilinmiyor ve projede kod var — aranmadı — kod hazır senaryo olmadan yazılıyor.")).toBe(true);
     expect(chatSaid(EXISTING_MSG)).toBe(false);
   });
 });

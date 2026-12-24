@@ -217,6 +217,7 @@ import {
   clearActiveAskq,
   emit,
   emitAskq,
+  resendOpenAskqs,
   emitAskqResolved,
   emitChatMessage,
   emitDirectiveReply,
@@ -837,6 +838,15 @@ async function currentTaskIntentText(root: string): Promise<string | undefined> 
 export function __setCurrentTaskForTest(taskId: string | null, taskRoot: string | null): void {
   runtime.currentTaskId = taskId;
   runtime.currentTaskRoot = taskRoot;
+}
+/** TEST-ONLY seam: bir faz koşarken gelen open_project (ekran yenilemesi ya da başka proje). */
+export async function __openWhileRunningForTest(path: string): Promise<void> {
+  runtime.controller = {} as typeof runtime.controller;
+  try {
+    await handleOpenProject(path);
+  } finally {
+    runtime.controller = null;
+  }
 }
 export async function __reconcileForTest(): Promise<void> {
   await reconcileAndDrainTasks();
@@ -3689,7 +3699,32 @@ async function readInstructionsAhead(config: MyGortConfig, state: State): Promis
   }
 }
 
+const sameFolder = (a: string, b: string): boolean => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+
+/** İş koşarken ekran yenilendi: hiçbir şey sıfırlanmaz, ekrana şimdiki durum yeniden gönderilir. */
+async function resendRunningProject(state: State): Promise<void> {
+  if (runtime.config) emit("config_status", { ready: true });
+  const tasks = await readTasks(state.project_root).catch(() => []);
+  const active = tasks.find((t) => t.id === runtime.currentTaskId) ?? tasks.find((t) => t.status === "running");
+  emitIterationIntent(active?.text ?? null);
+  emit("task_queue_loaded", { items: tasks });
+  syncNeededPhases();
+  // Sıra: ekran phase_changed'de açık soruyu siler, soru ondan sonra gider.
+  emitPhaseChanged(state.current_phase, state.current_phase, "running");
+  resendOpenAskqs();
+}
+
 async function handleOpenProject(path: string, integrate = false): Promise<void> {
+  // Bu iki denetim her sıfırlamadan ÖNCE: koşan işin sorusu, faz bütçesi ve bekleyen onayları silinmesin.
+  const open = runtime.state;
+  if (open && sameFolder(open.project_root, path) && (runtime.controller || _draining)) {
+    await resendRunningProject(open);
+    return;
+  }
+  if (runtime.controller) {
+    emitError("Bir faz çalışıyor — önce mevcut projeyi kapatın", { phase: open?.current_phase });
+    return;
+  }
   // Prompt 70: kuyruk sürücüsü bir adım koşarken (iş başlatma, kapı listesi derleme, paralel küme) proje değiştirilmez —
   // o akış süreç genelindeki durumu (`runtime.state`, iş kimliği) okuyup yazmaya devam eder ve YENİ projenin niyetini
   // silerdi (CI'daki kararsız e2e'nin kökü). Faz çalışırken açmayı reddeden kuralın eşi; entegrasyon sorusundan ve
@@ -3802,14 +3837,6 @@ async function handleOpenProjectInner(path: string, integrate = false): Promise<
   resetModelChoiceCache();
   // FIX D (mahkeme): tech-debt son-bulgu deposunu da temizle (proje-değişiminde eski bulgular accept'e sızmasın).
   resetLastTechDebtFindings(path);
-  // Aktif controller varsa yeni proje açma — state ortasında değişim yasak.
-  if (runtime.controller) {
-    emitError("Bir faz çalışıyor — önce mevcut projeyi kapatın", {
-      phase: runtime.state?.current_phase,
-    });
-    _openStatusHandledInline = true; // emitError durum+action'ı söyledi → jenerik özet basma
-    return;
-  }
   const prevRoot = runtime.state?.project_root;
   try {
     if (!runtime.config) {

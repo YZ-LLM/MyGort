@@ -789,6 +789,14 @@ async function runTurnOnce(
  * fallback zinciri artık claude-CLI → claude-API'de biter. Hesap/erişim hatası — kredi/limit/
  * auth — YUKARI fırlatılır; caller görünür hata verir + dürüst durur. Sessiz yutma yok.)
  */
+/**
+ * Yerel model haritayı aracın açıklamasından kendiliğinden sormuyor (openTODO 2026-12-24, Faz 5: 21 Read, 0 CodeMap). Kural sabit
+ * talimata değil bu işin parçalarına girer: talimatın sonuna bir satır eklemek bile bütün talimatı yeniden okutur (`JOB_OPEN`).
+ */
+export const MAP_FIRST_RULE =
+  "Project map: before you open project files to find or understand existing code, call CodeMap with a symbol name or a few English words, then Read only the lines it returns. " +
+  "If CodeMap finds nothing or fails, use Grep or Read directly. Files whose path you already know and must edit can be read directly.";
+
 /** SAF: sistem talimatının işe göre değişen parçaları yerel modelde ilk kullanıcı mesajının başına geçer, bulutta yalnız işaretler silinir. */
 export function placeJobParts(opts: RunTurnOptions, local: boolean): RunTurnOptions {
   const job: string[] = [];
@@ -799,6 +807,7 @@ export function placeJobParts(opts: RunTurnOptions, local: boolean): RunTurnOpti
     return parts.fixed;
   };
   const system = typeof opts.system === "string" ? clean(opts.system) : opts.system.map((b) => ({ ...b, text: clean(b.text) }));
+  if (local && opts.tools?.some((t) => t.name === "CodeMap")) job.push(MAP_FIRST_RULE);
   if (job.length === 0) return { ...opts, system };
   const [first, ...rest] = opts.messages;
   if (first?.role !== "user") throw new Error("yerel model: konuşma kullanıcı mesajıyla başlamıyor, işin ayrıntıları yerleştirilemedi");

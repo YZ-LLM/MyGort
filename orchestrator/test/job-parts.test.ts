@@ -2,7 +2,7 @@
 // parçalar ilk kullanıcı mesajına geçer, bulutta metin eskisi gibi kalır.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { placeJobParts, type RunTurnOptions } from "../src/claude-api.js";
+import { MAP_FIRST_RULE, placeJobParts, type RunTurnOptions } from "../src/claude-api.js";
 import { jobPart, splitJobParts, stripJobMarks, withJobParts } from "../src/local-models.js";
 import { substitute } from "../src/template-engine.js";
 
@@ -30,6 +30,14 @@ describe("işe göre değişen parçalar", () => {
     const blocks = placeJobParts(turn([{ type: "text", text: sys }], [{ role: "user", content: [{ type: "text", text: "m" }] }]), true);
     expect(blocks.system).toEqual([{ type: "text", text: "KS" }]);
     expect((blocks.messages[0]!.content as Array<{ text: string }>).map((c) => c.text)).toEqual([withJobParts("iş", ""), "m"]);
+  });
+  it("harita aracı sunulan yerel çağrıda önce haritaya sorma kuralı iş kısmına girer, sabit talimat değişmez", () => {
+    const withMap = { ...turn("SABİT", [{ role: "user", content: "m" }]), tools: [{ name: "Read" }, { name: "CodeMap" }] } as unknown as RunTurnOptions;
+    const local = placeJobParts(withMap, true);
+    expect(local.system).toBe("SABİT");
+    expect(local.messages[0]!.content).toBe(withJobParts(MAP_FIRST_RULE, "m"));
+    expect(placeJobParts(withMap, false).messages[0]!.content).toBe("m");
+    expect(placeJobParts({ ...withMap, tools: [{ name: "Read" }] } as unknown as RunTurnOptions, true).messages[0]!.content).toBe("m");
   });
   it.each(["phase-05-ui.md", "phase-08-tdd.md"])("%s: iki projenin sabit talimatı aynı, yollar iş kısmında", (file) => {
     const tmpl = readFileSync(new URL(`../../assets/templates/${file}`, import.meta.url), "utf-8");

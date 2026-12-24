@@ -154,13 +154,18 @@ export class LocalSlotManager {
    * çalışır: llama-server yüklemesi (≤180 sn) SDK süresinden sayılmaz.
    */
   async prepareRuntimeFor(modelId: string): Promise<void> {
-    if (this.reading && this.reading.modelId !== modelId) this.reading.ctrl.abort(); // başka model isteniyor: önceden okuma yol verir
+    this.yieldReading(modelId);
     if (isLocalModel(modelId)) {
       const refusal = refusalForUrl(localBaseUrl(modelId));
       if (refusal) throw new Error(`${modelId} çalıştırılmadı: ${refusal}`);
     }
     if (!isOllamaModel(modelId) && !isLlamaModel(modelId)) return;
     await timeModelLoad(() => this.noteOpen(modelId, () => this.prepareRuntime(modelId)));
+  }
+
+  /** Başka model isteniyorsa süren önceden okuma yol verir. */
+  private yieldReading(modelId: string): void {
+    if (this.reading && this.reading.modelId !== modelId) this.reading.ctrl.abort();
   }
 
   /** Süren önceden okuma (`readAhead`). */
@@ -282,9 +287,15 @@ export class LocalSlotManager {
 
   async withModel<T>(modelId: string, rawCfg: Partial<LocalModelsConfig> | null | undefined, fn: () => Promise<T>): Promise<T> {
     const cfg = resolveLocalModelsConfig(rawCfg ?? activeLocalModelsConfig);
-    await this.prepareRuntimeFor(modelId);
-    if (this.inSlotDepth > 0 && this.activeModelId === modelId) return fn();
+    if (this.inSlotDepth > 0 && this.activeModelId === modelId) {
+      await this.prepareRuntimeFor(modelId);
+      return fn();
+    }
+    this.yieldReading(modelId); // önceden okuma sırayı tutuyor olabilir: beklemeden önce bırakır
     return this.enqueue(async () => {
+      // Model sıra gelince açılır. Önceden açılsaydı aynı anda gelen iki iş birbirinin modelini kapatırdı (canlı 2026-12-24:
+      // yapı planı ile arka plan denetimi 43 saniyede modeli iki kez boşuna değiştirdi).
+      await this.prepareRuntimeFor(modelId);
       await this.noteOpen(modelId, () => this.ensureLoadedLocked(modelId, cfg));
       this.inSlotDepth += 1;
       try {

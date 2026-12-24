@@ -1,5 +1,14 @@
 ## 2026-12-24
 
+- **perf(yerel model): Swift'te taslaklı yazma kaldırıldı; uzun istemde yazmayı yavaşlatıyordu.**
+  - linux-ev ölçümü (openTODO'nun Faz 5'inden iki gerçek istem, 39 ve 45 bin token, sıcaklık 0, 450 token, birer koşu): dosya yazarken taslaklı 3,58, taslaksız 5,43 token/sn; dosya değiştirirken 3,43 ve 5,32. Yalnız uzun eşleşmede (32 parça) taslak: 4,88 ve 4,43.
+  - Taslağın çoğu tutmadı (504'ün 61'i, 581'in 149'u). Önceki ölçüm (11,4 → 19) kısa istemdeydi; uzun istemde geçerli değil.
+  - Aynı istemin cevabı ayarlar arasında harfi harfine aynı çıkmadı. Taslaksız yazma modelin kendi hâlidir, kalite kaybı yok.
+  - Kural 14: öteki modeller zaten taslaksızdı. Kural 15: kod silindi (`usesDraft`), yeni modül yok. Doğrulama: `local-runtime-handoff.test.ts`.
+- **fix(yerel model): aynı anda gelen iki iş birbirinin modelini kapatmaz.**
+  - Neden: model, iş sıraya girmeden açılıyordu. openTODO'da şartname denetimi ile yapı planı aynı anda başladı; 43 saniyede model iki kez boşuna değişti.
+  - Şimdi model, işin sırası gelince açılır (`withModel`). Dosya okuyan işler modeli iş bitene kadar elde tutar; sıra bekleme süre sınırından yenmez.
+  - Kural 14: önceden okuma başka model istenince yine hemen yol verir. Kural 15: yeni modül yok. Doğrulama: `ollama-slot.test.ts`, `read-ahead.test.ts`.
 - **fix(yerel model): dosyaları okuması gereken işler artık dosyaları gerçekten okur.**
   - Neden: `runClaudeCli` yerel modeli araçsız tek cevaba çeviriyordu. Yapı planı, Faz 0'ın kök neden araştırması, hata analizi, müfettiş, şartname tazeleme ve belge işi "dosyaları oku" yönergesiyle dosya görmeden cevap veriyordu. openTODO'da yapı planı 4 dakika çalıştı, plan çıkmadı.
   - Şimdi bu işler var olan salt okunur döngüden geçer (`runLocalToolLoop`): Read, Grep, Glob, CodeMap. Bash verilmez ve modele bu söylenir; hatayı komut koşarak yeniden üretme yerel modelde bugün de yoktu.

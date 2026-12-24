@@ -18,6 +18,7 @@ import { runTurn, type ApiMessage } from "./claude-api.js";
 import { executeTool, toolGranted, TOOLS_CODEGEN, type ToolContext } from "./tool-handlers.js";
 import type { CliRunOpts, CliRunResult } from "./cli-run.js";
 import { loadConfig, type MyGortConfig } from "./config.js";
+import { localModels } from "./local-models.js";
 import { log } from "./logger.js";
 import { waitIfPaused } from "./pause.js";
 
@@ -215,7 +216,9 @@ export async function runLocalToolLoop(opts: CliRunOpts, toolNames: readonly str
   const noBash = opts.allowedTools?.includes("Bash")
     ? "\n\nThere is no Bash tool in this job. Where the instructions ask you to run a command, read the files instead, and do not claim that you ran anything."
     : "";
-  const res = await runReadOnlySdkLoop(await loadConfig(), "", {
+  const config = await loadConfig();
+  // Model iş boyunca elde tutulur: sıra bekleme ve açılış süre sınırından yenmez, turların arasına başka model girmez.
+  const res = await localModels.withModel(opts.modelId, config.local_models, () => runReadOnlySdkLoop(config, "", {
     systemPrompt: opts.systemPrompt,
     userMessage: opts.userMessage + noBash,
     projectRoot: opts.cwd,
@@ -237,6 +240,6 @@ export async function runLocalToolLoop(opts: CliRunOpts, toolNames: readonly str
       toolUses.push(tu);
       opts.observer?.(tu);
     },
-  });
+  })).catch((e: unknown) => ({ ok: false, text: "", error: e instanceof Error ? e.message : String(e) }));
   return { ...res, toolUses, turns };
 }

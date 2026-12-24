@@ -216,3 +216,19 @@ describe("model koruyucusu Ollama modelini ana modele düşürmez", () => {
     expect(resolveKnownModel("claude-yok-1", "claude-opus-4-8", "plan modeli").note).toMatch(/kataloğunda yok/);
   });
 });
+
+describe("aynı anda gelen iki iş", () => {
+  it("model sıra gelince açılır: her iş modeli bir kez açar, ötekininki yarıda kapanmaz", async () => {
+    const log: string[] = [];
+    const ollama = { loaded: async () => ({ ok: true, models: [] }), load: async () => null, unload: async () => null } as unknown as OllamaSlotOps;
+    const m = new LocalSlotManager({ ollama, prepareRuntime: async (id) => void log.push("aç " + id) });
+    const job = (id: string) =>
+      m.withModel(id, null, async () => {
+        log.push("başla " + id);
+        await new Promise((r) => setTimeout(r, 5));
+        log.push("bitti " + id);
+      });
+    await Promise.all([job("llama:a"), job("llama:b")]);
+    expect(log).toEqual(["aç llama:a", "başla llama:a", "bitti llama:a", "aç llama:b", "başla llama:b", "bitti llama:b"]);
+  });
+});

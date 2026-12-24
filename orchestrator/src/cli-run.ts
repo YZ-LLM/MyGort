@@ -238,6 +238,13 @@ export function buildCliRunArgs(opts: CliRunOpts, overlay: OverlayInjection | nu
 /** Tamamlanma nedeni (iz kaydı; prompt 51). */
 export type CliCompletion = "result" | "close" | "idle" | "wall" | "spawn-error";
 
+/** Yerel model: okuma aracı isteyen iş araçlı döngüden, ötekiler tek cevaptan geçer. Geç yüklenir: sdk-read-loop → claude-api döngüsel olurdu. */
+async function runLocal(opts: CliRunOpts): Promise<CliRunResult> {
+  const { localReadToolsOf, runLocalToolLoop } = await import("./sdk-read-loop.js");
+  const tools = localReadToolsOf(opts);
+  return tools.length > 0 ? runLocalToolLoop(opts, tools) : runLocalSingleShot(opts);
+}
+
 /**
  * `claude` CLI'ı tek-atışta çalıştırır, tüm assistant metnini + tool_use'ları toplar.
  * Hata/timeout durumunda `{ ok:false, error }` döner — caller SDK'ya düşebilir.
@@ -245,12 +252,7 @@ export type CliCompletion = "result" | "close" | "idle" | "wall" | "spawn-error"
 export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
   await waitIfPaused(); // Duraklat denetimi: yeni LLM çağrısı SINIRI (in-flight beklemez).
   // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
-  if (isLocalModel((opts = { ...opts, modelId: cloudIfLocalPassive(opts.modelId) }).modelId)) {
-    // Döngüsel içe aktarma olmasın diye geç yüklenir (sdk-read-loop → claude-api).
-    const { localReadToolsOf, runLocalToolLoop } = await import("./sdk-read-loop.js");
-    const tools = localReadToolsOf(opts);
-    return tools.length > 0 ? runLocalToolLoop(opts, tools) : runLocalSingleShot(opts);
-  }
+  if (isLocalModel((opts = { ...opts, modelId: cloudIfLocalPassive(opts.modelId) }).modelId)) return runLocal(opts);
   // v15.11 GÜVENLİK: spawn-öncesi sandbox kapısı (enforce + sandbox yok → çalıştırma).
   if (!guardSandboxOrWarn()) {
     return Promise.resolve({

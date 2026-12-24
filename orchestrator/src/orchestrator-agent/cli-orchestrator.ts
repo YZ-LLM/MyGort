@@ -25,7 +25,7 @@ import { effortBaseForModel, requireReceiverModelId, tierUltracodeForModel, type
 import { modelForTier, selectEffortForTask } from "../model-catalog.js";
 import { emitAgentEvent, emitChatMessage } from "../ipc.js";
 import { isLocalModelCrash } from "../local-runtime-manager.js";
-import { jobPart, splitJobParts, type FixedRequest } from "../local-models.js";
+import { isLocalModel, jobPart, splitJobParts, type FixedRequest } from "../local-models.js";
 import { log } from "../logger.js";
 import type { State } from "../types.js";
 import { buildOrchestratorSystemPrompt, ORCHESTRATOR_TAIL } from "./agent.js";
@@ -273,7 +273,8 @@ export class CliOrchestratorBackend {
       userMessage: userText,
       modelId,
       cwd: this.state.project_root,
-      allowedTools: ORCH_ALLOWED_TOOLS,
+      // Yerel modelde karar tek cevaptır: bağlam istemdedir, önceden okunan talimat (`orchestratorFixedRequest`) araçsızdır.
+      allowedTools: isLocalModel(modelId) ? [] : ORCH_ALLOWED_TOOLS,
       disallowedTools: ORCH_DISALLOWED_TOOLS,
       // Oto-efor (YZLLM): orkestrasyon her turda koşan EN SIK çağrı — high tavanı (Anthropic'in
       // önerilen varsayılanı, kalite tabanı); max/xhigh kısa yönlendirme kararında gereksiz bekletir.

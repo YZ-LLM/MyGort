@@ -703,6 +703,7 @@ export async function runStructurePlanStep(
         onText: (t) => emitClaudeStream({ sub: "text", text: t }),
         observer: (tu) => emitClaudeStream({ sub: "tool_use", tool_name: tu.name, tool_input: tu.input }),
         timeoutMs: 300_000,
+        localLimits: { turns: 6, wallClockMs: 480_000 },
       });
       if (res.usage) emitClaudeStream({ sub: "token_usage", usage: res.usage });
       return res;

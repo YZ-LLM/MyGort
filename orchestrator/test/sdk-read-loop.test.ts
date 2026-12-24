@@ -25,6 +25,9 @@ vi.mock("../src/tool-handlers.js", async (orig) => ({
   ],
 }));
 
+const singleShot = vi.fn(async () => ({ ok: true, text: "tek", toolUses: [], turns: 1 }));
+vi.mock("../src/local-models.js", async (orig) => ({ ...(await orig<typeof import("../src/local-models.js")>()), runLocalSingleShot: () => singleShot() }));
+const { runClaudeCli } = await import("../src/cli-run.js");
 const { runReadOnlySdkLoop, selectTools, extractSdkText } = await import("../src/sdk-read-loop.js");
 
 const cfg = {} as never;
@@ -65,6 +68,67 @@ describe("extractSdkText", () => {
         { type: "text", text: "b" },
       ] as never),
     ).toBe("ab");
+  });
+});
+
+const says = (text: string, stop_reason = "end_turn") => ({ assistantContent: [{ type: "text", text }], toolUses: [], stop_reason });
+const calls = (name: string, input: Record<string, unknown>) => ({
+  assistantContent: [{ type: "tool_use", id: "t", name, input }],
+  toolUses: [{ id: "t", name, input }],
+  stop_reason: "tool_use",
+});
+const sent = () => JSON.stringify(runTurnMock.mock.calls.map((c) => c[2].messages));
+
+describe("runReadOnlySdkLoop: sınırlar", () => {
+  it("verilmeyen araç ve kalıpsız yazma aracı çalıştırılmaz", async () => {
+    runTurnMock.mockResolvedValueOnce(calls("Bash", { command: "rm x" })).mockResolvedValueOnce(calls("Write", { file_path: "a" })).mockResolvedValueOnce(says("bitti"));
+    const r = await runReadOnlySdkLoop(cfg, "", { ...base, toolNames: ["Read", "Write"] });
+    expect(r.ok).toBe(true);
+    expect(executeToolMock).not.toHaveBeenCalled();
+    expect(sent()).toContain("'Bash' is not available");
+  });
+
+  it("yazma kalıbı verilince araç o kalıpla sınırlı çalışır", async () => {
+    executeToolMock.mockResolvedValue({ content: "ok", is_error: false });
+    runTurnMock.mockResolvedValueOnce(calls("Write", { file_path: "a.css" })).mockResolvedValueOnce(says("bitti"));
+    await runReadOnlySdkLoop(cfg, "", { ...base, toolNames: ["Write"], writable: ["**.css"] });
+    expect(executeToolMock.mock.calls[0]![2]).toMatchObject({ extra_denied_patterns: ["**"], extra_allowed_patterns: ["**.css"] });
+  });
+
+  it("bitirme notu son turdan önce bir kez gider", async () => {
+    executeToolMock.mockResolvedValue({ content: "ok", is_error: false });
+    runTurnMock.mockImplementation(async () => (runTurnMock.mock.calls.length < 4 ? calls("Read", { file_path: "a" }) : says("cevap")));
+    const r = await runReadOnlySdkLoop(cfg, "", { ...base, toolNames: ["Read"], maxTurns: 4, closingNote: "ŞİMDİ BİTİR" });
+    expect(r).toEqual({ ok: true, text: "cevap" });
+    const last = JSON.stringify(runTurnMock.mock.calls[3]![2].messages);
+    expect(last.split("ŞİMDİ BİTİR")).toHaveLength(2);
+  });
+
+  it("token sınırında kesilen cevap istenirse hata sayılır", async () => {
+    runTurnMock.mockResolvedValue(says("yarım", "max_tokens"));
+    expect((await runReadOnlySdkLoop(cfg, "", { ...base, toolNames: ["Read"], failWhenCut: true })).ok).toBe(false);
+  });
+});
+
+describe("yerel model `runClaudeCli` yolunda", () => {
+  const job = { systemPrompt: "s", userMessage: "u", modelId: "llama:x", cwd: "/proj", disallowedTools: [] };
+
+  it("okuma aracı isteyen iş dosya okur; Bash verilmez ve modele söylenir", async () => {
+    executeToolMock.mockResolvedValue({ content: "içerik", is_error: false });
+    runTurnMock.mockResolvedValueOnce(calls("Read", { file_path: "a.ts" })).mockResolvedValueOnce(says("rapor"));
+    const seen: string[] = [];
+    const r = await runClaudeCli({ ...job, allowedTools: ["Read", "Grep", "Glob", "Bash"], observer: (t) => seen.push(t.name) });
+    expect(r).toMatchObject({ ok: true, text: "rapor", toolUses: [{ name: "Read" }] });
+    expect(seen).toEqual(["Read"]);
+    expect(runTurnMock.mock.calls[0]![2].tools.map((t: { name: string }) => t.name)).not.toContain("Bash");
+    expect(sent()).toContain("There is no Bash tool");
+  });
+
+  it("araç istemeyen iş tek cevap yolunda kalır", async () => {
+    await runClaudeCli({ ...job, allowedTools: [] });
+    await runClaudeCli(job);
+    expect(singleShot).toHaveBeenCalledTimes(2);
+    expect(runTurnMock).not.toHaveBeenCalled();
   });
 });
 

@@ -1,7 +1,7 @@
 // ensureLocalGitRepo — git olmayan projede yerel depo başlatma (OE denetimi 2026-07-29).
 // Gerçek git binary'siyle tmpdir'de: init + .gitignore güvencesi + baseline commit + idempotenlik.
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, writeFile, readFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile, mkdir, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -54,6 +54,43 @@ describe("ensureLocalGitRepo", () => {
     await writeFile(join(root, "a.txt"), "x\n");
     expect((await ensureLocalGitRepo(root)).status).toBe("initialized");
     expect((await ensureLocalGitRepo(root)).status).toBe("already");
+  });
+
+  it("üstteki depo ev klasörüyse projeye kendi deposu açılır, evdeki depoya dokunulmaz", async () => {
+    execFileSync("git", ["init"], { cwd: root });
+    const project = join(root, "projeler", "todo");
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, "a.txt"), "x\n");
+    expect((await ensureLocalGitRepo(project, root)).status).toBe("initialized");
+    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: project, encoding: "utf-8" }).trim();
+    expect(await realpath(top)).toBe(await realpath(project));
+    expect(execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf-8" })).toBe("");
+    expect((await ensureLocalGitRepo(project, root)).status).toBe("already");
+  });
+
+  it("gerçek üst depo (monorepo) projenin deposu sayılır", async () => {
+    execFileSync("git", ["init"], { cwd: root });
+    const project = join(root, "paket");
+    await mkdir(project);
+    expect((await ensureLocalGitRepo(project)).status).toBe("already");
+    await expect(stat(join(project, ".git"))).rejects.toThrow();
+  });
+
+  it("ev klasörünün kendisinde depo açılmaz", async () => {
+    const r = await ensureLocalGitRepo(root, root);
+    expect(r).toMatchObject({ status: "failed", reason: expect.stringContaining("ev klasörü") });
+    await expect(stat(join(root, ".git"))).rejects.toThrow();
+  });
+
+  it("yarıda kalan kurulum kendi `.git`ini siler; önceden var olan bozuk `.git`e dokunmaz", async () => {
+    await mkdir(join(root, ".gitignore")); // .gitignore klasör: yazılamaz
+    expect((await ensureLocalGitRepo(root)).status).toBe("failed");
+    await expect(stat(join(root, ".git"))).rejects.toThrow();
+
+    await mkdir(join(root, ".git"));
+    await writeFile(join(root, ".git", "benim.txt"), "x");
+    expect((await ensureLocalGitRepo(root)).status).toBe("failed");
+    expect(await readFile(join(root, ".git", "benim.txt"), "utf-8")).toBe("x");
   });
 
   it("boş dizinde de depo kurulur (nothing-to-commit kabul)", async () => {

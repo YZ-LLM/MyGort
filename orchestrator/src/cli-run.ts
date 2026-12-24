@@ -78,6 +78,8 @@ export interface CliRunOpts {
   /** WALL-CLOCK cap: tek çağrı toplam-süre tavanı (olaylarla SIFIRLANMAZ); runaway keser.
    *  Verilmezse WALL_CLOCK_MAX_MS. <=0 → kapalı. */
   wallClockMs?: number;
+  /** Yerel modelin araçlı döngüsünde bu işin tur ve toplam süre tavanı (sdk-read-loop.runLocalToolLoop). */
+  localLimits?: { turns: number; wallClockMs: number };
   /** Assistant metin parçaları geldikçe (UI stream köprüsü). */
   onText?: (text: string) => void;
   /** Her tool_use için (review-yoğun fazların aktivitesini yüzeye çıkarır). */
@@ -243,7 +245,12 @@ export type CliCompletion = "result" | "close" | "idle" | "wall" | "spawn-error"
 export async function runClaudeCli(opts: CliRunOpts): Promise<CliRunResult> {
   await waitIfPaused(); // Duraklat denetimi: yeni LLM çağrısı SINIRI (in-flight beklemez).
   // Ümit 2026-12-21: yerel modeller Pasifse yerel model yerine bulut varsayılanı (kayıtlı seçim değişmez).
-  if (isLocalModel((opts = { ...opts, modelId: cloudIfLocalPassive(opts.modelId) }).modelId)) return runLocalSingleShot(opts);
+  if (isLocalModel((opts = { ...opts, modelId: cloudIfLocalPassive(opts.modelId) }).modelId)) {
+    // Döngüsel içe aktarma olmasın diye geç yüklenir (sdk-read-loop → claude-api).
+    const { localReadToolsOf, runLocalToolLoop } = await import("./sdk-read-loop.js");
+    const tools = localReadToolsOf(opts);
+    return tools.length > 0 ? runLocalToolLoop(opts, tools) : runLocalSingleShot(opts);
+  }
   // v15.11 GÜVENLİK: spawn-öncesi sandbox kapısı (enforce + sandbox yok → çalıştırma).
   if (!guardSandboxOrWarn()) {
     return Promise.resolve({

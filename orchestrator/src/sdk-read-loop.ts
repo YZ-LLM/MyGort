@@ -8,14 +8,18 @@
 //     modeli uydurmaya iter — `isNoAccessDoc` guard'ı tam da bu yüzden var), o yüzden araç döngüsü şart.
 //
 // Kopyala-yapıştır yerine tek çekirdek: müfettiş bunu delege eder, davranışı birebir korunur.
-// SALT OKUNUR sözleşmesi: çağıran araç adlarını verir; yazma araçları (Write/Edit) BURADAN geçmez —
-// dosyaya yazmayı çağıranın kendi Node kodu yapar.
+// SALT OKUNUR sözleşmesi: çağıran araç adlarını verir; verilmeyen araç çalıştırılmaz. Yazma araçları (Write/Edit) yalnız
+// `writable` kalıplarıyla birlikte geçer (tek kullanan: görsel tasarım ajanı, yalnız stil dosyaları).
+//  3) YEREL MODEL (2026-12-24): `runClaudeCli` yerel modeli araçsız tek atışa çeviriyordu; yönergesi "dosyaları oku" diyen işler
+//     (yapı planı, Faz 0, hata analizi, müfettiş) dosya görmeden cevap veriyordu. Artık bu döngüden geçer (`runLocalToolLoop`).
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { runTurn, type ApiMessage } from "./claude-api.js";
 import { executeTool, toolGranted, TOOLS_CODEGEN, type ToolContext } from "./tool-handlers.js";
-import type { MyGortConfig } from "./config.js";
+import type { CliRunOpts, CliRunResult } from "./cli-run.js";
+import { loadConfig, type MyGortConfig } from "./config.js";
 import { log } from "./logger.js";
+import { waitIfPaused } from "./pause.js";
 
 /** assistant content'ten düz metni çıkar. SAF. */
 export function extractSdkText(content: Anthropic.MessageParam["content"]): string {
@@ -61,6 +65,12 @@ export interface SdkReadLoopOpts {
   /** Prompt 192: toplam süre sınırı (ms). Verilirse süre dolunca döngü kesilir (`ok:false`, `wallClockExceeded:true`) ve Bash
    *  komutlarının zaman aşımı kalan süreye kısılır. Verilmezse davranış aynı (sınır yok). */
   wallClockMs?: number;
+  /** Bitirme notu: son turdan önce ya da sürenin yarısı dolunca bir kez eklenir; model elindekiyle cevabını yazar. */
+  closingNote?: string;
+  /** true → token sınırında kesilen son cevap hata sayılır (yarım metin tam cevap sanılmasın). */
+  failWhenCut?: boolean;
+  /** Write/Edit verildiyse yazılabilecek dosyaların kalıpları; verilmezse yazma araçları reddedilir. */
+  writable?: readonly string[];
 }
 
 /** Döngü sonucu. `wallClockExceeded` yalnız toplam süre sınırında kesilince konur. */
@@ -72,6 +82,7 @@ export interface SdkReadLoopResult {
 }
 
 const DEADLINE = Symbol("deadline");
+const WRITE_TOOLS = ["Write", "Edit"];
 
 /** Söz sınırdan önce biterse sonucunu, bitmezse DEADLINE döner; sınır yoksa sözü olduğu gibi bekler. Sınırda yarıda kalan API
  *  isteği iptal edilmez (runTurn iptal sinyali almaz): kendi zaman aşımına dek sürer, yalnız sonucu atılır. */
@@ -107,15 +118,20 @@ export async function runReadOnlySdkLoop(
   const ctx: ToolContext = {
     project_root: opts.projectRoot,
     ...(deadlineAt !== undefined ? { deadline_at: deadlineAt } : {}),
+    ...(opts.writable ? { extra_denied_patterns: ["**"], extra_allowed_patterns: [...opts.writable] } : {}),
   };
   const messages: ApiMessage[] = [{ role: "user", content: opts.userMessage }];
   let lastText = "";
+  let noted = false;
+  const startedAt = Date.now();
+  const mayRun = (name: string): boolean => toolGranted(name, opts.toolNames) && (opts.writable !== undefined || !WRITE_TOOLS.includes(name));
   const expired = (): boolean => deadlineAt !== undefined && Date.now() >= deadlineAt;
   const cut = (): SdkReadLoopResult => {
     log.warn(opts.tag, "SDK araç döngüsü toplam süre sınırında kesildi", { wallClockMs: opts.wallClockMs });
     return { ok: false, text: lastText, error: `SDK wall-clock cap ${opts.wallClockMs}ms aşıldı`, wallClockExceeded: true };
   };
   for (let turn = 0; turn < opts.maxTurns; turn++) {
+    await waitIfPaused(); // Duraklat: yeni tur sınırı
     if (expired()) return cut();
     let r: Awaited<ReturnType<typeof runTurn>> | typeof DEADLINE;
     try {
@@ -147,6 +163,7 @@ export async function runReadOnlySdkLoop(
     if (r.toolUses.length === 0) {
       if (r.stop_reason === "max_tokens") {
         log.warn(opts.tag, "SDK turu max_tokens'da kesildi — çıktı truncate olabilir (kısmi metin)", { turn });
+        if (opts.failWhenCut) return { ok: false, text: lastText, error: `${opts.modelId} cevabı token sınırında kesildi; cevap yarım kaldı` };
       }
       return { ok: true, text: lastText }; // model durdu → çıktı hazır
     }
@@ -154,16 +171,23 @@ export async function runReadOnlySdkLoop(
     for (const tu of r.toolUses) {
       if (expired()) return cut();
       opts.observer?.({ name: tu.name, input: tu.input as Record<string, unknown> });
-      const result = await executeTool(tu.name, tu.input as Record<string, unknown>, ctx).catch((e) => ({
-        content: `tool error: ${String(e)}`,
-        is_error: true,
-      }));
+      const result = mayRun(tu.name)
+        ? await executeTool(tu.name, tu.input as Record<string, unknown>, ctx).catch((e) => ({
+            content: `tool error: ${String(e)}`,
+            is_error: true,
+          }))
+        : { content: `tool '${tu.name}' is not available in this job. Available: ${opts.toolNames.join(", ")}.`, is_error: true };
       toolResults.push({
         type: "tool_result",
         tool_use_id: tu.id,
         content: String(result.content).slice(0, opts.toolResultCap),
         is_error: result.is_error,
       });
+    }
+    const late = turn >= opts.maxTurns - 2 || (opts.wallClockMs !== undefined && Date.now() - startedAt >= opts.wallClockMs / 2);
+    if (opts.closingNote && !noted && late) {
+      noted = true;
+      toolResults.push({ type: "text", text: opts.closingNote });
     }
     messages.push({ role: "user", content: toolResults });
   }
@@ -173,4 +197,46 @@ export async function runReadOnlySdkLoop(
     text: lastText,
     error: lastText.trim() ? undefined : "SDK araç döngüsü tavanı aştı (çıktı yok)",
   };
+}
+
+/** Yerel modelin araçlı işinde tur ve toplam süre tavanı (`localLimits` verilmezse). Çağıranların sınırları bulut hızına göredir. */
+const LOCAL_LOOP_TURNS = 12;
+const LOCAL_LOOP_MS = 900_000;
+
+/** SAF: yerel modele bu çağrıda verilecek okuma araçları. Bash verilmez: yerel yolda kum havuzu yok, komut projeye yazabilirdi. */
+export function localReadToolsOf(opts: Pick<CliRunOpts, "allowedTools">): string[] {
+  return (opts.allowedTools ?? []).filter((t) => ["Read", "Grep", "Glob"].includes(t));
+}
+
+/** `runClaudeCli`'ın yerel model yolu: okuma aracı isteyen iş dosyaları gerçekten okur. */
+export async function runLocalToolLoop(opts: CliRunOpts, toolNames: readonly string[]): Promise<CliRunResult> {
+  const toolUses: CliRunResult["toolUses"] = [];
+  let turns = 0;
+  const noBash = opts.allowedTools?.includes("Bash")
+    ? "\n\nThere is no Bash tool in this job. Where the instructions ask you to run a command, read the files instead, and do not claim that you ran anything."
+    : "";
+  const res = await runReadOnlySdkLoop(await loadConfig(), "", {
+    systemPrompt: opts.systemPrompt,
+    userMessage: opts.userMessage + noBash,
+    projectRoot: opts.cwd,
+    modelId: opts.modelId,
+    effort: opts.effort,
+    toolNames,
+    maxTurns: opts.localLimits?.turns ?? LOCAL_LOOP_TURNS,
+    wallClockMs: opts.localLimits?.wallClockMs ?? Math.max(opts.wallClockMs ?? 0, LOCAL_LOOP_MS),
+    toolResultCap: 12_000,
+    maxTokens: 16_384,
+    closingNote: "BUDGET: stop reading now. Write your final answer in the required format with what you have already seen.",
+    failWhenCut: true,
+    tag: "local-tools",
+    onText: (t) => {
+      turns++;
+      opts.onText?.(t);
+    },
+    observer: (tu) => {
+      toolUses.push(tu);
+      opts.observer?.(tu);
+    },
+  });
+  return { ...res, toolUses, turns };
 }

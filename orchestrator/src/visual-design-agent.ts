@@ -19,6 +19,8 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { runClaudeCli } from "./cli-run.js";
+import { isLocalModel } from "./local-models.js";
+import { runReadOnlySdkLoop } from "./sdk-read-loop.js";
 import { escalatedModelEffort } from "./escalation.js";
 import { scanCspViolations } from "./csp-compliance.js";
 import { appendAudit } from "./audit.js";
@@ -29,6 +31,8 @@ import type { MyGortConfig } from "./config.js";
 
 const execFileP = promisify(execFile);
 const VISUAL_DIR_REL = join(".mygort", "visual");
+/** Yerel modelin yazabileceği dosyalar (`STYLE_EXT` ile aynı uzantılar). */
+export const STYLE_GLOBS = ["css", "scss", "sass", "less", "pcss", "styl"].map((x) => `**.${x}`);
 const STYLE_EXT = /\.(css|scss|sass|less|pcss|styl)$/i;
 
 /** IMPURE: dev-server route'unun fullPage screenshot'ını outPath'e yazar. Başarısızsa false (best-effort). */
@@ -115,6 +119,11 @@ ${shotPath}
 Read that PNG to SEE the current design, then improve ONLY the stylesheet(s) to make it visually beautiful, per your instructions. Project root: ${root}`;
 }
 
+/** Yerel model ekran görüntüsünü göremez: tasarımı stil ve bileşen dosyalarından okur. */
+function localUserMessage(root: string): string {
+  return `You cannot see images in this job. Judge the CURRENT design by reading the stylesheet(s) and the components that use them, then improve ONLY the stylesheet(s) to make the UI visually beautiful, per your instructions. Do not claim that you looked at the page. Project root: ${root}`;
+}
+
 /**
  * IMPURE: Faz 5 sonrası görsel rötuş. dev-server açık (port). screenshot → vision-claude → CSS güzelleştir →
  * stil-only + CSP doğrula. non-blocking: her hata false döner (pipeline devam eder, asla kırılmaz).
@@ -157,7 +166,25 @@ export async function runVisualDesignAgent(
   const { modelId, effort } = escalatedModelEffort(state, config, "ui-codegen");
   emitChatMessage("system", `🎨 Görsel tasarım ajanı çalışıyor — estetik rötuş (yalnız CSS; model: ${modelId})…`);
 
-  const res = await runClaudeCli({
+  const local = isLocalModel(modelId);
+  if (local) emitChatMessage("system", "🎨 Yerel model ekran görüntüsünü göremez: görüntüye bakılmadı, tasarım stil ve bileşen dosyalarından okunuyor.");
+  const res = await (local ? runReadOnlySdkLoop(config, "", {
+    systemPrompt: VISUAL_SYSTEM_PROMPT,
+    userMessage: localUserMessage(root),
+    projectRoot: root,
+    modelId,
+    effort,
+    toolNames: ["Read", "Edit", "Write", "Glob", "Grep"],
+    writable: STYLE_GLOBS,
+    maxTurns: 12,
+    wallClockMs: 900_000,
+    toolResultCap: 12_000,
+    maxTokens: 16_384,
+    closingNote: "BUDGET: finish the stylesheet edit you are making, then stop.",
+    failWhenCut: true,
+    tag: "visual-design",
+    observer: (t) => log.info("visual-design", "tool", { name: t.name }),
+  }) : runClaudeCli({
     systemPrompt: VISUAL_SYSTEM_PROMPT,
     userMessage: buildUserMessage(beforeShot, root),
     modelId,
@@ -171,7 +198,7 @@ export async function runVisualDesignAgent(
     // içinde koşar → dondurulmuş dosya / yeni dosya yasağı burada da geçerli olmalı.
     gateOverlayPhase: 5,
     observer: (t) => log.info("visual-design", "tool", { name: t.name }),
-  }).catch((err) => {
+  })).catch((err) => {
     log.warn("visual-design", "runClaudeCli error (non-blocking)", err);
     return null;
   });

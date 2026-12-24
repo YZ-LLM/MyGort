@@ -1,5 +1,20 @@
 ## 2026-12-24
 
+- **fix(yerel model): dosyaları okuması gereken işler artık dosyaları gerçekten okur.**
+  - Neden: `runClaudeCli` yerel modeli araçsız tek cevaba çeviriyordu. Yapı planı, Faz 0'ın kök neden araştırması, hata analizi, müfettiş, şartname tazeleme ve belge işi "dosyaları oku" yönergesiyle dosya görmeden cevap veriyordu. openTODO'da yapı planı 4 dakika çalıştı, plan çıkmadı.
+  - Şimdi bu işler var olan salt okunur döngüden geçer (`runLocalToolLoop`): Read, Grep, Glob, CodeMap. Bash verilmez ve modele bu söylenir; hatayı komut koşarak yeniden üretme yerel modelde bugün de yoktu.
+  - Sınır: 12 tur ve 15 dakika, yapı planında 6 tur ve 8 dakika. Sürenin yarısında ya da son turdan önce modele "elindekiyle bitir" denir. Token sınırında kesilen cevap hata sayılır.
+  - Döngü, iş için verilmeyen aracı artık çalıştırmaz; eskiden modelin adını uydurduğu araç da çalışırdı.
+  - Kural 14: ilk adım, çeviri, ders damıtma ve güvenlik incelemesi eskisi gibi tek cevap. Bulut yolu aynı. Kural 15: yeni modül yok.
+  - Doğrulama: `sdk-read-loop.test.ts`. Gerçek işte daha koşulmadı.
+- **fix(görsel tasarım): yerel modelde stil dosyalarını gerçekten düzenler.** Eskiden araçsız koşuyor, hiçbir şey değiştirmiyordu.
+  - Yalnız stil dosyası yazabilir (öteki dosyaları araç baştan reddeder). Geri alma ve CSP denetimleri aynı.
+  - Ekran görüntüsünü göremez; sohbete "görüntüye bakılmadı" yazılır, tasarımı stil ve bileşen dosyalarından okur.
+  - Doğrulama: `visual-design-agent.test.ts`. Gerçek işte daha koşulmadı.
+- **fix(git): yeni proje, ev klasöründeki depoya bağlanmaz; kendi deposu açılır.**
+  - Neden: ev klasöründe bir depo varsa altındaki her klasör git'li sayılıyordu. İki deneme projesi de oraya bağlandı.
+  - Ev klasörünün kendisinde depo açılmaz. Gerçek bir üst depo (monorepo) eskisi gibi projenin deposudur. Yarıda kalan kurulum kendi `.git`ini siler; önceden var olan ama okunamayan `.git`e dokunulmaz.
+  - Kural 15: yeni modül yok (`ensureLocalGitRepo`). Doğrulama: `ensure-local-git.test.ts`.
 - **fix(yerel model): kod okuyan fazlar önce proje haritasına sorar.**
   - Neden: harita aracı sunuluyordu ama hiçbir talimat onu anmıyordu. openTODO'nun Faz 5'inde 21 dosya okundu, haritaya hiç sorulmadı.
   - Şimdi harita aracı sunulan her yerel çağrıda kural ilk mesaja eklenir (`placeJobParts`). Harita cevap vermezse dosya doğrudan okunur. Sabit talimat değişmediği için önceden okunan talimatlar geçerli kalır.

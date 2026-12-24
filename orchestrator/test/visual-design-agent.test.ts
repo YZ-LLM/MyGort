@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { nonStyleFiles, VISUAL_SYSTEM_PROMPT } from "../src/visual-design-agent.js";
+import { isWriteAllowedRel } from "../src/tool-handlers.js";
+import { nonStyleFiles, STYLE_GLOBS, VISUAL_SYSTEM_PROMPT } from "../src/visual-design-agent.js";
 
 // Görsel ajan güvenliğinin SAF çekirdeği: git-diff sonrası "yalnız stil dosyaları değişmeli" kontrolü.
 // Stil-dışı (JSX/TS/HTML/backend) dosyalar offender → phase-5 onları git ile GERİ ALIR (işlev/güvenlik koruması).
@@ -39,4 +40,10 @@ describe("visual-design-agent · sistem prompt güvenlik kısıtları", () => {
     expect(VISUAL_SYSTEM_PROMPT).toMatch(/Stylesheet files ONLY|stylesheet/i);
     expect(VISUAL_SYSTEM_PROMPT).toMatch(/WCAG/);
   });
+});
+
+it("yerel model yalnız stil dosyası yazabilir", () => {
+  const ctx = { project_root: "/p", extra_denied_patterns: ["**"], extra_allowed_patterns: STYLE_GLOBS };
+  expect(["src/styles/global.css", "a.scss", "src/x.module.css"].every((f) => isWriteAllowedRel(f, ctx))).toBe(true);
+  expect(["src/App.jsx", "index.html", "server/app.ts", "a.css.js", "dist/a.css", ".git/a.css"].some((f) => isWriteAllowedRel(f, ctx))).toBe(false);
 });

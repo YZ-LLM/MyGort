@@ -15,8 +15,8 @@
 //     bunu görmeli — hata GİZLENMEZ.
 
 import { spawn } from "node:child_process";
-import { copyFile, readFile, rm, stat, utimes } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, readFile, realpath, rm, stat, utimes } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join } from "node:path";
 import { safeEnv } from "./safe-env.js";
@@ -114,14 +114,28 @@ export interface EnsureRepoResult {
  * uzak sunucuya bağlanmaz, kullanıcının global git config'ine dokunmaz. Amaç: checkpoint/rollback,
  * Faz 9 tech-debt taraması ve değişen-dosya sinyallerinin git'siz projede de çalışması (canlı cave
  * kanıtı: git yok → her iterasyon FULL güvenlik taraması → aynı 26 bulgu 42 kez yeniden bulundu).
- * Zaten git'liyse (üst dizin deposu dahil) no-op. Fail-soft AMA yarım durum bırakmaz: init'ten sonra
+ * Zaten git'liyse (üst dizin deposu dahil, ev klasöründeki depo hariç) no-op. Fail-soft AMA yarım durum bırakmaz: init'ten sonra
  * herhangi bir adım başarısızsa KENDİ oluşturduğu .git dizini geri silinir (HEAD'siz yarım repo,
  * isGitRepo'ya bağlı yolları yanıltırdı — mahkeme bulgusu). Başaramazsa mevcut git'siz akış (backups)
  * aynen sürer, neden GÖRÜNÜR döner.
  */
-export async function ensureLocalGitRepo(projectRoot: string): Promise<EnsureRepoResult> {
+export async function ensureLocalGitRepo(projectRoot: string, home: string = homedir()): Promise<EnsureRepoResult> {
   try {
-    if (await isGitRepo(projectRoot)) return { status: "already" };
+    const homeReal = await realpath(home);
+    // Ev klasöründe depo AÇILMAZ: altındaki her klasör o deponun içinde sayılır, git bütün evi tarar.
+    const isHome = (await realpath(projectRoot)) === homeReal;
+    if (await isGitRepo(projectRoot)) {
+      const top = (await runGit(projectRoot, ["rev-parse", "--show-toplevel"])).stdout.trim();
+      // Ev klasöründeki depo projenin deposu sayılmaz (canlı 2026-12-24: iki deneme de ev klasöründeki boş depoya bağlandı).
+      // Başka bir üst depo (monorepo) projenindir, dokunulmaz.
+      if (isHome || !top || (await realpath(top)) !== homeReal) return { status: "already" };
+    } else if (isHome) {
+      return { status: "failed", reason: "proje ev klasörünün kendisi; orada depo açılmaz" };
+    }
+    // Okunamayan ama var olan `.git` kullanıcının olabilir: üstüne yazılmaz ve aşağıdaki temizlik onu silemez.
+    if (await stat(join(projectRoot, ".git")).then(() => true, () => false)) {
+      return { status: "failed", reason: "`.git` var ama git onu depo olarak okuyamıyor" };
+    }
   } catch (e) {
     return { status: "failed", reason: `git durumu okunamadı: ${String(e).slice(0, 120)}` };
   }
@@ -135,7 +149,7 @@ export async function ensureLocalGitRepo(projectRoot: string): Promise<EnsureRep
   try {
     const init = await runGit(projectRoot, ["init"]);
     if (init.code !== 0) {
-      return { status: "failed", reason: `git init exit ${init.code}: ${init.stderr.slice(0, 120)}` };
+      return failCleanup(`git init exit ${init.code}: ${init.stderr.slice(0, 120)}`);
     }
     // Kritik ignore'lar — baseline commit'e sızmasınlar (idempotent; mevcut .gitignore korunur).
     // Yazılamazsa (izin/disk) SESSİZ devam YOK: .env/node_modules commit'e sızardı → fail-closed (mahkeme bulgusu).
